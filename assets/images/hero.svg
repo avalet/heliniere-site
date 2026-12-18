@@ -1,0 +1,15 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3A3129"/>
+      <stop offset="100%" stop-color="#6A4837"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="800" fill="url(#g)"/>
+  <circle cx="980" cy="180" r="220" fill="#D99B78" opacity="0.10"/>
+  <path d="M0 640 C280 560, 560 610, 860 580 C1020 565, 1120 545, 1200 560 L1200 800 L0 800 Z" fill="#D99B78" opacity="0.14"/>
+  <path d="M0 700 C360 640, 740 675, 1200 630 L1200 800 L0 800 Z" fill="#D99B78" opacity="0.18"/>
+  <rect x="64" y="64" width="1072" height="672" rx="16" stroke="#D99B78" stroke-opacity="0.28" stroke-width="1.5"/>
+  <text x="600" y="380" text-anchor="middle" font-family="Georgia, serif" font-size="42" fill="#FAF7F2" font-weight="600">La Hélinière — Maison de pierre &amp; jardin</text>
+  <text x="600" y="432" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" fill="rgba(250,247,242,0.72)">Villiers-Charlemagne, Mayenne</text>
+</svg>
