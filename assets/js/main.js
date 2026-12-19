@@ -125,7 +125,7 @@
 
       document.querySelectorAll('[data-fr][data-en]').forEach((el) => {
         const text = lang === 'en' ? el.dataset.en : el.dataset.fr;
-        if (el.dataset.i18nHtml === 'true') {
+        if (el.dataset.i18nHtml === 'true' || /<\/?(strong|em|a|br|span)\b/i.test(text)) {
           el.innerHTML = text;
         } else {
           el.textContent = text;

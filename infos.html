@@ -3,12 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title data-fr="Infos Pratiques &amp; Tourisme — La Hélinière" data-en="Practical Info &amp; Local Guide — La Hélinière">Infos Pratiques &amp; Tourisme — La Hélinière</title>
-  <meta name="description" content="Accès et itinéraires vers La Hélinière (Villiers-Charlemagne), idées de visites en Mayenne, parcours rando & vélo et manuel pratique de la maison.">
+  <title data-fr="Infos Pratiques &amp; Guide Tourisme Mayenne — La Hélinière" data-en="Practical Info &amp; Mayenne Travel Guide — La Hélinière">Infos Pratiques &amp; Guide Tourisme Mayenne — La Hélinière</title>
+  <meta name="description" content="10 guides et idées de visites autour de La Hélinière à Villiers-Charlemagne : église Saint-Martin, rivière Mayenne & halage, Château-Gontier, Refuge de l'Arche, Vélo Francette, Robert Tatin, Laval, Craon, Sainte-Suzanne, Entrammes. Carte interactive, accès et manuel pratique.">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -54,19 +55,200 @@
   <main id="main-content">
     <section class="page-hero">
       <div class="container page-hero__inner">
-        <span class="eyebrow hero-enter" data-fr="Guide du séjour" data-en="Guest Guide">Guide du séjour</span>
-        <h1 class="hero-enter" data-fr="Accès, découvertes &amp; manuel de la maison" data-en="Directions, local discoveries &amp; house manual">Accès, découvertes &amp; manuel de la maison</h1>
-        <p class="hero-enter" data-fr="Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison." data-en="Everything you need to arrive smoothly at La Hélinière, explore Mayenne, and feel at home.">Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison.</p>
+        <span class="eyebrow hero-enter" data-fr="Guide du séjour &amp; Tourisme" data-en="Guest Guide &amp; Mayenne Tourism">Guide du séjour &amp; Tourisme</span>
+        <h1 class="hero-enter" data-fr="Découvrir la Mayenne, accès &amp; manuel de la maison" data-en="Explore Mayenne, directions &amp; house manual">Découvrir la Mayenne, accès &amp; manuel de la maison</h1>
+        <p class="hero-enter" data-fr="Explorez nos 10 guides illustrés et la carte interactive autour de Villiers-Charlemagne, puis préparez votre arrivée sereinement à La Hélinière." data-en="Browse our 10 illustrated destination guides and interactive map around Villiers-Charlemagne, plus directions and house tips for La Hélinière.">Explorez nos 10 guides illustrés et la carte interactive autour de Villiers-Charlemagne, puis préparez votre arrivée sereinement à La Hélinière.</p>
         <div class="btn-group hero-enter" style="margin-top: 1.5rem;">
-          <a class="btn btn--outline btn--sm" href="#localisation" data-fr="Localisation" data-en="Location">Localisation</a>
-          <a class="btn btn--outline btn--sm" href="#tourisme" data-fr="Tourisme &amp; Rando" data-en="Tourism &amp; Trails">Tourisme &amp; Rando</a>
+          <a class="btn btn--primary btn--sm" href="#tourisme" data-fr="10 Articles &amp; Carte" data-en="10 Guides &amp; Map">10 Articles &amp; Carte</a>
+          <a class="btn btn--outline btn--sm" href="#localisation" data-fr="Localisation &amp; Accès" data-en="Location &amp; Access">Localisation &amp; Accès</a>
           <a class="btn btn--outline btn--sm" href="#manuel" data-fr="Manuel &amp; Tri" data-en="House Manual">Manuel &amp; Tri</a>
         </div>
       </div>
     </section>
 
+    <!-- 10 Tourism Articles & Interactive Master Discovery Map -->
+    <section class="section" id="tourisme">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="eyebrow" data-fr="Carnet de voyage en Mayenne" data-en="Mayenne Travel Journal">Carnet de voyage en Mayenne</span>
+          <h2 data-fr="10 idées incontournables autour de La Hélinière" data-en="10 unmissable places around La Hélinière">10 idées incontournables autour de La Hélinière</h2>
+          <p data-fr="Cliquez sur un repère de la carte interactive ou choisissez un guide illustré pour préparer vos balades à pied, à vélo ou en voiture." data-en="Click any pin on the interactive map or open an illustrated guide to plan your walks, bike rides, and day trips.">Cliquez sur un repère de la carte interactive ou choisissez un guide illustré pour préparer vos balades à pied, à vélo ou en voiture.</p>
+        </div>
+
+        <!-- Master Interactive Discovery Map -->
+        <div class="leaflet-map-wrap" style="margin-bottom: 3rem;" data-reveal>
+          <div class="leaflet-map" data-master-map aria-label="Carte interactive des 10 lieux à visiter autour de La Hélinière"></div>
+          <div class="map-legend">
+            <span class="map-legend__item"><span class="map-dot map-dot--home"></span> <strong data-fr="La Hélinière (Votre gîte)" data-en="La Hélinière (Your Gîte)">La Hélinière (Votre gîte)</strong></span>
+            <span class="map-legend__item"><span class="map-dot map-dot--walk"></span> <span data-fr="À pied ou à vélo depuis le gîte" data-en="Walkable or bikeable from the gîte">À pied ou à vélo depuis le gîte</span></span>
+            <span class="map-legend__item"><span class="map-dot map-dot--drive"></span> <span data-fr="Excursion de 15 à 45 min en voiture" data-en="15–45 min scenic drive">Excursion de 15 à 45 min en voiture</span></span>
+          </div>
+        </div>
+
+        <!-- Category Filters -->
+        <div class="filter-bar" role="group" aria-label="Filtrer les articles" data-reveal>
+          <button class="filter-pill is-active" type="button" data-filter="all" aria-pressed="true" data-fr="Tous les guides (10)" data-en="All Guides (10)">Tous les guides (10)</button>
+          <button class="filter-pill" type="button" data-filter="pied" aria-pressed="false" data-fr="À pied &amp; Vélo (3)" data-en="Walk &amp; Bike (3)">À pied &amp; Vélo (3)</button>
+          <button class="filter-pill" type="button" data-filter="patrimoine" aria-pressed="false" data-fr="Patrimoine &amp; Villes (4)" data-en="Heritage &amp; Towns (4)">Patrimoine &amp; Villes (4)</button>
+          <button class="filter-pill" type="button" data-filter="nature" aria-pressed="false" data-fr="Nature, Art &amp; Terroir (3)" data-en="Nature, Art &amp; Food (3)">Nature, Art &amp; Terroir (3)</button>
+        </div>
+
+        <!-- 10 Articles Magazine Grid -->
+        <div class="grid-3" data-stagger>
+          <!-- Article 1 -->
+          <article class="card filter-card" data-category="pied" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/eglise-villiers-charlemagne.html">
+              <img src="assets/images/articles/eglise-villiers-charlemagne.jpg" alt="Illustration aquarelle de l'église Saint-Martin de Villiers-Charlemagne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag" data-fr="À pied · 20 min" data-en="Walk · 20 min">À pied · 20 min</span>
+              <h3><a href="articles/eglise-villiers-charlemagne.html" style="color:inherit;" data-fr="L'Église Saint-Martin de Villiers-Charlemagne" data-en="Saint-Martin Church, Villiers-Charlemagne">L'Église Saint-Martin de Villiers-Charlemagne</a></h3>
+              <p data-fr="Seule commune de France portant le nom de Charlemagne, son église cache un rare triforium et un orgue historique Debierre de 1877." data-en="The only village in France named after Charlemagne hides a rare full-length triforium gallery and an 1877 Debierre pipe organ.">Seule commune de France portant le nom de Charlemagne, son église cache un rare triforium et un orgue historique Debierre de 1877.</p>
+              <a class="article-card__link" href="articles/eglise-villiers-charlemagne.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 2 -->
+          <article class="card filter-card" data-category="pied" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/riviere-mayenne-halage-villiers-charlemagne.html">
+              <img src="assets/images/loc-mayenne.jpg" alt="Rivière Mayenne et chemin de halage à Villiers-Charlemagne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag" data-fr="À pied · < 10 min" data-en="Walk · < 10 min">À pied · &lt; 10 min</span>
+              <h3><a href="articles/riviere-mayenne-halage-villiers-charlemagne.html" style="color:inherit;" data-fr="Visiter la rivière Mayenne depuis Villiers-Charlemagne" data-en="Visiting the Mayenne River from Villiers-Charlemagne">Visiter la rivière Mayenne depuis Villiers-Charlemagne</a></h3>
+              <p data-fr="Pourquoi partir du pont et du halage de Villiers-Charlemagne, l'écluse de la Rongère, le Pont de la Valette et le sentier arboré depuis La Hélinière." data-en="Why Villiers-Charlemagne is the ultimate starting point for the Mayenne towpath—plus the wooded trail straight from La Hélinière.">Pourquoi partir du pont et du halage de Villiers-Charlemagne, l'écluse de la Rongère, le Pont de la Valette et le sentier arboré depuis La Hélinière.</p>
+              <a class="article-card__link" href="articles/riviere-mayenne-halage-villiers-charlemagne.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 3 -->
+          <article class="card filter-card" data-category="pied" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/velo-francette-mayenne.html">
+              <img src="assets/images/loc-voies-vertes.jpg" alt="Voies vertes et La Vélo Francette en Mayenne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag" data-fr="À vélo · < 10 min" data-en="By Bike · < 10 min">À vélo · &lt; 10 min</span>
+              <h3><a href="articles/velo-francette-mayenne.html" style="color:inherit;" data-fr="La Vélo Francette entre Laval et Château-Gontier" data-en="La Vélo Francette: Laval to Château-Gontier">La Vélo Francette entre Laval et Château-Gontier</a></h3>
+              <p data-fr="33 km de voie verte plate sans voiture au fil de l'eau — avec abri vélo gratuit sous la grange de La Hélinière pile à mi-chemin." data-en="33 km of flat, car-free riverside cycling—with free covered bike shelter at La Hélinière right at the midpoint.">33 km de voie verte plate sans voiture au fil de l'eau — avec abri vélo gratuit sous la grange de La Hélinière pile à mi-chemin.</p>
+              <a class="article-card__link" href="articles/velo-francette-mayenne.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 4 -->
+          <article class="card filter-card" data-category="patrimoine" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/chateau-gontier-sur-mayenne.html">
+              <img src="assets/images/articles/chateau-gontier.jpg" alt="Illustration aquarelle de Château-Gontier-sur-Mayenne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Voiture · 15 min" data-en="Drive · 15 min">Voiture · 15 min</span>
+              <h3><a href="articles/chateau-gontier-sur-mayenne.html" style="color:inherit;" data-fr="Château-Gontier : Ursulines &amp; Bout du Monde" data-en="Château-Gontier: Ursulines &amp; Bout du Monde">Château-Gontier : Ursulines &amp; Bout du Monde</a></h3>
+              <p data-fr="Cloître du XVIIe siècle, jardin panoramique dominant la rivière, maisons à pans de bois et terrasses animées au port de plaisance." data-en="17th-century cloister, panoramic cliffside gardens, timber-framed lanes, and sunny riverfront cafés.">Cloître du XVIIe siècle, jardin panoramique dominant la rivière, maisons à pans de bois et terrasses animées au port de plaisance.</p>
+              <a class="article-card__link" href="articles/chateau-gontier-sur-mayenne.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 5 -->
+          <article class="card filter-card" data-category="nature" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/refuge-de-larche-chateau-gontier.html">
+              <img src="assets/images/articles/refuge-de-larche.jpg" alt="Illustration aquarelle du Refuge de l'Arche en Mayenne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag" data-fr="Famille · 15 min" data-en="Family · 15 min">Famille · 15 min</span>
+              <h3><a href="articles/refuge-de-larche-chateau-gontier.html" style="color:inherit;" data-fr="Le Refuge de l'Arche : sanctuaire animalier" data-en="Le Refuge de l'Arche Wildlife Sanctuary">Le Refuge de l'Arche : sanctuaire animalier</a></h3>
+              <p data-fr="Le site le plus visité de Mayenne : 20 hectares boisés offrant une seconde vie paisible à plus de 1 000 animaux sauvages recueillis." data-en="Mayenne's #1 attraction: a 20-hectare woodland sanctuary giving over 1,000 rescued wild animals a peaceful forever home.">Le site le plus visité de Mayenne : 20 hectares boisés offrant une seconde vie paisible à plus de 1 000 animaux sauvages recueillis.</p>
+              <a class="article-card__link" href="articles/refuge-de-larche-chateau-gontier.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 6 -->
+          <article class="card filter-card" data-category="nature" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/entrammes-abbaye-port-du-salut-marches-mayenne.html">
+              <img src="assets/images/articles/entrammes-terroir.jpg" alt="Illustration aquarelle de l'Abbaye du Port-du-Salut et des produits mayennais" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Terroir · 15 min" data-en="Food &amp; History · 15 min">Terroir · 15 min</span>
+              <h3><a href="articles/entrammes-abbaye-port-du-salut-marches-mayenne.html" style="color:inherit;" data-fr="Entrammes, Port-du-Salut &amp; Marchés locaux" data-en="Entrammes, Port-du-Salut &amp; Local Markets">Entrammes, Port-du-Salut &amp; Marchés locaux</a></h3>
+              <p data-fr="Thermes gallo-romains de 8,50 m de haut, abbaye berceau du fromage Port-du-Salut, cidre du Maine et grand marché du jeudi." data-en="Towering Roman baths, the abbey where Port-du-Salut cheese was born, artisanal Maine cider, and vibrant Thursday markets.">Thermes gallo-romains de 8,50 m de haut, abbaye berceau du fromage Port-du-Salut, cidre du Maine et grand marché du jeudi.</p>
+              <a class="article-card__link" href="articles/entrammes-abbaye-port-du-salut-marches-mayenne.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 7 -->
+          <article class="card filter-card" data-category="patrimoine" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/laval-cite-medievale-art-naif.html">
+              <img src="assets/images/articles/laval.jpg" alt="Illustration aquarelle de Laval, son château et son Bateau-Lavoir" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Voiture · 25 min" data-en="Drive · 25 min">Voiture · 25 min</span>
+              <h3><a href="articles/laval-cite-medievale-art-naif.html" style="color:inherit;" data-fr="Laval : Château, Bateau-Lavoir &amp; MANAS" data-en="Laval: Castle, Bateau-Lavoir &amp; MANAS">Laval : Château, Bateau-Lavoir &amp; MANAS</a></h3>
+              <p data-fr="Patrie du Douanier Rousseau, donjon médiéval sur le Vieux Pont et l'un des derniers bateaux-lavoirs de France — à 1h15 de Paris en TGV." data-en="Home to the Douanier Rousseau museum, medieval riverfront castle, and one of France's last floating washhouses—1h15 from Paris by TGV.">Patrie du Douanier Rousseau, donjon médiéval sur le Vieux Pont et l'un des derniers bateaux-lavoirs de France — à 1h15 de Paris en TGV.</p>
+              <a class="article-card__link" href="articles/laval-cite-medievale-art-naif.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 8 -->
+          <article class="card filter-card" data-category="nature" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/musee-robert-tatin-cosse-le-vivien.html">
+              <img src="assets/images/articles/robert-tatin.jpg" alt="Illustration aquarelle de l'Allée des Géants au Musée Robert Tatin" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag" data-fr="Art insolite · 30 min" data-en="Visionary Art · 30 min">Art insolite · 30 min</span>
+              <h3><a href="articles/musee-robert-tatin-cosse-le-vivien.html" style="color:inherit;" data-fr="Le Musée Robert Tatin &amp; l'Allée des Géants" data-en="Musée Robert Tatin &amp; Avenue of the Giants">Le Musée Robert Tatin &amp; l'Allée des Géants</a></h3>
+              <p data-fr="Un palais-sculpture à ciel ouvert bâti durant 21 ans : 19 géants monumentaux, un dragon géant et un jardin poétique unique en France." data-en="An extraordinary open-air sculpture palace built over 21 years: 19 towering folk-art giants, a dragon gateway, and a meditation garden.">Un palais-sculpture à ciel ouvert bâti durant 21 ans : 19 géants monumentaux, un dragon géant et un jardin poétique unique en France.</p>
+              <a class="article-card__link" href="articles/musee-robert-tatin-cosse-le-vivien.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 9 -->
+          <article class="card filter-card" data-category="patrimoine" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/chateau-de-craon-parc-hippodrome.html">
+              <img src="assets/images/articles/chateau-de-craon.jpg" alt="Illustration aquarelle du Château de Craon et de son parc" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Château · 30 min" data-en="Château · 30 min">Château · 30 min</span>
+              <h3><a href="articles/chateau-de-craon-parc-hippodrome.html" style="color:inherit;" data-fr="Le Château de Craon : « Petit Versailles »" data-en="Château de Craon: 'Little Versailles'">Le Château de Craon : « Petit Versailles »</a></h3>
+              <p data-fr="Élégance classique du XVIIIe siècle, parterres classés Jardin Remarquable, vaste parc à l'anglaise et célèbre hippodrome de la Touche." data-en="18th-century limestone elegance, official Jardin Remarquable formal parterres, sweeping English park, and famous grass racecourse.">Élégance classique du XVIIIe siècle, parterres classés Jardin Remarquable, vaste parc à l'anglaise et célèbre hippodrome de la Touche.</p>
+              <a class="article-card__link" href="articles/chateau-de-craon-parc-hippodrome.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <!-- Article 10 -->
+          <article class="card filter-card" data-category="patrimoine" data-reveal>
+            <a class="card__media" style="cursor:pointer;" href="articles/sainte-suzanne-petite-cite-de-caractere.html">
+              <img src="assets/images/articles/sainte-suzanne.jpg" alt="Illustration aquarelle de la cité médiévale de Sainte-Suzanne" loading="lazy">
+            </a>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Village · 45 min" data-en="Village · 45 min">Village · 45 min</span>
+              <h3><a href="articles/sainte-suzanne-petite-cite-de-caractere.html" style="color:inherit;" data-fr="Sainte-Suzanne : Plus Beaux Villages de France" data-en="Sainte-Suzanne: Most Beautiful Villages">Sainte-Suzanne : Plus Beaux Villages de France</a></h3>
+              <p data-fr="Forteresse médiévale perchée qui résista à Guillaume le Conquérant, remparts sur la vallée de l'Erve et moulins à eau historiques." data-en="Hilltop medieval fortress that withstood William the Conqueror, sweeping ramparts over the Erve valley, and historic riverside watermills.">Forteresse médiévale perchée qui résista à Guillaume le Conquérant, remparts sur la vallée de l'Erve et moulins à eau historiques.</p>
+              <a class="article-card__link" href="articles/sainte-suzanne-petite-cite-de-caractere.html"><span data-fr="Lire le guide" data-en="Read guide">Lire le guide</span><span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+        </div>
+
+        <!-- Local Trails Box -->
+        <div style="margin-top: 3.5rem;" data-reveal>
+          <h3 data-fr="Parcours Rando &amp; Vélo au départ de La Hélinière" data-en="Walking &amp; Cycling Loops from La Hélinière">Parcours Rando &amp; Vélo au départ de La Hélinière</h3>
+          <div class="grid-2" style="margin-top: 1.25rem;">
+            <div class="price-card">
+              <ul class="clean-list">
+                <li data-fr="Circuit Le Coudray — 13 km (~4h à pied)" data-en="Le Coudray Loop — 13 km (~4h walk)">Circuit Le Coudray — 13 km (~4h à pied)</li>
+                <li data-fr="Circuit Le Coudray Travers-champs" data-en="Le Coudray Cross-Fields Loop">Circuit Le Coudray Travers-champs</li>
+                <li data-fr="Petit Circuit Travers-champs (balade courte)" data-en="Short Cross-Fields Loop (easy walk)">Petit Circuit Travers-champs (balade courte)</li>
+                <li data-fr="Tous les chemins autour du halage et des hameaux" data-en="All towpath &amp; hamlet paths">Tous les chemins autour du halage et des hameaux</li>
+              </ul>
+            </div>
+            <div class="notice notice--sage" style="align-self: center;">
+              <strong data-fr="Accès aux chemins privés :" data-en="Private paths notice:">Accès aux chemins privés :</strong>
+              <span data-fr=" Les sentiers traversant la propriété sont réservés aux hôtes ayant une réservation confirmée. Les cartes détaillées vous sont remises sur place." data-en=" Paths crossing the property are reserved exclusively for guests with a confirmed booking. Detailed trail maps are provided on site."> Les sentiers traversant la propriété sont réservés aux hôtes ayant une réservation confirmée. Les cartes détaillées vous sont remises sur place.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Location & Directions -->
-    <section class="section" id="localisation">
+    <section class="section section--alt" id="localisation">
       <div class="container">
         <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Trouver le gîte" data-en="Getting Here">Trouver le gîte</span>
@@ -125,77 +307,6 @@
                 <p data-fr="Des liaisons régionales Aléop desservent l'axe Laval – Villiers-Charlemagne – Château-Gontier. Contactez-nous à l'avance si vous arrivez à pied depuis le bourg (env. 20 min de marche)." data-en="Regional Aléop buses serve the Laval – Villiers-Charlemagne – Château-Gontier route. Let us know in advance if you are walking from the village (~20 min on foot).">Des liaisons régionales Aléop desservent l'axe Laval – Villiers-Charlemagne – Château-Gontier. Contactez-nous à l'avance si vous arrivez à pied depuis le bourg (env. 20 min de marche).</p>
               </div>
             </details>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Tourism & Trails -->
-    <section class="section section--alt" id="tourisme">
-      <div class="container">
-        <div class="section-header" data-reveal>
-          <span class="eyebrow" data-fr="Découvrir la région" data-en="Local Guide">Découvrir la région</span>
-          <h2 data-fr="Tourisme, nature &amp; parcours rando / vélo" data-en="Sightseeing, nature &amp; walking / cycling loops">Tourisme, nature &amp; parcours rando / vélo</h2>
-        </div>
-
-        <div class="grid-3" data-stagger>
-          <article class="card" data-reveal>
-            <div class="card__body">
-              <span class="card__tag" data-fr="Sans voiture" data-en="Car-Free">Sans voiture</span>
-              <h3 data-fr="À faire à pied depuis le gîte" data-en="On foot from the house">À faire à pied depuis le gîte</h3>
-              <ul class="clean-list">
-                <li data-fr="Écluses et rivière Mayenne (< 10 min à pied)" data-en="Mayenne river &amp; locks (< 10 min walk)">Écluses et rivière Mayenne (&lt; 10 min à pied)</li>
-                <li data-fr="Chemin de halage (marche, jogging, vélo)" data-en="Riverside towpath (walking, jogging, cycling)">Chemin de halage (marche, jogging, vélo)</li>
-                <li data-fr="Bourg de Villiers-Charlemagne (< 20 min à pied)" data-en="Villiers-Charlemagne village (< 20 min walk)">Bourg de Villiers-Charlemagne (&lt; 20 min à pied)</li>
-                <li data-fr="Étang privé et chemins de campagne" data-en="Private pond and quiet country lanes">Étang privé et chemins de campagne</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card" data-reveal>
-            <div class="card__body">
-              <span class="card__tag card__tag--terracotta" data-fr="15 à 45 min" data-en="15 to 45 min">15 à 45 min</span>
-              <h3 data-fr="Incontournables en Mayenne" data-en="Mayenne highlights">Incontournables en Mayenne</h3>
-              <ul class="clean-list">
-                <li data-fr="Château-Gontier &amp; Refuge de l'Arche (~15 min)" data-en="Château-Gontier &amp; Refuge de l'Arche (~15 min)">Château-Gontier &amp; Refuge de l'Arche (~15 min)</li>
-                <li data-fr="Laval, son château et ses marchés (~30 min)" data-en="Laval castle &amp; local markets (~30 min)">Laval, son château et ses marchés (~30 min)</li>
-                <li data-fr="Château de Craon &amp; hippodrome (~30 min)" data-en="Château de Craon &amp; racecourse (~30 min)">Château de Craon &amp; hippodrome (~30 min)</li>
-                <li data-fr="Musée Robert Tatin à Cossé-le-Vivien (~35 min)" data-en="Musée Robert Tatin in Cossé-le-Vivien (~35 min)">Musée Robert Tatin à Cossé-le-Vivien (~35 min)</li>
-                <li data-fr="Basilique d'Évron &amp; Sainte-Suzanne (~45 min)" data-en="Évron Basilica &amp; Sainte-Suzanne (~45 min)">Basilique d'Évron &amp; Sainte-Suzanne (~45 min)</li>
-              </ul>
-            </div>
-          </article>
-
-          <article class="card" data-reveal>
-            <div class="card__body">
-              <span class="card__tag" data-fr="Excursions journée" data-en="Day Trips">Excursions journée</span>
-              <h3 data-fr="Grandes escapades" data-en="Regional day trips">Grandes escapades</h3>
-              <ul class="clean-list">
-                <li data-fr="Angers et son château (~55 min)" data-en="Angers &amp; Château d'Angers (~55 min)">Angers et son château (~55 min)</li>
-                <li data-fr="Cité médiévale de Vitré (~1h)" data-en="Medieval town of Vitré (~1h)">Cité médiévale de Vitré (~1h)</li>
-                <li data-fr="Château de Fougères (~1h15)" data-en="Fougères Castle (~1h15)">Château de Fougères (~1h15)</li>
-                <li data-fr="Le Mont-Saint-Michel (~1h50)" data-en="Mont-Saint-Michel (~1h50)">Le Mont-Saint-Michel (~1h50)</li>
-              </ul>
-            </div>
-          </article>
-        </div>
-
-        <!-- Trails -->
-        <div style="margin-top: 3rem;" data-reveal>
-          <h3 data-fr="Parcours Rando &amp; Vélo au départ de La Hélinière" data-en="Walking &amp; Cycling Loops from La Hélinière">Parcours Rando &amp; Vélo au départ de La Hélinière</h3>
-          <div class="grid-2" style="margin-top: 1.25rem;">
-            <div class="price-card">
-              <ul class="clean-list">
-                <li data-fr="Circuit Le Coudray — 13 km (~4h à pied)" data-en="Le Coudray Loop — 13 km (~4h walk)">Circuit Le Coudray — 13 km (~4h à pied)</li>
-                <li data-fr="Circuit Le Coudray Travers-champs" data-en="Le Coudray Cross-Fields Loop">Circuit Le Coudray Travers-champs</li>
-                <li data-fr="Petit Circuit Travers-champs (balade courte)" data-en="Short Cross-Fields Loop (easy walk)">Petit Circuit Travers-champs (balade courte)</li>
-                <li data-fr="Tous les chemins autour du halage et des hameaux" data-en="All towpath &amp; hamlet paths">Tous les chemins autour du halage et des hameaux</li>
-              </ul>
-            </div>
-            <div class="notice notice--sage" style="align-self: center;">
-              <strong data-fr="Accès aux chemins privés :" data-en="Private paths notice:">Accès aux chemins privés :</strong>
-              <span data-fr=" Les sentiers traversant la propriété sont réservés aux hôtes ayant une réservation confirmée. Les cartes détaillées vous sont remises sur place." data-en=" Paths crossing the property are reserved exclusively for guests with a confirmed booking. Detailed trail maps are provided on site."> Les sentiers traversant la propriété sont réservés aux hôtes ayant une réservation confirmée. Les cartes détaillées vous sont remises sur place.</span>
-            </div>
           </div>
         </div>
       </div>
@@ -280,6 +391,8 @@
     </div>
   </footer>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script src="assets/js/main.js"></script>
+  <script src="assets/js/maps.js"></script>
 </body>
 </html>
