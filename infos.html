@@ -31,7 +31,7 @@
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="index.html">
-        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="44" height="44">
+        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="46" height="46">
         <span class="brand__text">
           <span class="brand__name">La Hélinière</span>
           <span class="brand__sub" data-fr="Gîte en Mayenne" data-en="Countryside Gîte · Mayenne">Gîte en Mayenne</span>
@@ -54,10 +54,10 @@
   <main id="main-content">
     <section class="page-hero">
       <div class="container page-hero__inner">
-        <span class="eyebrow" data-fr="Guide du séjour" data-en="Guest Guide">Guide du séjour</span>
-        <h1 data-fr="Accès, découvertes &amp; manuel de la maison" data-en="Directions, local discoveries &amp; house manual">Accès, découvertes &amp; manuel de la maison</h1>
-        <p data-fr="Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison." data-en="Everything you need to arrive smoothly at La Hélinière, explore Mayenne, and feel at home.">Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison.</p>
-        <div class="btn-group" style="margin-top: 1.5rem;">
+        <span class="eyebrow hero-enter" data-fr="Guide du séjour" data-en="Guest Guide">Guide du séjour</span>
+        <h1 class="hero-enter" data-fr="Accès, découvertes &amp; manuel de la maison" data-en="Directions, local discoveries &amp; house manual">Accès, découvertes &amp; manuel de la maison</h1>
+        <p class="hero-enter" data-fr="Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison." data-en="Everything you need to arrive smoothly at La Hélinière, explore Mayenne, and feel at home.">Tout ce qu'il faut savoir pour arriver sereinement à La Hélinière, explorer la Mayenne et profiter de la maison.</p>
+        <div class="btn-group hero-enter" style="margin-top: 1.5rem;">
           <a class="btn btn--outline btn--sm" href="#localisation" data-fr="Localisation" data-en="Location">Localisation</a>
           <a class="btn btn--outline btn--sm" href="#tourisme" data-fr="Tourisme &amp; Rando" data-en="Tourism &amp; Trails">Tourisme &amp; Rando</a>
           <a class="btn btn--outline btn--sm" href="#manuel" data-fr="Manuel &amp; Tri" data-en="House Manual">Manuel &amp; Tri</a>
@@ -68,28 +68,36 @@
     <!-- Location & Directions -->
     <section class="section" id="localisation">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Trouver le gîte" data-en="Getting Here">Trouver le gîte</span>
           <h2 data-fr="Localisation &amp; itinéraires" data-en="Location &amp; directions">Localisation &amp; itinéraires</h2>
-          <p><strong>1, La Hélinière, 53170 Villiers-Charlemagne, Mayenne</strong> · GPS : <code>47.910503, -0.676007</code></p>
+          <p><strong>1, La Hélinière, 53170 Villiers-Charlemagne, Mayenne</strong></p>
+          <div class="gps-bar">
+            <span>GPS : <code>47.910503, -0.676007</code></span>
+            <button class="copy-btn" type="button" data-copy-text="47.910503, -0.676007" data-fr="Copier le GPS" data-en="Copy GPS">Copier le GPS</button>
+            <a class="arrow-link" style="font-size: 0.85rem;" href="https://maps.google.com/?q=47.910503,-0.676007" target="_blank" rel="noopener">
+              <span data-fr="Ouvrir dans Google Maps" data-en="Open in Google Maps">Ouvrir dans Google Maps</span>
+              <span class="arrow-link__icon" aria-hidden="true">↗</span>
+            </a>
+          </div>
         </div>
 
-        <div class="notice" style="margin-bottom: 2rem;">
+        <div class="notice" style="margin-bottom: 2rem;" data-reveal>
           <strong data-fr="Conseil important pour l'arrivée :" data-en="Important arrival tip:">Conseil important pour l'arrivée :</strong>
           <span data-fr=" Il existe deux lieux-dits « La Hélinière » voisins. Pour ne pas vous tromper, repérez bien le panneau « n° 1 » à l'entrée d'une allée bordée d'arbres, sans portail." data-en=" There are two neighboring properties named 'La Hélinière'. Look specifically for sign '#1' at the entrance of a tree-lined lane with no gate."> Il existe deux lieux-dits « La Hélinière » voisins. Pour ne pas vous tromper, repérez bien le panneau « n° 1 » à l'entrée d'une allée bordée d'arbres, sans portail.</span>
         </div>
 
         <div class="grid-2" style="align-items: start;">
-          <div class="embed-frame embed-frame--map">
+          <div class="embed-frame embed-frame--map" data-reveal>
             <iframe
-              src="https://maps-api-ssl.google.com/maps?hl=fr&ll=47.910732,-0.675155&output=embed&q=47.910732,-0.675155&z=14"
+              src="https://maps.google.com/maps?q=47.910503,-0.676007&z=14&hl=fr&output=embed"
               title="Carte d'accès à La Hélinière"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade">
             </iframe>
           </div>
 
-          <div class="accordion-list">
+          <div class="accordion-list" data-reveal>
             <details class="accordion" open>
               <summary data-fr="En voiture depuis Château-Gontier (~15 min)" data-en="By car from Château-Gontier (~15 min)">En voiture depuis Château-Gontier (~15 min)</summary>
               <div class="accordion__content">
@@ -125,26 +133,26 @@
     <!-- Tourism & Trails -->
     <section class="section section--alt" id="tourisme">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Découvrir la région" data-en="Local Guide">Découvrir la région</span>
           <h2 data-fr="Tourisme, nature &amp; parcours rando / vélo" data-en="Sightseeing, nature &amp; walking / cycling loops">Tourisme, nature &amp; parcours rando / vélo</h2>
         </div>
 
-        <div class="grid-3">
-          <article class="card">
+        <div class="grid-3" data-stagger>
+          <article class="card" data-reveal>
             <div class="card__body">
               <span class="card__tag" data-fr="Sans voiture" data-en="Car-Free">Sans voiture</span>
               <h3 data-fr="À faire à pied depuis le gîte" data-en="On foot from the house">À faire à pied depuis le gîte</h3>
               <ul class="clean-list">
-                <li data-fr="Écluses et rivière Mayenne (< 10 min à pied)" data-en="Mayenne river &amp; locks (< 10 min walk)">Écluses et rivière Mayenne (< 10 min à pied)</li>
+                <li data-fr="Écluses et rivière Mayenne (< 10 min à pied)" data-en="Mayenne river &amp; locks (< 10 min walk)">Écluses et rivière Mayenne (&lt; 10 min à pied)</li>
                 <li data-fr="Chemin de halage (marche, jogging, vélo)" data-en="Riverside towpath (walking, jogging, cycling)">Chemin de halage (marche, jogging, vélo)</li>
-                <li data-fr="Bourg de Villiers-Charlemagne (< 20 min à pied)" data-en="Villiers-Charlemagne village (< 20 min walk)">Bourg de Villiers-Charlemagne (< 20 min à pied)</li>
+                <li data-fr="Bourg de Villiers-Charlemagne (< 20 min à pied)" data-en="Villiers-Charlemagne village (< 20 min walk)">Bourg de Villiers-Charlemagne (&lt; 20 min à pied)</li>
                 <li data-fr="Étang privé et chemins de campagne" data-en="Private pond and quiet country lanes">Étang privé et chemins de campagne</li>
               </ul>
             </div>
           </article>
 
-          <article class="card">
+          <article class="card" data-reveal>
             <div class="card__body">
               <span class="card__tag card__tag--terracotta" data-fr="15 à 45 min" data-en="15 to 45 min">15 à 45 min</span>
               <h3 data-fr="Incontournables en Mayenne" data-en="Mayenne highlights">Incontournables en Mayenne</h3>
@@ -158,7 +166,7 @@
             </div>
           </article>
 
-          <article class="card">
+          <article class="card" data-reveal>
             <div class="card__body">
               <span class="card__tag" data-fr="Excursions journée" data-en="Day Trips">Excursions journée</span>
               <h3 data-fr="Grandes escapades" data-en="Regional day trips">Grandes escapades</h3>
@@ -173,7 +181,7 @@
         </div>
 
         <!-- Trails -->
-        <div style="margin-top: 3rem;">
+        <div style="margin-top: 3rem;" data-reveal>
           <h3 data-fr="Parcours Rando &amp; Vélo au départ de La Hélinière" data-en="Walking &amp; Cycling Loops from La Hélinière">Parcours Rando &amp; Vélo au départ de La Hélinière</h3>
           <div class="grid-2" style="margin-top: 1.25rem;">
             <div class="price-card">
@@ -196,13 +204,13 @@
     <!-- House Manual (Wi-Fi password intentionally omitted for privacy) -->
     <section class="section" id="manuel">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Manuel de la maison" data-en="House Manual">Manuel de la maison</span>
           <h2 data-fr="Informations pratiques pendant votre séjour" data-en="Practical information during your stay">Informations pratiques pendant votre séjour</h2>
         </div>
 
-        <div class="grid-2">
-          <div class="price-card">
+        <div class="grid-2" data-stagger>
+          <div class="price-card" data-reveal>
             <h3 data-fr="Wi-Fi Fibre &amp; Accueil" data-en="Fiber Wi-Fi &amp; Arrival">Wi-Fi Fibre &amp; Accueil</h3>
             <p data-fr="La maison est équipée d'une connexion Internet Fibre (idéale pour le télétravail). Par mesure de sécurité, les identifiants Wi-Fi vous sont communiqués directement lors de votre accueil sur place." data-en="The house features high-speed Fiber Wi-Fi (ideal for remote work). For security, the network name and password are shared directly with you upon arrival.">La maison est équipée d'une connexion Internet Fibre (idéale pour le télétravail). Par mesure de sécurité, les identifiants Wi-Fi vous sont communiqués directement lors de votre accueil sur place.</p>
             <ul class="clean-list" style="margin-top: 1rem;">
@@ -212,7 +220,7 @@
             </ul>
           </div>
 
-          <div class="price-card">
+          <div class="price-card" data-reveal>
             <h3 data-fr="Tri des déchets" data-en="Waste Sorting &amp; Recycling">Tri des déchets</h3>
             <p data-fr="Merci de nous aider à préserver la campagne mayennaise en triant vos déchets selon les bacs disponibles :" data-en="Thank you for helping us protect the Mayenne countryside by sorting waste into the labeled bins:">Merci de nous aider à préserver la campagne mayennaise en triant vos déchets selon les bacs disponibles :</p>
             <ul class="clean-list" style="margin-top: 1rem;">

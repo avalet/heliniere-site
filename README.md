@@ -4,21 +4,17 @@ Refonte éditoriale en HTML5 / CSS3 / JavaScript statique du gîte **La Hélini�
 
 ## Pages (5)
 
-- `index.html` — Accueil (Hero, points clés, histoire, localisation, vidéo YouTube, Google Maps)
-- `espaces.html` — Chambres A–D, salon, cuisine, salle de bain, extérieur & équipements (avec lightbox)
+- `index.html` — Accueil (Hero avec parallax subtil, points clés, histoire, mosaïque photo, localisation, vidéo YouTube, Google Maps)
+- `espaces.html` — Galerie filtrable (Pièces de vie, Chambres A–D & Salle de bain, Extérieurs & Jardin) + équipements
 - `reserver.html` — Calendrier Google Calendar en direct, tarifs indicatifs, options & règles
-- `infos.html` — Accès & itinéraires, tourisme en Mayenne, parcours rando/vélo & manuel de la maison (sans mot de passe Wi-Fi public)
-- `contact.html` — Formulaire de demande (prêt pour Formspree avec repli automatique `mailto:`) + WhatsApp, téléphone, email, Airbnb
+- `infos.html` — Accès & itinéraires (copie GPS en 1 clic), tourisme en Mayenne, parcours rando/vélo & manuel de la maison (sans mot de passe Wi-Fi public)
+- `contact.html` — Formulaire de demande avec calcul automatique des nuits (prêt pour Formspree avec repli `mailto:`) + WhatsApp, téléphone, email, Airbnb
 
-## Fonctionnalités
+## Fonctionnalités UX & Animations
 
-- Sélecteur bilingue **FR / EN** mémorisé (`localStorage` + support `?lang=en`)
-- Design responsive mobile & desktop, sans framework ni build step
-- Lightbox photo native au clic
-- SEO (`meta` Open Graph, `LodgingBusiness` JSON-LD, `sitemap.xml`, `robots.txt`)
-
-## Personnalisation rapide
-
-1. **Vos photos haute résolution** : remplacez les visuels dans `assets/images/` (`salon.svg`, `cuisine.svg`, `chambre-a.svg`, `chambre-b.svg`, `chambre-c.svg`, `exterieur.svg`, `loc-voies-vertes.svg`, `loc-patrimoine.svg`, ou changez le `hero` dans `index.html`) par vos `.jpg`/`.webp` originaux.
-2. **Formulaire de contact direct** : créez un formulaire gratuit sur [Formspree](https://formspree.io) et remplacez `YOUR_FORM_ID` dans `contact.html`. (En attendant, le formulaire ouvre automatiquement un email pré-rempli vers `contact@heliniere.fr`.)
-3. **Domaine personnalisé `heliniere.fr`** : ajoutez un fichier `CNAME` contenant `www.heliniere.fr` (ou `heliniere.fr`), puis configurez les enregistrements DNS chez votre registrar.
+- Révélations progressives au défilement (`IntersectionObserver` + stagger, respect strict de `prefers-reduced-motion`)
+- Barre de progression de lecture ultra-fine, en-tête adaptatif au scroll et bouton retour en haut
+- Lightbox plein écran multi-photos (flèches `←` / `→`, clavier, compteur)
+- Filtres de catégories sur `espaces.html`
+- Sélecteur bilingue **FR / EN** avec transition douce (`localStorage` + `?lang=en`)
+- 100 % photographies réelles optimisées en JPEG local dans `assets/images/`

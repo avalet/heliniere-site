@@ -7,6 +7,7 @@
   <meta name="description" content="Gîte rural de charme à Villiers-Charlemagne en Mayenne. Jusqu'à 13–15 voyageurs, jardin, étang, chemin de halage de la Mayenne à pied. Réservez en direct.">
   <meta property="og:title" content="La Hélinière — Gîte de charme en Mayenne">
   <meta property="og:description" content="Maison de pierre et nature préservée à Villiers-Charlemagne (53170). Séjours en famille, entre amis ou au calme, à deux pas de la rivière Mayenne.">
+  <meta property="og:image" content="https://avalet.github.io/heliniere-site/assets/images/hero.jpg">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://heliniere.fr/">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
@@ -20,6 +21,7 @@
     "@type": "LodgingBusiness",
     "name": "La Hélinière",
     "url": "https://heliniere.fr/",
+    "image": "https://avalet.github.io/heliniere-site/assets/images/hero.jpg",
     "telephone": "+33608044133",
     "email": "contact@heliniere.fr",
     "address": {
@@ -61,7 +63,7 @@
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="index.html">
-        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="44" height="44">
+        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="46" height="46">
         <span class="brand__text">
           <span class="brand__name">La Hélinière</span>
           <span class="brand__sub" data-fr="Gîte en Mayenne" data-en="Countryside Gîte · Mayenne">Gîte en Mayenne</span>
@@ -88,35 +90,39 @@
   <main id="main-content">
     <!-- Editorial Hero -->
     <section class="hero">
-      <img class="hero__bg" src="assets/images/loc-mayenne.jpg" alt="Paysage naturel et rivière Mayenne près de La Hélinière">
+      <img class="hero__bg" src="assets/images/hero.jpg" alt="Façade en pierre, pelouse arborée et grange couverte du gîte La Hélinière">
       <div class="hero__scrim"></div>
       <div class="container hero__content">
-        <span class="eyebrow hero__eyebrow" data-fr="Villiers-Charlemagne · Mayenne" data-en="Villiers-Charlemagne · Mayenne, France">Villiers-Charlemagne · Mayenne</span>
-        <h1 data-fr="Une parenthèse de calme au cœur de la campagne mayennaise" data-en="A peaceful stone retreat in the heart of rural Mayenne">Une parenthèse de calme au cœur de la campagne mayennaise</h1>
-        <p class="hero__lead" data-fr="Bienvenue à La Hélinière : un gîte chaleureux de caractère, entouré de prairies, d'un étang et des sentiers de la rivière Mayenne, idéal pour vos séjours en famille, entre amis ou au vert." data-en="Welcome to La Hélinière: a warm character gîte surrounded by meadows, a pond, and the Mayenne river towpath—ideal for family gatherings, friends, or quiet countryside getaways.">Bienvenue à La Hélinière : un gîte chaleureux de caractère, entouré de prairies, d'un étang et des sentiers de la rivière Mayenne, idéal pour vos séjours en famille, entre amis ou au vert.</p>
-        <div class="btn-group">
+        <span class="eyebrow hero__eyebrow hero-enter" data-fr="Villiers-Charlemagne · Mayenne" data-en="Villiers-Charlemagne · Mayenne, France">Villiers-Charlemagne · Mayenne</span>
+        <h1 class="hero-enter" data-fr="Une parenthèse de calme au cœur de la campagne mayennaise" data-en="A peaceful stone retreat in the heart of rural Mayenne">Une parenthèse de calme au cœur de la campagne mayennaise</h1>
+        <p class="hero__lead hero-enter" data-fr="Bienvenue à La Hélinière : un gîte chaleureux de caractère, entouré de prairies, d'un étang et des sentiers de la rivière Mayenne, idéal pour vos séjours en famille, entre amis ou au vert." data-en="Welcome to La Hélinière: a warm character gîte surrounded by meadows, a pond, and the Mayenne river towpath—ideal for family gatherings, friends, or quiet countryside getaways.">Bienvenue à La Hélinière : un gîte chaleureux de caractère, entouré de prairies, d'un étang et des sentiers de la rivière Mayenne, idéal pour vos séjours en famille, entre amis ou au vert.</p>
+        <div class="btn-group hero-enter">
           <a class="btn btn--primary" href="reserver.html" data-fr="Voir les disponibilités" data-en="Check Availability">Voir les disponibilités</a>
           <a class="btn btn--ghost-light" href="espaces.html" data-fr="Visiter les espaces" data-en="Explore the Gîte">Visiter les espaces</a>
         </div>
+      </div>
+      <div class="hero__scroll" aria-hidden="true">
+        <span data-fr="Découvrir" data-en="Scroll">Découvrir</span>
+        <span class="hero__scroll-line"></span>
       </div>
     </section>
 
     <!-- Key Facts Strip -->
     <section class="facts-strip" aria-label="Points clés">
-      <div class="container facts-strip__grid">
-        <div class="fact-item">
+      <div class="container facts-strip__grid" data-stagger>
+        <div class="fact-item" data-reveal>
           <span class="fact-item__value" data-fr="Jusqu'à 13–15" data-en="Up to 13–15">Jusqu'à 13–15</span>
           <span class="fact-item__label" data-fr="Voyageurs (4 à 6 chambres)" data-en="Guests (4 to 6 bedrooms)">Voyageurs (4 à 6 chambres)</span>
         </div>
-        <div class="fact-item">
+        <div class="fact-item" data-reveal>
           <span class="fact-item__value" data-fr="Dès 50 € / nuit" data-en="From €50 / night">Dès 50 € / nuit</span>
           <span class="fact-item__label" data-fr="Chambre double ou gîte entier" data-en="Double room or whole house">Chambre double ou gîte entier</span>
         </div>
-        <div class="fact-item">
-          <span class="fact-item__value" data-fr="< 10 min à pied" data-en="< 10 min walk">< 10 min à pied</span>
+        <div class="fact-item" data-reveal>
+          <span class="fact-item__value" data-fr="< 10 min à pied" data-en="< 10 min walk">&lt; 10 min à pied</span>
           <span class="fact-item__label" data-fr="Rivière Mayenne &amp; halage" data-en="Mayenne river &amp; towpath">Rivière Mayenne &amp; halage</span>
         </div>
-        <div class="fact-item">
+        <div class="fact-item" data-reveal>
           <span class="fact-item__value" data-fr="Fibre &amp; Parking" data-en="Fiber Wi-Fi &amp; Parking">Fibre &amp; Parking</span>
           <span class="fact-item__label" data-fr="Abri couvert sous grange" data-en="Free covered barn parking">Abri couvert sous grange</span>
         </div>
@@ -126,17 +132,18 @@
     <!-- Welcome Story -->
     <section class="section">
       <div class="container split">
-        <div class="split__media">
-          <div class="editorial-frame" data-lightbox data-caption="La Hélinière — Intérieur chaleureux">
-            <img src="assets/images/chambre-d.jpg" alt="Chambre lumineuse avec poutres apparentes à La Hélinière">
+        <div class="split__media" data-reveal>
+          <div class="editorial-frame" data-lightbox data-caption="Salle à manger chaleureuse, tomettes anciennes et escalier en pierre" data-caption-en="Warm dining room, terracotta tiles, exposed oak beams and stone staircase">
+            <img src="assets/images/welcome.jpg" alt="Salle à manger avec poutres apparentes, tomettes et mur en pierre à La Hélinière" loading="lazy">
+            <span class="editorial-frame__badge" data-fr="Pierres &amp; poutres d'origine" data-en="Original stonework &amp; oak beams">Pierres &amp; poutres d'origine</span>
           </div>
         </div>
-        <div class="split__content">
+        <div class="split__content" data-reveal>
           <span class="eyebrow" data-fr="Bienvenue" data-en="Welcome">Bienvenue</span>
           <h2 data-fr="Un lieu authentique pour ralentir et se retrouver" data-en="An authentic place to slow down and reconnect">Un lieu authentique pour ralentir et se retrouver</h2>
-          <p data-fr="Nichée au bout d'une allée bordée d'arbres à Villiers-Charlemagne, La Hélinière mêle pierres anciennes, grands volumes lumineux et sérénité champêtre. Que vous veniez pour un week-end en tribu, des vacances au calme ou une étape sur la Vélo Francette, la maison s'adapte à votre rythme." data-en="Tucked at the end of a tree-lined lane in Villiers-Charlemagne, La Hélinière blends historic stonework, generous light-filled rooms, and countryside calm. Whether you are planning a family reunion, a quiet break, or a stop along the Vélo Francette, the house adapts to your stay.">Nichée au bout d'une allée bordée d'arbres à Villiers-Charlemagne, La Hélinière mêle pierres anciennes, grands volumes lumineux et sérénité champêtre. Que vous veniez pour un week-end en tribu, des vacances au calme ou une étape sur la Vélo Francette, la maison s'adapte à votre rythme.</p>
-          <p data-fr="Au réveil, profitez des balades matinales au bord de l'étang, observez la faune locale et partagez de longues tablées autour de la cheminée ou du barbecue dans le jardin." data-en="Wake up to morning strolls by the pond, spot local wildlife, and gather around the fireplace or garden barbecue for unhurried meals together.">Au réveil, profitez des balades matinales au bord de l'étang, observez la faune locale et partagez de longues tablées autour de la cheminée ou du barbecue dans le jardin.</p>
-          <div class="btn-group" style="margin-top: 1.5rem;">
+          <p data-fr="Nichée au bout d'une allée bordée d'arbres à Villiers-Charlemagne, La Hélinière mêle pierres anciennes, tomettes chaleureuses, grands volumes lumineux et sérénité champêtre. Que vous veniez pour un week-end en tribu, des vacances au calme ou une étape sur la Vélo Francette, la maison s'adapte à votre rythme." data-en="Tucked at the end of a tree-lined lane in Villiers-Charlemagne, La Hélinière blends historic stonework, warm terracotta floors, generous light-filled rooms, and countryside calm. Whether you are planning a family reunion, a quiet break, or a stop along the Vélo Francette, the house adapts to your stay.">Nichée au bout d'une allée bordée d'arbres à Villiers-Charlemagne, La Hélinière mêle pierres anciennes, tomettes chaleureuses, grands volumes lumineux et sérénité champêtre. Que vous veniez pour un week-end en tribu, des vacances au calme ou une étape sur la Vélo Francette, la maison s'adapte à votre rythme.</p>
+          <p data-fr="Au réveil, profitez des balades matinales au bord de l'étang, observez le héron et la faune locale, puis partagez de longues tablées autour de la cheminée ou du barbecue dans le jardin." data-en="Wake up to morning strolls by the pond, spot herons and local wildlife, then gather around the stone fireplace or garden barbecue for unhurried meals together.">Au réveil, profitez des balades matinales au bord de l'étang, observez le héron et la faune locale, puis partagez de longues tablées autour de la cheminée ou du barbecue dans le jardin.</p>
+          <div class="btn-group" style="margin-top: 1.65rem;">
             <a class="btn btn--outline" href="espaces.html" data-fr="Découvrir les chambres" data-en="See Rooms &amp; Amenities">Découvrir les chambres</a>
             <a class="btn btn--primary" href="contact.html" data-fr="Contacter l'hôte" data-en="Contact Host">Contacter l'hôte</a>
           </div>
@@ -144,18 +151,78 @@
       </div>
     </section>
 
+    <!-- Editorial Photo Mosaic -->
+    <section class="section section--white">
+      <div class="container">
+        <div class="section-header" data-reveal>
+          <span class="eyebrow" data-fr="Esprit des lieux" data-en="Atmosphere">Esprit des lieux</span>
+          <h2 data-fr="Quelques instants à La Hélinière" data-en="Moments around La Hélinière">Quelques instants à La Hélinière</h2>
+          <p data-fr="Cliquez sur n'importe quelle photo pour lancer la galerie plein écran." data-en="Click any photograph to open the full-screen gallery.">Cliquez sur n'importe quelle photo pour lancer la galerie plein écran.</p>
+        </div>
+
+        <div class="mosaic" data-stagger>
+          <div class="mosaic__item mosaic__item--lg" data-reveal data-lightbox data-caption="Le grand salon autour de la cheminée en pierre" data-caption-en="The main living room around the stone fireplace">
+            <img src="assets/images/salon.jpg" alt="Salon avec grande cheminée en pierre, canapés et poutres" loading="lazy">
+            <div class="mosaic__caption">
+              <span data-fr="Le grand salon &amp; sa cheminée" data-en="Living room &amp; stone fireplace">Le grand salon &amp; sa cheminée</span>
+              <span class="mosaic__zoom" data-fr="Agrandir +" data-en="Zoom +">Agrandir +</span>
+            </div>
+          </div>
+
+          <div class="mosaic__item mosaic__item--md" data-reveal data-lightbox data-caption="La cour gravillonnée au crépuscule" data-caption-en="The gravel courtyard at dusk">
+            <img src="assets/images/exterieur-2cv.jpg" alt="Cour de La Hélinière au soleil couchant avec 2CV" loading="lazy">
+            <div class="mosaic__caption">
+              <span data-fr="Cour &amp; charme d'antan" data-en="Courtyard at dusk">Cour &amp; charme d'antan</span>
+              <span class="mosaic__zoom" data-fr="Agrandir +" data-en="Zoom +">Agrandir +</span>
+            </div>
+          </div>
+
+          <div class="mosaic__item mosaic__item--md" data-reveal data-lightbox data-caption="L'étang privé et ses visiteurs matinaux" data-caption-en="The private pond and morning wildlife">
+            <img src="assets/images/exterieur-etang.jpg" alt="Héron survolant l'étang privé de La Hélinière" loading="lazy">
+            <div class="mosaic__caption">
+              <span data-fr="L'étang &amp; la faune" data-en="Private pond &amp; wildlife">L'étang &amp; la faune</span>
+              <span class="mosaic__zoom" data-fr="Agrandir +" data-en="Zoom +">Agrandir +</span>
+            </div>
+          </div>
+
+          <div class="mosaic__item mosaic__item--sm" data-reveal data-lightbox data-caption="Allée fleurie et jardin arboré" data-caption-en="Flower-lined gravel path and garden">
+            <img src="assets/images/exterieur-jardin.jpg" alt="Jardin arboré, iris, rosiers et toiture en ardoise" loading="lazy">
+            <div class="mosaic__caption">
+              <span data-fr="Le jardin fleuri" data-en="The garden path">Le jardin fleuri</span>
+              <span class="mosaic__zoom" data-fr="Agrandir +" data-en="Zoom +">Agrandir +</span>
+            </div>
+          </div>
+
+          <div class="mosaic__item mosaic__item--wide" data-reveal data-lightbox data-caption="Cuisine équipée, table conviviale et arche en pierre" data-caption-en="Equipped kitchen, breakfast table and stone archway">
+            <img src="assets/images/cuisine-2.jpg" alt="Cuisine avec coin repas et arche en pierre" loading="lazy">
+            <div class="mosaic__caption">
+              <span data-fr="Cuisine &amp; coin repas" data-en="Kitchen &amp; breakfast nook">Cuisine &amp; coin repas</span>
+              <span class="mosaic__zoom" data-fr="Agrandir +" data-en="Zoom +">Agrandir +</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 2rem;">
+          <a class="arrow-link" href="espaces.html">
+            <span data-fr="Voir toutes les chambres et photos" data-en="Explore all bedrooms &amp; spaces">Voir toutes les chambres et photos</span>
+            <span class="arrow-link__icon" aria-hidden="true">→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
     <!-- Location Highlights -->
     <section class="section section--alt">
       <div class="container">
-        <div class="section-header section-header--center">
+        <div class="section-header section-header--center" data-reveal>
           <span class="eyebrow" data-fr="Une localisation idéale" data-en="An Ideal Location">Une localisation idéale</span>
           <h2 data-fr="Entre rivière, voies vertes et patrimoine" data-en="Rivers, greenways, and heritage at your doorstep">Entre rivière, voies vertes et patrimoine</h2>
           <p data-fr="À 15 minutes de Château-Gontier et 30 minutes de Laval, partez à pied ou à vélo directement depuis le gîte." data-en="Just 15 minutes from Château-Gontier and 30 minutes from Laval, with walking and cycling trails right from the doorstep.">À 15 minutes de Château-Gontier et 30 minutes de Laval, partez à pied ou à vélo directement depuis le gîte.</p>
         </div>
 
-        <div class="grid-3">
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="La rivière Mayenne et son chemin de halage">
+        <div class="grid-3" data-stagger>
+          <article class="card" data-reveal>
+            <div class="card__media" data-lightbox data-caption="La rivière Mayenne et son chemin de halage" data-caption-en="The Mayenne River and its riverside towpath">
               <img src="assets/images/loc-mayenne.jpg" alt="La rivière Mayenne et le chemin de halage" loading="lazy">
             </div>
             <div class="card__body">
@@ -165,9 +232,9 @@
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Voies vertes et boucles vélo en Mayenne">
-              <img src="assets/images/loc-voies-vertes.svg" alt="Voies vertes et boucles cyclables en Mayenne" loading="lazy">
+          <article class="card" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Voies vertes et petites routes champêtres" data-caption-en="Greenways and quiet country lanes">
+              <img src="assets/images/loc-voies-vertes.jpg" alt="Petites routes et campagne vallonnée en Mayenne" loading="lazy">
             </div>
             <div class="card__body">
               <span class="card__tag" data-fr="Rando &amp; Vélo" data-en="Hike &amp; Bike">Rando &amp; Vélo</span>
@@ -176,9 +243,9 @@
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Patrimoine et découvertes autour de La Hélinière">
-              <img src="assets/images/loc-patrimoine.svg" alt="Patrimoine alentour en Mayenne" loading="lazy">
+          <article class="card" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Patrimoine historique et villages de caractère" data-caption-en="Historic heritage and charming towns nearby">
+              <img src="assets/images/loc-patrimoine.jpg" alt="Architecture gothique et patrimoine historique de la région" loading="lazy">
             </div>
             <div class="card__body">
               <span class="card__tag card__tag--terracotta" data-fr="Découvertes" data-en="Heritage">Découvertes</span>
@@ -188,7 +255,7 @@
           </article>
         </div>
 
-        <div style="text-align: center; margin-top: 2.25rem;">
+        <div style="text-align: center; margin-top: 2.5rem;" data-reveal>
           <a class="btn btn--outline" href="infos.html#tourisme" data-fr="Explorer les idées de sorties" data-en="Explore Local Guide">Explorer les idées de sorties</a>
         </div>
       </div>
@@ -197,7 +264,7 @@
     <!-- Video & Map Preview -->
     <section class="section">
       <div class="container grid-2" style="align-items: start;">
-        <div>
+        <div data-reveal>
           <span class="eyebrow" data-fr="Visite vidéo" data-en="Video Tour">Visite vidéo</span>
           <h2 data-fr="Découvrez l'atmosphère en images" data-en="Experience the atmosphere">Découvrez l'atmosphère en images</h2>
           <p data-fr="Un aperçu en vidéo de la maison, du jardin et du cadre naturel qui entoure La Hélinière." data-en="A quick video tour of the house, garden, and peaceful natural setting around La Hélinière.">Un aperçu en vidéo de la maison, du jardin et du cadre naturel qui entoure La Hélinière.</p>
@@ -212,20 +279,23 @@
           </div>
         </div>
 
-        <div>
+        <div data-reveal>
           <span class="eyebrow" data-fr="Accès" data-en="Location">Accès</span>
           <h2 data-fr="Où nous trouver" data-en="Where to find us">Où nous trouver</h2>
           <p data-fr="1, La Hélinière, 53170 Villiers-Charlemagne (GPS : 47.910503, -0.676007). Voir nos indications d'arrivée détaillées." data-en="1, La Hélinière, 53170 Villiers-Charlemagne (GPS: 47.910503, -0.676007). Check our detailed arrival tips.">1, La Hélinière, 53170 Villiers-Charlemagne (GPS : 47.910503, -0.676007). Voir nos indications d'arrivée détaillées.</p>
           <div class="embed-frame embed-frame--map" style="margin-top: 1.25rem; height: 340px;">
             <iframe
-              src="https://maps-api-ssl.google.com/maps?hl=fr&ll=47.910732,-0.675155&output=embed&q=47.910732,-0.675155&z=14"
+              src="https://maps.google.com/maps?q=47.910503,-0.676007&z=14&hl=fr&output=embed"
               title="Carte Google Maps de La Hélinière"
               loading="lazy"
               referrerpolicy="no-referrer-when-downgrade">
             </iframe>
           </div>
-          <p style="margin-top: 0.9rem;">
-            <a href="infos.html#localisation" data-fr="→ Itinéraires &amp; conseil important d'arrivée" data-en="→ Directions &amp; important arrival tip">→ Itinéraires &amp; conseil important d'arrivée</a>
+          <p style="margin-top: 1rem;">
+            <a class="arrow-link" href="infos.html#localisation">
+              <span data-fr="Itinéraires &amp; conseil important d'arrivée" data-en="Directions &amp; important arrival tip">Itinéraires &amp; conseil important d'arrivée</span>
+              <span class="arrow-link__icon" aria-hidden="true">→</span>
+            </a>
           </p>
         </div>
       </div>
@@ -233,11 +303,11 @@
 
     <!-- Closing CTA Banner -->
     <section class="section section--alt">
-      <div class="container" style="text-align: center; max-width: 720px;">
+      <div class="container" style="text-align: center; max-width: 720px;" data-reveal>
         <span class="eyebrow" data-fr="Prêt pour votre séjour ?" data-en="Ready for your stay?">Prêt pour votre séjour ?</span>
         <h2 data-fr="Réservez en direct ou posez-nous vos questions" data-en="Book directly or get in touch">Réservez en direct ou posez-nous vos questions</h2>
         <p data-fr="Consultez le calendrier des disponibilités en ligne ou contactez-nous directement par téléphone, WhatsApp ou formulaire." data-en="Browse our live availability calendar or reach out directly by phone, WhatsApp, or our inquiry form.">Consultez le calendrier des disponibilités en ligne ou contactez-nous directement par téléphone, WhatsApp ou formulaire.</p>
-        <div class="btn-group" style="justify-content: center; margin-top: 1.75rem;">
+        <div class="btn-group" style="justify-content: center; margin-top: 1.85rem;">
           <a class="btn btn--primary" href="reserver.html" data-fr="Calendrier &amp; Tarifs" data-en="Calendar &amp; Rates">Calendrier &amp; Tarifs</a>
           <a class="btn btn--outline" href="https://api.whatsapp.com/send?phone=33608044133&text=Bonjour%2C%20je%20souhaite%20des%20informations%20sur%20La%20H%C3%A9lini%C3%A8re." target="_blank" rel="noopener" data-fr="Écrire sur WhatsApp" data-en="Message on WhatsApp">Écrire sur WhatsApp</a>
         </div>

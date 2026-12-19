@@ -31,7 +31,7 @@
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="index.html">
-        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="44" height="44">
+        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="46" height="46">
         <span class="brand__text">
           <span class="brand__name">La Hélinière</span>
           <span class="brand__sub" data-fr="Gîte en Mayenne" data-en="Countryside Gîte · Mayenne">Gîte en Mayenne</span>
@@ -54,22 +54,22 @@
   <main id="main-content">
     <section class="page-hero">
       <div class="container page-hero__inner">
-        <span class="eyebrow" data-fr="Réservation directe" data-en="Direct Booking">Réservation directe</span>
-        <h1 data-fr="Disponibilités, tarifs &amp; conditions" data-en="Availability, rates &amp; house rules">Disponibilités, tarifs &amp; conditions</h1>
-        <p data-fr="Vérifiez vos dates sur le calendrier ci-dessous puis réservez en direct sans frais de plateforme, ou simulez un tarif sur notre annonce Airbnb." data-en="Check your dates on the live calendar below and book directly with no platform fees, or preview seasonal pricing on our Airbnb listing.">Vérifiez vos dates sur le calendrier ci-dessous puis réservez en direct sans frais de plateforme, ou simulez un tarif sur notre annonce Airbnb.</p>
+        <span class="eyebrow hero-enter" data-fr="Réservation directe" data-en="Direct Booking">Réservation directe</span>
+        <h1 class="hero-enter" data-fr="Disponibilités, tarifs &amp; conditions" data-en="Availability, rates &amp; house rules">Disponibilités, tarifs &amp; conditions</h1>
+        <p class="hero-enter" data-fr="Vérifiez vos dates sur le calendrier ci-dessous puis réservez en direct sans frais de plateforme, ou simulez un tarif sur notre annonce Airbnb." data-en="Check your dates on the live calendar below and book directly with no platform fees, or preview seasonal pricing on our Airbnb listing.">Vérifiez vos dates sur le calendrier ci-dessous puis réservez en direct sans frais de plateforme, ou simulez un tarif sur notre annonce Airbnb.</p>
       </div>
     </section>
 
     <!-- Availability Calendar -->
     <section class="section" id="calendrier">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Calendrier en direct" data-en="Live Calendar">Calendrier en direct</span>
           <h2 data-fr="Vérifier les disponibilités" data-en="Check availability">Vérifier les disponibilités</h2>
           <p data-fr="Les dates grisées ou occupées ne sont pas disponibles. Pour bloquer un séjour, contactez-nous directement par téléphone, WhatsApp ou via le formulaire." data-en="Shaded or marked dates are unavailable. To book your dates, contact us directly by phone, WhatsApp, or our inquiry form.">Les dates grisées ou occupées ne sont pas disponibles. Pour bloquer un séjour, contactez-nous directement par téléphone, WhatsApp ou via le formulaire.</p>
         </div>
 
-        <div class="embed-frame embed-frame--calendar">
+        <div class="embed-frame embed-frame--calendar" data-reveal>
           <iframe
             src="https://www.google.com/calendar/embed?color=%23cabdbf&embed_style=WyJhdDplbWI6c3QiLCIjZTBlMGUwIiwiI2VkZWRlZCIsIiM0MTg0ZjMiLCJyb2JvdG8iLCIjNjM2MzYzIiw1MDAsIiNmZmYiXQo&eopt=0&mode=month&showCalendars=1&showPrint=0&showTitle=0&showTz=0&src=n1p5qk3f2tgjvif77bcuobtnha1idonh@import.calendar.google.com"
             title="Calendrier des disponibilités de La Hélinière"
@@ -77,7 +77,7 @@
           </iframe>
         </div>
 
-        <div class="btn-group" style="margin-top: 1.75rem;">
+        <div class="btn-group" style="margin-top: 1.85rem;" data-reveal>
           <a class="btn btn--primary" href="contact.html" data-fr="Envoyer une demande de réservation" data-en="Send a Booking Inquiry">Envoyer une demande de réservation</a>
           <a class="btn btn--outline" href="https://api.whatsapp.com/send?phone=33608044133&text=Bonjour%2C%20je%20souhaite%20v%C3%A9rifier%20la%20disponibilit%C3%A9%20%C3%A0%20La%20H%C3%A9lini%C3%A8re." target="_blank" rel="noopener">WhatsApp</a>
           <a class="btn btn--outline" href="tel:+33608044133">06 08 04 41 33</a>
@@ -89,13 +89,13 @@
     <!-- Pricing & Options -->
     <section class="section section--alt" id="prix">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Tarifs indicatifs" data-en="Pricing">Tarifs indicatifs</span>
           <h2 data-fr="Des formules souples, à la chambre ou au gîte entier" data-en="Flexible rates for couples or full-house stays">Des formules souples, à la chambre ou au gîte entier</h2>
         </div>
 
-        <div class="grid-2">
-          <div class="price-card price-card--highlight">
+        <div class="grid-2" data-stagger>
+          <div class="price-card price-card--highlight" data-reveal>
             <span class="card__tag card__tag--terracotta" data-fr="Tarif de base" data-en="Base Rate">Tarif de base</span>
             <h3 data-fr="Séjour à La Hélinière" data-en="Stay at La Hélinière">Séjour à La Hélinière</h3>
             <div class="price-amount" data-fr="Dès 50 €" data-en="From €50">Dès 50 €</div>
@@ -107,7 +107,7 @@
             </ul>
           </div>
 
-          <div class="price-card">
+          <div class="price-card" data-reveal>
             <span class="card__tag" data-fr="Options &amp; Services" data-en="Options &amp; Extras">Options &amp; Services</span>
             <h3 data-fr="Services sur demande" data-en="Optional extras">Services sur demande</h3>
             <ul class="clean-list" style="margin-top: 1rem;">
@@ -125,18 +125,18 @@
     <!-- House Rules -->
     <section class="section" id="regles">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Bien vivre ensemble" data-en="House Rules">Bien vivre ensemble</span>
           <h2 data-fr="Règles de la maison" data-en="Key house rules">Règles de la maison</h2>
         </div>
 
-        <div class="grid-2">
-          <ul class="clean-list">
+        <div class="grid-2" data-stagger>
+          <ul class="clean-list" data-reveal>
             <li data-fr="Arrivée (check-in) : à partir de 17h00, avec accueil en personne." data-en="Check-in: from 5:00 PM, with an in-person welcome.">Arrivée (check-in) : à partir de 17h00, avec accueil en personne.</li>
             <li data-fr="Départ (check-out) : avant 12h00." data-en="Check-out: before 12:00 PM (noon).">Départ (check-out) : avant 12h00.</li>
             <li data-fr="Chauffage actif du 15 octobre au 15 avril." data-en="Heating operates from October 15 to April 15.">Chauffage actif du 15 octobre au 15 avril.</li>
           </ul>
-          <ul class="clean-list">
+          <ul class="clean-list" data-reveal>
             <li data-fr="Logement strictement non-fumeur à l'intérieur." data-en="Strictly non-smoking indoors.">Logement strictement non-fumeur à l'intérieur.</li>
             <li data-fr="Animaux : 1 animal accepté maximum." data-en="Pets: maximum 1 pet allowed.">Animaux : 1 animal accepté maximum.</li>
             <li data-fr="Événements et réceptions : uniquement sur accord préalable." data-en="Events and gatherings: only with prior approval.">Événements et réceptions : uniquement sur accord préalable.</li>

@@ -31,7 +31,7 @@
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="index.html">
-        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="44" height="44">
+        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="46" height="46">
         <span class="brand__text">
           <span class="brand__name">La Hélinière</span>
           <span class="brand__sub" data-fr="Gîte en Mayenne" data-en="Countryside Gîte · Mayenne">Gîte en Mayenne</span>
@@ -54,16 +54,16 @@
   <main id="main-content">
     <section class="page-hero">
       <div class="container page-hero__inner">
-        <span class="eyebrow" data-fr="Échanger avec l'hôte" data-en="Get in Touch">Échanger avec l'hôte</span>
-        <h1 data-fr="Contact &amp; demande de séjour" data-en="Contact &amp; booking inquiry">Contact &amp; demande de séjour</h1>
-        <p data-fr="Une question sur les dates, le nombre de chambres ou un événement familial ? Utilisez le formulaire ci-dessous ou contactez-nous directement." data-en="Have a question about dates, bedrooms, or a family gathering? Use the form below or reach us directly.">Une question sur les dates, le nombre de chambres ou un événement familial ? Utilisez le formulaire ci-dessous ou contactez-nous directement.</p>
+        <span class="eyebrow hero-enter" data-fr="Échanger avec l'hôte" data-en="Get in Touch">Échanger avec l'hôte</span>
+        <h1 class="hero-enter" data-fr="Contact &amp; demande de séjour" data-en="Contact &amp; booking inquiry">Contact &amp; demande de séjour</h1>
+        <p class="hero-enter" data-fr="Une question sur les dates, le nombre de chambres ou un événement familial ? Utilisez le formulaire ci-dessous ou contactez-nous directement." data-en="Have a question about dates, bedrooms, or a family gathering? Use the form below or reach us directly.">Une question sur les dates, le nombre de chambres ou un événement familial ? Utilisez le formulaire ci-dessous ou contactez-nous directement.</p>
       </div>
     </section>
 
     <section class="section">
       <div class="container split" style="align-items: start;">
         <!-- Static Inquiry Form (Formspree-ready with automatic mailto fallback) -->
-        <div class="form-card">
+        <div class="form-card" data-reveal>
           <h2 data-fr="Envoyer un message" data-en="Send a message">Envoyer un message</h2>
           <p style="margin-bottom: 1.5rem;" data-fr="Indiquez vos dates souhaitées et le nombre de voyageurs pour recevoir une réponse rapide." data-en="Share your preferred dates and number of guests for a quick reply.">Indiquez vos dates souhaitées et le nombre de voyageurs pour recevoir une réponse rapide.</p>
 
@@ -107,6 +107,10 @@
               </div>
 
               <div class="form-field form-field--full">
+                <span class="nights-badge" data-nights-badge aria-live="polite"></span>
+              </div>
+
+              <div class="form-field form-field--full">
                 <label for="message" data-fr="Votre message *" data-en="Your message *">Votre message *</label>
                 <textarea id="message" name="message" rows="5" required data-fr-placeholder="Précisez vos questions, besoins en chambres ou options souhaitées..." data-en-placeholder="Tell us about your stay, room preferences, or any questions..." placeholder="Précisez vos questions, besoins en chambres ou options souhaitées..."></textarea>
               </div>
@@ -121,8 +125,8 @@
         </div>
 
         <!-- Direct Contact Channels -->
-        <div style="display: grid; gap: 1.25rem;">
-          <div class="price-card">
+        <div style="display: grid; gap: 1.25rem;" data-stagger>
+          <div class="price-card" data-reveal>
             <span class="card__tag card__tag--terracotta" data-fr="Réponse rapide" data-en="Fastest">Réponse rapide</span>
             <h3>WhatsApp</h3>
             <p data-fr="Idéal pour vérifier une disponibilité ou poser une question rapide avant votre séjour." data-en="Best for quick availability checks or questions before your stay.">Idéal pour vérifier une disponibilité ou poser une question rapide avant votre séjour.</p>
@@ -131,7 +135,7 @@
             </div>
           </div>
 
-          <div class="price-card">
+          <div class="price-card" data-reveal>
             <h3 data-fr="Téléphone &amp; Email" data-en="Phone &amp; Email">Téléphone &amp; Email</h3>
             <ul class="clean-list">
               <li><strong data-fr="Téléphone :" data-en="Phone:">Téléphone :</strong> <a href="tel:+33608044133">06 08 04 41 33</a></li>
@@ -140,7 +144,7 @@
             </ul>
           </div>
 
-          <div class="price-card">
+          <div class="price-card" data-reveal>
             <h3>Airbnb</h3>
             <p data-fr="Vous préférez consulter nos avis ou réserver via une plateforme ? Retrouvez notre annonce officielle." data-en="Prefer to browse reviews or book through a platform? Visit our official listing.">Vous préférez consulter nos avis ou réserver via une plateforme ? Retrouvez notre annonce officielle.</p>
             <div style="margin-top: 1rem;">

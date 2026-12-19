@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-fr="Chambres &amp; Espaces — La Hélinière" data-en="Rooms &amp; Spaces — La Hélinière">Chambres &amp; Espaces — La Hélinière</title>
-  <meta name="description" content="Découvrez les chambres (A à D), le salon avec cheminée, la cuisine équipée, la salle de bain, le jardin et les équipements du gîte La Hélinière.">
+  <meta name="description" content="Découvrez les chambres (A à D), le salon avec cheminée, la cuisine équipée, la salle de bain, le jardin, l'étang et les équipements du gîte La Hélinière.">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +31,7 @@
   <header class="site-header">
     <div class="container site-header__inner">
       <a class="brand" href="index.html">
-        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="44" height="44">
+        <img class="brand__logo" src="assets/images/logo.svg" alt="Logo La Hélinière" width="46" height="46">
         <span class="brand__text">
           <span class="brand__name">La Hélinière</span>
           <span class="brand__sub" data-fr="Gîte en Mayenne" data-en="Countryside Gîte · Mayenne">Gîte en Mayenne</span>
@@ -54,91 +54,110 @@
   <main id="main-content">
     <section class="page-hero">
       <div class="container page-hero__inner">
-        <span class="eyebrow" data-fr="Visite du gîte" data-en="Tour the House">Visite du gîte</span>
-        <h1 data-fr="Chambres, pièces de vie &amp; extérieurs" data-en="Bedrooms, living spaces &amp; grounds">Chambres, pièces de vie &amp; extérieurs</h1>
-        <p data-fr="Pensée pour accueillir aussi bien un couple qu'un grand groupe (jusqu'à 13 voyageurs, ou 15 avec une chambre double supplémentaire sur demande), la maison offre des volumes généreux et un vaste jardin." data-en="Designed to welcome couples as comfortably as large groups (up to 13 guests, or 15 with an optional extra double bedroom), the house offers generous living spaces and a peaceful garden.">Pensée pour accueillir aussi bien un couple qu'un grand groupe (jusqu'à 13 voyageurs, ou 15 avec une chambre double supplémentaire sur demande), la maison offre des volumes généreux et un vaste jardin.</p>
+        <span class="eyebrow hero-enter" data-fr="Visite du gîte" data-en="Tour the House">Visite du gîte</span>
+        <h1 class="hero-enter" data-fr="Chambres, pièces de vie &amp; extérieurs" data-en="Bedrooms, living spaces &amp; grounds">Chambres, pièces de vie &amp; extérieurs</h1>
+        <p class="hero-enter" data-fr="Pensée pour accueillir aussi bien un couple qu'un grand groupe (jusqu'à 13 voyageurs, ou 15 avec une chambre double supplémentaire sur demande), la maison offre des volumes généreux et un vaste jardin arboré." data-en="Designed to welcome couples as comfortably as large groups (up to 13 guests, or 15 with an optional extra double bedroom), the house offers generous living spaces and a lush countryside garden.">Pensée pour accueillir aussi bien un couple qu'un grand groupe (jusqu'à 13 voyageurs, ou 15 avec une chambre double supplémentaire sur demande), la maison offre des volumes généreux et un vaste jardin arboré.</p>
       </div>
     </section>
 
-    <!-- Living Spaces -->
+    <!-- Filterable Spaces Gallery -->
     <section class="section">
       <div class="container">
-        <div class="section-header">
-          <span class="eyebrow" data-fr="Pièces communes" data-en="Living Spaces">Pièces communes</span>
-          <h2 data-fr="Salon convivial &amp; cuisine équipée" data-en="Convivial living room &amp; equipped kitchen">Salon convivial &amp; cuisine équipée</h2>
+        <div class="section-header" data-reveal>
+          <span class="eyebrow" data-fr="Galerie interactive" data-en="Interactive Tour">Galerie interactive</span>
+          <h2 data-fr="Explorez chaque espace en photo" data-en="Explore every space">Explorez chaque espace en photo</h2>
+          <p data-fr="Filtrez par zone ou cliquez sur une photo pour parcourir la galerie plein écran (flèches ← / →)." data-en="Filter by area or click any photo to browse the full-screen gallery (← / → arrows).">Filtrez par zone ou cliquez sur une photo pour parcourir la galerie plein écran (flèches ← / →).</p>
         </div>
 
-        <div class="grid-2">
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Salon — Table 9 personnes, canapés, cheminée et TV">
-              <img src="assets/images/salon.svg" alt="Salon avec grande table et canapés à La Hélinière" loading="lazy">
+        <div class="filter-bar" role="group" aria-label="Filtrer les espaces" data-reveal>
+          <button class="filter-pill is-active" type="button" data-filter="all" aria-pressed="true" data-fr="Tout voir (12)" data-en="Show All (12)">Tout voir (12)</button>
+          <button class="filter-pill" type="button" data-filter="vie" aria-pressed="false" data-fr="Pièces de vie (4)" data-en="Living Spaces (4)">Pièces de vie (4)</button>
+          <button class="filter-pill" type="button" data-filter="chambres" aria-pressed="false" data-fr="Chambres &amp; Bain (5)" data-en="Bedrooms &amp; Bath (5)">Chambres &amp; Bain (5)</button>
+          <button class="filter-pill" type="button" data-filter="exterieur" aria-pressed="false" data-fr="Extérieurs &amp; Jardin (3)" data-en="Garden &amp; Grounds (3)">Extérieurs &amp; Jardin (3)</button>
+        </div>
+
+        <div class="grid-3" data-stagger>
+          <!-- Living Spaces -->
+          <article class="card filter-card" data-category="vie" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Le Salon — Cheminée en pierre, canapés et tomettes anciennes" data-caption-en="Living Room — Stone fireplace, sofas and terracotta tiles">
+              <img src="assets/images/salon.jpg" alt="Salon avec grande cheminée en pierre et canapés à La Hélinière" loading="lazy">
             </div>
             <div class="card__body">
-              <span class="card__tag card__tag--terracotta" data-fr="Espace de vie" data-en="Living Area">Espace de vie</span>
-              <h3 data-fr="Le Salon" data-en="Living &amp; Dining Room">Le Salon</h3>
-              <p data-fr="Grande table de salle à manger (9 chaises), canapés confortables, télévision, jeux de société et cheminée au feu de bois pour vos soirées d'automne et d'hiver." data-en="Large dining table (9 chairs), comfortable sofas, TV, board games, and a wood-burning fireplace for cozy autumn and winter evenings.">Grande table de salle à manger (9 chaises), canapés confortables, télévision, jeux de société et cheminée au feu de bois pour vos soirées d'automne et d'hiver.</p>
+              <span class="card__tag card__tag--terracotta" data-fr="Pièce de vie" data-en="Living Area">Pièce de vie</span>
+              <h3 data-fr="Le Salon &amp; Cheminée" data-en="Living Room &amp; Fireplace">Le Salon &amp; Cheminée</h3>
+              <p data-fr="Canapés confortables, télévision, jeux de société et grande cheminée en pierre pour vos soirées chaleureuses." data-en="Comfortable sofas, TV, board games, and a monumental stone fireplace for cozy evenings.">Canapés confortables, télévision, jeux de société et grande cheminée en pierre pour vos soirées chaleureuses.</p>
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Cuisine équipée pour vos repas en famille ou entre amis">
-              <img src="assets/images/cuisine.svg" alt="Cuisine équipée du gîte La Hélinière" loading="lazy">
+          <article class="card filter-card" data-category="vie" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Salle à manger — Grande table conviviale (9 chaises) et poutres" data-caption-en="Dining Room — Large 9-seat wooden table and exposed oak beams">
+              <img src="assets/images/welcome.jpg" alt="Salle à manger avec grande table en bois et escalier en pierre" loading="lazy">
+            </div>
+            <div class="card__body">
+              <span class="card__tag card__tag--terracotta" data-fr="Pièce de vie" data-en="Living Area">Pièce de vie</span>
+              <h3 data-fr="La Salle à Manger" data-en="Dining Room">La Salle à Manger</h3>
+              <p data-fr="Grande table conviviale (9 chaises), lumière naturelle par les portes-fenêtres et poutres apparentes d'époque." data-en="Large convivial dining table (9 chairs), natural light from French doors, and period oak beams.">Grande table conviviale (9 chaises), lumière naturelle par les portes-fenêtres et poutres apparentes d'époque.</p>
+            </div>
+          </article>
+
+          <article class="card filter-card" data-category="vie" data-reveal>
+            <div class="card__media" data-lightbox data-caption="La Cuisine — Plans ardoise, lave-vaisselle et rangements" data-caption-en="Kitchen — Slate countertops, dishwasher, and full equipment">
+              <img src="assets/images/cuisine.jpg" alt="Cuisine équipée aux façades bleues et plans de travail en ardoise" loading="lazy">
             </div>
             <div class="card__body">
               <span class="card__tag card__tag--terracotta" data-fr="Cuisine" data-en="Kitchen">Cuisine</span>
-              <h3 data-fr="La Cuisine" data-en="Equipped Kitchen">La Cuisine</h3>
-              <p data-fr="Tout le nécessaire pour cuisiner pour un petit ou grand groupe : plaques, four, réfrigérateur, vaisselle complète, ustensiles et cafetière." data-en="Fully equipped to cook for small or large groups: hob, oven, refrigerator, full tableware, cookware, and coffee maker.">Tout le nécessaire pour cuisiner pour un petit ou grand groupe : plaques, four, réfrigérateur, vaisselle complète, ustensiles et cafetière.</p>
+              <h3 data-fr="La Cuisine Équipée" data-en="Equipped Kitchen">La Cuisine Équipée</h3>
+              <p data-fr="Plaques, four encastré, lave-vaisselle, grand évier double, vaisselle complète et ustensiles pour cuisiner en groupe." data-en="Hob, built-in oven, dishwasher, double sink, full tableware, and cookware for group meals.">Plaques, four encastré, lave-vaisselle, grand évier double, vaisselle complète et ustensiles pour cuisiner en groupe.</p>
             </div>
           </article>
-        </div>
-      </div>
-    </section>
 
-    <!-- Bedrooms & Bath -->
-    <section class="section section--alt">
-      <div class="container">
-        <div class="section-header">
-          <span class="eyebrow" data-fr="Nuits au calme" data-en="Restful Nights">Nuits au calme</span>
-          <h2 data-fr="Les chambres &amp; la salle de bain" data-en="Bedrooms &amp; bathroom">Les chambres &amp; la salle de bain</h2>
-          <p data-fr="Cliquez sur une photo pour l'agrandir. Une chambre supplémentaire (lit double) est disponible sur demande pour porter la capacité à 15 personnes." data-en="Click any photo to enlarge. An optional extra double bedroom is available on request to expand capacity to 15 guests.">Cliquez sur une photo pour l'agrandir. Une chambre supplémentaire (lit double) est disponible sur demande pour porter la capacité à 15 personnes.</p>
-        </div>
-
-        <div class="grid-3">
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Chambre A — 1 lit double + 1 lit enfant">
-              <img src="assets/images/chambre-a.svg" alt="Chambre A à La Hélinière" loading="lazy">
+          <article class="card filter-card" data-category="vie" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Coin petit-déjeuner et arche en pierre dans la cuisine" data-caption-en="Breakfast nook and stone archway in the kitchen">
+              <img src="assets/images/cuisine-2.jpg" alt="Coin repas dans la cuisine avec table ronde et arche en pierre" loading="lazy">
             </div>
             <div class="card__body">
-              <span class="card__tag" data-fr="Lit double + lit enfant" data-en="Double bed + child bed">Lit double + lit enfant</span>
-              <h3>Chambre A</h3>
-              <p data-fr="Idéale pour une petite famille : un lit double confortable accompagné d'un lit enfant." data-en="Ideal for a young family: one comfortable double bed paired with a child's bed.">Idéale pour une petite famille : un lit double confortable accompagné d'un lit enfant.</p>
+              <span class="card__tag card__tag--terracotta" data-fr="Cuisine" data-en="Kitchen">Cuisine</span>
+              <h3 data-fr="Coin Petit-Déjeuner" data-en="Breakfast Nook">Coin Petit-Déjeuner</h3>
+              <p data-fr="Table ronde baignée de soleil le matin, cafetière, bouilloire et accès direct sur le jardin." data-en="Sunlit round breakfast table, coffee maker, kettle, and direct access out to the garden.">Table ronde baignée de soleil le matin, cafetière, bouilloire et accès direct sur le jardin.</p>
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Chambre B — 1 lit double avec accès balcon">
-              <img src="assets/images/chambre-b.svg" alt="Chambre B avec balcon à La Hélinière" loading="lazy">
+          <!-- Bedrooms & Bath -->
+          <article class="card filter-card" data-category="chambres" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Chambre A — Charpente apparente, lit double, lit enfant et bureau" data-caption-en="Bedroom A — Exposed timber trusses, double bed, child bed &amp; desk">
+              <img src="assets/images/chambre-a.jpg" alt="Chambre A mansardée avec poutres, lit double et lit enfant" loading="lazy">
+            </div>
+            <div class="card__body">
+              <span class="card__tag" data-fr="Lit double + lit enfant" data-en="Double + child bed">Lit double + lit enfant</span>
+              <h3>Chambre A</h3>
+              <p data-fr="Charpente apparente, mur en briques, lit double confortable, alcôve avec lit enfant et grand espace bureau." data-en="Exposed oak trusses, brick chimney wall, comfortable double bed, child's nook bed, and spacious desk.">Charpente apparente, mur en briques, lit double confortable, alcôve avec lit enfant et grand espace bureau.</p>
+            </div>
+          </article>
+
+          <article class="card filter-card" data-category="chambres" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Chambre B — Alcôve cosy en bois et porte-fenêtre balcon" data-caption-en="Bedroom B — Cozy timber alcove bed with balcony doors">
+              <img src="assets/images/chambre-b.jpg" alt="Chambre B avec lit double en alcôve bois et accès balcon" loading="lazy">
             </div>
             <div class="card__body">
               <span class="card__tag" data-fr="Lit double · Balcon" data-en="Double bed · Balcony">Lit double · Balcon</span>
               <h3>Chambre B</h3>
-              <p data-fr="Chambre lumineuse avec lit double et accès direct à un balcon donnant sur la campagne." data-en="Bright bedroom with a double bed and direct access to a balcony overlooking the countryside.">Chambre lumineuse avec lit double et accès direct à un balcon donnant sur la campagne.</p>
+              <p data-fr="Lit double niché dans une alcôve en poutres anciennes, avec porte-fenêtre ouvrant sur un balcon verdoyant." data-en="Double bed tucked into a timber-framed alcove, with French doors opening onto a leafy balcony.">Lit double niché dans une alcôve en poutres anciennes, avec porte-fenêtre ouvrant sur un balcon verdoyant.</p>
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Chambre C — 1 lit double + bureau">
-              <img src="assets/images/chambre-c.svg" alt="Chambre C avec bureau à La Hélinière" loading="lazy">
+          <article class="card filter-card" data-category="chambres" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Chambre C — Lit double, armoire ancienne et coin bureau" data-caption-en="Bedroom C — Double bed, antique oak armoire and desk">
+              <img src="assets/images/chambre-c.jpg" alt="Chambre C lumineuse avec lit double, armoire bois et velux" loading="lazy">
             </div>
             <div class="card__body">
               <span class="card__tag" data-fr="Lit double · Bureau" data-en="Double bed · Desk">Lit double · Bureau</span>
               <h3>Chambre C</h3>
-              <p data-fr="Lit double et coin bureau dédié, parfait pour alterner détente et télétravail grâce à la fibre." data-en="Double bed and dedicated desk space—perfect for mixing relaxation with remote work on fiber Wi-Fi.">Lit double et coin bureau dédié, parfait pour alterner détente et télétravail grâce à la fibre.</p>
+              <p data-fr="Atmosphère apaisante sous les toits avec lit double, belle armoire en bois et coin bureau idéal pour le télétravail." data-en="Peaceful mansard room with a double bed, vintage oak armoire, and dedicated remote-work desk.">Atmosphère apaisante sous les toits avec lit double, belle armoire en bois et coin bureau idéal pour le télétravail.</p>
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Chambre D — Lit double, lits superposés, lit simple et bureau">
+          <article class="card filter-card" data-category="chambres" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Chambre D — Grande chambre familiale (lit double, superposé, simple &amp; bureau)" data-caption-en="Bedroom D — Large family room (double, bunk, single bed &amp; desk)">
               <img src="assets/images/chambre-d.jpg" alt="Chambre D spacieuse à La Hélinière" loading="lazy">
             </div>
             <div class="card__body">
@@ -148,8 +167,8 @@
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Salle de bain A">
+          <article class="card filter-card" data-category="chambres" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Salle de bain lumineuse et fonctionnelle" data-caption-en="Bright, practical bathroom">
               <img src="assets/images/salle-de-bain.jpg" alt="Salle de bain de La Hélinière" loading="lazy">
             </div>
             <div class="card__body">
@@ -159,14 +178,37 @@
             </div>
           </article>
 
-          <article class="card">
-            <div class="card__media" data-lightbox data-caption="Extérieur — Jardin, étang et stationnement couvert sous la grange">
-              <img src="assets/images/exterieur.svg" alt="Extérieur et grange couverte de La Hélinière" loading="lazy">
+          <!-- Outdoors -->
+          <article class="card filter-card" data-category="exterieur" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Façade en pierre, grande pelouse et parking abrité sous la grange" data-caption-en="Stone façade, spacious lawn, and free covered barn parking">
+              <img src="assets/images/hero.jpg" alt="Maison en pierre, grand jardin et parking couvert sous la grange" loading="lazy">
             </div>
             <div class="card__body">
-              <span class="card__tag" data-fr="Plein air" data-en="Outdoors">Plein air</span>
-              <h3 data-fr="Extérieur &amp; Grange" data-en="Garden &amp; Covered Barn">Extérieur &amp; Grange</h3>
-              <p data-fr="Vaste jardin arboré, étang, barbecue au charbon, table de ping-pong et stationnement couvert gratuit sous le auvent de la grange. Événements familiaux possibles sur demande." data-en="Generous wooded garden, pond, charcoal BBQ, ping-pong table, and free covered parking under the barn awning. Family events welcome upon request.">Vaste jardin arboré, étang, barbecue au charbon, table de ping-pong et stationnement couvert gratuit sous le auvent de la grange. Événements familiaux possibles sur demande.</p>
+              <span class="card__tag" data-fr="Plein air &amp; Parking" data-en="Grounds &amp; Parking">Plein air &amp; Parking</span>
+              <h3 data-fr="Parc &amp; Grange Couverte" data-en="Grounds &amp; Covered Barn">Parc &amp; Grange Couverte</h3>
+              <p data-fr="Stationnement couvert gratuit sous le auvent de la grange, grande pelouse et espace idéal pour les réunions de famille." data-en="Free covered parking under the barn awning, wide lawn, and generous space for family gatherings.">Stationnement couvert gratuit sous le auvent de la grange, grande pelouse et espace idéal pour les réunions de famille.</p>
+            </div>
+          </article>
+
+          <article class="card filter-card" data-category="exterieur" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Jardin arboré, rosiers, iris et allée en gravier" data-caption-en="Wooded garden, roses, irises, and gravel path">
+              <img src="assets/images/exterieur-jardin.jpg" alt="Allée fleurie et jardin arboré de La Hélinière" loading="lazy">
+            </div>
+            <div class="card__body">
+              <span class="card__tag" data-fr="Jardin" data-en="Garden">Jardin</span>
+              <h3 data-fr="Jardin Fleuri &amp; Détente" data-en="Flowering Garden">Jardin Fleuri &amp; Détente</h3>
+              <p data-fr="Massifs d'iris et de rosiers, coin barbecue au charbon, table de ping-pong et recoins ombragés pour lire au calme." data-en="Iris and rose borders, charcoal barbecue, ping-pong table, and shady corners for quiet reading.">Massifs d'iris et de rosiers, coin barbecue au charbon, table de ping-pong et recoins ombragés pour lire au calme.</p>
+            </div>
+          </article>
+
+          <article class="card filter-card" data-category="exterieur" data-reveal>
+            <div class="card__media" data-lightbox data-caption="Étang privé et faune sauvage au petit matin" data-caption-en="Private pond and morning wildlife">
+              <img src="assets/images/exterieur-etang.jpg" alt="Étang privé de La Hélinière avec un héron en vol" loading="lazy">
+            </div>
+            <div class="card__body">
+              <span class="card__tag" data-fr="Nature" data-en="Nature">Nature</span>
+              <h3 data-fr="L'Étang Privé" data-en="The Private Pond">L'Étang Privé</h3>
+              <p data-fr="Un havre de tranquillité au bout du jardin où hérons, oiseaux et nature mayennaise accompagnent vos matins." data-en="A peaceful retreat at the edge of the grounds where herons and countryside nature greet your mornings.">Un havre de tranquillité au bout du jardin où hérons, oiseaux et nature mayennaise accompagnent vos matins.</p>
             </div>
           </article>
         </div>
@@ -174,29 +216,29 @@
     </section>
 
     <!-- Amenities List -->
-    <section class="section">
+    <section class="section section--alt">
       <div class="container">
-        <div class="section-header">
+        <div class="section-header" data-reveal>
           <span class="eyebrow" data-fr="Équipements &amp; Options" data-en="Amenities &amp; Options">Équipements &amp; Options</span>
           <h2 data-fr="Tout le confort pour un séjour serein" data-en="Everything you need for a carefree stay">Tout le confort pour un séjour serein</h2>
         </div>
 
-        <div class="amenities-grid">
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Wi-Fi Fibre haut débit" data-en="High-speed Fiber Wi-Fi">Wi-Fi Fibre haut débit</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Stationnement couvert gratuit (grange)" data-en="Free covered barn parking">Stationnement couvert gratuit (grange)</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Grand jardin &amp; étang privé" data-en="Large garden &amp; private pond">Grand jardin &amp; étang privé</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Barbecue au charbon" data-en="Charcoal barbecue">Barbecue au charbon</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Cheminée (bois en option : 10 €)" data-en="Fireplace (firewood option: €10)">Cheminée (bois en option : 10 €)</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Table de ping-pong" data-en="Ping-pong table">Table de ping-pong</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Jeux de société &amp; TV" data-en="Board games &amp; TV">Jeux de société &amp; TV</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Cuisine équipée pour groupes" data-en="Group-ready kitchen">Cuisine équipée pour groupes</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Espaces bureau pour télétravail" data-en="Dedicated remote-work desks">Espaces bureau pour télétravail</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Lave-linge &amp; sèche-linge (5 €)" data-en="Washer &amp; dryer (€5 option)">Lave-linge &amp; sèche-linge (5 €)</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="Chauffage (15 oct. – 15 avr.)" data-en="Heating (Oct 15 – Apr 15)">Chauffage (15 oct. – 15 avr.)</span></div>
-          <div class="amenity"><span class="amenity__dot"></span><span data-fr="1 animal accepté" data-en="1 pet welcome">1 animal accepté</span></div>
+        <div class="amenities-grid" data-stagger>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Wi-Fi Fibre haut débit" data-en="High-speed Fiber Wi-Fi">Wi-Fi Fibre haut débit</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Stationnement couvert gratuit (grange)" data-en="Free covered barn parking">Stationnement couvert gratuit (grange)</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Grand jardin &amp; étang privé" data-en="Large garden &amp; private pond">Grand jardin &amp; étang privé</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Barbecue au charbon" data-en="Charcoal barbecue">Barbecue au charbon</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Cheminée (bois en option : 10 €)" data-en="Fireplace (firewood option: €10)">Cheminée (bois en option : 10 €)</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Table de ping-pong" data-en="Ping-pong table">Table de ping-pong</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Jeux de société &amp; TV" data-en="Board games &amp; TV">Jeux de société &amp; TV</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Cuisine équipée &amp; lave-vaisselle" data-en="Equipped kitchen &amp; dishwasher">Cuisine équipée &amp; lave-vaisselle</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Espaces bureau pour télétravail" data-en="Dedicated remote-work desks">Espaces bureau pour télétravail</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Lave-linge &amp; sèche-linge (5 €)" data-en="Washer &amp; dryer (€5 option)">Lave-linge &amp; sèche-linge (5 €)</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="Chauffage (15 oct. – 15 avr.)" data-en="Heating (Oct 15 – Apr 15)">Chauffage (15 oct. – 15 avr.)</span></div>
+          <div class="amenity" data-reveal><span class="amenity__dot"></span><span data-fr="1 animal accepté" data-en="1 pet welcome">1 animal accepté</span></div>
         </div>
 
-        <div style="margin-top: 2.5rem;">
+        <div style="margin-top: 2.5rem;" data-reveal>
           <a class="btn btn--primary" href="reserver.html" data-fr="Consulter les tarifs &amp; disponibilités" data-en="View Rates &amp; Availability">Consulter les tarifs &amp; disponibilités</a>
         </div>
       </div>
