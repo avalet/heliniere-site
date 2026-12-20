@@ -1,0 +1,17 @@
+{
+  "name": "La Hélinière — Gîte de charme en Mayenne",
+  "short_name": "La Hélinière",
+  "description": "Gîte rural de caractère à Villiers-Charlemagne (53170) en Mayenne, au bord de la rivière Mayenne et de La Vélo Francette.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#A9522D",
+  "lang": "fr-FR",
+  "icons": [
+    {
+      "src": "/assets/images/logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

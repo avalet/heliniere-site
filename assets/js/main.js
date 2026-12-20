@@ -164,26 +164,57 @@
     });
   });
 
-  /* 5. Category Filter Pills (espaces.html) */
+  /* 5. Category Filter Pills & Live Guide Search (espaces.html & infos.html) */
   const filterPills = document.querySelectorAll('[data-filter]');
   const filterCards = document.querySelectorAll('[data-category]');
-  if (filterPills.length > 0 && filterCards.length > 0) {
+  const guideSearchInput = document.querySelector('[data-guide-search]');
+  const guideEmptyEl = document.querySelector('[data-guide-empty]');
+
+  if ((filterPills.length > 0 || guideSearchInput) && filterCards.length > 0) {
+    let activeCategory = 'all';
+
+    function normalizeText(str) {
+      return (str || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    }
+
+    function applyCardFilters() {
+      const q = guideSearchInput ? normalizeText(guideSearchInput.value.trim()) : '';
+      let visibleCount = 0;
+
+      filterCards.forEach((card) => {
+        const catMatch = activeCategory === 'all' || card.dataset.category === activeCategory;
+        const textPool = normalizeText(card.textContent + ' ' + (card.dataset.keywords || ''));
+        const qMatch = !q || textPool.includes(q);
+        const match = catMatch && qMatch;
+        card.classList.toggle('is-hidden', !match);
+        if (match) {
+          card.classList.add('is-revealed');
+          visibleCount += 1;
+        }
+      });
+
+      if (guideEmptyEl) {
+        guideEmptyEl.classList.toggle('is-visible', visibleCount === 0);
+      }
+    }
+
     filterPills.forEach((pill) => {
       pill.addEventListener('click', () => {
-        const target = pill.dataset.filter;
+        activeCategory = pill.dataset.filter;
         filterPills.forEach((p) => {
           p.classList.toggle('is-active', p === pill);
           p.setAttribute('aria-pressed', String(p === pill));
         });
-        filterCards.forEach((card) => {
-          const match = target === 'all' || card.dataset.category === target;
-          card.classList.toggle('is-hidden', !match);
-          if (match) {
-            card.classList.add('is-revealed');
-          }
-        });
+        applyCardFilters();
       });
     });
+
+    if (guideSearchInput) {
+      guideSearchInput.addEventListener('input', applyCardFilters);
+    }
   }
 
   /* 6. Upgraded Multi-Photo Lightbox with Prev / Next & Keyboard Arrows */

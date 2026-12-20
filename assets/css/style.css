@@ -1561,6 +1561,12 @@ details.accordion .accordion__content {
   gap: 1.65rem;
 }
 
+.reviews-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 920px;
+  margin-inline: auto;
+}
+
 .review-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1983,10 +1989,208 @@ details.accordion .accordion__content {
   color: var(--ink);
 }
 
+/* ==========================================================================
+   SEO Content Hub: Search Bar, Article TOC, Related Cluster & FAQ Enhancements
+   ========================================================================== */
+.guide-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+  margin-bottom: 1.75rem;
+}
+
+.guide-controls .filter-bar {
+  margin-bottom: 0;
+}
+
+.guide-search-wrap {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 340px;
+}
+
+.guide-search {
+  width: 100%;
+  padding: 0.62rem 1rem 0.62rem 2.35rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  color: var(--ink);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.guide-search:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(169, 82, 45, 0.14);
+}
+
+.guide-search-icon {
+  position: absolute;
+  left: 0.88rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  font-size: 0.92rem;
+  pointer-events: none;
+}
+
+.guide-empty {
+  display: none;
+  text-align: center;
+  padding: 2.5rem 1.5rem;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--ink-muted);
+  margin-top: 1.5rem;
+}
+
+.guide-empty.is-visible {
+  display: block;
+}
+
+.article-toc {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.4rem;
+  margin-bottom: 2rem;
+}
+
+.article-toc__title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 0.65rem;
+  display: block;
+}
+
+.article-toc ol {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.92rem;
+}
+
+.article-toc a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.article-toc a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.related-guides {
+  margin-top: 3rem;
+  padding-top: 2.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.related-guides__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.35rem;
+}
+
+.related-guides__header h2 {
+  margin: 0 !important;
+  font-size: clamp(1.45rem, 2.2vw, 1.85rem);
+}
+
+.related-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.1rem;
+}
+
+.related-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.15rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.28s var(--ease-out), border-color 0.25s, box-shadow 0.28s;
+}
+
+.related-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+}
+
+.related-card__meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sage);
+}
+
+.related-card__title {
+  font-family: var(--font-serif);
+  font-size: 1.14rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+.related-card__cta {
+  margin-top: auto;
+  padding-top: 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.seo-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 1.5rem;
+}
+
+.seo-tag {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+}
+
+.article-faq {
+  margin-top: 2.5rem;
+}
+
+.error-hero {
+  min-height: 62vh;
+  display: flex;
+  align-items: center;
+  text-align: center;
+}
+
 /* Responsive additions for Reviews & Articles */
 @media (max-width: 960px) {
   .reviews-grid,
-  .article-layout {
+  .reviews-grid--2,
+  .article-layout,
+  .related-grid {
     grid-template-columns: 1fr;
   }
   .article-sidebar {

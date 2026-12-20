@@ -4,12 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-fr="La Hélinière — Gîte de charme en Mayenne (Villiers-Charlemagne)" data-en="La Hélinière — Countryside Gîte in Mayenne, France">La Hélinière — Gîte de charme en Mayenne (Villiers-Charlemagne)</title>
-  <meta name="description" content="Gîte rural de charme à Villiers-Charlemagne en Mayenne. Jusqu'à 13–15 voyageurs, jardin, étang, chemin de halage de la Mayenne à pied. Réservez en direct.">
-  <meta property="og:title" content="La Hélinière — Gîte de charme en Mayenne">
-  <meta property="og:description" content="Maison de pierre et nature préservée à Villiers-Charlemagne (53170). Séjours en famille, entre amis ou au calme, à deux pas de la rivière Mayenne.">
+  <meta name="description" content="Gîte rural de charme à Villiers-Charlemagne en Mayenne (53170). Jusqu'à 13–15 voyageurs, 4 à 6 chambres, grand jardin, étang privé, chemin de halage de la Mayenne à pied. Réservez en direct.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#A9522D">
+  <link rel="canonical" href="https://heliniere.fr/">
+  <link rel="manifest" href="site.webmanifest">
+  <meta property="og:site_name" content="La Hélinière">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:locale:alternate" content="en_GB">
+  <meta property="og:title" content="La Hélinière — Gîte de charme en Mayenne (Villiers-Charlemagne)">
+  <meta property="og:description" content="Maison de pierre et nature préservée à Villiers-Charlemagne (53170). Séjours en famille, entre amis ou au calme, à deux pas de la rivière Mayenne et de La Vélo Francette.">
   <meta property="og:image" content="https://heliniere.fr/assets/images/hero.jpg">
+  <meta property="og:image:alt" content="Façade en pierre, jardin arboré et grange du gîte La Hélinière à Villiers-Charlemagne">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://heliniere.fr/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="La Hélinière — Gîte de charme en Mayenne">
+  <meta name="twitter:description" content="Gîte de caractère jusqu'à 13–15 voyageurs à Villiers-Charlemagne (Mayenne), avec étang privé, jardin et halage à pied.">
+  <meta name="twitter:image" content="https://heliniere.fr/assets/images/hero.jpg">
   <link rel="icon" type="image/svg+xml" href="assets/images/logo.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -18,32 +30,115 @@
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "LodgingBusiness",
-    "name": "La Hélinière",
-    "url": "https://heliniere.fr/",
-    "image": "https://heliniere.fr/assets/images/hero.jpg",
-    "telephone": "+33608044133",
-    "email": "contact@heliniere.fr",
-    "address": {
-      "@type": "PostalAddress",
-      "streetAddress": "1, La Hélinière",
-      "postalCode": "53170",
-      "addressLocality": "Villiers-Charlemagne",
-      "addressRegion": "Mayenne",
-      "addressCountry": "FR"
-    },
-    "geo": {
-      "@type": "GeoCoordinates",
-      "latitude": 47.910503,
-      "longitude": -0.676007
-    },
-    "aggregateRating": {
-      "@type": "AggregateRating",
-      "ratingValue": "4.8",
-      "reviewCount": "5",
-      "bestRating": "5"
-    },
-    "priceRange": "€€"
+    "@graph": [
+      {
+        "@type": ["LodgingBusiness", "VacationRental"],
+        "@id": "https://heliniere.fr/#lodging",
+        "name": "La Hélinière — Gîte en Mayenne",
+        "alternateName": "Domaine de la Hélinière",
+        "description": "Gîte rural de charme en pierre à Villiers-Charlemagne (Mayenne), pouvant accueillir de 2 à 15 voyageurs avec jardin arboré, étang privé, cheminée, Wi-Fi Fibre et accès à pied à la rivière Mayenne et à La Vélo Francette.",
+        "url": "https://heliniere.fr/",
+        "image": [
+          "https://heliniere.fr/assets/images/hero.jpg",
+          "https://heliniere.fr/assets/images/salon.jpg",
+          "https://heliniere.fr/assets/images/exterieur-etang.jpg"
+        ],
+        "telephone": "+33608044133",
+        "email": "contact@heliniere.fr",
+        "priceRange": "€€",
+        "checkinTime": "17:00",
+        "checkoutTime": "12:00",
+        "numberOfRooms": 6,
+        "petsAllowed": false,
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "1, La Hélinière",
+          "postalCode": "53170",
+          "addressLocality": "Villiers-Charlemagne",
+          "addressRegion": "Mayenne, Pays de la Loire",
+          "addressCountry": "FR"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 47.910503,
+          "longitude": -0.676007
+        },
+        "hasMap": "https://maps.google.com/?q=47.910503,-0.676007",
+        "areaServed": [
+          "Villiers-Charlemagne",
+          "Château-Gontier-sur-Mayenne",
+          "Laval",
+          "Mayenne",
+          "Pays de la Loire"
+        ],
+        "amenityFeature": [
+          { "@type": "LocationFeatureSpecification", "name": "Wi-Fi Fibre gratuit", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Parking couvert sous grange & abri vélos", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Étang privé & grand jardin arboré", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Cheminée en pierre & barbecue", "value": true },
+          { "@type": "LocationFeatureSpecification", "name": "Accès à pied à la rivière Mayenne & Vélo Francette", "value": true }
+        ],
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.8",
+          "reviewCount": "5",
+          "bestRating": "5"
+        }
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://heliniere.fr/#website",
+        "url": "https://heliniere.fr/",
+        "name": "La Hélinière — Gîte de charme en Mayenne",
+        "inLanguage": ["fr-FR", "en-GB"]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://heliniere.fr/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Combien de voyageurs peut accueillir le gîte La Hélinière à Villiers-Charlemagne ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "La Hélinière accueille aussi bien un couple en chambre double (dès 50 €/nuit) qu'un grand groupe en famille ou entre amis jusqu'à 13–15 voyageurs répartis dans 4 à 6 chambres."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "À quelle distance se trouvent la rivière Mayenne et La Vélo Francette depuis le gîte ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Le chemin de halage de la rivière Mayenne, l'écluse de la Rongère et l'itinéraire cyclable de La Vélo Francette sont accessibles en moins de 10 minutes à pied ou à vélo directement depuis la propriété."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Y a-t-il un abri pour les vélos, un parking et le Wi-Fi Fibre ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Oui : La Hélinière dispose d'une connexion Internet Fibre haut débit, d'un stationnement gratuit sur place et d'une grande grange couverte idéale pour mettre à l'abri voitures et vélos."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Quelles sont les meilleures visites à faire autour de Villiers-Charlemagne ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "À pied : l'église Saint-Martin, le halage de la Mayenne, le circuit du Coudray (13 km) et la pêche. En 12 à 45 minutes en voiture : Château-Gontier, le Refuge de l'Arche, Parné-sur-Roc, Entrammes, Saint-Denis-d'Anjou, Laval, le Musée Robert Tatin, le Château de Craon, Échologia, les Grottes de Saulges, Sainte-Suzanne, le Lion-d'Angers, Jublains et Angers / Terra Botanica."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Comment trouver facilement le n° 1 La Hélinière à votre arrivée ?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Il existe deux lieux-dits voisins nommés La Hélinière à Villiers-Charlemagne (53170). Utilisez les coordonnées GPS 47.910503, -0.676007 et repérez le panneau « n° 1 » à l'entrée d'une allée bordée d'arbres, sans portail."
+            }
+          }
+        ]
+      }
+    ]
   }
   </script>
 </head>
@@ -96,7 +191,7 @@
   <main id="main-content">
     <!-- Editorial Hero -->
     <section class="hero">
-      <img class="hero__bg" src="assets/images/hero.jpg" alt="Façade en pierre, pelouse arborée et grange couverte du gîte La Hélinière">
+      <img class="hero__bg" src="assets/images/hero.jpg" alt="Façade en pierre, pelouse arborée et grange couverte du gîte La Hélinière" fetchpriority="high" decoding="async">
       <div class="hero__scrim"></div>
       <div class="container hero__content">
         <span class="eyebrow hero__eyebrow hero-enter" data-fr="Villiers-Charlemagne · Mayenne" data-en="Villiers-Charlemagne · Mayenne, France">Villiers-Charlemagne · Mayenne</span>
@@ -262,7 +357,7 @@
         </div>
 
         <div style="text-align: center; margin-top: 2.5rem;" data-reveal>
-          <a class="btn btn--outline" href="infos.html#tourisme" data-fr="Explorer les idées de sorties" data-en="Explore Local Guide">Explorer les idées de sorties</a>
+          <a class="btn btn--outline" href="infos.html#tourisme" data-fr="Explorer nos 20 guides en Mayenne" data-en="Explore all 20 Mayenne Guides">Explorer nos 20 guides en Mayenne</a>
         </div>
       </div>
     </section>
@@ -320,7 +415,7 @@
           </div>
         </div>
 
-        <div class="reviews-grid" data-stagger>
+        <div class="reviews-grid reviews-grid--2" data-stagger>
           <article class="review-card" data-reveal>
             <div>
               <div class="review-card__quote-mark" aria-hidden="true">“</div>
@@ -332,23 +427,6 @@
                 <div>
                   <span class="review-author__name">Let AVA</span>
                   <span class="review-author__date" data-fr="Séjour en août 2025 · ★★★★★" data-en="Stayed August 2025 · ★★★★★">Séjour en août 2025 · ★★★★★</span>
-                </div>
-              </div>
-              <span class="review-source">Google</span>
-            </div>
-          </article>
-
-          <article class="review-card" data-reveal>
-            <div>
-              <div class="review-card__quote-mark" aria-hidden="true">“</div>
-              <p class="review-card__text" data-fr="Un lieu-dit magnifique où passer un bon moment pour s'évader en calme campagne. J'y retourne vite ! J'ai tellement hâte d'y être à nouveau." data-en="A magnificent countryside hamlet to spend quality time and escape into quiet nature. I'm coming back soon—I can't wait to return!">Un lieu-dit magnifique où passer un bon moment pour s'évader en calme campagne. J'y retourne vite ! J'ai tellement hâte d'y être à nouveau.</p>
-            </div>
-            <div class="review-card__footer">
-              <div class="review-author">
-                <span class="review-avatar" aria-hidden="true">AV</span>
-                <div>
-                  <span class="review-author__name">Aléna Valet</span>
-                  <span class="review-author__date" data-fr="Séjour en octobre 2024 · ★★★★★" data-en="Stayed October 2024 · ★★★★★">Séjour en octobre 2024 · ★★★★★</span>
                 </div>
               </div>
               <span class="review-source">Google</span>
@@ -378,6 +456,53 @@
             <span data-fr="Lire tous les avis ou laisser votre retour sur Google" data-en="Read all reviews or leave feedback on Google">Lire tous les avis ou laisser votre retour sur Google</span>
             <span class="arrow-link__icon" aria-hidden="true">↗</span>
           </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Frequently Asked Questions (SEO Rich Snippets & Guest Clarity) -->
+    <section class="section" id="faq">
+      <div class="container" style="max-width: 860px;">
+        <div class="section-header section-header--center" data-reveal>
+          <span class="eyebrow" data-fr="Questions fréquentes" data-en="Frequently Asked Questions">Questions fréquentes</span>
+          <h2 data-fr="Tout savoir pour préparer votre séjour en Mayenne" data-en="Everything you need to plan your Mayenne stay">Tout savoir pour préparer votre séjour en Mayenne</h2>
+        </div>
+
+        <div class="accordion-list" data-reveal>
+          <details class="accordion" open>
+            <summary data-fr="Combien de voyageurs peut accueillir La Hélinière ?" data-en="How many guests can stay at La Hélinière?">Combien de voyageurs peut accueillir La Hélinière ?</summary>
+            <div class="accordion__content">
+              <p data-fr="La maison s'adapte à tous les formats de séjours : d'une escapade en couple (chambre double dès 50 €/nuit) aux grandes retrouvailles en famille ou entre amis jusqu'à <strong>13–15 voyageurs</strong> dans 4 à 6 chambres. <a href='espaces.html'>Voir les chambres et couchages →</a>" data-en="The house adapts to any group size—from a quiet couple's getaway (double room from €50/night) to family reunions and friend trips of up to <strong>13–15 guests</strong> across 4 to 6 bedrooms. <a href='espaces.html'>Explore bedrooms →</a>">La maison s'adapte à tous les formats de séjours : d'une escapade en couple (chambre double dès 50 €/nuit) aux grandes retrouvailles en famille ou entre amis jusqu'à <strong>13–15 voyageurs</strong> dans 4 à 6 chambres. <a href="espaces.html">Voir les chambres et couchages →</a></p>
+            </div>
+          </details>
+
+          <details class="accordion">
+            <summary data-fr="Peut-on rejoindre la rivière Mayenne et La Vélo Francette à pied ?" data-en="Can we walk to the Mayenne River and La Vélo Francette?">Peut-on rejoindre la rivière Mayenne et La Vélo Francette à pied ?</summary>
+            <div class="accordion__content">
+              <p data-fr="Oui ! Un sentier arboré vous mène en <strong>moins de 10 minutes à pied ou à vélo</strong> jusqu'au chemin de halage de la Mayenne, à l'écluse de la Rongère et à la voie verte de <a href='articles/velo-francette-mayenne.html'>La Vélo Francette</a>. Une grande grange couverte permet d'abriter gratuitement tous vos vélos." data-en="Yes! A tree-lined country trail leads in <strong>under 10 minutes on foot or by bike</strong> directly to the Mayenne towpath, La Rongère lock, and the <a href='articles/velo-francette-mayenne.html'>Vélo Francette</a> cycleway—with free covered barn storage for bicycles.">Oui ! Un sentier arboré vous mène en <strong>moins de 10 minutes à pied ou à vélo</strong> jusqu'au chemin de halage de la Mayenne, à l'écluse de la Rongère et à la voie verte de <a href="articles/velo-francette-mayenne.html">La Vélo Francette</a>. Une grande grange couverte permet d'abriter gratuitement tous vos vélos.</p>
+            </div>
+          </details>
+
+          <details class="accordion">
+            <summary data-fr="Quelles sont les plus belles visites autour de Villiers-Charlemagne ?" data-en="What are the top things to visit around Villiers-Charlemagne?">Quelles sont les plus belles visites autour de Villiers-Charlemagne ?</summary>
+            <div class="accordion__content">
+              <p data-fr="Sur place et à pied : l'<a href='articles/eglise-villiers-charlemagne.html'>église Saint-Martin</a>, le halage de la Mayenne, la <a href='articles/peche-mayenne-etang-la-heliniere.html'>pêche</a> et le <a href='articles/randonnees-bocage-villiers-charlemagne.html'>circuit du Coudray (13 km)</a>. En 12 à 45 minutes : Château-Gontier, le Refuge de l'Arche, Parné-sur-Roc, Entrammes, Saint-Denis-d'Anjou, Laval, le Musée Robert Tatin, Craon, Échologia, les Grottes de Saulges, Sainte-Suzanne, le Lion-d'Angers, Jublains et Angers / Terra Botanica. <a href='infos.html#tourisme'>Parcourir nos 20 guides illustrés →</a>" data-en="On foot: <a href='articles/eglise-villiers-charlemagne.html'>Saint-Martin Church</a>, the Mayenne towpath, <a href='articles/peche-mayenne-etang-la-heliniere.html'>fishing</a>, and the <a href='articles/randonnees-bocage-villiers-charlemagne.html'>13 km Le Coudray hike</a>. Within 12–45 min by car: Château-Gontier, Refuge de l'Arche, Parné-sur-Roc, Entrammes, Saint-Denis-d'Anjou, Laval, Musée Robert Tatin, Craon, Échologia, Saulges Caves, Sainte-Suzanne, Isle Briand, Jublains, and Angers / Terra Botanica. <a href='infos.html#tourisme'>Browse all 20 guides →</a>">Sur place et à pied : l'<a href="articles/eglise-villiers-charlemagne.html">église Saint-Martin</a>, le halage de la Mayenne, la <a href="articles/peche-mayenne-etang-la-heliniere.html">pêche</a> et le <a href="articles/randonnees-bocage-villiers-charlemagne.html">circuit du Coudray (13 km)</a>. En 12 à 45 minutes : Château-Gontier, le Refuge de l'Arche, Parné-sur-Roc, Entrammes, Saint-Denis-d'Anjou, Laval, le Musée Robert Tatin, Craon, Échologia, les Grottes de Saulges, Sainte-Suzanne, le Lion-d'Angers, Jublains et Angers / Terra Botanica. <a href="infos.html#tourisme">Parcourir nos 20 guides illustrés →</a></p>
+            </div>
+          </details>
+
+          <details class="accordion">
+            <summary data-fr="Y a-t-il le Wi-Fi Fibre, le stationnement et un étang sur place ?" data-en="Is there Fiber Wi-Fi, free parking, and a pond on site?">Y a-t-il le Wi-Fi Fibre, le stationnement et un étang sur place ?</summary>
+            <div class="accordion__content">
+              <p data-fr="Oui : connexion <strong>Wi-Fi Fibre</strong> idéale pour le télétravail au vert, parking privé gratuit (dont places abritées sous la grange), grand jardin arboré avec barbecue, cheminée en pierre et un <strong>étang privé</strong> fréquenté par le héron et la faune du bocage." data-en="Yes: high-speed <strong>Fiber Wi-Fi</strong> suited for remote work, free on-site parking (including covered spaces under the barn), large wooded garden with barbecue, stone fireplace, and a peaceful <strong>private pond</strong> visited by herons and countryside wildlife.">Oui : connexion <strong>Wi-Fi Fibre</strong> idéale pour le télétravail au vert, parking privé gratuit (dont places abritées sous la grange), grand jardin arboré avec barbecue, cheminée en pierre et un <strong>étang privé</strong> fréquenté par le héron et la faune du bocage.</p>
+            </div>
+          </details>
+
+          <details class="accordion">
+            <summary data-fr="Comment ne pas se tromper d'adresse à l'arrivée ?" data-en="Any arrival tip for finding La Hélinière?">Comment ne pas se tromper d'adresse à l'arrivée ?</summary>
+            <div class="accordion__content">
+              <p data-fr="Il existe deux lieux-dits « La Hélinière » voisins à Villiers-Charlemagne. Entrez directement les coordonnées GPS <code>47.910503, -0.676007</code> et repérez le panneau <strong>« n° 1 »</strong> à l'entrée d'une allée bordée d'arbres, sans portail. <a href='infos.html#localisation'>Voir les itinéraires complets →</a>" data-en="Two neighboring hamlets share the name 'La Hélinière'. Enter GPS coordinates <code>47.910503, -0.676007</code> and look for sign <strong>'#1'</strong> at the start of a tree-lined driveway with no gate. <a href='infos.html#localisation'>See full directions →</a>">Il existe deux lieux-dits « La Hélinière » voisins à Villiers-Charlemagne. Entrez directement les coordonnées GPS <code>47.910503, -0.676007</code> et repérez le panneau <strong>« n° 1 »</strong> à l'entrée d'une allée bordée d'arbres, sans portail. <a href="infos.html#localisation">Voir les itinéraires complets →</a></p>
+            </div>
+          </details>
         </div>
       </div>
     </section>

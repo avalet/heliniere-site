@@ -106,6 +106,96 @@
       en: 'Sainte-Suzanne (Most Beautiful Villages)',
       distFr: '45 min en voiture',
       distEn: '45 min drive'
+    },
+    {
+      slug: 'articles/parne-sur-roc-petite-cite-de-caractere.html',
+      coords: [48.0056, -0.6669],
+      type: 'drive',
+      fr: 'Parné-sur-Roc (Petite Cité de Caractère)',
+      en: 'Parné-sur-Roc (Small Town of Character)',
+      distFr: '12 min en voiture',
+      distEn: '12 min drive'
+    },
+    {
+      slug: 'articles/saint-denis-danjou-petite-cite-de-caractere.html',
+      coords: [47.7908, -0.4408],
+      type: 'drive',
+      fr: "Saint-Denis-d'Anjou (Halles XVIe & Vignoble)",
+      en: "Saint-Denis-d'Anjou (16th-c. Halles & Vineyard)",
+      distFr: '22 min en voiture',
+      distEn: '22 min drive'
+    },
+    {
+      slug: 'articles/navigation-canoe-bateau-mayenne.html',
+      coords: [47.7745, -0.6775],
+      type: 'drive',
+      fr: 'Navigation, Canoë & Bateau sans permis (Ménil · Daon · Chenillé)',
+      en: 'Boating, Canoe & Houseboats (Ménil · Daon · Chenillé)',
+      distFr: '12–20 min en voiture',
+      distEn: '12–20 min drive'
+    },
+    {
+      slug: 'articles/peche-mayenne-etang-la-heliniere.html',
+      coords: [47.9212, -0.6845],
+      type: 'walk',
+      fr: "Pêche en Mayenne & Étang privé de La Hélinière",
+      en: 'Fishing in Mayenne & La Hélinière Private Pond',
+      distFr: 'Sur place & < 10 min à pied',
+      distEn: 'On-site & < 10 min walk'
+    },
+    {
+      slug: 'articles/randonnees-bocage-villiers-charlemagne.html',
+      coords: [47.9035, -0.6975],
+      type: 'walk',
+      fr: 'Randonnées & Circuit du Coudray (13 km)',
+      en: 'Bocage Hikes & Le Coudray Loop (13 km)',
+      distFr: 'Départ direct à pied du gîte',
+      distEn: 'Starts right from the gîte'
+    },
+    {
+      slug: 'articles/echologia-louverne-carriere-nature.html',
+      coords: [48.1225, -0.7186],
+      type: 'drive',
+      fr: 'Échologia à Louverné (Eaux turquoise & Fours à chaux)',
+      en: 'Échologia Louverné (Turquoise Quarries & Lime Kilns)',
+      distFr: '25 min en voiture',
+      distEn: '25 min drive'
+    },
+    {
+      slug: 'articles/grottes-de-saulges-canyon-erve.html',
+      coords: [47.9949, -0.4028],
+      type: 'drive',
+      fr: "Grottes de Saulges, Canyon de l'Erve & Saint-Pierre",
+      en: 'Saulges Prehistoric Caves & Erve Canyon',
+      distFr: '32 min en voiture',
+      distEn: '32 min drive'
+    },
+    {
+      slug: 'articles/parc-isle-briand-lion-dangers.html',
+      coords: [47.6269, -0.7128],
+      type: 'drive',
+      fr: "Le Lion-d'Angers & Parc de l'Isle Briand",
+      en: "Le Lion-d'Angers & Isle Briand Park",
+      distFr: '28 min en voiture',
+      distEn: '28 min drive'
+    },
+    {
+      slug: 'articles/jublains-cite-gallo-romaine.html',
+      coords: [48.2564, -0.4956],
+      type: 'drive',
+      fr: 'Jublains : Cité gallo-romaine de Noviodunum',
+      en: 'Jublains: Ancient Roman City of Noviodunum',
+      distFr: '45 min en voiture',
+      distEn: '45 min drive'
+    },
+    {
+      slug: 'articles/angers-chateau-terra-botanica.html',
+      coords: [47.4995, -0.5738],
+      type: 'drive',
+      fr: "Angers : Château, Apocalypse & Terra Botanica",
+      en: 'Angers: Castle, Apocalypse Tapestry & Terra Botanica',
+      distFr: '45 min en voiture',
+      distEn: '45 min drive'
     }
   ];
 
