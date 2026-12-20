@@ -366,53 +366,72 @@
   const contactForm = document.querySelector('[data-inquiry-form]');
   if (contactForm) {
     contactForm.addEventListener('submit', async (e) => {
-      const action = contactForm.getAttribute('action') || '';
+      const cfg = window.HELINIERE_ADS_CONFIG || {};
+      const configuredEndpoint = (cfg.formspreeEndpoint || '').trim();
+      const action = configuredEndpoint || contactForm.getAttribute('action') || '';
       const statusEl = contactForm.querySelector('[data-form-status]');
       const lang = document.documentElement.lang === 'en' ? 'en' : 'fr';
 
+      const fd = new FormData(contactForm);
+      const guests = fd.get('guests') || '';
+      const checkin = fd.get('checkin') || '';
+      const checkout = fd.get('checkout') || '';
+      const attr = typeof window.heliniereGetAttribution === 'function' ? window.heliniereGetAttribution() : {};
+      const attrSummary = Object.entries(attr)
+        .filter(([k]) => k !== 'captured_at')
+        .map(([k, v]) => `${k}=${v}`)
+        .join(' | ');
+
       if (!action || action.includes('YOUR_FORM_ID')) {
         e.preventDefault();
-        const fd = new FormData(contactForm);
         const name = fd.get('name') || '';
         const email = fd.get('email') || '';
         const phone = fd.get('phone') || '';
-        const checkin = fd.get('checkin') || '';
-        const checkout = fd.get('checkout') || '';
-        const guests = fd.get('guests') || '';
         const message = fd.get('message') || '';
 
+        if (typeof window.heliniereTrackConversion === 'function') {
+          window.heliniereTrackConversion('formSubmit', { method: 'mailto', guests, checkin, checkout });
+        }
+
         const subject = encodeURIComponent(`Demande de séjour — La Hélinière (${name})`);
+        const sourceLine = attrSummary ? `\nSource : ${attrSummary}` : '';
         const body = encodeURIComponent(
-          `Bonjour,\n\nNom : ${name}\nEmail : ${email}\nTéléphone : ${phone}\nArrivée : ${checkin}\nDépart : ${checkout}\nVoyageurs : ${guests}\n\nMessage :\n${message}\n`
+          `Bonjour,\n\nNom : ${name}\nEmail : ${email}\nTéléphone : ${phone}\nArrivée : ${checkin}\nDépart : ${checkout}\nVoyageurs : ${guests}${sourceLine}\n\nMessage :\n${message}\n`
         );
 
         if (statusEl) {
           statusEl.className = 'form-status is-visible form-status--info';
           statusEl.textContent =
             lang === 'en'
-              ? 'Opening your email app with your pre-filled inquiry to contact@heliniere.fr (you can also connect a Formspree endpoint in contact.html for direct web submission).'
-              : 'Ouverture de votre messagerie avec votre demande pré-remplie vers contact@heliniere.fr (vous pourrez aussi connecter un identifiant Formspree dans contact.html pour un envoi direct).';
+              ? 'Opening your email app with your pre-filled inquiry to contact@heliniere.fr (or paste a free Formspree URL in assets/js/ads-config.js for instant on-page submission).'
+              : 'Ouverture de votre messagerie avec votre demande pré-remplie vers contact@heliniere.fr (ou ajoutez un lien Formspree gratuit dans assets/js/ads-config.js pour un envoi direct sur la page).';
         }
         window.location.href = `mailto:contact@heliniere.fr?subject=${subject}&body=${body}`;
         return;
       }
 
       e.preventDefault();
+      if (attrSummary && !fd.get('ad_attribution')) {
+        fd.append('ad_attribution', attrSummary);
+      }
       try {
         const res = await fetch(action, {
           method: 'POST',
-          body: new FormData(contactForm),
+          body: fd,
           headers: { Accept: 'application/json' }
         });
         if (res.ok) {
+          if (typeof window.heliniereTrackConversion === 'function') {
+            window.heliniereTrackConversion('formSubmit', { method: 'formspree', guests, checkin, checkout });
+          }
           contactForm.reset();
           updateNightsBadge();
           if (statusEl) {
             statusEl.className = 'form-status is-visible form-status--ok';
             statusEl.textContent =
               lang === 'en'
-                ? 'Thank you! Your message has been sent. We will reply shortly.'
-                : 'Merci ! Votre message a bien été envoyé. Nous vous répondrons rapidement.';
+                ? 'Thank you! Your booking inquiry has been sent. We will reply shortly.'
+                : 'Merci ! Votre demande de séjour a bien été envoyée. Nous vous répondrons très rapidement.';
           }
         } else {
           throw new Error('Submission failed');
