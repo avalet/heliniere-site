@@ -18,7 +18,6 @@ const loadBar = document.getElementById('load-bar');
 const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
 const btnPlaySanta = document.getElementById('btn-play-santa');
-const btnPlayWalk = document.getElementById('btn-play-walk');
 const btnPlayTrex = document.getElementById('btn-play-trex');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
@@ -65,28 +64,28 @@ const btnTDown = document.getElementById('t-down');
 const TIME_PRESETS = [
   {
     id: 'night', label: '🌙 NIGHT',
-    sky: 0x0d1b33, fog: 0x132440, fogDensity: 0.00145,
+    sky: 0x0d1b33, fog: 0x132440, fogDensity: 0.00062,
     sunColor: 0x99bef0, sunIntensity: 1.05, sunPos: [-120, 175, 110],
     hemiSky: 0x4b6e9e, hemiGround: 0x282423, hemiIntensity: 0.92,
     exposure: 1.24, emissiveBoost: 4.2, stalkBoost: 2.6, windowGlow: 2.3, nightSkyOpacity: 1.0, waterColor: 0x071321,
   },
   {
     id: 'morning', label: '☀ MORNING',
-    sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00135,
+    sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00052,
     sunColor: 0xfff3de, sunIntensity: 2.9, sunPos: [190, 175, -130],
     hemiSky: 0xa2d0ff, hemiGround: 0x5c574d, hemiIntensity: 1.08,
     exposure: 1.08, emissiveBoost: 0.8, stalkBoost: 1.6, windowGlow: 0.05, nightSkyOpacity: 0.0, waterColor: 0x0c3040,
   },
   {
     id: 'golden', label: '🌇 GOLDEN',
-    sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00165,
+    sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00068,
     sunColor: 0xffb36c, sunIntensity: 3.15, sunPos: [-240, 82, 130],
     hemiSky: 0xffc69c, hemiGround: 0x45352d, hemiIntensity: 0.90,
     exposure: 1.05, emissiveBoost: 1.6, stalkBoost: 2.0, windowGlow: 0.85, nightSkyOpacity: 0.25, waterColor: 0x162e36,
   },
   {
     id: 'overcast', label: '☁ OVERCAST',
-    sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.0020,
+    sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.00088,
     sunColor: 0xe6edf5, sunIntensity: 1.2, sunPos: [110, 210, 90],
     hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
     exposure: 1.02, emissiveBoost: 1.2, stalkBoost: 1.8, windowGlow: 0.22, nightSkyOpacity: 0.0, waterColor: 0x1e2f36,
@@ -108,7 +107,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 1550);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 3500);
 const hemiLight = new THREE.HemisphereLight(0x4b6e9e, 0x282423, 0.92);
 scene.add(hemiLight);
 
@@ -132,8 +131,28 @@ const skyMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vWP; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
   fragmentShader: `uniform vec3 topColor,horizonColor,bottomColor; varying vec3 vWP; void main(){ float h=normalize(vWP).y; vec3 c=h>=0.0?mix(horizonColor,topColor,pow(h,0.55)):mix(horizonColor,bottomColor,pow(-h,0.6)); gl_FragColor=vec4(c,1.0); }`,
 });
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(1250, 24, 16), skyMat);
+const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2950, 24, 16), skyMat);
 scene.add(skyDome);
+
+// Live Rotating 3D Volumetric Golden Beacon Beam at Poolbeg Lighthouse (5640, 24.8, -212.3)!
+const lighthouseBeamGroup = new THREE.Group();
+lighthouseBeamGroup.position.set(5640.0, 24.8, -212.3);
+const lhConeGeo = new THREE.ConeGeometry(28.0, 260.0, 18, 1, true);
+lhConeGeo.translate(0, -130.0, 0);
+lhConeGeo.rotateX(Math.PI / 2);
+const lhBeamMat = new THREE.MeshBasicMaterial({
+  color: 0xffeb99,
+  transparent: true,
+  opacity: 0.22,
+  side: THREE.DoubleSide,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+const lhBeam1 = new THREE.Mesh(lhConeGeo, lhBeamMat);
+const lhBeam2 = new THREE.Mesh(lhConeGeo, lhBeamMat);
+lhBeam2.rotation.y = Math.PI;
+lighthouseBeamGroup.add(lhBeam1, lhBeam2);
+scene.add(lighthouseBeamGroup);
 
 // Procedural PMREM environment reflections cached per time-of-day preset
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -289,7 +308,7 @@ let waterMaterials = [];
 let shockwaves = [];
 
 let state = 'loading';
-let playMode = 'santa'; // 'santa' (DEFAULT!) | 'walk' | 'trex'
+let playMode = 'santa'; // 'santa' (DEFAULT!) | 'trex'
 let timeIdx = 0;        // 0 = Christmas Eve Night!
 let tourActive = false;
 let tourTime = 0;
@@ -300,14 +319,6 @@ let santaPos = new THREE.Vector3(-25.0, 42.0, 96.0);
 let santaYaw = -0.15;
 let santaVel = new THREE.Vector3();
 let dropCooldown = 0;
-
-// Eye-level Street Walk state (1.75m human eye height!)
-let walkPos = new THREE.Vector3(-25.5, 4.82, 88.0);
-let walkYaw = -0.15;
-let walkVelY = 0;
-let walkGrounded = true;
-let walkBobPhase = 0;
-let walkStepAcc = 0;
 
 // T-Rex state
 let rexPos = new THREE.Vector3(-25.5, 4.82, 88.0);
@@ -407,28 +418,20 @@ function showToast(title, sub) {
 }
 
 function cyclePlayMode() {
-  if (playMode === 'santa') setPlayMode('walk');
-  else if (playMode === 'walk') setPlayMode('trex');
-  else setPlayMode('santa');
+  setPlayMode(playMode === 'santa' ? 'trex' : 'santa');
 }
 
 function setPlayMode(nextMode) {
   const prevMode = playMode;
-  playMode = nextMode;
+  playMode = nextMode === 'trex' ? 'trex' : 'santa';
   victoryModal.classList.add('hidden');
   const isSanta = playMode === 'santa';
-  const isWalk = playMode === 'walk';
   const isTrex = playMode === 'trex';
 
-  // Keep player at current Dublin location when switching between Santa, Street Walk & T-Rex!
-  if (walkData && prevMode !== nextMode) {
-    const srcPos = prevMode === 'santa' ? santaPos : (prevMode === 'walk' ? walkPos : rexPos);
-    if (isWalk) {
-      const sy = physics ? physics.getSurfaceY(srcPos.x, srcPos.z, false) : walkData.ground_y + 0.14;
-      walkPos.set(srcPos.x, sy, srcPos.z);
-      if (physics) physics.resolveBuildingCollision(walkPos, 0.75, walkPos.y, walkPos.y + 1.9);
-      walkYaw = camYaw; walkVelY = 0; walkGrounded = true;
-    } else if (isTrex) {
+  // Keep player at current Dublin location when switching between Santa & Giant T-Rex!
+  if (walkData && prevMode !== playMode) {
+    const srcPos = prevMode === 'santa' ? santaPos : rexPos;
+    if (isTrex) {
       const sy = physics ? physics.getSurfaceY(srcPos.x, srcPos.z, true) : walkData.ground_y + 0.14;
       rexPos.set(srcPos.x, sy, srcPos.z);
       if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
@@ -446,29 +449,24 @@ function setPlayMode(nextMode) {
     santaGame.setVisible(isSanta);
     santaGame.setSnowVisible(isSanta || TIME_PRESETS[timeIdx].id === 'night');
   }
-  btnAction.textContent = isSanta ? '🎁 DROP' : (isWalk ? '👋 WAVE' : '🦖 ROAR');
-  btnTAction.textContent = isSanta ? '🎁' : (isWalk ? '👋' : '🦖');
-  btnSwitchMode.textContent = isSanta ? '🚶 WALK' : (isWalk ? '🦖 T-REX' : '🎅 SANTA');
+  btnAction.textContent = isSanta ? '🎁 DROP' : '🦖 ROAR';
+  btnTAction.textContent = isSanta ? '🎁' : '🦖';
+  btnSwitchMode.textContent = isSanta ? '🦖 T-REX' : '🎅 SANTA';
   btnSkin.classList.toggle('hidden', !isTrex);
   btnTDown.classList.toggle('hidden', !isSanta);
   targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
     camDist = 34.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Low Skim • Shift Turbo • R Drop (Momentum!) • Drag Orbit • V Street Walk • O Tour • H Photo • T Time';
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Low Skim • Shift Turbo • R Drop (Momentum!) • Drag Orbit • V Giant T-Rex • O Tour • H Photo • T Time';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
     }
     audio.playJingleBell();
-  } else if (isWalk) {
-    camPitch = 0.04;
-    desktopHints.textContent = 'WASD Walk • Shift Jog • Drag Look • Space Hop • Cross Bridges & Smash Trees • R Wave • P Places • V T-Rex • O Tour • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 44}`;
-    audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
     desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • Smash Trees & Cross Bridges • R Roar • G Chrome Dino • V Santa • O Tour • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 44}`;
+    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 55}`;
     audio.playRoar();
   }
 }
@@ -481,10 +479,6 @@ function doPrimaryAction() {
     santa.waveCheer();
     santaGame.dropPresent(santaPos, santaVel);
     audio.playPresentDrop();
-  } else if (playMode === 'walk') {
-    audio.playJingleBell();
-    if (crowd) crowd.cheerNear(walkPos, 45.0);
-    showToast('NOLLAIG SHONA, DUBLIN!', 'Dubliners along the street wave back!');
   } else {
     audio.playRoar();
     trex.triggerRoar();
@@ -498,13 +492,6 @@ function doPrimaryAction() {
 }
 
 function doJump() {
-  if (playMode === 'walk') {
-    if (!walkGrounded) return;
-    audio.unlock();
-    walkVelY = 6.8;
-    walkGrounded = false;
-    return;
-  }
   if (playMode !== 'trex' || !grounded) return;
   audio.unlock();
   rexVelY = 14.2;
@@ -527,15 +514,9 @@ function teleportTo(lm) {
     if (urgent && state === 'playing') showToast('STREAMING DISTRICT…', `Prioritizing ${urgent.name}`);
   }
   if (playMode === 'santa') {
-    const targetAlt = lm.id === 'spire_gpo' ? 56.0 : 40.0;
+    const targetAlt = (lm.id === 'spire_gpo' || lm.id === 'poolbeg_chimneys') ? 68.0 : 40.0;
     santaPos.set(lm.pos[0], targetAlt, lm.pos[2] + 22.0);
     santaYaw = lm.yaw; camYaw = lm.yaw;
-    audio.playJingleBell();
-  } else if (playMode === 'walk') {
-    const sy = physics ? physics.getSurfaceY(lm.pos[0], lm.pos[2], false) : walkData.ground_y + 0.14;
-    walkPos.set(lm.pos[0], sy, lm.pos[2]);
-    if (physics) physics.resolveBuildingCollision(walkPos, 0.75, walkPos.y, walkPos.y + 1.9);
-    walkYaw = lm.yaw; camYaw = lm.yaw; camPitch = 0.05; walkVelY = 0; walkGrounded = true;
     audio.playJingleBell();
   } else {
     const sy = physics ? physics.getSurfaceY(lm.pos[0], lm.pos[2], true) : walkData.ground_y + 0.14;
@@ -574,12 +555,29 @@ function drawMinimap() {
   lastMinimapTs = nowTs;
   const ctx = minimapCtx, w = minimapCanvas.width, h = minimapCanvas.height;
   ctx.clearRect(0, 0, w, h);
-  const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
-  if (img && img.complete && img.naturalWidth > 0) ctx.drawImage(img, 0, 0, w, h);
-  else { ctx.fillStyle = '#142030'; ctx.fillRect(0, 0, w, h); }
-
   const b = walkData.bounds;
-  const toPx = (x, z) => [((x - b.x_min) / (b.x_max - b.x_min)) * w, ((z - b.z_min) / (b.z_max - b.z_min)) * h];
+  const worldW = Math.max(1, b.x_max - b.x_min);
+  const worldH = Math.max(1, b.z_max - b.z_min);
+  const pos = playMode === 'santa' ? santaPos : rexPos;
+  const yaw = playMode === 'santa' ? santaYaw : rexYaw;
+
+  // True 1:1 scale GTA-style player-centered radar window (2.2km x 2.2km across the 8.2km Dublin Bay map!)
+  const spanM = Math.min(2200.0, worldH);
+  const vx0 = THREE.MathUtils.clamp(pos.x - spanM * 0.5, b.x_min, Math.max(b.x_min, b.x_max - spanM));
+  const vz0 = THREE.MathUtils.clamp(pos.z - spanM * 0.5, b.z_min, Math.max(b.z_min, b.z_max - spanM));
+
+  const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
+  if (img && img.complete && img.naturalWidth > 0) {
+    const sx = ((vx0 - b.x_min) / worldW) * img.naturalWidth;
+    const sy = ((vz0 - b.z_min) / worldH) * img.naturalHeight;
+    const sw = (spanM / worldW) * img.naturalWidth;
+    const sh = (spanM / worldH) * img.naturalHeight;
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  } else {
+    ctx.fillStyle = '#142030'; ctx.fillRect(0, 0, w, h);
+  }
+
+  const toPx = (x, z) => [((x - vx0) / spanM) * w, ((z - vz0) / spanM) * h];
 
   if (crowd) {
     for (const n of crowd.npcs) {
@@ -632,14 +630,12 @@ function drawMinimap() {
   }
 
   // Player icon + cone
-  const pos = playMode === 'santa' ? santaPos : (playMode === 'walk' ? walkPos : rexPos);
-  const yaw = playMode === 'santa' ? santaYaw : (playMode === 'walk' ? camYaw : rexYaw);
   const [px, py] = toPx(pos.x, pos.z);
   const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
   ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 18, ang - 0.55, ang + 0.55); ctx.closePath();
-  ctx.fillStyle = playMode === 'santa' ? 'rgba(250, 204, 21, 0.35)' : (playMode === 'walk' ? 'rgba(52, 211, 153, 0.42)' : 'rgba(234, 67, 53, 0.35)'); ctx.fill();
+  ctx.fillStyle = playMode === 'santa' ? 'rgba(250, 204, 21, 0.35)' : 'rgba(234, 67, 53, 0.35)'; ctx.fill();
   ctx.beginPath(); ctx.arc(px, py, 5.2, 0, Math.PI * 2);
-  ctx.fillStyle = playMode === 'santa' ? '#dc2626' : (playMode === 'walk' ? '#10b981' : '#ea4335'); ctx.fill();
+  ctx.fillStyle = playMode === 'santa' ? '#dc2626' : '#ea4335'; ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
 }
 
@@ -654,7 +650,7 @@ window.addEventListener('keydown', (e) => {
   if (code === 'KeyR') doPrimaryAction();
   else if (code === 'Space') {
     e.preventDefault();
-    if (playMode === 'trex' || playMode === 'walk') doJump();
+    if (playMode === 'trex') doJump();
   }
   else if (code === 'KeyV') cyclePlayMode();
   else if (code === 'KeyG' && playMode === 'trex') {
@@ -682,10 +678,7 @@ window.addEventListener('mouseup', () => { isDragging = false; });
 window.addEventListener('mousemove', (e) => {
   if (state !== 'playing' || !isDragging) return;
   camYaw -= (e.clientX - lastPX) * 0.0055;
-  const minP = playMode === 'walk' ? -0.65 : 0.05;
-  const maxP = playMode === 'walk' ? 0.95 : 1.22;
-  const pSign = playMode === 'walk' ? -1.0 : 1.0;
-  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045 * pSign, minP, maxP);
+  camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.05, 1.22);
   lastPX = e.clientX; lastPY = e.clientY;
 });
 canvas.addEventListener('wheel', (e) => { camDist = THREE.MathUtils.clamp(camDist + e.deltaY * 0.04, 8.5, 125.0); }, { passive: true });
@@ -699,10 +692,7 @@ canvas.addEventListener('touchmove', (e) => {
   if (state !== 'playing') return;
   for (const t of e.changedTouches) if (t.identifier === touchLookId) {
     camYaw -= (t.clientX - touchLX) * 0.006;
-    const minP = playMode === 'walk' ? -0.65 : 0.05;
-    const maxP = playMode === 'walk' ? 0.95 : 1.22;
-    const pSign = playMode === 'walk' ? -1.0 : 1.0;
-    camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005 * pSign, minP, maxP);
+    camPitch = THREE.MathUtils.clamp(camPitch + (t.clientY - touchLY) * 0.005, 0.05, 1.22);
     touchLX = t.clientX; touchLY = t.clientY;
   }
 }, { passive: true });
@@ -724,7 +714,7 @@ const resetJoy = () => { joyActive = false; joyId = null; joyVec.x = 0; joyVec.y
 joyZone.addEventListener('touchend', resetJoy); joyZone.addEventListener('touchcancel', resetJoy);
 
 btnTAction.addEventListener('touchstart', (e) => { e.preventDefault(); doPrimaryAction(); });
-btnTUp.addEventListener('touchstart', (e) => { e.preventDefault(); if (playMode === 'trex' || playMode === 'walk') doJump(); else touchUp = true; });
+btnTUp.addEventListener('touchstart', (e) => { e.preventDefault(); if (playMode === 'trex') doJump(); else touchUp = true; });
 btnTUp.addEventListener('touchend', () => { touchUp = false; });
 btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
 btnTDown.addEventListener('touchend', () => { touchDown = false; });
@@ -745,6 +735,10 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [5735, 29, -138], look: [5635, 16, -212] },    // Poolbeg Lighthouse (1820) & Great South Wall in Dublin Bay!
+  { pos: [2520, 56, -420], look: [3115, 84, -4] },      // Iconic Twin 207.8m Poolbeg Chimneys & Dublin Port Cruise Ferry!
+  { pos: [345, 58, 415], look: [529, 20, 569] },        // Aviva Stadium Translucent Wave Bowl & Illuminated Rugby Pitch!
+  { pos: [745, 34, -565], look: [545, 24, -775] },      // 3Arena, Exo Building (73m), Capital Dock (79m) & East-Link Bridge!
   { pos: [-622, 10, 296], look: [-497, 20, 380] },      // Upper Mount St Georgian Vista to St Stephen's 'Pepper Canister' Church!
   { pos: [-912, 14, -48], look: [-1118, 21, 106] },     // Merrion Square Park, Oscar Wilde Monument & Government Buildings Clock Dome!
   { pos: [-1125, 7.5, 241], look: [-1106, 9.5, 241] },  // Lower Baggot Street Walk & Doheny & Nesbitt (1867)!
@@ -823,7 +817,6 @@ function updateCompass() {
 }
 
 btnPlaySanta.addEventListener('click', () => startGame('santa'));
-if (btnPlayWalk) btnPlayWalk.addEventListener('click', () => startGame('walk'));
 btnPlayTrex.addEventListener('click', () => startGame('trex'));
 btnAction.addEventListener('click', doPrimaryAction);
 btnSwitchMode.addEventListener('click', cyclePlayMode);
@@ -848,11 +841,9 @@ function startGame(chosenMode = 'santa') {
   if (window.matchMedia('(pointer: coarse)').matches) touchUi.classList.remove('hidden');
   setPlayMode(chosenMode);
   if (chosenMode === 'santa') {
-    showToast('HO HO HO! FLY OVER DUBLIN!', 'Aim the ring over glowing chimneys & press R or 🎁 DROP!');
-  } else if (chosenMode === 'walk') {
-    showToast('DUBLIN STREET WALK!', 'Walk eye-level past 3D shopfronts, pubs, Dublinbikes & An Post boxes — press P to jump to Camden St or Portobello!');
+    showToast('HO HO HO! FLY OVER DUBLIN BAY!', 'Deliver presents from Temple Bar & Google HQ all the way out to Poolbeg Lighthouse!');
   } else {
-    showToast('ROOOOAAR!', 'Stomp Dublin streets, splash the Liffey & canals, & press R to roar!');
+    showToast('ROOOOAAR!', 'Stomp Dublin streets, cross bridges, smash trees & roar across Dublin Bay!');
   }
 }
 
@@ -896,7 +887,7 @@ async function init() {
         mn.includes('templebar_sign') || mn.includes('grafton_nollaig') ||
         mn.includes('bewleys_sign') || mn.includes('shelbourne_sign') ||
         mn.includes('whelans_sign') || mn.includes('bleedinghorse_sign') ||
-        mn.includes('doheny_nesbitt_sign') ||
+        mn.includes('doheny_nesbitt_sign') || mn.includes('3arena_sign') || mn.includes('aviva_sign') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -912,13 +903,14 @@ async function init() {
         mn.includes('ccd_cyan_glow') || mn.includes('ccd_magenta_glow') ||
         mn.includes('spire_tip') ||
         mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
+        mn.includes('lighthouse_lanternglow') || mn.includes('northbull_lanternglow') ||
         mn.includes('xmas_')
       ) {
         m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m);
       } else if (mn.includes('red_carpet')) {
         m.emissiveIntensity = 0.65;
-      } else if (mn.includes('skybridge_tealglass') || mn.includes('chq_blueglass')) {
-        m.transparent = true; m.opacity = mn.includes('chq_blueglass') ? 0.72 : 0.62; m.depthWrite = false;
+      } else if (mn.includes('skybridge_tealglass') || mn.includes('chq_blueglass') || mn.includes('aviva_polycarb')) {
+        m.transparent = true; m.opacity = mn.includes('aviva_polycarb') ? 0.78 : (mn.includes('chq_blueglass') ? 0.72 : 0.62); m.depthWrite = false;
       }
     }
 
@@ -928,7 +920,7 @@ async function init() {
         if (streamChip) streamChip.classList.add('hidden');
         if (!announcedAllReady && state === 'playing') {
           announcedAllReady = true;
-          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Explore Docklands, Merrion Sq, Baggot St, Custom House, Temple Bar, Grafton St & Portobello!');
+          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Fly from Temple Bar & Google HQ past Aviva, 3Arena & Poolbeg Chimneys out to Poolbeg Lighthouse!');
         }
       } else if (streamChip) {
         streamChip.classList.remove('hidden');
@@ -970,7 +962,6 @@ async function init() {
     santa.root.position.copy(santaPos);
     santa.root.rotation.y = santaYaw;
     rexPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
-    walkPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
     trex.root.position.copy(rexPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
@@ -1030,7 +1021,7 @@ function updateSanta(dt) {
   const minSurfaceY = physics
     ? Math.max(physics.waterY + 1.45, physics.getLandingSurfaceY(santaPos.x, santaPos.z, 2.2, santaPos.y) + 1.45)
     : 6.2;
-  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, minSurfaceY, 168.0);
+  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, minSurfaceY, 245.0);
   if (santaPos.y <= minSurfaceY + 0.05 && santaVel.y < 0) santaVel.y = 0;
 
   // Solid building wall collision when flying low between Dublin's streets & terraces!
@@ -1119,7 +1110,7 @@ function updateSanta(dt) {
     const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
     if (d < bestD) { bestD = d; nearest = lm; }
   }
-  zoneLabel.textContent = (nearest && bestD < 95) ? nearest.title.toUpperCase() : 'DUBLIN CITY • 8 DISTRICTS';
+  zoneLabel.textContent = (nearest && bestD < 120) ? nearest.title.toUpperCase() : 'DUBLIN CITY & BAY • TEMPLE BAR TO POOLBEG LIGHTHOUSE';
 }
 
 function updateTrex(dt) {
@@ -1228,111 +1219,7 @@ function updateTrex(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY • 8 DISTRICTS';
-}
-
-function updateWalk(dt) {
-  if (keys.KeyQ) camYaw += 2.1 * dt;
-  if (keys.KeyE) camYaw -= 2.1 * dt;
-
-  const fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
-  const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
-  let inF = 0, inR = 0;
-  if (keys.KeyW || keys.ArrowUp) inF += 1;
-  if (keys.KeyS || keys.ArrowDown) inF -= 1;
-  if (keys.KeyD || keys.ArrowRight) inR += 1;
-  if (keys.KeyA || keys.ArrowLeft) inR -= 1;
-  if (joyActive) { inF -= joyVec.y; inR += joyVec.x; }
-
-  const mLen = Math.hypot(inF, inR);
-  if (mLen > 1) { inF /= mLen; inR /= mLen; }
-  const jogging = keys.ShiftLeft || keys.ShiftRight;
-  const maxSpd = jogging ? 13.0 : 6.4;
-  const spd = mLen * maxSpd;
-
-  const b = walkData.bounds;
-  _prevPos.copy(walkPos);
-  let vx = 0, vz = 0;
-  if (mLen > 0.05) {
-    const dirX = fwdX * inF + rightX * inR;
-    const dirZ = fwdZ * inF + rightZ * inR;
-    vx = dirX * maxSpd; vz = dirZ * maxSpd;
-    walkPos.x = THREE.MathUtils.clamp(walkPos.x + vx * dt, b.x_min + 6, b.x_max - 6);
-    walkPos.z = THREE.MathUtils.clamp(walkPos.z + vz * dt, b.z_min + 6, b.z_max - 6);
-    if (physics) {
-      // Solid collision against EVERY Dublin building (houses, pubs, shops & towers!)
-      physics.resolveBuildingCollision(walkPos, 0.68, walkPos.y, walkPos.y + 1.9);
-      // Keep walkers safely inside bridge guardrails while crossing bridges over water
-      physics.clampBridgeParapet(walkPos, _prevPos, 0.65);
-      // Never step off quay walls into open river/canal water (slide smoothly along quay edge!)
-      if (physics.isOnWaterNotBridge(walkPos.x, walkPos.z)) {
-        const tryX = !physics.isOnWaterNotBridge(walkPos.x, _prevPos.z);
-        const tryZ = !physics.isOnWaterNotBridge(_prevPos.x, walkPos.z);
-        if (tryX) walkPos.z = _prevPos.z;
-        else if (tryZ) walkPos.x = _prevPos.x;
-        else { walkPos.x = _prevPos.x; walkPos.z = _prevPos.z; }
-      }
-    }
-    walkBobPhase += dt * (jogging ? 13.5 : 8.5);
-    walkStepAcc += dt * (jogging ? 3.2 : 1.9);
-    if (walkStepAcc >= 1.0 && walkGrounded) {
-      walkStepAcc = 0;
-      audio.playStep(jogging ? 0.22 : 0.12);
-    }
-  } else {
-    walkBobPhase += dt * 1.4;
-  }
-  _tmpVel.set(vx, 0, vz);
-
-  // Break trees when running/walking right through them!
-  if (treeMgr && mLen > 0.05) {
-    treeMgr.checkBreak(walkPos, _tmpVel, 1.05, walkPos.y, walkPos.y + 2.0, () => {
-      audio.playTreeCrack();
-      shakeAmount = Math.max(shakeAmount, 0.22);
-    });
-  }
-
-  // Walk smoothly UP and OVER all 14 Liffey & Grand Canal arched bridge decks!
-  const targetGY = physics ? physics.getSurfaceY(walkPos.x, walkPos.z, false) : (walkData.ground_y + 0.14);
-  if (walkGrounded && targetGY < walkPos.y && walkPos.y - targetGY < 0.65) {
-    walkPos.y = targetGY; // Smoothly follow bridge down-slope
-  }
-  walkVelY -= 20.0 * dt;
-  walkPos.y += walkVelY * dt;
-  if (walkPos.y <= targetGY) { walkPos.y = targetGY; walkVelY = 0; walkGrounded = true; }
-  walkYaw = camYaw;
-
-  shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
-  const eyeHeight = 1.78 + (mLen > 0.05 && walkGrounded ? Math.sin(walkBobPhase) * (jogging ? 0.08 : 0.045) : 0);
-  _desiredCam.set(walkPos.x, walkPos.y + eyeHeight, walkPos.z);
-  if (physics && physics.isPointInsideBuilding(_desiredCam.x, _desiredCam.y, _desiredCam.z, 0.45)) {
-    physics.resolveBuildingCollision(_desiredCam, 0.65, walkPos.y, walkPos.y + 2.0);
-  }
-  _desiredCam.x += (Math.random() - 0.5) * shakeAmount * 0.35;
-  _desiredCam.y += (Math.random() - 0.5) * shakeAmount * 0.35;
-  camera.position.lerp(_desiredCam, Math.min(1, dt * 20.0));
-  const lookDirX = -Math.sin(camYaw) * Math.cos(camPitch);
-  const lookDirY = Math.sin(camPitch);
-  const lookDirZ = -Math.cos(camYaw) * Math.cos(camPitch);
-  camera.lookAt(camera.position.x + lookDirX * 20, camera.position.y + lookDirY * 20, camera.position.z + lookDirZ * 20);
-
-  if (crowd) crowd.update(dt, walkPos, false, true);
-  if (santaGame) santaGame.updateSnow(dt, walkPos);
-  skyDome.position.copy(camera.position);
-  if (streaming) streaming.update(dt, walkPos, _tmpVel, maxSpd, camera.position.y, renderer);
-  localCityLight.position.set(walkPos.x + fwdX * 6, walkPos.y + 5.5, walkPos.z + fwdZ * 6);
-  updateShadowFollow(walkPos.x, walkPos.z);
-  drawMinimap();
-
-  let nearest = null, bestD = Infinity;
-  for (const lm of walkData.landmarks) {
-    const d = Math.hypot(walkPos.x - lm.pos[0], walkPos.z - lm.pos[2]);
-    if (d < bestD) { bestD = d; nearest = lm; }
-    if (d <= lm.radius) markVisited(lm);
-  }
-  const onBr = physics ? physics.getBridgeInfo(walkPos.x, walkPos.z, 0.35) : null;
-  zoneLabel.textContent = onBr ? onBr.br.name.toUpperCase() : ((nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN STREET WALK • 8 DISTRICTS');
-  statusChip.textContent = `🚶 STREET WALK • ${onBr ? 'CROSSING BRIDGE' : (jogging ? 'JOGGING' : 'STROLLING')}`;
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY & BAY • 11 DISTRICTS';
 }
 
 function animate() {
@@ -1345,6 +1232,8 @@ function animate() {
     const baseOp = TIME_PRESETS[timeIdx].nightSkyOpacity * 0.92;
     starMat.opacity = baseOp * (0.86 + Math.sin(elapsed * 1.9) * 0.14);
   }
+  lighthouseBeamGroup.rotation.y = elapsed * 0.95;
+  lhBeamMat.opacity = TIME_PRESETS[timeIdx].id === 'night' ? 0.24 : (TIME_PRESETS[timeIdx].id === 'golden' ? 0.14 : 0.04);
   if (state === 'title' && walkData) {
     titleAngle += dt * 0.20;
     santa.update(dt, 24, 0.12, 0);
@@ -1362,7 +1251,6 @@ function animate() {
     }
     if (tourActive) updateTour(dt);
     else if (playMode === 'santa') updateSanta(dt);
-    else if (playMode === 'walk') updateWalk(dt);
     else updateTrex(dt);
     if (treeMgr) treeMgr.update(dt);
   }

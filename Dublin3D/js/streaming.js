@@ -61,6 +61,15 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('merrion') ||
     nm.includes('peppercanister') ||
     nm.includes('baggot') ||
+    nm.includes('ringsend') ||
+    nm.includes('aviva') ||
+    nm.includes('3arena') ||
+    nm.includes('eastlink') ||
+    nm.includes('poolbeg') ||
+    nm.includes('chimney') ||
+    nm.includes('greatsouthwall') ||
+    nm.includes('lighthouse') ||
+    nm.includes('dublinbay') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||
@@ -443,7 +452,7 @@ export class CityStreamingManager {
     const blockMaxD = 540.0 + speedBoost + altBoost;   // ~600m walking -> ~960m high-speed flight
     const treeMaxD = 420.0 + speedBoost * 0.6 + altBoost * 0.6;
     const detailMaxD = 290.0 + speedBoost * 0.45;       // micro props (<2px past ~400m)
-    const skylineMaxD = 1480.0;                         // major landmarks, bridges & Spire visible across city!
+    const skylineMaxD = 3200.0;                         // 207m Poolbeg Chimneys, Aviva, Spire & Poolbeg Lighthouse visible across Dublin Bay!
     const shadowMaxD = 205.0;                           // matches sunLight 155m shadow camera frustum!
 
     for (let i = 0; i < this.chunks.length; i++) {

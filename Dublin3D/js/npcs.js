@@ -1,5 +1,4 @@
-// Lively Dublin Pedestrians (with T-Rex panic & Dublin speech bubbles),
-// Yellow/Blue Dublin Double-Decker Buses, and Animated 3-Car DART Train!
+// Lively Dublin Pedestrians, TFI Green & Classic Double-Decker Buses, Cars, DART, Luas & Liffey Boat!
 import * as THREE from 'three';
 
 const COAT_COLORS = [
@@ -7,87 +6,6 @@ const COAT_COLORS = [
   0xc68b2e, 0x5d3d5a, 0x3b4958, 0x8d4a32, 0x1e293b,
 ];
 const SKIN_COLORS = [0xf2cbb2, 0xe4b393, 0xc9916d, 0x9b6b4f, 0xf6d8c3];
-const DUBLIN_QUIPS = [
-  'Ah jaysus, a T-Rex!',
-  'Mind the Skybridge!',
-  'Late for standup!',
-  'Me chicken fillet roll!',
-  'Call the Gardaí!',
-  'Is this a Google perk?!',
-  'Post it on Slack!',
-  'Grand Canal is NOT safe!',
-  'Run for the DART!',
-  'State of Barrow Street!',
-  'Only in Dublin 4!',
-  'Get a selfie with it!',
-  'Meet ya at the Spire!',
-  'Pint in Temple Bar!',
-  'Meet ya at Fusiliers’ Arch!',
-  'Coffee in Bewley’s!',
-  'Pint at The Bleeding Horse!',
-  'Stroll down Portobello Canal!',
-];
-const SANTA_QUIPS = [
-  'Look up, it’s Santa!',
-  'Happy Christmas Dublin!',
-  'Drop one on Barrow St!',
-  'Rudolph’s over Bolands!',
-  'Leave a mince pie out!',
-  'Nollaig Shona!',
-  'Best Christmas Eve ever!',
-  'Is that a flying sleigh?!',
-  'Wave at Santa!',
-  'Santa loves Dublin!',
-  'Santa’s over Ha’penny Bridge!',
-  'Grafton St lights are class!',
-  'Live gig at Whelan’s tonight!',
-  'Portobello looks magical!',
-];
-
-function makeBubbleTexture(text) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 112;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-  ctx.strokeStyle = '#14202b';
-  ctx.lineWidth = 6;
-
-  // Rounded pill bubble
-  const x = 18, y = 12, w = 476, h = 72, r = 24;
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Speech tail
-  ctx.beginPath();
-  ctx.moveTo(240, 84);
-  ctx.lineTo(256, 106);
-  ctx.lineTo(272, 84);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = '#0f1720';
-  ctx.font = 'bold 30px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, 48);
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 function samplePolyline(pts, t) {
   if (!pts || pts.length < 2) return { x: 0, z: 0, tx: 0, tz: -1 };
@@ -403,9 +321,6 @@ export class DublinCrowdManager {
     this.liffeyBoat = null;
     this.boatT = 0.35;
     this.boatDir = 1;
-    this.activeBubbles = 0;
-    this.bubbleTextures = DUBLIN_QUIPS.map((q) => makeBubbleTexture(q));
-    this.santaBubbleTextures = SANTA_QUIPS.map((q) => makeBubbleTexture(q));
 
     this._initNPCs();
     this._initBuses();
@@ -455,8 +370,11 @@ export class DublinCrowdManager {
       { x: -1080, z: -855, rx: 145, rz: 55 }, // The Custom House, CHQ & Loopline Bridge!
       { x: -1720, z: -720, rx: 165, rz: 95 }, // Ha'penny Bridge, O'Connell Bridge, Temple Bar & The Spire!
       { x: -1520, z: 165, rx: 145, rz: 105 }, // St Stephen's Green Lake, Fusiliers' Arch & Grafton Street!
+      { x: 580, z: -680, rx: 160, rz: 95 },   // 3Arena, East-Link Bridge & Ringsend!
+      { x: 3160, z: -15, rx: 220, rz: 130 },  // Poolbeg Twin Chimneys & Pigeon House!
+      { x: 5620, z: -195, rx: 240, rz: 150 }, // Poolbeg Lighthouse & Great South Wall!
     ];
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 48; i++) {
       const c = centers[Math.floor(i / 6) % centers.length];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -505,7 +423,7 @@ export class DublinCrowdManager {
     ];
     const lanMats = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853].map((c) => new THREE.MeshBasicMaterial({ color: c }));
 
-    const count = 420;
+    const count = 480;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -561,21 +479,9 @@ export class DublinCrowdManager {
       g.position.set(spawnX, spawnY, spawnZ);
       this.scene.add(g);
 
-      // Lazy speech bubble sprite
-      const bMat = new THREE.SpriteMaterial({
-        map: this.bubbleTextures[i % this.bubbleTextures.length],
-        transparent: true,
-        depthTest: false,
-      });
-      const bubble = new THREE.Sprite(bMat);
-      bubble.scale.set(4.6, 1.0, 1);
-      bubble.position.set(0, 2.75, 0);
-      bubble.visible = false;
-      g.add(bubble);
-
       this.npcs.push({
         group: g,
-        lArm, rArm, lLeg, rLeg, bubble,
+        lArm, rArm, lLeg, rLeg,
         pathPts: pts,
         pathLen: len,
         t,
@@ -584,7 +490,6 @@ export class DublinCrowdManager {
         baseSpeed: 1.35 + Math.random() * 0.9,
         phase: Math.random() * Math.PI * 2,
         panicTimer: 0,
-        bubbleTimer: 0,
         fleeX: 0,
         fleeZ: 0,
       });
@@ -602,8 +507,8 @@ export class DublinCrowdManager {
       '65  BLESSINGTON', 'E1  BAGGOT BRIDGE', '37  DAME ST', '13  QUAYS',
     ];
     if (bPaths.length === 0) return;
-    // Spawn 24 Double-Decker Dublin Buses (16 iconic TFI Emerald-Green + 8 classic yellow/navy!)
-    const totalBuses = Math.min(24, Math.max(bPaths.length, 22));
+    // Spawn 28 Double-Decker Dublin Buses (19 iconic TFI Emerald-Green + 9 classic yellow/navy!)
+    const totalBuses = Math.min(28, Math.max(bPaths.length, 26));
     for (let i = 0; i < totalBuses; i++) {
       const pts = bPaths[i % bPaths.length];
       if (!pts || pts.length < 2) continue;
@@ -621,6 +526,7 @@ export class DublinCrowdManager {
       this.buses.push({
         mesh, pts, len: polylineLength(pts), t: t0, dir, laneOff,
         speed: 8.8 + (i % 6) * 1.1,
+        isGreen: isGreenTFI,
       });
     }
   }
@@ -628,7 +534,7 @@ export class DublinCrowdManager {
   _initTrafficCars() {
     const cPaths = this.walkData.car_paths || this.walkData.bus_paths || [];
     if (cPaths.length === 0) return;
-    const totalCars = 76;
+    const totalCars = 92;
     for (let i = 0; i < totalCars; i++) {
       const pts = cPaths[i % cPaths.length];
       if (!pts || pts.length < 2) continue;
@@ -646,6 +552,7 @@ export class DublinCrowdManager {
       this.cars.push({
         mesh, pts, len: polylineLength(pts), t: t0, dir, laneOff,
         speed: 10.5 + (i % 7) * 1.35,
+        isTaxi,
       });
     }
   }
@@ -680,11 +587,6 @@ export class DublinCrowdManager {
         const inv = d > 0.1 ? 1 / d : 1;
         n.fleeX = dx * inv;
         n.fleeZ = dz * inv;
-        if (n.bubbleTimer <= 0 && this.activeBubbles < 5) {
-          n.bubble.visible = true;
-          n.bubbleTimer = 3.2;
-          this.activeBubbles += 1;
-        }
         scared += 1;
       }
     }
@@ -696,13 +598,6 @@ export class DublinCrowdManager {
       const d = Math.hypot(n.group.position.x - originPos.x, n.group.position.z - originPos.z);
       if (d < radius) {
         n.cheerTimer = 3.5;
-        if (n.bubbleTimer <= 0 && this.activeBubbles < 5) {
-          n.bubble.material.map = this.santaBubbleTextures[Math.floor(Math.random() * this.santaBubbleTextures.length)];
-          n.bubble.material.needsUpdate = true;
-          n.bubble.visible = true;
-          n.bubbleTimer = 3.2;
-          this.activeBubbles += 1;
-        }
       }
     }
   }
@@ -710,7 +605,7 @@ export class DublinCrowdManager {
   update(dt, actorPos, roarActive, isSantaMode = false) {
     let reactedCount = 0;
 
-    // 1. Pedestrians (420 water-safe Dubliners, bridge-elevated & distance-culled beyond 240m!)
+    // 1. Pedestrians (480 water-safe Dubliners, bridge-elevated & distance-culled beyond 240m!)
     for (const n of this.npcs) {
       const dx = n.group.position.x - actorPos.x;
       const dz = n.group.position.z - actorPos.z;
@@ -728,10 +623,6 @@ export class DublinCrowdManager {
         n.group.position.x = fx;
         n.group.position.z = fz;
         n.group.position.y = this.physics ? this.physics.getSurfaceY(fx, fz, false) : this.groundY;
-        if (n.bubbleTimer > 0) {
-          n.bubbleTimer -= dt;
-          if (n.bubbleTimer <= 0) { n.bubble.visible = false; this.activeBubbles = Math.max(0, this.activeBubbles - 1); }
-        }
         continue;
       }
       n.group.visible = true;
@@ -741,13 +632,6 @@ export class DublinCrowdManager {
         if ((n.cheerTimer || 0) > 0) {
           n.cheerTimer -= dt;
           reactedCount += 1;
-          if (n.bubbleTimer <= 0 && this.activeBubbles < 5 && Math.random() < dt * 0.9) {
-            n.bubble.material.map = this.santaBubbleTextures[Math.floor(Math.random() * this.santaBubbleTextures.length)];
-            n.bubble.material.needsUpdate = true;
-            n.bubble.visible = true;
-            n.bubbleTimer = 2.8;
-            this.activeBubbles += 1;
-          }
           n.group.rotation.y = Math.atan2(-dx, -dz);
           n.phase += dt * 10.0;
           n.lArm.rotation.x = -2.8 + Math.sin(n.phase) * 0.32;
@@ -775,10 +659,6 @@ export class DublinCrowdManager {
           n.lArm.rotation.x = -Math.sin(n.phase) * 0.35;
           n.rArm.rotation.x = Math.sin(n.phase) * 0.35;
         }
-        if (n.bubbleTimer > 0) {
-          n.bubbleTimer -= dt;
-          if (n.bubbleTimer <= 0) { n.bubble.visible = false; this.activeBubbles = Math.max(0, this.activeBubbles - 1); }
-        }
         continue;
       }
 
@@ -788,21 +668,6 @@ export class DublinCrowdManager {
         const inv = d > 0.1 ? 1 / d : 1;
         n.fleeX = dx * inv;
         n.fleeZ = dz * inv;
-        if (n.bubbleTimer <= 0 && this.activeBubbles < 5 && Math.random() < dt * 2.0) {
-          n.bubble.material.map = this.bubbleTextures[Math.floor(Math.random() * this.bubbleTextures.length)];
-          n.bubble.material.needsUpdate = true;
-          n.bubble.visible = true;
-          n.bubbleTimer = 2.8 + Math.random();
-          this.activeBubbles += 1;
-        }
-      }
-
-      if (n.bubbleTimer > 0) {
-        n.bubbleTimer -= dt;
-        if (n.bubbleTimer <= 0) {
-          n.bubble.visible = false;
-          this.activeBubbles = Math.max(0, this.activeBubbles - 1);
-        }
       }
 
       if (n.panicTimer > 0) {
