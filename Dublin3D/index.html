@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b1526" />
+  <title>Dublin 3D — Santa's Dublin Delivery &amp; Giant T-Rex</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="overlay">
+    <div class="loading-card">
+      <div class="brand-kicker">CHRISTMAS EVE OVER DUBLIN 4 &bull; GRAND CANAL DOCK</div>
+      <h1 class="brand-title">DUBLIN 3D</h1>
+      <p class="brand-subtitle">Fly Santa's Sleigh &amp; Deliver Presents &mdash; or Stomp as a Giant Google T-Rex</p>
+      <div class="progress-track">
+        <div id="load-bar" class="progress-fill"></div>
+      </div>
+      <div id="load-status" class="load-status">Loading upgraded Dublin 3D city… 0%</div>
+    </div>
+  </div>
+
+  <!-- Title Overlay (live snowy Christmas Eve orbit over Barrow Street!) -->
+  <div id="title-screen" class="overlay hidden">
+    <div class="title-card">
+      <div class="brand-kicker">NOLLAIG SHONA &bull; DOCKLANDS, MERRION SQ, BAGGOT ST, TEMPLE BAR, GRAFTON ST &amp; PORTOBELLO</div>
+      <h1 class="brand-title">SANTA IN DUBLIN</h1>
+      <p class="brand-subtitle">Deliver 64 momentum-physics presents across 8 districts &mdash; skim rooftops, cross real 3D bridges, smash trees &amp; dodge TFI green buses</p>
+    </div>
+    <div class="title-btn-group">
+      <button id="btn-play-santa" class="btn-primary pulse">🎅 FLY SANTA'S SLEIGH</button>
+      <button id="btn-play-walk" class="btn-secondary">🚶 STREET WALK</button>
+      <button id="btn-play-trex" class="btn-secondary">🦖 GOOGLE T-REX</button>
+    </div>
+    <div class="title-hint">8 Stitched Districts (Full Building, Bridge &amp; Camera Physics • Breakable Trees • 24 Dublin Buses • 76 Live Cars • 420 Dubliners): Google HQ • Merrion Sq &amp; Baggot St • Beckett Bridge • Custom House • O'Connell St &amp; Spire • Temple Bar • Grafton St &amp; Stephen's Green • Portobello &amp; Camden St</div>
+  </div>
+
+  <!-- Game HUD -->
+  <div id="hud" class="hud hidden">
+    <!-- Top Left: Live Zone & Mode/Streak -->
+    <div class="hud-top-left">
+      <div class="zone-pill">
+        <span class="zone-accent"></span>
+        <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
+      </div>
+      <div id="status-chip" class="mode-chip">🎅 SANTA SLEIGH &bull; READY</div>
+      <div id="stream-chip" class="mode-chip hidden">📡 STREAMING DISTRICTS…</div>
+      <div id="target-compass" class="compass-pill hidden" title="Nearest Undelivered Chimney">
+        <span id="compass-arrow" class="compass-arrow">▲</span>
+        <span id="compass-text">NEXT CHIMNEY</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Score & Quick Actions -->
+    <div class="hud-top-right">
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 64 &bull; 0 PTS</div>
+      <div class="hud-btn-row">
+        <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar / Wave [Space / R]">🎁 DROP</button>
+        <button id="btn-switch-mode" class="hud-btn" title="Cycle Santa / Street Walk / Giant T-Rex [V]">🚶 WALK</button>
+        <button id="btn-skin" class="hud-btn hidden" title="Toggle Google / Chrome Dino [G]">🎨 GOOGLE</button>
+        <button id="btn-tour" class="hud-btn" title="Cinematic Autopilot Tour [O]">🎬 TOUR</button>
+        <button id="btn-photo" class="hud-btn" title="HUD-Free Photo Mode [H]">📸</button>
+        <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">🌙 NIGHT</button>
+        <button id="btn-places" class="hud-btn" title="Fast Travel / Landmarks [F]">📍 PLACES</button>
+        <button id="btn-mute" class="hud-btn" title="Toggle Audio [N]">🔊</button>
+      </div>
+    </div>
+
+    <!-- Top Center Toast -->
+    <div id="toast-banner" class="toast hidden">
+      <div id="toast-title" class="toast-title">DELIVERED!</div>
+      <div id="toast-sub" class="toast-sub"></div>
+    </div>
+
+    <!-- Bottom Left: Interactive Georeferenced Minimap -->
+    <div id="minimap-wrap" class="minimap-wrap" title="Click to toggle Satellite / OSM Map">
+      <canvas id="minimap" width="164" height="164"></canvas>
+      <div class="minimap-n">N</div>
+      <div id="minimap-tag" class="minimap-tag">SAT</div>
+    </div>
+
+    <!-- Desktop Controls Hint -->
+    <div id="desktop-hints" class="desktop-hints">
+      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; V T-Rex &bull; O Tour &bull; H Photo &bull; T Time
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="touch-ui" class="touch-ui hidden">
+      <div id="joy-zone" class="joy-zone">
+        <div id="joy-base" class="joy-base">
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+      <div class="touch-actions">
+        <button id="t-action" class="touch-btn roar">🎁</button>
+        <button id="t-up" class="touch-btn">▲</button>
+        <button id="t-down" class="touch-btn">▼</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fast Travel / Places Drawer -->
+  <div id="places-drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker">8 STITCHED DISTRICTS &bull; DOCKLANDS, MERRION SQ, TEMPLE BAR &amp; PORTOBELLO</div>
+        <h2 class="drawer-title">Landmarks &amp; Fast Travel</h2>
+      </div>
+      <button id="btn-close-places" class="hud-btn">✕</button>
+    </div>
+    <div id="places-list" class="places-list"></div>
+    <div class="drawer-footer">
+      Click any landmark to jump there instantly. Press <b>V</b> anytime to cycle <b>Santa's Sleigh</b>, <b>Eye-Level Street Walk</b> &amp; <b>Giant Google T-Rex</b>!
+    </div>
+  </div>
+
+  <!-- Victory Modal (all 64 presents delivered!) -->
+  <div id="victory-modal" class="drawer hidden">
+    <div class="victory-body">
+      <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION COMPLETE</div>
+      <h2 class="victory-title">ALL 64 PRESENTS DELIVERED!</h2>
+      <p id="victory-score" class="victory-sub">Final Score: 0 PTS</p>
+      <div class="title-btn-group">
+        <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>
+        <button id="btn-victory-trex" class="btn-secondary">🦖 PLAY AS T-REX</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating exit pill for HUD-free Photo Mode [H] -->
+  <button id="btn-exit-photo" class="exit-photo-pill hidden" title="Restore HUD [H]">✕ EXIT PHOTO</button>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
