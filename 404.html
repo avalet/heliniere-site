@@ -2,6 +2,16 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
+  <script>
+    (function () {
+      var p = window.location.pathname;
+      if (/^\/dublin3d(\/|$)/i.test(p) && !/^\/Dublin3D(\/|$)/.test(p)) {
+        var target = p.replace(/^\/dublin3d/i, '/Dublin3D');
+        if (target === '/Dublin3D') target = '/Dublin3D/';
+        window.location.replace(target + window.location.search + window.location.hash);
+      }
+    })();
+  </script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-fr="Page introuvable (404) — La Hélinière" data-en="Page Not Found (404) — La Hélinière">Page introuvable (404) — La Hélinière</title>
   <meta name="robots" content="noindex, follow">
