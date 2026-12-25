@@ -8,6 +8,7 @@ import { DublinCrowdManager } from './npcs.js';
 import { CityStreamingManager } from './streaming.js';
 import { DublinPhysicsWorld } from './physics.js';
 import { BreakableTreeManager } from './trees.js';
+import { DublinCityDetails } from './details.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -102,6 +103,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
@@ -114,8 +116,8 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0x99bef0, 1.05);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 560;
-const shadowHalf = 155;
+sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 480;
+const shadowHalf = 125;
 sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
 sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.05;
@@ -299,6 +301,7 @@ let santaGame = null;
 let crowd = null;
 let physics = null;
 let treeMgr = null;
+let cityDetails = null;
 let walkData = null;
 let loadedEmissives = [];
 let facadeEmissives = [];
@@ -345,6 +348,10 @@ const _prevPos = new THREE.Vector3();
 const _desiredCam = new THREE.Vector3();
 const _safeCam = new THREE.Vector3();
 const _lookTarget = new THREE.Vector3();
+const _tourCp = new THREE.Vector3();
+const _tourLp = new THREE.Vector3();
+const _titleFocus = new THREE.Vector3();
+const _cheerPos = new THREE.Vector3();
 
 // Input
 const keys = {};
@@ -407,6 +414,7 @@ function applyTimePreset(idx) {
   moonHaloMat.opacity = p.nightSkyOpacity * 0.9;
   starMat.opacity = p.nightSkyOpacity * 0.92;
   if (santaGame) santaGame.setSnowVisible(playMode === 'santa' || p.id === 'night');
+  if (cityDetails) cityDetails.setTimeOfDay(p.id);
 }
 
 function showToast(title, sub) {
@@ -457,7 +465,7 @@ function setPlayMode(nextMode) {
   targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
-    camDist = 34.0; camPitch = 0.28;
+    camDist = 28.0; camPitch = 0.26;
     desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Low Skim • Shift Turbo • R Drop (Momentum!) • Drag Orbit • V Giant T-Rex • O Tour • H Photo • T Time';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
@@ -784,28 +792,29 @@ function updateTour(dt) {
   const t = f - i0;
   const sm = t * t * (3 - 2 * t);
   const p0 = TOUR_WAYPOINTS[i0], p1 = TOUR_WAYPOINTS[i1];
-  const cp = new THREE.Vector3(
+  _tourCp.set(
     THREE.MathUtils.lerp(p0.pos[0], p1.pos[0], sm),
     THREE.MathUtils.lerp(p0.pos[1], p1.pos[1], sm),
     THREE.MathUtils.lerp(p0.pos[2], p1.pos[2], sm)
   );
-  const lp = new THREE.Vector3(
+  _tourLp.set(
     THREE.MathUtils.lerp(p0.look[0], p1.look[0], sm),
     THREE.MathUtils.lerp(p0.look[1], p1.look[1], sm),
     THREE.MathUtils.lerp(p0.look[2], p1.look[2], sm)
   );
-  camera.position.lerp(cp, Math.min(1, dt * 3.0));
-  camera.lookAt(lp);
+  camera.position.lerp(_tourCp, Math.min(1, dt * 3.0));
+  camera.lookAt(_tourLp);
   if (streaming) {
-    streaming.prioritizePos(lp.x, lp.z);
+    streaming.prioritizePos(_tourLp.x, _tourLp.z);
     _tmpVel.set(p1.look[0] - p0.look[0], 0, p1.look[2] - p0.look[2]).normalize().multiplyScalar(32.0);
-    streaming.update(dt, lp, _tmpVel, 38.0, camera.position.y, renderer);
+    streaming.update(dt, _tourLp, _tmpVel, 38.0, camera.position.y, renderer);
   }
   skyDome.position.copy(camera.position);
-  updateShadowFollow(lp.x, lp.z);
-  localCityLight.position.set(lp.x, 14, lp.z);
+  updateShadowFollow(_tourLp.x, _tourLp.z);
+  localCityLight.position.set(_tourLp.x, 14, _tourLp.z);
   if (santaGame) santaGame.updateSnow(dt, camera.position);
-  if (crowd) crowd.update(dt, lp, false, playMode === 'santa');
+  if (crowd) crowd.update(dt, _tourLp, false, playMode === 'santa');
+  if (cityDetails) cityDetails.update(dt, _tourLp);
 }
 
 function updateCompass() {
@@ -881,6 +890,10 @@ async function init() {
     function setupCityMaterial(m) {
       if (!m || seenMatUuids.has(m.uuid)) return;
       seenMatUuids.add(m.uuid);
+      // Apply 8x anisotropic filtering to every PBR texture for razor-sharp street-level brickwork & signage!
+      for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
+        if (m[tk]) m[tk].anisotropy = maxAniso;
+      }
       const p = TIME_PRESETS[timeIdx];
       const mn = (m.name || '').toLowerCase();
       if (mn.includes('baths_poolwater')) {
@@ -947,13 +960,17 @@ async function init() {
           showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Fly from Clontarf & Croke Park across Temple Bar, Google HQ & Aviva out to Poolbeg Lighthouse!');
         }
       } else if (streamChip) {
-        streamChip.classList.remove('hidden');
-        const nm = activeTile ? activeTile.name.split(',')[0].toUpperCase() : 'DUBLIN';
-        streamChip.textContent = `📡 STREAMING ${nm} (${doneCount}/${totalCount})`;
+        if (activeTile) {
+          streamChip.classList.remove('hidden');
+          const nm = activeTile.name.split(',')[0].toUpperCase();
+          streamChip.textContent = `📡 STREAMING ${nm} (${doneCount}/${totalCount})`;
+        } else {
+          streamChip.classList.add('hidden');
+        }
       }
     });
 
-    // Phase 1: Load core start tiles (Google HQ + Grand Canal Square) & batch static sectors immediately!
+    // Phase 1: Load rigged 3D Santa Claus Sleigh + core start tiles in parallel!
     const loadedBytes = new Array(primaryTiles.length).fill(0);
     const totalBytes = primaryTiles.map((t) => t.size_bytes || 22 * 1048576);
     const loadPrimary = (tile, idx) => new Promise((resolve, reject) => {
@@ -967,18 +984,20 @@ async function init() {
           const sumT = totalBytes.reduce((a, b) => a + b, 0);
           const pct = Math.min(99, Math.round((sumL / Math.max(1, sumT)) * 100));
           loadBar.style.width = `${pct}%`;
-          loadStatus.textContent = `Loading Core Dublin 3D (${primaryTiles.length}/${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
+          loadStatus.textContent = `Loading Rigged Santa & Core Dublin 3D (${primaryTiles.length}/${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
         },
         reject
       );
     });
-    await Promise.all(primaryTiles.map((t, i) => loadPrimary(t, i)));
+    const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
+    await Promise.all([santaLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
 
     physics = new DublinPhysicsWorld(walkData);
     treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData, physics);
+    cityDetails = new DublinCityDetails(scene, walkData, physics);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
@@ -1086,7 +1105,7 @@ function updateSanta(dt) {
         audio.playDeliveryChime(combo);
         scorePill.textContent = `🎁 ${done} / ${total} • ${santaGame.score} PTS`;
         showToast(`+${pts} PTS (${target.label})`, combo > 1 ? `🔥 ${combo}× Christmas Streak! (${done}/${total})` : `Present delivered! (${done}/${total})`);
-        if (crowd) crowd.cheerNear(new THREE.Vector3(...target.pos), 85.0);
+        if (crowd) crowd.cheerNear(_cheerPos.set(target.pos[0], target.pos[1], target.pos[2]), 85.0);
       },
       (finalScore) => {
         audio.playVictoryFanfare();
@@ -1101,10 +1120,11 @@ function updateSanta(dt) {
   }
 
   if (crowd) crowd.update(dt, santaPos, false, true);
+  if (cityDetails) cityDetails.update(dt, santaPos);
 
   // Smooth third-person sleigh camera with building & ground anti-clipping!
   shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
-  _lookTarget.set(santaPos.x, santaPos.y + 2.5, santaPos.z);
+  _lookTarget.set(santaPos.x, santaPos.y + 2.6, santaPos.z);
   _desiredCam.set(
     _lookTarget.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist,
     Math.max((walkData.ground_y || 4.68) + 1.2, _lookTarget.y + Math.sin(camPitch) * camDist),
@@ -1208,6 +1228,7 @@ function updateTrex(dt) {
 
   let startled = 0;
   if (crowd) startled = crowd.update(dt, rexPos, trex.roarTimer > 0, false);
+  if (cityDetails) cityDetails.update(dt, rexPos);
   const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
   const brokenTxt = treeMgr && treeMgr.brokenCount > 0 ? ` • 🌳 ${treeMgr.brokenCount}` : '';
   statusChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED${brokenTxt}`;
@@ -1263,9 +1284,10 @@ function animate() {
     santa.update(dt, 24, 0.12, 0);
     if (santaGame) santaGame.updateSnow(dt, santaPos);
     if (crowd) crowd.update(dt, santaPos, false, true);
-    const focus = new THREE.Vector3(santaPos.x, santaPos.y + 1.5, santaPos.z);
-    camera.position.set(focus.x + Math.cos(titleAngle) * 34, focus.y + 11, focus.z + Math.sin(titleAngle) * 34);
-    camera.lookAt(focus);
+    if (cityDetails) cityDetails.update(dt, santaPos);
+    _titleFocus.set(santaPos.x, santaPos.y + 2.2, santaPos.z);
+    camera.position.set(_titleFocus.x + Math.cos(titleAngle) * 28, _titleFocus.y + 9.5, _titleFocus.z + Math.sin(titleAngle) * 28);
+    camera.lookAt(_titleFocus);
     skyDome.position.copy(camera.position);
     if (streaming) streaming.update(dt, santaPos, _zeroVel, 28.0, camera.position.y, renderer);
     updateShadowFollow(santaPos.x, santaPos.z);

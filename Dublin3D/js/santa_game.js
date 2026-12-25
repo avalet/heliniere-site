@@ -22,6 +22,7 @@ export class SantaDeliveryGame {
     this.deliveredCount = 0;
     this.active = false;
     this.victoryFired = false;
+    this._tmpVec = new THREE.Vector3();
 
     this._initSharedPresentAssets();
     this._buildSnow();
@@ -285,11 +286,13 @@ export class SantaDeliveryGame {
         const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
         b.ring.scale.set(pulse, pulse, 1);
       }
-      // Ballistic impact prediction distance at the target's rooftop height!
-      const tTgt = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - b.target.pos[1])))) / GRAV;
-      const eTgt = (1.0 - Math.exp(-DRAG * tTgt)) / DRAG;
-      const dPred = Math.hypot((santaPos.x + vx0 * eTgt) - b.target.pos[0], (santaPos.z + vz0 * eTgt) - b.target.pos[2]);
-      if (dPred < bestD) { bestD = dPred; lockedTarget = b.target; }
+      // Only compute ballistic target lock for nearby chimneys (<620m) to save per-frame CPU!
+      if (d < 620.0) {
+        const tTgt = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - b.target.pos[1])))) / GRAV;
+        const eTgt = (1.0 - Math.exp(-DRAG * tTgt)) / DRAG;
+        const dPred = Math.hypot((santaPos.x + vx0 * eTgt) - b.target.pos[0], (santaPos.z + vz0 * eTgt) - b.target.pos[2]);
+        if (dPred < bestD) { bestD = dPred; lockedTarget = b.target; }
+      }
     }
 
     // Position ballistic landing reticle on predicted rooftop/ground landing spot
@@ -335,7 +338,8 @@ export class SantaDeliveryGame {
           this.comboTimer = 14.0;
           const pts = (b.target.is_landmark ? 250 : 100) * Math.min(4, this.combo);
           this.score += pts;
-          this._spawnConfetti(new THREE.Vector3(...b.target.pos), b.target.is_landmark ? 36 : 22);
+          this._tmpVec.set(b.target.pos[0], b.target.pos[1], b.target.pos[2]);
+          this._spawnConfetti(this._tmpVec, b.target.is_landmark ? 36 : 22);
           if (onDelivered) onDelivered(b.target, pts, this.combo, this.deliveredCount, this.targets.length);
           if (this.deliveredCount >= this.targets.length && !this.victoryFired) {
             this.victoryFired = true;
