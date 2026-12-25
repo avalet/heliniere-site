@@ -9,6 +9,8 @@
         var target = p.replace(/^\/dublin3d/i, '/Dublin3D');
         if (target === '/Dublin3D') target = '/Dublin3D/';
         window.location.replace(target + window.location.search + window.location.hash);
+      } else if (/^\/(henrystreet|henry-street-dash)(\/|$)/i.test(p) && !/^\/henrystreet(\/|$)/.test(p)) {
+        window.location.replace('/henrystreet/' + window.location.search + window.location.hash);
       }
     })();
   </script>
