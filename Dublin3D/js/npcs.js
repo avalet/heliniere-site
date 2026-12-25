@@ -350,11 +350,53 @@ export class DublinCrowdManager {
 
   _initLiffeyBoat() {
     const bPts = this.walkData.liffey_boat_path;
-    if (!bPts || bPts.length < 2) return;
-    this.liffeyBoat = createLiffeyBoat();
-    this.boatPts = bPts;
-    this.boatLen = polylineLength(bPts);
-    this.scene.add(this.liffeyBoat);
+    if (bPts && bPts.length >= 2) {
+      this.liffeyBoat = createLiffeyBoat();
+      this.boatPts = bPts;
+      this.boatLen = polylineLength(bPts);
+      this.scene.add(this.liffeyBoat);
+    }
+    // 6 Live Animated White-Sailed Clontarf Bay & Dublin Bay Sailboats!
+    this.bayBoats = [];
+    const sailPaths = this.walkData.bay_sailboat_paths || [];
+    if (sailPaths.length > 0) {
+      const hullGeo = new THREE.BoxGeometry(2.6, 1.1, 8.8);
+      const stripeGeo = new THREE.BoxGeometry(2.68, 0.24, 8.9);
+      const mastGeo = new THREE.CylinderGeometry(0.06, 0.09, 10.8, 6);
+      const mainSailGeo = new THREE.BufferGeometry();
+      mainSailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+        0, 1.8, -0.2,  0, 1.8, 4.2,  0, 11.4, -0.2,
+      ]), 3));
+      mainSailGeo.computeVertexNormals();
+      const jibGeo = new THREE.BufferGeometry();
+      jibGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([
+        0, 1.9, -4.3,  0, 1.9, -0.4,  0, 10.6, -0.4,
+      ]), 3));
+      jibGeo.computeVertexNormals();
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 });
+      const stripeMats = [0x0f3d6e, 0xb91c1c, 0x047857, 0x1d4ed8, 0xd97706, 0x0f766e].map(
+        (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35 })
+      );
+      const mastMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.3, metalness: 0.7 });
+      const sailMat = new THREE.MeshStandardMaterial({ color: 0xfffdf8, roughness: 0.65, side: THREE.DoubleSide });
+      sailPaths.forEach((pts, idx) => {
+        if (!pts || pts.length < 2) return;
+        const g = new THREE.Group();
+        const hull = new THREE.Mesh(hullGeo, hullMat); hull.position.y = 0.55;
+        const stripe = new THREE.Mesh(stripeGeo, stripeMats[idx % stripeMats.length]); stripe.position.y = 0.96;
+        const mast = new THREE.Mesh(mastGeo, mastMat); mast.position.set(0, 6.2, -0.3);
+        const sail = new THREE.Mesh(mainSailGeo, sailMat);
+        const jib = new THREE.Mesh(jibGeo, sailMat);
+        g.add(hull, stripe, mast, sail, jib);
+        this.scene.add(g);
+        this.bayBoats.push({
+          mesh: g, pts, len: polylineLength(pts),
+          t: (idx * 0.17) % 1.0,
+          speed: 4.8 + (idx % 3) * 1.4,
+          bobPhase: idx * 1.3,
+        });
+      });
+    }
   }
 
   _initSeagulls() {
@@ -373,8 +415,12 @@ export class DublinCrowdManager {
       { x: 580, z: -680, rx: 160, rz: 95 },   // 3Arena, East-Link Bridge & Ringsend!
       { x: 3160, z: -15, rx: 220, rz: 130 },  // Poolbeg Twin Chimneys & Pigeon House!
       { x: 5620, z: -195, rx: 240, rz: 150 }, // Poolbeg Lighthouse & Great South Wall!
+      { x: -1000, z: -2278, rx: 145, rz: 120 }, // Croke Park GAA Stadium!
+      { x: 250, z: -2420, rx: 185, rz: 115 },   // Fairview Park & Tolka Estuary!
+      { x: 2060, z: -2160, rx: 210, rz: 125 },  // Clontarf Baths & Clontarf Bay!
+      { x: 3780, z: -2140, rx: 240, rz: 150 },  // 1819 Wooden Bridge & Bull Island!
     ];
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 60; i++) {
       const c = centers[Math.floor(i / 6) % centers.length];
       const g = new THREE.Group();
       const body = new THREE.Mesh(bodyGeo, bodyMat);
@@ -423,7 +469,7 @@ export class DublinCrowdManager {
     ];
     const lanMats = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853].map((c) => new THREE.MeshBasicMaterial({ color: c }));
 
-    const count = 480;
+    const count = 540;
     for (let i = 0; i < count; i++) {
       const pIdx = i % paths.length;
       const pts = paths[pIdx];
@@ -505,10 +551,12 @@ export class DublinCrowdManager {
       '47  POOLBEG', '15A  GRAND CANAL', '151  DOCKLANDS', '7  MOUNT STREET',
       '4  O\'CONNELL ST', '38  MERRION ROW', '15B  PORTOBELLO', 'C2  PEARSE ST',
       '65  BLESSINGTON', 'E1  BAGGOT BRIDGE', '37  DAME ST', '13  QUAYS',
+      '130  CLONTARF', 'H1  HOWTH', 'H2  MALAHIDE', '123  MARINO',
+      '14  FAIRVIEW', '16  CROKE PARK',
     ];
     if (bPaths.length === 0) return;
-    // Spawn 28 Double-Decker Dublin Buses (19 iconic TFI Emerald-Green + 9 classic yellow/navy!)
-    const totalBuses = Math.min(28, Math.max(bPaths.length, 26));
+    // Spawn 34 Double-Decker Dublin Buses (23 iconic TFI Emerald-Green + 11 classic yellow/navy!)
+    const totalBuses = Math.min(34, Math.max(bPaths.length, 32));
     for (let i = 0; i < totalBuses; i++) {
       const pts = bPaths[i % bPaths.length];
       if (!pts || pts.length < 2) continue;
@@ -534,7 +582,7 @@ export class DublinCrowdManager {
   _initTrafficCars() {
     const cPaths = this.walkData.car_paths || this.walkData.bus_paths || [];
     if (cPaths.length === 0) return;
-    const totalCars = 92;
+    const totalCars = 108;
     for (let i = 0; i < totalCars; i++) {
       const pts = cPaths[i % cPaths.length];
       if (!pts || pts.length < 2) continue;
@@ -573,6 +621,17 @@ export class DublinCrowdManager {
       this.dart2Len = polylineLength(d2Pts);
       this.dart2Y = this.walkData.loopline_dart_y || 10.72;
       this.scene.add(this.dart2);
+    }
+    const d3Pts = this.walkData.clontarf_dart_path;
+    if (d3Pts && d3Pts.length >= 2) {
+      this.dart3 = createDartTrain();
+      this.dart3Pts = d3Pts;
+      this.dart3Len = polylineLength(d3Pts);
+      this.dart3Y = this.walkData.clontarf_dart_y || 9.85;
+      this.dart3T = 0.25;
+      this.dart3Dir = 1;
+      this.dart3Pause = 0;
+      this.scene.add(this.dart3);
     }
   }
 
@@ -797,6 +856,20 @@ export class DublinCrowdManager {
       this.dart2.rotation.y = Math.atan2(-s2.tx, -s2.tz);
     }
 
+    // 3a3. Third Elevated Coastal DART Train gliding Connolly -> Fairview Park -> Clontarf Road Station!
+    if (this.dart3) {
+      if (this.dart3Pause > 0) {
+        this.dart3Pause -= dt;
+      } else {
+        this.dart3T += (24.0 / this.dart3Len) * this.dart3Dir * dt;
+        if (this.dart3T >= 0.97) { this.dart3T = 0.97; this.dart3Dir = -1; this.dart3Pause = 2.0; }
+        else if (this.dart3T <= 0.03) { this.dart3T = 0.03; this.dart3Dir = 1; this.dart3Pause = 2.0; }
+      }
+      const s3 = samplePolyline(this.dart3Pts, this.dart3T);
+      this.dart3.position.set(s3.x, this.dart3Y, s3.z);
+      this.dart3.rotation.y = Math.atan2(-s3.tx, -s3.tz);
+    }
+
     // 3b. Silver-and-Purple Luas Red Line Tram gliding from Spencer Dock to Abbey St & Jervis
     if (this.luas) {
       if (this.luasPause > 0) {
@@ -833,6 +906,16 @@ export class DublinCrowdManager {
       const bs = samplePolyline(this.boatPts, this.boatT);
       this.liffeyBoat.position.set(bs.x, this.waterY + 0.06, bs.z);
       this.liffeyBoat.rotation.y = Math.atan2(-bs.tx * this.boatDir, -bs.tz * this.boatDir);
+    }
+
+    // 3d. 6 Live Animated Clontarf Bay & Dublin Bay Sailboats gently tacking & bobbing!
+    for (const sb of (this.bayBoats || [])) {
+      sb.t = (sb.t + (sb.speed / sb.len) * dt) % 1.0;
+      sb.bobPhase += dt * 2.1;
+      const bs = samplePolyline(sb.pts, sb.t);
+      sb.mesh.position.set(bs.x, this.waterY + 0.08 + Math.sin(sb.bobPhase) * 0.14, bs.z);
+      sb.mesh.rotation.y = Math.atan2(-bs.tx, -bs.tz);
+      sb.mesh.rotation.z = Math.sin(sb.bobPhase * 0.7) * 0.08;
     }
 
     // 4. Gliding Dublin Seagulls soaring over Grand Canal Dock, River Liffey & St Stephen's Green

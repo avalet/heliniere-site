@@ -70,6 +70,14 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('greatsouthwall') ||
     nm.includes('lighthouse') ||
     nm.includes('dublinbay') ||
+    nm.includes('connolly') ||
+    nm.includes('crokepark') ||
+    nm.includes('eastwall') ||
+    nm.includes('fairview') ||
+    nm.includes('tolka') ||
+    nm.includes('clontarf') ||
+    nm.includes('woodenbridge') ||
+    nm.includes('castle') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||

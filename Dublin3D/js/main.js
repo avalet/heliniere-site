@@ -593,6 +593,14 @@ function drawMinimap() {
       const [dx2, dy2] = toPx(crowd.dart2.position.x, crowd.dart2.position.z);
       ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx2, dy2, 3.8, 0, Math.PI * 2); ctx.fill();
     }
+    if (crowd.dart3) {
+      const [dx3, dy3] = toPx(crowd.dart3.position.x, crowd.dart3.position.z);
+      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx3, dy3, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
+    for (const sb of (crowd.bayBoats || [])) {
+      const [sx, sy] = toPx(sb.mesh.position.x, sb.mesh.position.z);
+      ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
+    }
     if (crowd.luas) {
       const [lx, ly] = toPx(crowd.luas.position.x, crowd.luas.position.z);
       ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
@@ -735,6 +743,12 @@ function togglePhotoMode(forceVal = null) {
 }
 
 const TOUR_WAYPOINTS = [
+  { pos: [-825, 84, -2445], look: [-1000, 18, -2270] }, // Croke Park 82,300-Seat GAA Stadium & Hill 16 Scoreboard!
+  { pos: [-932, 16, -1288], look: [-868, 18, -1244] },  // Dublin Connolly Station (1844) Italianate Campanile & Clock!
+  { pos: [625, 56, -2165], look: [355, 14, -2445] },    // Fairview Park, Coastal DART Viaduct & Marino Crescent!
+  { pos: [1968, 18, -2678], look: [1955, 16, -2742] },  // Clontarf Castle (1172) Ivy-Draped Norman Keep & Flagpoles!
+  { pos: [1935, 28, -2135], look: [2068, 8, -2180] },   // Clontarf Promenade, Turquoise Shelter & Clontarf Baths Pool!
+  { pos: [3520, 32, -2325], look: [3765, 8, -2135] },   // 1819 Wooden Bridge (Bull Island) & Dollymount Strand!
   { pos: [5735, 29, -138], look: [5635, 16, -212] },    // Poolbeg Lighthouse (1820) & Great South Wall in Dublin Bay!
   { pos: [2520, 56, -420], look: [3115, 84, -4] },      // Iconic Twin 207.8m Poolbeg Chimneys & Dublin Port Cruise Ferry!
   { pos: [345, 58, 415], look: [529, 20, 569] },        // Aviva Stadium Translucent Wave Bowl & Illuminated Rugby Pitch!
@@ -869,7 +883,14 @@ async function init() {
       seenMatUuids.add(m.uuid);
       const p = TIME_PRESETS[timeIdx];
       const mn = (m.name || '').toLowerCase();
-      if (mn.includes('water') && !mn.includes('waterways')) {
+      if (mn.includes('baths_poolwater')) {
+        m.metalness = 0.25; m.roughness = 0.06;
+        m.envMapIntensity = 1.5;
+        m.normalMap = waterNormalTex;
+        m.normalScale = new THREE.Vector2(0.14, 0.14);
+        m.emissive.setHex(0x094d54);
+        m.emissiveIntensity = 0.35;
+      } else if (mn.includes('water') && !mn.includes('waterways')) {
         m.metalness = 0.35; m.roughness = 0.06;
         m.envMapIntensity = 1.65;
         m.normalMap = waterNormalTex;
@@ -888,11 +909,14 @@ async function init() {
         mn.includes('bewleys_sign') || mn.includes('shelbourne_sign') ||
         mn.includes('whelans_sign') || mn.includes('bleedinghorse_sign') ||
         mn.includes('doheny_nesbitt_sign') || mn.includes('3arena_sign') || mn.includes('aviva_sign') ||
+        mn.includes('crokepark_sign') || mn.includes('crokepark_screen') ||
+        mn.includes('clontarfcastle_sign') || mn.includes('clontarfbaths_sign') ||
+        mn.includes('yachtclontarf_sign') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
         stalkEmissives.push(m);
-      } else if (mn.includes('portland_floodlit') || mn.includes('dart_gcd_sign') || mn.includes('dart_tara_sign')) {
+      } else if (mn.includes('portland_floodlit') || mn.includes('dart_gcd_sign') || mn.includes('dart_tara_sign') || mn.includes('dart_connolly_sign') || mn.includes('dart_clontarf_sign')) {
         m.emissiveIntensity = p.id === 'night' ? 0.48 : (p.id === 'golden' ? 0.24 : 0.03);
         floodlitEmissives.push(m);
       } else if (
@@ -901,7 +925,7 @@ async function init() {
         mn.includes('boardwalk_led') || mn.includes('theatre_green_led') ||
         mn.includes('theatre_white_rim') || mn.includes('bolands_cafe_indigo') ||
         mn.includes('ccd_cyan_glow') || mn.includes('ccd_magenta_glow') ||
-        mn.includes('spire_tip') ||
+        mn.includes('spire_tip') || mn.includes('connolly_clockglow') ||
         mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
         mn.includes('lighthouse_lanternglow') || mn.includes('northbull_lanternglow') ||
         mn.includes('xmas_')
@@ -920,7 +944,7 @@ async function init() {
         if (streamChip) streamChip.classList.add('hidden');
         if (!announcedAllReady && state === 'playing') {
           announcedAllReady = true;
-          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Fly from Temple Bar & Google HQ past Aviva, 3Arena & Poolbeg Chimneys out to Poolbeg Lighthouse!');
+          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Fly from Clontarf & Croke Park across Temple Bar, Google HQ & Aviva out to Poolbeg Lighthouse!');
         }
       } else if (streamChip) {
         streamChip.classList.remove('hidden');
@@ -1110,7 +1134,7 @@ function updateSanta(dt) {
     const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
     if (d < bestD) { bestD = d; nearest = lm; }
   }
-  zoneLabel.textContent = (nearest && bestD < 120) ? nearest.title.toUpperCase() : 'DUBLIN CITY & BAY • TEMPLE BAR TO POOLBEG LIGHTHOUSE';
+  zoneLabel.textContent = (nearest && bestD < 120) ? nearest.title.toUpperCase() : 'DUBLIN 3D • CLONTARF & CROKE PARK TO POOLBEG LIGHTHOUSE';
 }
 
 function updateTrex(dt) {
@@ -1219,7 +1243,7 @@ function updateTrex(dt) {
     if (d < bestD) { bestD = d; nearest = lm; }
     if (d <= lm.radius) markVisited(lm);
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN CITY & BAY • 11 DISTRICTS';
+  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN 3D • 14 DISTRICTS';
 }
 
 function animate() {
