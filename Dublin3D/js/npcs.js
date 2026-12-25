@@ -10,7 +10,43 @@ const COAT_COLORS = [
 const SKIN_COLORS = [0xf2cbb2, 0xe4b393, 0xc9916d, 0x9b6b4f, 0xf6d8c3];
 const LEG_COLORS = [0x1e293b, 0x334155];
 const LAN_COLORS = [0x4285f4, 0xea4335, 0xfbbc05, 0x34a853];
-const CAR_PAINTS = [0xcbd5e1, 0x1e3a5f, 0x7f1d1d, 0xf1f5f9, 0x1f2937, 0x14532d, 0x374151, 0x0f172a];
+const CAR_PAINTS = [0xd4dce6, 0x1e3a5f, 0x8c1d24, 0xf1f5f9, 0x242d3a, 0x14532d, 0x475569, 0x111827];
+
+function makeBusRouteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0c0f14';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#ffbf24';
+  ctx.font = 'bold 34px monospace';
+  ctx.fillText('15 CLONTARF', 16, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Build a beveled side-profile extruded vehicle shell centered on X, facing -Z! */
+function extrudeSideProfile(pts2D, width, bevelSize = 0.08) {
+  // pts2D are [z, y] points along the side silhouette (front at negative z, rear at positive z)
+  const shape = new THREE.Shape();
+  shape.moveTo(pts2D[0][0], pts2D[0][1]);
+  for (let i = 1; i < pts2D.length; i++) shape.lineTo(pts2D[i][0], pts2D[i][1]);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: Math.max(0.1, width - bevelSize * 2),
+    bevelEnabled: true,
+    bevelThickness: bevelSize,
+    bevelSize,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  // Extrude is along +Z in shape space (X=z_profile, Y=y_profile, Z=width); rotateY(-PI/2) puts profile X->+Z, depth Z->-X!
+  geo.translate(0, 0, -(width - bevelSize * 2) * 0.5);
+  geo.rotateY(-Math.PI * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
 
 const _ZERO_MAT = new THREE.Matrix4().makeScale(0, 0, 0);
 const _TMP_M1 = new THREE.Matrix4();
@@ -252,14 +288,26 @@ export class DublinCrowdManager {
     const legMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
     const lanMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-    const torsoGeo = new THREE.BoxGeometry(0.44, 0.68, 0.24);
-    const headGeo = new THREE.SphereGeometry(0.21, 8, 6);
-    // Pivot arm/leg geometries around top joint so rotation.x swings naturally!
-    const armGeo = new THREE.BoxGeometry(0.14, 0.66, 0.14);
+    // Sculpted realistic Dublin commuter silhouettes (tapered coat, rounded shoulders, beanie/hair crown, shoes!)
+    const torsoGeo = combinePartGeos([
+      { geo: new THREE.CylinderGeometry(0.19, 0.25, 0.72, 8), y: 0.0 },
+      { geo: new THREE.CylinderGeometry(0.14, 0.17, 0.14, 8), y: 0.36 }, // Winter scarf collar
+    ]);
+    const headGeo = combinePartGeos([
+      { geo: new THREE.SphereGeometry(0.185, 10, 8), y: 0.0 },
+      { geo: new THREE.SphereGeometry(0.195, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.54), y: 0.03 }, // Hair/beanie dome
+    ]);
+    // Pivot tapered arms & legs around top joint so rotation.x swings naturally!
+    const armGeo = new THREE.CylinderGeometry(0.068, 0.055, 0.64, 7);
     armGeo.translate(0, -0.28, 0);
-    const legGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
-    legGeo.translate(0, -0.34, 0);
-    const lanGeo = new THREE.BoxGeometry(0.14, 0.22, 0.27);
+    const legGeo = combinePartGeos([
+      { geo: new THREE.CylinderGeometry(0.08, 0.065, 0.66, 7), y: -0.33 },
+      { geo: new THREE.BoxGeometry(0.13, 0.10, 0.24), y: -0.66, z: -0.05 }, // Shoes!
+    ]);
+    const lanGeo = combinePartGeos([
+      { geo: new THREE.BoxGeometry(0.12, 0.20, 0.27), y: 0.0 },
+      { geo: new THREE.BoxGeometry(0.30, 0.38, 0.16), y: -0.02, z: 0.20 }, // Commuter backpack!
+    ]);
 
     this.npcMeshes = {
       torso: makeInstMesh(torsoGeo, whiteMat, count),
@@ -343,46 +391,69 @@ export class DublinCrowdManager {
     if (bPaths.length === 0) return;
 
     const totalBuses = Math.min(34, Math.max(bPaths.length, 32));
+    // Sculpted Wrightbus / Alexander Dennis Enviro400 Dublin Double-Decker profile (curved brow & sloped upper screen!)
+    const busShell = extrudeSideProfile([
+      [-5.35, 0.44], [-5.42, 1.35], [-5.28, 2.48], [-5.15, 2.68],
+      [-5.02, 4.28], [-4.72, 4.62], [4.95, 4.62], [5.28, 4.35],
+      [5.35, 0.48],
+    ], 2.52, 0.10);
     const bodyGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(2.55, 2.05, 10.6), y: 1.45 },
-      { geo: new THREE.BoxGeometry(2.55, 1.85, 10.5), y: 3.65 },
+      { geo: busShell, y: 0.0 },
+      // Wing mirrors & front bumper lip
+      { geo: new THREE.BoxGeometry(0.14, 0.34, 0.18), x: -1.42, y: 2.05, z: -5.25 },
+      { geo: new THREE.BoxGeometry(0.14, 0.34, 0.18), x: 1.42, y: 2.05, z: -5.25 },
     ]);
     const bandGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(2.58, 0.56, 10.64), y: 2.48 },
-      { geo: new THREE.BoxGeometry(2.60, 0.24, 10.66), y: 4.52 },
+      { geo: new THREE.BoxGeometry(2.58, 0.54, 10.48), y: 2.48, z: 0.02 },
+      { geo: new THREE.BoxGeometry(2.56, 0.22, 9.85), y: 4.50, z: 0.14 },
     ]);
-    const limeGeo = new THREE.BoxGeometry(2.60, 0.24, 10.66);
-    limeGeo.translate(0, 2.86, 0);
+    const limeGeo = new THREE.BoxGeometry(2.60, 0.22, 10.32);
+    limeGeo.translate(0, 2.86, 0.05);
     const glassGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(2.60, 0.92, 9.6), y: 1.78 },
-      { geo: new THREE.BoxGeometry(2.60, 0.95, 9.6), y: 3.62 },
-      { geo: new THREE.BoxGeometry(2.28, 2.8, 0.12), y: 2.65, z: -5.30 },
+      { geo: new THREE.BoxGeometry(2.60, 0.94, 9.45), y: 1.76, z: 0.12 },
+      { geo: new THREE.BoxGeometry(2.58, 0.98, 9.25), y: 3.64, z: 0.15 },
+      { geo: new THREE.BoxGeometry(2.24, 1.32, 0.14), y: 1.66, z: -5.36 },
+      { geo: new THREE.BoxGeometry(2.18, 1.18, 0.14), y: 3.68, z: -5.12 },
     ]);
-    const wheelUnit = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 10);
+    const wheelUnit = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 12);
     wheelUnit.rotateZ(Math.PI / 2);
+    const rimUnit = new THREE.CylinderGeometry(0.30, 0.30, 0.37, 10);
+    rimUnit.rotateZ(Math.PI / 2);
     const wheelsGeo = combinePartGeos([
-      { geo: wheelUnit, x: -1.22, y: 0.52, z: -3.3 },
-      { geo: wheelUnit, x: 1.22, y: 0.52, z: -3.3 },
-      { geo: wheelUnit, x: -1.22, y: 0.52, z: 3.1 },
-      { geo: wheelUnit, x: 1.22, y: 0.52, z: 3.1 },
+      { geo: wheelUnit, x: -1.20, y: 0.52, z: -3.25 },
+      { geo: wheelUnit, x: 1.20, y: 0.52, z: -3.25 },
+      { geo: wheelUnit, x: -1.20, y: 0.52, z: 3.10 },
+      { geo: wheelUnit, x: 1.20, y: 0.52, z: 3.10 },
     ]);
     const hlGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(0.38, 0.22, 0.10), x: -0.9, y: 0.95, z: -5.34 },
-      { geo: new THREE.BoxGeometry(0.38, 0.22, 0.10), x: 0.9, y: 0.95, z: -5.34 },
-      { geo: new THREE.BoxGeometry(1.75, 0.32, 0.08), x: 0, y: 2.55, z: -5.35 },
+      { geo: new THREE.BoxGeometry(0.42, 0.20, 0.12), x: -0.92, y: 0.92, z: -5.40 },
+      { geo: new THREE.BoxGeometry(0.42, 0.20, 0.12), x: 0.92, y: 0.92, z: -5.40 },
+      { geo: rimUnit, x: -1.21, y: 0.52, z: -3.25 },
+      { geo: rimUnit, x: 1.21, y: 0.52, z: -3.25 },
+      { geo: rimUnit, x: -1.21, y: 0.52, z: 3.10 },
+      { geo: rimUnit, x: 1.21, y: 0.52, z: 3.10 },
     ]);
+    const destGeo = new THREE.PlaneGeometry(1.82, 0.36);
+    destGeo.rotateY(Math.PI);
+    destGeo.translate(0, 2.55, -5.36);
     const tlGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(0.34, 0.28, 0.10), x: -0.9, y: 1.05, z: 5.34 },
-      { geo: new THREE.BoxGeometry(0.34, 0.28, 0.10), x: 0.9, y: 1.05, z: 5.34 },
+      { geo: new THREE.BoxGeometry(0.38, 0.28, 0.10), x: -0.92, y: 1.05, z: 5.36 },
+      { geo: new THREE.BoxGeometry(0.38, 0.28, 0.10), x: 0.92, y: 1.05, z: 5.36 },
+      { geo: new THREE.BoxGeometry(0.18, 0.20, 0.10), x: -1.06, y: 4.18, z: 5.30 },
+      { geo: new THREE.BoxGeometry(0.18, 0.20, 0.10), x: 1.06, y: 4.18, z: 5.30 },
     ]);
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.16 });
-    const bandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.15 });
-    const limeMat = new THREE.MeshStandardMaterial({ color: 0x76c828, roughness: 0.32, metalness: 0.14 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x162633, roughness: 0.08, metalness: 0.45 });
-    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.88 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffe9a0, emissiveIntensity: 1.5 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc21e1e, emissiveIntensity: 1.3 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.22 });
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.30, metalness: 0.18 });
+    const limeMat = new THREE.MeshStandardMaterial({ color: 0x76c828, roughness: 0.28, metalness: 0.16 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x162633, emissive: 0x45351a, emissiveIntensity: 0.55, roughness: 0.08, metalness: 0.55,
+    });
+    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.90 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffd268, emissiveIntensity: 1.85, roughness: 0.25, metalness: 0.4 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xe62929, emissive: 0xd11e1e, emissiveIntensity: 1.7 });
+    const routeTex = makeBusRouteTexture();
+    const destMat = new THREE.MeshBasicMaterial({ map: routeTex });
 
     this.busMeshes = {
       body: makeInstMesh(bodyGeo, bodyMat, totalBuses),
@@ -392,10 +463,12 @@ export class DublinCrowdManager {
       wheels: makeInstMesh(wheelsGeo, tyreMat, totalBuses),
       hl: makeInstMesh(hlGeo, headMat, totalBuses),
       tl: makeInstMesh(tlGeo, tailMat, totalBuses),
+      dest: makeInstMesh(destGeo, destMat, totalBuses),
     };
     this.scene.add(
       this.busMeshes.body, this.busMeshes.band, this.busMeshes.lime,
-      this.busMeshes.glass, this.busMeshes.wheels, this.busMeshes.hl, this.busMeshes.tl
+      this.busMeshes.glass, this.busMeshes.wheels, this.busMeshes.hl,
+      this.busMeshes.tl, this.busMeshes.dest
     );
 
     const s = this._sampleOut;
@@ -439,35 +512,58 @@ export class DublinCrowdManager {
     if (cPaths.length === 0) return;
     const totalCars = 108;
 
-    const bodyGeo = new THREE.BoxGeometry(1.82, 0.78, 4.35);
-    bodyGeo.translate(0, 0.66, 0);
-    const cabGeo = new THREE.BoxGeometry(1.56, 0.58, 2.25);
-    cabGeo.translate(0, 1.28, 0.22);
-    const wheelU = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8);
+    // Sculpted aerodynamic European sedan / hatchback silhouette (beveled hood, raked windshield, curved roof & fastback!)
+    const carShell = extrudeSideProfile([
+      [-2.20, 0.34], [-2.18, 0.72], [-1.92, 0.92], [-1.05, 1.02],
+      [-0.45, 1.52], [0.92, 1.54], [1.62, 1.06], [2.16, 0.94],
+      [2.20, 0.36],
+    ], 1.84, 0.08);
+    const bodyGeo = combinePartGeos([
+      { geo: carShell, y: 0.0 },
+      // Sculpted side wing mirrors!
+      { geo: new THREE.BoxGeometry(0.18, 0.11, 0.14), x: -0.98, y: 1.06, z: -0.62 },
+      { geo: new THREE.BoxGeometry(0.18, 0.11, 0.14), x: 0.98, y: 1.06, z: -0.62 },
+    ]);
+    // Sculpted cabin glass band matching the raked greenhouse + dark front grille!
+    const cabGlass = extrudeSideProfile([
+      [-0.98, 1.00], [-0.42, 1.48], [0.88, 1.50], [1.54, 1.04],
+    ], 1.66, 0.04);
+    const cabGeo = combinePartGeos([
+      { geo: cabGlass, y: 0.0 },
+      { geo: new THREE.BoxGeometry(1.12, 0.24, 0.08), x: 0, y: 0.56, z: -2.21 }, // Front grille
+    ]);
+    const wheelU = new THREE.CylinderGeometry(0.33, 0.33, 0.24, 12);
     wheelU.rotateZ(Math.PI / 2);
     const wheelsGeo = combinePartGeos([
-      { geo: wheelU, x: -0.88, y: 0.32, z: -1.32 },
-      { geo: wheelU, x: 0.88, y: 0.32, z: -1.32 },
-      { geo: wheelU, x: -0.88, y: 0.32, z: 1.32 },
-      { geo: wheelU, x: 0.88, y: 0.32, z: 1.32 },
+      { geo: wheelU, x: -0.88, y: 0.33, z: -1.34 },
+      { geo: wheelU, x: 0.88, y: 0.33, z: -1.34 },
+      { geo: wheelU, x: -0.88, y: 0.33, z: 1.32 },
+      { geo: wheelU, x: 0.88, y: 0.33, z: 1.32 },
     ]);
+    const alloyU = new THREE.CylinderGeometry(0.20, 0.20, 0.26, 8);
+    alloyU.rotateZ(Math.PI / 2);
     const hlGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(0.30, 0.16, 0.08), x: -0.62, y: 0.68, z: -2.20 },
-      { geo: new THREE.BoxGeometry(0.30, 0.16, 0.08), x: 0.62, y: 0.68, z: -2.20 },
+      { geo: new THREE.BoxGeometry(0.36, 0.14, 0.09), x: -0.64, y: 0.72, z: -2.20 },
+      { geo: new THREE.BoxGeometry(0.36, 0.14, 0.09), x: 0.64, y: 0.72, z: -2.20 },
+      // Metallic silver alloy wheel hubs!
+      { geo: alloyU, x: -0.89, y: 0.33, z: -1.34 },
+      { geo: alloyU, x: 0.89, y: 0.33, z: -1.34 },
+      { geo: alloyU, x: -0.89, y: 0.33, z: 1.32 },
+      { geo: alloyU, x: 0.89, y: 0.33, z: 1.32 },
     ]);
     const tlGeo = combinePartGeos([
-      { geo: new THREE.BoxGeometry(0.28, 0.16, 0.08), x: -0.62, y: 0.72, z: 2.20 },
-      { geo: new THREE.BoxGeometry(0.28, 0.16, 0.08), x: 0.62, y: 0.72, z: 2.20 },
+      { geo: new THREE.BoxGeometry(0.42, 0.13, 0.09), x: -0.62, y: 0.82, z: 2.20 },
+      { geo: new THREE.BoxGeometry(0.42, 0.13, 0.09), x: 0.62, y: 0.82, z: 2.20 },
     ]);
-    const taxiGeo = new THREE.BoxGeometry(0.68, 0.20, 0.28);
-    taxiGeo.translate(0, 1.66, 0.15);
+    const taxiGeo = new THREE.BoxGeometry(0.76, 0.22, 0.26);
+    taxiGeo.translate(0, 1.65, 0.16);
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.52 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x162633, roughness: 0.08, metalness: 0.45 });
-    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.88 });
-    const headMat = new THREE.MeshStandardMaterial({ color: 0xfff5cc, emissive: 0xffe9a0, emissiveIntensity: 1.5 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: 0xd92626, emissive: 0xc21e1e, emissiveIntensity: 1.3 });
-    const taxiMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.8 });
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.22, metalness: 0.58 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x101c28, roughness: 0.06, metalness: 0.62 });
+    const tyreMat = new THREE.MeshStandardMaterial({ color: 0x15171b, roughness: 0.90 });
+    const headMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fa, emissive: 0xffe9a8, emissiveIntensity: 1.55, roughness: 0.22, metalness: 0.55 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: 0xe62929, emissive: 0xd11e1e, emissiveIntensity: 1.65 });
+    const taxiMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.9 });
 
     this.carMeshes = {
       body: makeInstMesh(bodyGeo, bodyMat, totalCars),
@@ -859,6 +955,7 @@ export class DublinCrowdManager {
             B.wheels.setMatrixAt(i, _ZERO_MAT);
             B.hl.setMatrixAt(i, _ZERO_MAT);
             B.tl.setMatrixAt(i, _ZERO_MAT);
+            B.dest.setMatrixAt(i, _ZERO_MAT);
             busDirty = true;
           }
           if ((i % 6) === fMod6) {
@@ -894,6 +991,7 @@ export class DublinCrowdManager {
         B.wheels.setMatrixAt(i, _TMP_M1);
         B.hl.setMatrixAt(i, _TMP_M1);
         B.tl.setMatrixAt(i, _TMP_M1);
+        B.dest.setMatrixAt(i, _TMP_M1);
         b.wasVisible = true;
         busDirty = true;
       }
@@ -905,6 +1003,7 @@ export class DublinCrowdManager {
         B.wheels.instanceMatrix.needsUpdate = true;
         B.hl.instanceMatrix.needsUpdate = true;
         B.tl.instanceMatrix.needsUpdate = true;
+        B.dest.instanceMatrix.needsUpdate = true;
       }
     }
 

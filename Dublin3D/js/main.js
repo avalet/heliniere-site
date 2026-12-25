@@ -990,10 +990,11 @@ async function init() {
       );
     });
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
-    await Promise.all([santaLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
+    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
+    const treesLoad = treeMgr.loadSpecies(loader, maxAniso);
+    await Promise.all([santaLoad, treesLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
 
     physics = new DublinPhysicsWorld(walkData);
-    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData, physics);
@@ -1006,6 +1007,7 @@ async function init() {
     santa.root.rotation.y = santaYaw;
     rexPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
     trex.root.position.copy(rexPos);
+    treeMgr.update(0.016, santaPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
     loadBar.style.width = '100%';
@@ -1285,6 +1287,7 @@ function animate() {
     if (santaGame) santaGame.updateSnow(dt, santaPos);
     if (crowd) crowd.update(dt, santaPos, false, true);
     if (cityDetails) cityDetails.update(dt, santaPos);
+    if (treeMgr) treeMgr.update(dt, santaPos);
     _titleFocus.set(santaPos.x, santaPos.y + 2.2, santaPos.z);
     camera.position.set(_titleFocus.x + Math.cos(titleAngle) * 28, _titleFocus.y + 9.5, _titleFocus.z + Math.sin(titleAngle) * 28);
     camera.lookAt(_titleFocus);
@@ -1298,7 +1301,7 @@ function animate() {
     if (tourActive) updateTour(dt);
     else if (playMode === 'santa') updateSanta(dt);
     else updateTrex(dt);
-    if (treeMgr) treeMgr.update(dt);
+    if (treeMgr) treeMgr.update(dt, tourActive ? _tourLp : (playMode === 'santa' ? santaPos : rexPos));
   }
   renderer.render(scene, camera);
 }
