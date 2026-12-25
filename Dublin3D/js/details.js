@@ -166,6 +166,8 @@ export class DublinCityDetails {
       const mBody = new THREE.InstancedMesh(pbBodyGeo, pbGreenMat, postboxes.length);
       const mPlate = new THREE.InstancedMesh(pbPlateGeo, pbWhiteMat, postboxes.length);
       mBody.receiveShadow = true;
+      mBody.frustumCulled = false;
+      mPlate.frustumCulled = false;
       postboxes.forEach((p, idx) => {
         _DUMMY.position.set(p.x, p.y, p.z);
         _DUMMY.rotation.set(0, p.yaw, 0);
@@ -190,6 +192,8 @@ export class DublinCityDetails {
       const headMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x5c4700, emissiveIntensity: 0.5, roughness: 0.32 });
       const mPole = new THREE.InstancedMesh(poleGeo, poleMat, busStops.length);
       const mHead = new THREE.InstancedMesh(headGeo, headMat, busStops.length);
+      mPole.frustumCulled = false;
+      mHead.frustumCulled = false;
       busStops.forEach((p, idx) => {
         _DUMMY.position.set(p.x, p.y, p.z);
         _DUMMY.rotation.set(0, p.yaw, 0);
@@ -209,6 +213,7 @@ export class DublinCityDetails {
       bolGeo.translate(0, 0.47, 0);
       const bolMat = new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.38, metalness: 0.72 });
       const mBol = new THREE.InstancedMesh(bolGeo, bolMat, bollards.length);
+      mBol.frustumCulled = false;
       bollards.forEach((p, idx) => {
         _DUMMY.position.set(p.x, p.y, p.z);
         _DUMMY.rotation.set(0, 0, 0);
@@ -225,6 +230,7 @@ export class DublinCityDetails {
       const lanGeo = new THREE.SphereGeometry(0.22, 8, 6);
       this.lanternMat = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
       const mLan = new THREE.InstancedMesh(lanGeo, this.lanternMat, lanterns.length);
+      mLan.frustumCulled = false;
       lanterns.forEach((p, idx) => {
         _DUMMY.position.set(p.x, p.y, p.z);
         _DUMMY.rotation.set(0, 0, 0);
