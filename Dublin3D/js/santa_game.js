@@ -102,22 +102,6 @@ export class SantaDeliveryGame {
     this.reticle = new THREE.Mesh(outer, this.reticleMat);
     this.reticle.visible = false;
     this.group.add(this.reticle);
-
-    // Parabolic ballistic drop trajectory dots (visualizes forward momentum arc!)
-    this.arcDots = [];
-    const dotGeo = new THREE.SphereGeometry(0.42, 6, 5);
-    this.guideMat = new THREE.MeshBasicMaterial({
-      color: 0xfacc15,
-      transparent: true,
-      opacity: 0.55,
-      depthWrite: false,
-    });
-    for (let i = 0; i < 10; i++) {
-      const dm = new THREE.Mesh(dotGeo, this.guideMat);
-      dm.visible = false;
-      this.group.add(dm);
-      this.arcDots.push(dm);
-    }
   }
 
   _makePresentMesh(size = 2.0, colIdx = 0) {
@@ -175,7 +159,6 @@ export class SantaDeliveryGame {
     this.active = vis;
     this.group.visible = vis;
     this.reticle.visible = vis;
-    for (const d of this.arcDots) d.visible = vis;
   }
 
   setSnowVisible(vis) {
@@ -309,7 +292,7 @@ export class SantaDeliveryGame {
       if (dPred < bestD) { bestD = dPred; lockedTarget = b.target; }
     }
 
-    // Position ballistic landing reticle & curved parabolic trajectory dots!
+    // Position ballistic landing reticle on predicted rooftop/ground landing spot
     const isLocked = lockedTarget && bestD <= 16.5;
     if (isLocked) {
       const tL = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - lockedTarget.pos[1])))) / GRAV;
@@ -317,22 +300,10 @@ export class SantaDeliveryGame {
       predX = santaPos.x + vx0 * eL;
       predZ = santaPos.z + vz0 * eL;
       predY = lockedTarget.pos[1] + 0.8;
-      tFlight = tL;
     }
     this.reticle.position.set(predX, predY, predZ);
     const col = isLocked ? 0x22c55e : 0xfacc15;
     this.reticleMat.color.setHex(col);
-    this.guideMat.color.setHex(col);
-    for (let i = 0; i < this.arcDots.length; i++) {
-      const frac = (i + 1) / (this.arcDots.length + 1);
-      const td = tFlight * frac;
-      const ed = (1.0 - Math.exp(-DRAG * td)) / DRAG;
-      const ax = santaPos.x + vx0 * ed;
-      const az = santaPos.z + vz0 * ed;
-      const ay = Math.max(predY, startY + vy0 * td - 0.5 * GRAV * td * td);
-      this.arcDots[i].position.set(ax, ay, az);
-      this.arcDots[i].scale.setScalar(0.65 + frac * 0.65);
-    }
 
     // Physics wrapped presents (full forward momentum, gravity, drag & rooftop/ground bounce!)
     const dragFac = Math.exp(-DRAG * dt);
