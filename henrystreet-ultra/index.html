@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Henry Street Dash — ULTRAREALISM Edition | Dublin</title>
+  <link rel="canonical" href="https://heliniere.fr/henrystreet-ultra/" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Uncial+Antiqua&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=ultra1" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="game-frame">
+    <div id="viewport3d" class="viewport-3d"></div>
+    <canvas id="fxCanvas"></canvas>
+
+    <!-- Sleek AAA Top HUD -->
+    <div class="hud-top">
+      <div class="hud-side hud-left">
+        <div class="glass-pill hearts-well">
+          <span class="hearts" id="heartsVal">❤️❤️❤️</span>
+        </div>
+        <div class="glass-pill compact-well">
+          <span class="stat-label">BEST</span>
+          <span class="stat-value" id="bestVal">0 m</span>
+        </div>
+        <div class="glass-pill compact-well pint-meter-pill" id="pintMeterWell">
+          <span class="stat-value" id="pintMeterVal">🍺 0/10</span>
+        </div>
+        <div class="glass-pill compact-well combo-well" id="comboWell">
+          <span class="stat-value combo" id="comboVal">x1</span>
+        </div>
+        <div class="glass-pill compact-well streak-pill streak-jump hidden" id="jumpStreakPill">
+          <span class="stat-value" id="jumpStreakVal">🦘 x2</span>
+        </div>
+        <div class="glass-pill compact-well streak-pill streak-duck hidden" id="duckStreakPill">
+          <span class="stat-value" id="duckStreakVal">🦆 x2</span>
+        </div>
+        <div class="glass-pill compact-well hidden" id="modeBadge">
+          <span class="stat-value" id="modeBadgeVal">L1</span>
+        </div>
+        <div class="glass-pill compact-well quality-pill">
+          <span class="stat-value" id="qualityBadge">✦ ULTRA</span>
+        </div>
+        <div class="glass-pill compact-well hidden" id="liteBadge">
+          <span class="stat-value">⚡ LITE</span>
+        </div>
+      </div>
+
+      <div class="distance-monitor" id="distanceMonitor" aria-live="off">
+        <div class="dist-main">
+          <span class="dist-value" id="scoreVal">0 m</span>
+        </div>
+        <div class="level-hud hidden" id="levelHud">
+          <div class="level-row">
+            <span class="level-label" id="levelLabel">L1 🌅 Early Morning</span>
+            <span class="level-remain" id="levelRemain">1400 m left</span>
+          </div>
+          <div class="level-track">
+            <div class="level-fill" id="levelFill"></div>
+          </div>
+        </div>
+        <div class="challenge-hud hidden" id="challengeHud">
+          <div class="challenge-row">
+            <span class="challenge-vs" id="challengeVs">Target: 0 m</span>
+            <span class="challenge-delta" id="challengeDelta"></span>
+          </div>
+          <div class="challenge-track">
+            <div class="challenge-fill" id="challengeFill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-side status-actions">
+        <div class="atmo-quick-bar" id="atmoQuickBar" title="Switch Live Dublin Atmosphere">
+          <button type="button" class="atmo-chip active" data-theme="rainy_dusk" title="Rainy Dusk">🌧️</button>
+          <button type="button" class="atmo-chip" data-theme="golden_hour" title="Golden Hour">🌇</button>
+          <button type="button" class="atmo-chip" data-theme="after_hours" title="2 AM Neon Rain">🌃</button>
+          <button type="button" class="atmo-chip" data-theme="xmas_lights" title="Christmas Lights">✨</button>
+          <button type="button" class="atmo-chip" data-theme="xmas_snowstorm" title="Snowstorm">❄️</button>
+          <button type="button" class="atmo-chip" data-theme="early_morning" title="7 AM Morning">🌅</button>
+          <button type="button" class="atmo-chip" data-theme="midday" title="Midday">☀️</button>
+        </div>
+        <button type="button" class="glass-btn icon-btn" id="photoModeBtn" aria-label="Photo Mode" title="Free-Orbit Photo Mode (C)">📷</button>
+        <button type="button" class="glass-btn menu-btn" id="menuBtn" aria-label="Menu" title="Menu (Esc)">☰ Menu</button>
+      </div>
+    </div>
+
+    <!-- Photo Mode Floating Exit Pill -->
+    <div class="photo-bar hidden" id="photoBar">
+      <span>📷 <strong>PHOTO MODE</strong> — Drag to Orbit · Scroll to Zoom · Live Reflections Active</span>
+      <button type="button" class="glass-btn photo-exit-btn" id="photoExitBtn">Exit [C]</button>
+    </div>
+
+    <!-- Encounter Discovery Banner -->
+    <div class="encounter-banner" id="encounterBanner" aria-live="polite">
+      <div class="enc-title-bar">
+        <span class="enc-badge">NEW ON HENRY ST</span>
+        <span class="enc-action" id="encAction">[WEAVE / PUNCH]</span>
+      </div>
+      <div class="enc-body">
+        <strong class="enc-name" id="encName">Dublin Shoppers</strong>
+        <span class="enc-desc" id="encDesc">Weave around or press F to shove past.</span>
+      </div>
+    </div>
+
+    <!-- Active Power-Up Meters -->
+    <div class="powerup-stack">
+      <div class="rush-bar-wrap" id="rushWrap">
+        <span class="rush-label">🔥 Spice Bag Rush</span>
+        <div class="rush-track">
+          <div class="rush-fill" id="rushFill"></div>
+        </div>
+      </div>
+      <div class="magnet-bar-wrap" id="magnetWrap">
+        <span class="magnet-label">🧲 Magnetised!</span>
+        <div class="rush-track">
+          <div class="magnet-fill" id="magnetFill"></div>
+        </div>
+      </div>
+      <div class="super-bar-wrap" id="superWrap">
+        <span class="super-label">☘️ SURE I'M GRAND!!</span>
+        <div class="rush-track">
+          <div class="super-fill" id="superFill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start / Pause / Game Over / Level Clear Overlay -->
+    <div class="overlay is-menu" id="overlay">
+      <div class="cinema-dialog">
+        <div class="cinema-badge menu-only">DUBLIN · ULTRAREALISM EDITION</div>
+        <h1 class="hero-title menu-only">HENRY STREET DASH</h1>
+        <p class="hero-sub menu-only">Live Planar Wet-Puddle Reflections · 2K HDRI · 2048px Soft Shadows · Volumetric Dublin Dusk</p>
+        <div class="mode-status-pill menu-only" id="menuModePill">♾️ Infinite Mode</div>
+        <div class="challenge-banner hidden" id="menuChallengePill"></div>
+        <h2 class="title pause-only" id="overlayTitle">PAUSED</h2>
+        <div class="gameover-stats gameover-only" id="goStats"></div>
+        <div class="overlay-actions">
+          <button type="button" class="glass-btn btn-primary" id="startBtn" disabled>Loading 2K HDRI &amp; Cast…</button>
+          <button type="button" class="glass-btn btn-next levelclear-only" id="nextLevelBtn">Next Level →</button>
+          <button type="button" class="glass-btn btn-share gameover-only" id="shareBtn">📤 Share Score</button>
+        </div>
+        <span class="share-status" id="shareStatus" role="status"></span>
+      </div>
+    </div>
+
+    <!-- Unified Settings & Graphics Studio Menu Modal -->
+    <div class="settings-modal hidden" id="menuModal" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+      <div class="cinema-dialog menu-dialog">
+        <div class="modal-header">
+          <span id="menuTitle">✦ Henry Street Dash — Ultra Studio</span>
+          <button type="button" class="glass-btn close-btn" id="menuXBtn" aria-label="Close menu">✕</button>
+        </div>
+        <div class="settings-body menu-body">
+          <div class="seg-row seg-col">
+            <span class="seg-label"><strong>✦ Ultrarealism Graphics Preset</strong></span>
+            <div class="seg-group">
+              <button type="button" class="glass-btn seg-btn" id="gfxUltraBtn">✦ Ultra</button>
+              <button type="button" class="glass-btn seg-btn" id="gfxHighBtn">✨ High</button>
+              <button type="button" class="glass-btn seg-btn" id="gfxBalancedBtn">⚡ Balanced</button>
+            </div>
+          </div>
+
+          <label class="setting-row" for="reflectionsToggle">
+            <span class="setting-text">
+              <strong>💧 Real-Time Puddle Reflections</strong>
+              <small>Live planar mirror reflections on wet Dublin stone.</small>
+            </span>
+            <input type="checkbox" id="reflectionsToggle" checked />
+          </label>
+
+          <label class="setting-row" for="sfxToggle">
+            <span class="setting-text">
+              <strong>🔊 Sound Effects</strong>
+              <small>Moves, jumps, ducks, pickups &amp; Irish voice clips.</small>
+            </span>
+            <input type="checkbox" id="sfxToggle" checked />
+          </label>
+          <label class="setting-row" for="musicToggle">
+            <span class="setting-text">
+              <strong>🎵 Music</strong>
+              <small>Irish reel &amp; drum-and-bass soundtrack.</small>
+            </span>
+            <input type="checkbox" id="musicToggle" checked />
+          </label>
+          <label class="setting-row" for="vibeToggle">
+            <span class="setting-text">
+              <strong>📳 Vibrations</strong>
+              <small>Haptic taps &amp; punch feedback on mobile.</small>
+            </span>
+            <input type="checkbox" id="vibeToggle" checked />
+          </label>
+
+          <div class="seg-row">
+            <span class="seg-label"><strong>🎮 Controls</strong></span>
+            <div class="seg-group">
+              <button type="button" class="glass-btn seg-btn" id="ctrlMobileBtn">📱 Mobile</button>
+              <button type="button" class="glass-btn seg-btn" id="ctrlPcBtn">🖥️ PC</button>
+            </div>
+          </div>
+
+          <div class="seg-row seg-col">
+            <span class="seg-label"><strong>🏆 Game Mode</strong></span>
+            <div class="seg-group">
+              <button type="button" class="glass-btn seg-btn active" id="modeEndlessBtn">♾️ Infinite</button>
+              <button type="button" class="glass-btn seg-btn" id="modeLevelsBtn">🎯 Levels (20)</button>
+            </div>
+            <div class="level-select-wrap hidden" id="levelSelectWrap">
+              <div class="level-grid" id="levelGrid"></div>
+              <div class="level-preview" id="levelPreviewText">L1: 7:00 AM Early Morning — 1400 m</div>
+            </div>
+          </div>
+
+          <div class="seg-row seg-col">
+            <button type="button" class="glass-btn btn-share menu-share-btn" id="menuShareBtn">📤 Share Top Score (<span id="menuBestShare">0 m</span>)</button>
+            <span class="share-status menu-share-status" id="menuShareStatus" role="status"></span>
+          </div>
+
+          <div class="overlay-actions settings-actions">
+            <button type="button" class="glass-btn btn-primary" id="menuCloseBtn">Resume / Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 10-Guinness Irish Superpower Trigger Button -->
+    <button type="button" class="glass-btn super-btn hidden" id="superBtn">
+      🍺 "SURE I'M GRAND!" ☘️ <span class="super-key">[G]</span>
+    </button>
+
+    <!-- PC Mode Keyboard Hint Bar -->
+    <div class="pc-hint-bar" id="pcHintBar">
+      <span><strong>←/→</strong> Weave</span>
+      <span><strong>↑/Space</strong> Jump</span>
+      <span><strong>↓/S</strong> Duck</span>
+      <span><strong>F</strong> Punch</span>
+      <span><strong>G</strong> "Sure I'm Grand!"</span>
+      <span><strong>C</strong> Photo Mode</span>
+      <span><strong>Esc</strong> Menu</span>
+    </div>
+
+    <!-- Mobile Touch Control Dock -->
+    <div class="control-dock">
+      <div class="pad-row">
+        <div class="pad-group pad-left">
+          <button type="button" class="glass-btn pad-steer" data-action="left">◀ Left</button>
+          <button type="button" class="glass-btn pad-steer" data-action="right">Right ▶</button>
+        </div>
+        <div class="pad-group pad-right">
+          <button type="button" class="glass-btn pad-action punch hidden" id="punchBtn" data-action="punch">
+            <span class="punch-label">💥 Punch</span>
+            <span class="pint-rack" id="pintRack"></span>
+          </button>
+          <div class="pad-subrow">
+            <button type="button" class="glass-btn pad-action" data-action="jump">▲ Jump</button>
+            <button type="button" class="glass-btn pad-action" data-action="duck">▼ Duck</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <label class="haptic-proxy" id="hapticLabel" for="hapticSwitch" aria-hidden="true">
+    <input id="hapticSwitch" type="checkbox" switch tabindex="-1" aria-hidden="true" />
+  </label>
+
+  <script src="js/audio.js?v=ultra1"></script>
+  <script type="module" src="js/engine3d_ultra.js?v=ultra1"></script>
+</body>
+</html>
