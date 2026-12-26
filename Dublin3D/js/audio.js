@@ -24,6 +24,7 @@ export class DinoAudio {
 
   setMuted(m) {
     this.muted = !!m;
+    if (this.muted) this.stopViceSynth();
     if (this._ambGain && this.ctx) {
       this._ambGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
     }
@@ -398,5 +399,122 @@ export class DinoAudio {
     og.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     osc.connect(og); og.connect(this.ctx.destination);
     osc.start(t); osc.stop(t + 0.26);
+  }
+
+  // ---------------- DUBLIN VICE '86 SYNTHWAVE & UI SFX ----------------
+  playUiTick() {
+    this.unlock();
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(640, t);
+    o.frequency.exponentialRampToValueAtTime(420, t + 0.045);
+    g.gain.setValueAtTime(0.045, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.055);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(t); o.stop(t + 0.06);
+  }
+
+  playUiConfirm() {
+    this.unlock();
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    [329.63, 493.88, 659.25].forEach((f, i) => {
+      const o = this.ctx.createOscillator();
+      const fl = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t + i * 0.025);
+      fl.type = 'lowpass';
+      fl.frequency.setValueAtTime(1400, t);
+      fl.frequency.exponentialRampToValueAtTime(420, t + 0.36);
+      g.gain.setValueAtTime(0.001, t + i * 0.025);
+      g.gain.linearRampToValueAtTime(0.036, t + i * 0.025 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + 0.42);
+      o.connect(fl); fl.connect(g); g.connect(this.ctx.destination);
+      o.start(t + i * 0.025); o.stop(t + 0.45);
+    });
+  }
+
+  startViceSynth() {
+    this.unlock();
+    if (this.synthOn) return true;
+    this.synthOn = true;
+    this._synthStep = this._synthStep || 0;
+    const chords = [
+      [196.00, 246.94, 293.66, 369.99], // Gmaj7
+      [164.81, 196.00, 246.94, 329.63], // Em7
+      [130.81, 196.00, 246.94, 293.66], // Cmaj9
+      [146.83, 220.00, 293.66, 369.99], // D6/add9
+    ];
+    const playStep = () => {
+      if (!this.synthOn || !this._ready()) return;
+      const now = this.ctx.currentTime;
+      const chord = chords[Math.floor(this._synthStep / 4) % chords.length];
+      if (this._synthStep % 4 === 0) {
+        for (const f of chord) {
+          const pad = this.ctx.createOscillator();
+          const flt = this.ctx.createBiquadFilter();
+          const g = this.ctx.createGain();
+          pad.type = 'sawtooth';
+          pad.frequency.setValueAtTime(f * 0.5, now);
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(520, now);
+          flt.frequency.linearRampToValueAtTime(780, now + 1.0);
+          flt.frequency.linearRampToValueAtTime(420, now + 2.3);
+          g.gain.setValueAtTime(0.0005, now);
+          g.gain.linearRampToValueAtTime(0.017, now + 0.35);
+          g.gain.exponentialRampToValueAtTime(0.0005, now + 2.35);
+          pad.connect(flt); flt.connect(g); g.connect(this.ctx.destination);
+          pad.start(now); pad.stop(now + 2.4);
+        }
+      }
+      // Shimmering retro arpeggio note
+      const arpNote = chord[this._synthStep % chord.length] * 2;
+      const arp = this.ctx.createOscillator();
+      const ag = this.ctx.createGain();
+      arp.type = 'triangle';
+      arp.frequency.setValueAtTime(arpNote, now);
+      ag.gain.setValueAtTime(0.0005, now);
+      ag.gain.linearRampToValueAtTime(0.018, now + 0.02);
+      ag.gain.exponentialRampToValueAtTime(0.0004, now + 0.48);
+      arp.connect(ag); ag.connect(this.ctx.destination);
+      arp.start(now); arp.stop(now + 0.5);
+
+      // Soft warm pulse bass on beats 0 & 2
+      if (this._synthStep % 2 === 0) {
+        const bass = this.ctx.createOscillator();
+        const bg = this.ctx.createGain();
+        bass.type = 'sine';
+        bass.frequency.setValueAtTime(chord[0] * 0.5, now);
+        bg.gain.setValueAtTime(0.032, now);
+        bg.gain.exponentialRampToValueAtTime(0.0006, now + 0.38);
+        bass.connect(bg); bg.connect(this.ctx.destination);
+        bass.start(now); bass.stop(now + 0.4);
+      }
+      this._synthStep += 1;
+    };
+    playStep();
+    this._synthTimer = setInterval(playStep, 560);
+    return true;
+  }
+
+  stopViceSynth() {
+    this.synthOn = false;
+    if (this._synthTimer) {
+      clearInterval(this._synthTimer);
+      this._synthTimer = null;
+    }
+  }
+
+  toggleViceSynth() {
+    if (this.muted) this.setMuted(false);
+    if (this.synthOn) {
+      this.stopViceSynth();
+      return false;
+    }
+    return this.startViceSynth();
   }
 }

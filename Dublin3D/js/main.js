@@ -22,6 +22,23 @@ const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
 const btnPlaySanta = document.getElementById('btn-play-santa');
 const btnPlayTrex = document.getElementById('btn-play-trex');
+const btnStartZone = document.getElementById('btn-start-zone');
+const startZoneLabel = document.getElementById('start-zone-label');
+const btnStartTime = document.getElementById('btn-start-time');
+const startTimeLabel = document.getElementById('start-time-label');
+const btnPreviewLoading = document.getElementById('btn-preview-loading');
+const btnTitleEnter = document.getElementById('btn-title-enter');
+const btnTitleSynth = document.getElementById('btn-title-synth');
+const btnLoadSynth = document.getElementById('btn-load-synth');
+const btnLoadPrev = document.getElementById('btn-load-prev');
+const btnLoadBack = document.getElementById('btn-load-back');
+const viceLoadSlides = document.getElementById('vice-load-slides');
+const viceLoadPips = document.getElementById('vice-load-pips');
+const loadSceneTag = document.getElementById('load-scene-tag');
+const titleHeroWrap = document.getElementById('title-hero-wrap');
+const titleHeroImg = document.getElementById('title-hero-img');
+const btnHudSynth = document.getElementById('btn-hud-synth');
+const btnBackTitle = document.getElementById('btn-back-title');
 const hud = document.getElementById('hud');
 const zoneLabel = document.getElementById('zone-label');
 const statusChip = document.getElementById('status-chip');
@@ -93,7 +110,239 @@ const TIME_PRESETS = [
     hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
     exposure: 1.02, emissiveBoost: 1.2, stalkBoost: 1.8, windowGlow: 0.22, nightSkyOpacity: 0.0, waterColor: 0x1e2f36,
   },
+  {
+    id: 'vice', label: '🌆 VICE DUSK',
+    sky: 0x3b1852, fog: 0xb85b86, fogDensity: 0.00066,
+    sunColor: 0xff8f6b, sunIntensity: 2.85, sunPos: [-240, 72, 130],
+    hemiSky: 0xf49bc4, hemiGround: 0x2d1a3d, hemiIntensity: 1.08,
+    exposure: 1.18, emissiveBoost: 3.4, stalkBoost: 2.5, windowGlow: 1.95, nightSkyOpacity: 0.45, waterColor: 0x1e1330,
+  },
 ];
+
+// ---------------------------------------------------------------------------
+// Dublin Vice '86 — 8 Randomized 2.5D Parallax Loading Scenes & Start Zones
+// ---------------------------------------------------------------------------
+const VICE_SCENES = [
+  {
+    id: 'beckett_ccd',
+    bg: './assets/opening/scene_beckett_ccd.jpg',
+    fg: './assets/opening/fg_santa.webp',
+    title: 'Samuel Beckett Bridge & CCD',
+    pos: 'right', height: '93vh',
+  },
+  {
+    id: 'temple_bar',
+    bg: './assets/opening/scene_temple_bar.jpg',
+    fg: './assets/opening/fg_sleigh.webp',
+    title: "Temple Bar & Ha'penny Bridge",
+    pos: 'center', height: '72vh',
+  },
+  {
+    id: 'spire_gpo',
+    bg: './assets/opening/scene_spire_gpo.jpg',
+    fg: './assets/opening/fg_dublin_bus.webp',
+    title: "O'Connell Street, The Spire & GPO",
+    pos: 'right', height: '66vh',
+  },
+  {
+    id: 'croke_park',
+    bg: './assets/opening/scene_croke_park.jpg',
+    fg: './assets/opening/fg_santa.webp',
+    title: 'Croke Park Stadium & Royal Canal',
+    pos: 'left', height: '92vh',
+  },
+  {
+    id: 'grafton_green',
+    bg: './assets/opening/scene_grafton_green.jpg',
+    fg: './assets/opening/fg_dublin_bus.webp',
+    title: "Grafton Street & St Stephen's Green",
+    pos: 'left', height: '64vh',
+  },
+  {
+    id: 'aviva_google',
+    bg: './assets/opening/scene_aviva_google.jpg',
+    fg: './assets/opening/fg_trex.webp',
+    title: 'Aviva Stadium & Grand Canal Dock',
+    pos: 'right', height: '90vh',
+  },
+  {
+    id: 'poolbeg_bay',
+    bg: './assets/opening/scene_poolbeg_bay.jpg',
+    fg: './assets/opening/fg_sleigh.webp',
+    title: 'Poolbeg Lighthouse & Dublin Bay',
+    pos: 'center', height: '70vh',
+  },
+  {
+    id: 'clontarf_castle',
+    bg: './assets/opening/scene_clontarf_castle.jpg',
+    fg: './assets/opening/fg_trex.webp',
+    title: 'Clontarf Castle & Bull Island Bridge',
+    pos: 'left', height: '88vh',
+  },
+];
+
+const START_ZONES = [
+  { id: 'barrow_skybridge', label: 'Barrow St / Google HQ' },
+  { id: 'temple_bar_pub', label: "Temple Bar & Ha'penny" },
+  { id: 'spire_gpo', label: "O'Connell St & Spire" },
+  { id: 'croke_park_stadium', label: 'Croke Park Stadium' },
+  { id: 'grafton_street', label: "Grafton St & Green" },
+  { id: 'aviva_stadium', label: 'Aviva Stadium (D4)' },
+  { id: 'poolbeg_lighthouse', label: 'Poolbeg Lighthouse' },
+  { id: 'clontarf_castle', label: 'Clontarf Castle' },
+];
+
+let startZoneIdx = 0;
+let shuffledScenes = [];
+let viceSlideIdx = 0;
+let viceSlideTimer = null;
+let loadingShowcaseMode = false;
+const previewHash = window.location.hash || '';
+const previewMode =
+  previewHash.startsWith('#preview-loading') ? 'loading' :
+  previewHash.startsWith('#preview-hud') ? 'hud' :
+  previewHash.startsWith('#preview-title') ? 'title' : null;
+const previewSlideParam = (() => {
+  const m = previewHash.match(/slide=(\d+)/);
+  return m ? Number(m[1]) : null;
+})();
+
+function shuffleArray(arr) {
+  const copy = arr.slice();
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildViceLoadingDeck(preserveOrder = false) {
+  if (!viceLoadSlides || !viceLoadPips) return;
+  shuffledScenes = preserveOrder ? VICE_SCENES.slice() : shuffleArray(VICE_SCENES);
+  viceLoadSlides.innerHTML = '';
+  viceLoadPips.innerHTML = '';
+
+  shuffledScenes.forEach((sc, idx) => {
+    const slideEl = document.createElement('div');
+    const dirClass = idx % 2 === 0 ? 'dir-rtl' : 'dir-ltr';
+    slideEl.className = `v-slide ${dirClass}${idx === 0 ? ' is-active' : ''}`;
+
+    const bgEl = document.createElement('div');
+    bgEl.className = 'v-bg';
+    bgEl.style.backgroundImage = `url('${sc.bg}')`;
+
+    const fgEl = document.createElement('div');
+    const alignClass = sc.pos === 'center' ? 'is-center' : '';
+    const justify = sc.pos === 'left' ? 'flex-start' : 'flex-end';
+    fgEl.className = `v-fg ${alignClass}`;
+    fgEl.style.setProperty('--vj', justify);
+    fgEl.style.setProperty('--vp', sc.pos === 'center' ? '0%' : '8%');
+    fgEl.style.setProperty('--vh', sc.height);
+    fgEl.style.setProperty('--vw', sc.pos === 'center' ? '76vw' : '64vw');
+
+    const img = document.createElement('img');
+    img.src = sc.fg;
+    img.alt = sc.title;
+    img.decoding = 'async';
+    img.loading = idx < 2 ? 'eager' : 'lazy';
+    fgEl.appendChild(img);
+
+    slideEl.appendChild(bgEl);
+    slideEl.appendChild(fgEl);
+    viceLoadSlides.appendChild(slideEl);
+
+    const pip = document.createElement('button');
+    pip.type = 'button';
+    pip.className = `v-pip${idx === 0 ? ' is-active' : ''}`;
+    pip.setAttribute('aria-label', `Scene ${idx + 1}: ${sc.title}`);
+    pip.addEventListener('click', () => {
+      audio.playUiTick();
+      showViceSlide(idx);
+      restartViceSlideTimer();
+    });
+    viceLoadPips.appendChild(pip);
+  });
+
+  const startIdx = (previewSlideParam !== null && previewSlideParam >= 0 && previewSlideParam < shuffledScenes.length)
+    ? previewSlideParam : 0;
+  showViceSlide(startIdx);
+}
+
+function showViceSlide(idx) {
+  if (!shuffledScenes.length || !viceLoadSlides) return;
+  viceSlideIdx = (idx + shuffledScenes.length) % shuffledScenes.length;
+  const slideEls = viceLoadSlides.querySelectorAll('.v-slide');
+  const pipEls = viceLoadPips.querySelectorAll('.v-pip');
+  slideEls.forEach((el, i) => el.classList.toggle('is-active', i === viceSlideIdx));
+  pipEls.forEach((el, i) => el.classList.toggle('is-active', i === viceSlideIdx));
+  if (loadSceneTag) {
+    loadSceneTag.textContent = `${String(viceSlideIdx + 1).padStart(2, '0')} / ${shuffledScenes.length} • ${shuffledScenes[viceSlideIdx].title}`;
+  }
+}
+
+function stopViceSlideTimer() {
+  if (viceSlideTimer) {
+    clearInterval(viceSlideTimer);
+    viceSlideTimer = null;
+  }
+}
+
+function restartViceSlideTimer() {
+  stopViceSlideTimer();
+  if (previewMode === 'loading') return; // Keep screenshot deterministic
+  viceSlideTimer = setInterval(() => showViceSlide(viceSlideIdx + 1), 5200);
+}
+
+function syncSynthButtons() {
+  const on = audio.synthOn && !audio.muted;
+  const label = on ? '<span>[M]</span> Synth: On' : '<span>[M]</span> Synth';
+  if (btnLoadSynth) { btnLoadSynth.innerHTML = label; btnLoadSynth.classList.toggle('is-on', on); }
+  if (btnTitleSynth) { btnTitleSynth.innerHTML = label; btnTitleSynth.classList.toggle('is-on', on); }
+  if (btnHudSynth) {
+    btnHudSynth.classList.toggle('active', on);
+    btnHudSynth.textContent = on ? '♪ ON' : '♪';
+  }
+}
+
+function toggleViceSynthUI() {
+  audio.toggleViceSynth();
+  if (btnMute) btnMute.textContent = audio.muted ? '🔇' : '🔊';
+  syncSynthButtons();
+}
+
+function setTitleHero(who) {
+  if (!titleHeroImg || !titleHeroWrap) return;
+  if (who === 'trex') {
+    if (!titleHeroImg.src.includes('fg_trex.webp')) titleHeroImg.src = './assets/opening/fg_trex.webp';
+    titleHeroWrap.classList.add('is-trex');
+  } else {
+    if (!titleHeroImg.src.includes('fg_santa.webp')) titleHeroImg.src = './assets/opening/fg_santa.webp';
+    titleHeroWrap.classList.remove('is-trex');
+  }
+}
+
+function openLoadingShowcase() {
+  loadingShowcaseMode = true;
+  buildViceLoadingDeck(false);
+  titleScreen.classList.add('hidden');
+  loadingScreen.classList.remove('hidden');
+  if (btnLoadBack) btnLoadBack.classList.remove('hidden');
+  if (loadBar) loadBar.style.width = '100%';
+  if (loadStatus) loadStatus.textContent = '2.5D Vice Showcase — All 8 Dublin Map Scenes';
+  restartViceSlideTimer();
+}
+
+function closeLoadingShowcase() {
+  loadingShowcaseMode = false;
+  stopViceSlideTimer();
+  loadingScreen.classList.add('hidden');
+  if (btnLoadBack) btnLoadBack.classList.add('hidden');
+  titleScreen.classList.remove('hidden');
+}
+
+// Kick off randomized 8-scene 2.5D parallax loading screen IMMEDIATELY on page boot!
+buildViceLoadingDeck(previewMode === 'loading');
+restartViceSlideTimer();
 
 // ---------------------------------------------------------------------------
 // Three.js Setup
@@ -393,6 +642,7 @@ function applyTimePreset(idx) {
   timeIdx = (idx + TIME_PRESETS.length) % TIME_PRESETS.length;
   const p = TIME_PRESETS[timeIdx];
   btnTime.textContent = p.label;
+  if (startTimeLabel) startTimeLabel.textContent = p.label.replace(/^[^\w]+/, '').trim();
   scene.background.setHex(p.sky);
   scene.fog.color.setHex(p.fog);
   scene.fog.density = p.fogDensity;
@@ -680,7 +930,37 @@ function drawMinimap() {
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
   const code = e.code; keys[code] = true;
-  if (state === 'title' && (code === 'Space' || code === 'Enter')) { e.preventDefault(); startGame('santa'); return; }
+  if (code === 'KeyM') { toggleViceSynthUI(); return; }
+
+  // Loading screen / 2.5D showcase navigation
+  if (!loadingScreen.classList.contains('hidden')) {
+    if (code === 'ArrowRight') { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); }
+    else if (code === 'ArrowLeft') { audio.playUiTick(); showViceSlide(viceSlideIdx - 1); restartViceSlideTimer(); }
+    else if (code === 'Escape' && loadingShowcaseMode) closeLoadingShowcase();
+    return;
+  }
+
+  if (state === 'title') {
+    const menuItems = [...titleScreen.querySelectorAll('.vice-item')];
+    const curIdx = Math.max(0, menuItems.findIndex((el) => el.classList.contains('is-selected')));
+    if (code === 'ArrowDown' || code === 'KeyS') {
+      e.preventDefault();
+      const next = (curIdx + 1) % menuItems.length;
+      menuItems.forEach((el, i) => el.classList.toggle('is-selected', i === next));
+      if (menuItems[next].dataset.hero) setTitleHero(menuItems[next].dataset.hero);
+      audio.playUiTick();
+    } else if (code === 'ArrowUp' || code === 'KeyW') {
+      e.preventDefault();
+      const prev = (curIdx - 1 + menuItems.length) % menuItems.length;
+      menuItems.forEach((el, i) => el.classList.toggle('is-selected', i === prev));
+      if (menuItems[prev].dataset.hero) setTitleHero(menuItems[prev].dataset.hero);
+      audio.playUiTick();
+    } else if (code === 'Space' || code === 'Enter') {
+      e.preventDefault();
+      menuItems[curIdx].click();
+    }
+    return;
+  }
   if (state !== 'playing') return;
 
   if (code === 'KeyR') doPrimaryAction();
@@ -755,7 +1035,11 @@ btnTUp.addEventListener('touchend', () => { touchUp = false; });
 btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
 btnTDown.addEventListener('touchend', () => { touchDown = false; });
 
-function toggleMute() { audio.setMuted(!audio.muted); btnMute.textContent = audio.muted ? '🔇' : '🔊'; }
+function toggleMute() {
+  audio.setMuted(!audio.muted);
+  btnMute.textContent = audio.muted ? '🔇' : '🔊';
+  syncSynthButtons();
+}
 
 function toggleTour(forceVal = null) {
   tourActive = forceVal !== null ? forceVal : !tourActive;
@@ -860,8 +1144,55 @@ function updateCompass() {
   compassText.textContent = `${shortName} • ${Math.round(bestD)}m`;
 }
 
-btnPlaySanta.addEventListener('click', () => startGame('santa'));
-btnPlayTrex.addEventListener('click', () => startGame('trex'));
+btnPlaySanta.addEventListener('click', () => { audio.playUiConfirm(); startGame('santa'); });
+btnPlayTrex.addEventListener('click', () => { audio.playUiConfirm(); startGame('trex'); });
+if (btnStartZone) {
+  btnStartZone.addEventListener('click', () => {
+    startZoneIdx = (startZoneIdx + 1) % START_ZONES.length;
+    if (startZoneLabel) startZoneLabel.textContent = START_ZONES[startZoneIdx].label;
+    audio.playUiTick();
+  });
+}
+if (btnStartTime) {
+  btnStartTime.addEventListener('click', () => {
+    applyTimePreset(timeIdx + 1);
+    audio.playUiTick();
+  });
+}
+if (btnPreviewLoading) btnPreviewLoading.addEventListener('click', () => { audio.playUiConfirm(); openLoadingShowcase(); });
+if (btnTitleEnter) {
+  btnTitleEnter.addEventListener('click', () => {
+    const active = titleScreen.querySelector('.vice-item.is-selected');
+    if (active) active.click();
+    else startGame('santa');
+  });
+}
+if (btnLoadSynth) btnLoadSynth.addEventListener('click', toggleViceSynthUI);
+if (btnTitleSynth) btnTitleSynth.addEventListener('click', toggleViceSynthUI);
+if (btnHudSynth) btnHudSynth.addEventListener('click', toggleViceSynthUI);
+if (btnLoadPrev) btnLoadPrev.addEventListener('click', () => { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); });
+if (btnLoadBack) btnLoadBack.addEventListener('click', closeLoadingShowcase);
+if (btnBackTitle) {
+  btnBackTitle.addEventListener('click', () => {
+    audio.playUiTick();
+    toggleTour(false);
+    hud.classList.add('hidden');
+    placesDrawer.classList.add('hidden');
+    victoryModal.classList.add('hidden');
+    titleScreen.classList.remove('hidden');
+    state = 'title';
+  });
+}
+// Title screen hover highlight & live Santa <-> T-Rex hero cutout swap
+titleScreen.querySelectorAll('.vice-item').forEach((item) => {
+  item.addEventListener('mouseenter', () => {
+    titleScreen.querySelectorAll('.vice-item').forEach((el) => el.classList.remove('is-selected'));
+    item.classList.add('is-selected');
+    if (item.dataset.hero) setTitleHero(item.dataset.hero);
+    audio.playUiTick();
+  });
+});
+
 btnAction.addEventListener('click', doPrimaryAction);
 btnSwitchMode.addEventListener('click', cyclePlayMode);
 btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
@@ -879,11 +1210,17 @@ window.addEventListener('resize', () => { camera.aspect = window.innerWidth / wi
 
 function startGame(chosenMode = 'santa') {
   audio.unlock();
+  stopViceSlideTimer();
   state = 'playing';
   titleScreen.classList.add('hidden');
   hud.classList.remove('hidden');
   if (window.matchMedia('(pointer: coarse)').matches) touchUi.classList.remove('hidden');
   setPlayMode(chosenMode);
+  const chosenZone = START_ZONES[startZoneIdx];
+  if (chosenZone && chosenZone.id !== 'barrow_skybridge' && walkData) {
+    const lm = walkData.landmarks.find((l) => l.id === chosenZone.id);
+    if (lm) teleportTo(lm);
+  }
   if (chosenMode === 'santa') {
     showToast('HO HO HO! FLY OVER DUBLIN BAY!', 'Deliver presents from Temple Bar & Google HQ all the way out to Poolbeg Lighthouse!');
   } else {
@@ -1033,7 +1370,21 @@ async function init() {
     applyTimePreset(0); // Magical Christmas Eve Night by default!
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ho Ho Ho — Ready!';
-    setTimeout(() => { loadingScreen.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title'; }, 220);
+    setTimeout(() => {
+      if (previewMode === 'loading') {
+        loadStatus.textContent = 'Streaming Core Dublin 3D (2/14 districts)… 72%';
+        loadBar.style.width = '72%';
+        return;
+      }
+      stopViceSlideTimer();
+      loadingScreen.classList.add('hidden');
+      if (previewMode === 'hud') {
+        startGame('santa');
+      } else {
+        titleScreen.classList.remove('hidden');
+        state = 'title';
+      }
+    }, 260);
   } catch (err) {
     console.error(err);
     loadStatus.textContent = `Load error: ${err.message}`;
