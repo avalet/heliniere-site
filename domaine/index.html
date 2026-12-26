@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#2C3E2D" />
   <title>Domaine — Architecture &amp; Jardins de France (3D)</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232C3E2D'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23F6F0DE' font-family='Georgia,serif'%3ED%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=2" />
+  <link rel="stylesheet" href="./style.css?v=4" />
   <script type="importmap">
   {
     "imports": {
@@ -46,6 +47,10 @@
         <div id="load-scene-tag" class="load-scene-tag">CHÂTEAU DE LA LOIRE • HEURE DORÉE</div>
         <div id="load-status" class="load-status">Préparation des pierres, jardins et partitions… 0%</div>
         <div class="progress-track"><div id="load-bar" class="progress-fill"></div></div>
+        <div class="loader-mobile-actions">
+          <button type="button" id="btn-load-next-m" class="vp-btn vp-btn-light">Scène suivante ›</button>
+          <button type="button" id="btn-load-audio-m" class="vp-btn vp-btn-icon" aria-label="Musique">♫</button>
+        </div>
       </div>
     </div>
 
@@ -116,7 +121,7 @@
       </footer>
     </aside>
 
-    <!-- Floating Quick Architectural Pills (C04 Isometric Toybox nod) -->
+    <!-- Floating Quick Architectural Pills (Desktop) -->
     <div class="menu-floating-bar">
       <button type="button" id="btn-float-play" class="float-pill accent">Bâtir maintenant →</button>
       <a href="./catalogue.html" class="float-pill">200 Inspirations &amp; Catalogue</a>
@@ -147,7 +152,8 @@
         </div>
       </div>
 
-      <div class="hud-top-right">
+      <!-- Desktop Full Controls -->
+      <div class="hud-top-right desktop-only">
         <div class="env-mini-group" title="Saison">
           <button type="button" id="hud-season" class="hud-pill">Printemps</button>
           <button type="button" id="hud-weather" class="hud-pill">Clair</button>
@@ -157,14 +163,42 @@
         <button type="button" id="hud-audio" class="hud-pill" title="Musique [M]">♫</button>
         <button type="button" id="hud-save" class="hud-pill" title="Sauvegarder JSON">Sauver</button>
         <button type="button" id="hud-load" class="hud-pill" title="Charger JSON">Ouvrir</button>
-        <input type="file" id="hud-load-input" accept=".json" hidden />
         <a href="./catalogue.html" class="hud-pill hud-link" title="Ouvrir le catalogue photo">Catalogue ↗</a>
       </div>
+
+      <!-- Mobile Compact Controls -->
+      <div class="hud-top-right mobile-only">
+        <button type="button" id="btn-mobile-undo" class="hud-pill hud-icon-pill" aria-label="Annuler">↶</button>
+        <button type="button" id="btn-mobile-env" class="hud-pill" aria-label="Ambiance et options">☀ Ambiance</button>
+      </div>
+      <input type="file" id="hud-load-input" accept=".json" hidden />
     </header>
 
-    <!-- Tool Strip (Left Vertical) -->
-    <aside class="hud-tools" aria-label="Outils de construction">
-      <button type="button" class="tool-btn active" data-tool="place" title="Placer [1]">Placer</button>
+    <!-- Mobile Ambiance Popover -->
+    <div id="mobile-env-popover" class="env-popover hidden" role="dialog" aria-label="Ambiance et options">
+      <div class="ep-grid">
+        <button type="button" id="m-env-season" class="ep-btn"><small>Saison</small><strong id="m-val-season">Printemps</strong></button>
+        <button type="button" id="m-env-weather" class="ep-btn"><small>Météo</small><strong id="m-val-weather">Clair</strong></button>
+        <button type="button" id="m-env-light" class="ep-btn"><small>Lumière</small><strong id="m-val-light">Heure dorée</strong></button>
+        <button type="button" id="m-env-audio" class="ep-btn"><small>Musique</small><strong id="m-val-audio">Actif</strong></button>
+      </div>
+      <div class="ep-actions">
+        <button type="button" id="m-env-photo" class="hud-pill">📷 Photo</button>
+        <button type="button" id="m-env-save" class="hud-pill">Sauver</button>
+        <button type="button" id="m-env-load" class="hud-pill">Ouvrir</button>
+        <a href="./catalogue.html" class="hud-pill hud-link">Catalogue ↗</a>
+      </div>
+    </div>
+
+    <!-- Floating Mobile Camera Mode Pill (Pan vs Orbit) -->
+    <button type="button" id="btn-cam-mode" class="cam-mode-pill mobile-only" title="Changer le geste 1 doigt">
+      ✋ Déplacer
+    </button>
+
+    <!-- Desktop Tool Strip (Left Vertical) -->
+    <aside class="hud-tools desktop-only" aria-label="Outils de construction">
+      <button type="button" class="tool-btn active" data-tool="select" title="Sélectionner [V]">Choisir</button>
+      <button type="button" class="tool-btn" data-tool="place" title="Placer [1]">Placer</button>
       <button type="button" class="tool-btn" data-tool="bulldoze" title="Supprimer [X]">Effacer</button>
       <button type="button" class="tool-btn" data-tool="eyedrop" title="Pipette [I]">Pipette</button>
       <button type="button" id="btn-rotate" class="tool-btn" title="Pivoter [R]">Pivoter ↻</button>
@@ -172,15 +206,44 @@
       <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
     </aside>
 
-    <!-- Active Selection Toast -->
-    <div id="hud-status-pill" class="hud-status-pill">Cliquez sur le terrain pour placer • Clic droit / glisser pour orbiter</div>
+    <!-- Active Selection Toast (Desktop) -->
+    <div id="hud-status-pill" class="hud-status-pill desktop-only">Glissez pour orbiter • Touchez un objet pour le modifier • [1] Placer</div>
+
+    <!-- Floating Confirm-to-Place Action Bar (Staging Mode) -->
+    <div id="place-action-bar" class="action-bar hidden" role="toolbar" aria-label="Placement de l'objet">
+      <div class="ab-title" id="pab-name">Chêne pédonculé</div>
+      <div class="ab-buttons">
+        <button type="button" id="pab-rot-l" class="ab-btn" title="Pivoter -45°">↶</button>
+        <button type="button" id="pab-rot-r" class="ab-btn" title="Pivoter +45°">↻</button>
+        <button type="button" id="pab-snap" class="ab-btn active" title="Grille 1 m">⬚</button>
+        <button type="button" id="pab-confirm" class="ab-btn ab-primary">✓ Placer</button>
+        <button type="button" id="pab-cancel" class="ab-btn ab-danger" title="Annuler">✕</button>
+      </div>
+    </div>
+
+    <!-- Floating Selected-Object Action Bar -->
+    <div id="select-action-bar" class="action-bar hidden" role="toolbar" aria-label="Actions sur l'objet">
+      <div class="ab-title" id="sab-name">Élément</div>
+      <div class="ab-buttons">
+        <button type="button" id="sab-rotate" class="ab-btn" title="Pivoter">↻ Pivoter</button>
+        <button type="button" id="sab-move" class="ab-btn" title="Déplacer">↔ Déplacer</button>
+        <button type="button" id="sab-clone" class="ab-btn" title="Dupliquer">⧉ Cloner</button>
+        <button type="button" id="sab-delete" class="ab-btn ab-danger" title="Supprimer">🗑</button>
+        <button type="button" id="sab-close" class="ab-btn" title="Fermer">✕</button>
+      </div>
+    </div>
+
+    <!-- Mobile Open-Catalog Floating Button (when dock minimized) -->
+    <button type="button" id="btn-open-build" class="open-build-pill hidden">
+      + Construire <span>(528)</span>
+    </button>
 
     <!-- Bottom Collapsible Catalog Dock -->
     <section id="build-dock" class="build-dock" aria-label="Catalogue de construction 3D">
       <div class="dock-head">
         <div id="dock-tabs" class="dock-tabs"></div>
         <div class="dock-search-wrap">
-          <input id="dock-search" type="search" placeholder="Filtrer 528 éléments…" />
+          <input id="dock-search" type="search" placeholder="Filtrer 528…" />
           <span id="dock-count" class="dock-count">528</span>
           <button type="button" id="btn-dock-toggle" class="dock-collapse" title="Réduire / Ouvrir">▾</button>
         </div>
@@ -190,8 +253,8 @@
   </div>
 
   <!-- Photo Mode Exit Pill -->
-  <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo [P]</button>
+  <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=2"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

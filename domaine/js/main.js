@@ -1,13 +1,13 @@
-/* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Sims Build Mode */
+/* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Mobile-First Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "./controls.js";
+import { OrbitControls } from "./controls.js?v=4";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js?v=2";
+import { createAssetObject } from "./assetFactory.js?v=4";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
   SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS,
-} from "./environment.js?v=2";
+} from "./environment.js?v=4";
 import { ESTATE_PRESETS } from "./presets.js";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js";
@@ -21,12 +21,15 @@ const SLIDES = [
 ];
 
 const $ = (id) => document.getElementById(id);
+const isMobileUI = () => window.innerWidth <= 768 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
 const app = {
   mode: "loading", // loading | menu | build | photo
   presetIndex: 0,
-  tool: "place", // place | bulldoze | eyedrop
+  tool: "select", // select | place | stage | bulldoze | eyedrop
   selectedCatalogId: CATALOG_ITEMS[0].id,
+  selectedUid: null, // placed object selected in select mode
+  movingOrigin: null, // if staging came from moving an existing object
   activeTab: "structures",
   dockSearch: "",
   rotation: 0,
@@ -38,6 +41,7 @@ const app = {
   slideTimer: null,
   menuCursor: 0,
   pointerDownPos: null,
+  draggingGhost: false,
   audio: new DomaineAudio(),
 };
 
@@ -56,11 +60,6 @@ const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerH
 camera.position.set(34, 21, 39);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.maxPolarAngle = Math.PI / 2.08;
-controls.minDistance = 8;
-controls.maxDistance = 125;
 controls.target.set(0, 4, 2);
 
 // Base Estate Lawn Terrain (160x160 m)
@@ -84,13 +83,41 @@ scene.add(gridHelper);
 // Environment System
 const env = new DomaineEnvironment(scene, renderer, baseGround);
 
-// Placed objects root + ghost preview
+// Placed objects root + ghost preview + glowing ring markers
 const placedRoot = new THREE.Group();
 scene.add(placedRoot);
 
 let ghostObj = null;
+const ghostRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.15, 1.48, 36),
+  new THREE.MeshBasicMaterial({ color: "#f7d478", side: THREE.DoubleSide, transparent: true, opacity: 0.88 })
+);
+ghostRing.rotation.x = -Math.PI / 2;
+ghostRing.position.y = 0.08;
+ghostRing.visible = false;
+scene.add(ghostRing);
+
+const selectRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.2, 1.55, 36),
+  new THREE.MeshBasicMaterial({ color: "#7be082", side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+);
+selectRing.rotation.x = -Math.PI / 2;
+selectRing.position.y = 0.09;
+selectRing.visible = false;
+scene.add(selectRing);
+
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
+
+function sizeRingToObj(ring, obj) {
+  const box = new THREE.Box3().setFromObject(obj);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const rad = Math.max(1.25, Math.hypot(size.x, size.z) * 0.44);
+  const s = rad / 1.35;
+  ring.scale.set(s, s, 1);
+  ring.userData.baseScale = s;
+}
 
 // ---------------- 2.5D PARALLAX SLIDE DECK ----------------
 function initSlideDeck() {
@@ -175,8 +202,10 @@ function enterMenuMode() {
   }, 680);
   $("title-screen").classList.remove("hidden");
   $("build-hud").classList.add("hidden");
+  $("mobile-env-popover").classList.add("hidden");
   gridHelper.visible = false;
-  clearGhost();
+  exitStaging(false);
+  clearSelection();
   controls.autoRotate = true;
   controls.autoRotateSpeed = 0.55;
   syncMenuLabels();
@@ -191,8 +220,35 @@ function enterBuildMode() {
   $("btn-exit-photo").classList.add("hidden");
   controls.autoRotate = false;
   gridHelper.visible = app.snap;
-  rebuildGhost();
+
+  if (isMobileUI()) {
+    app.tool = "select";
+    setDockMinimized(true);
+  } else {
+    app.tool = "select";
+    setDockMinimized(false);
+  }
+  updateToolButtons();
+  updateCamModePill();
   syncHudLabels();
+}
+
+// ---------------- DOCK MINIMIZE / EXPAND ----------------
+function setDockMinimized(minimized) {
+  const dock = $("build-dock");
+  const openPill = $("btn-open-build");
+  if (minimized) {
+    dock.classList.add("hidden");
+    // Only show + Construire pill when no action bar is taking the bottom slot
+    if (app.tool !== "stage" && !app.selectedUid) {
+      openPill.classList.remove("hidden");
+    } else {
+      openPill.classList.add("hidden");
+    }
+  } else {
+    dock.classList.remove("hidden", "collapsed");
+    openPill.classList.add("hidden");
+  }
 }
 
 // ---------------- ESTATE PRESET & OBJECT MANAGEMENT ----------------
@@ -200,10 +256,11 @@ function loadPreset(idx) {
   app.presetIndex = (idx + ESTATE_PRESETS.length) % ESTATE_PRESETS.length;
   const preset = ESTATE_PRESETS[app.presetIndex];
 
-  // Clear existing
   app.placed.forEach((p) => placedRoot.remove(p.obj));
   app.placed = [];
   app.undoStack = [];
+  clearSelection();
+  exitStaging(false);
 
   env.setState({ season: preset.season, weather: preset.weather, lighting: preset.lighting }, placedRoot);
   app.audio.setWeather(preset.weather);
@@ -252,6 +309,7 @@ function removeItemByUid(uid, recordUndo = true) {
   if (recordUndo) {
     app.undoStack.push({ action: "remove", id: entry.id, x: entry.x, z: entry.z, rot: entry.rot });
   }
+  if (app.selectedUid === uid) clearSelection();
   $("hud-object-count").textContent = `${app.placed.length} éléments`;
 }
 
@@ -267,30 +325,130 @@ function undoLast() {
   app.audio.playTick();
 }
 
-// ---------------- GHOST PREVIEW ----------------
+// ---------------- SELECTION & CONFIRM-TO-PLACE STAGING ----------------
+function clearSelection() {
+  app.selectedUid = null;
+  selectRing.visible = false;
+  $("select-action-bar").classList.add("hidden");
+  if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && app.tool !== "stage") {
+    $("btn-open-build").classList.remove("hidden");
+  }
+}
+
+function selectPlaced(uid) {
+  const found = app.placed.find((p) => p.uid === uid);
+  if (!found) {
+    clearSelection();
+    return;
+  }
+  exitStaging(false);
+  app.selectedUid = found.uid;
+  const def = getCatalogById(found.id);
+  $("sab-name").textContent = def.name;
+  $("select-action-bar").classList.remove("hidden");
+  $("btn-open-build").classList.add("hidden");
+  if (isMobileUI()) $("build-dock").classList.add("hidden");
+  selectRing.position.set(found.x, 0.09, found.z);
+  sizeRingToObj(selectRing, found.obj);
+  selectRing.visible = true;
+}
+
 function clearGhost() {
   if (ghostObj) {
     scene.remove(ghostObj);
     ghostObj = null;
   }
+  ghostRing.visible = false;
 }
 
-function rebuildGhost() {
+function buildGhostMesh(catalogId) {
   clearGhost();
-  if (app.mode !== "build" || app.tool !== "place") return;
-  const def = getCatalogById(app.selectedCatalogId);
+  const def = getCatalogById(catalogId);
   ghostObj = createAssetObject(def, { lighting: env.lighting });
   ghostObj.traverse((c) => {
     if (c.isMesh) {
       c.castShadow = false;
       c.material = c.material.clone();
       c.material.transparent = true;
-      c.material.opacity = 0.56;
+      c.material.opacity = 0.72;
+      c.userData.isGhost = true;
     }
   });
   ghostObj.rotation.y = app.rotation;
-  ghostObj.visible = false;
   scene.add(ghostObj);
+  sizeRingToObj(ghostRing, ghostObj);
+  return def;
+}
+
+function snapCoord(v) {
+  return app.snap ? Math.round(v) : v;
+}
+
+function startStaging(catalogId, startX = null, startZ = null, rot = app.rotation, origin = null) {
+  clearSelection();
+  app.tool = "stage";
+  app.selectedCatalogId = catalogId;
+  app.rotation = rot;
+  app.movingOrigin = origin;
+
+  const def = buildGhostMesh(catalogId);
+  const x = snapCoord(startX !== null ? startX : THREE.MathUtils.clamp(controls.target.x, -60, 60));
+  const z = snapCoord(startZ !== null ? startZ : THREE.MathUtils.clamp(controls.target.z, -60, 60));
+  ghostObj.position.set(x, 0, z);
+  ghostObj.visible = true;
+  ghostRing.position.set(x, 0.08, z);
+  ghostRing.visible = true;
+
+  $("pab-name").textContent = def.name;
+  $("pab-snap").classList.toggle("active", app.snap);
+  $("place-action-bar").classList.remove("hidden");
+  $("btn-open-build").classList.add("hidden");
+  if (isMobileUI()) $("build-dock").classList.add("hidden");
+  updateToolButtons();
+}
+
+function exitStaging(restoreOrigin = true) {
+  if (restoreOrigin && app.movingOrigin) {
+    spawnItem(app.movingOrigin.id, app.movingOrigin.x, app.movingOrigin.z, app.movingOrigin.rot, false);
+    env.applyToObjects(placedRoot);
+  }
+  app.movingOrigin = null;
+  clearGhost();
+  $("place-action-bar").classList.add("hidden");
+  if (app.tool === "stage") app.tool = "select";
+  updateToolButtons();
+  if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && !app.selectedUid) {
+    $("btn-open-build").classList.remove("hidden");
+  }
+}
+
+function confirmStaging() {
+  if (!ghostObj) return;
+  const { x, z } = ghostObj.position;
+  const def = getCatalogById(app.selectedCatalogId);
+  spawnItem(def.id, x, z, app.rotation, true);
+  app.audio.playPlace(
+    def.kind === "tree" || def.kind === "plant" ? "foliage"
+    : (def.kind === "pool" || def.kind === "pond" ? "water" : "stone")
+  );
+  if (app.movingOrigin) {
+    // Finished moving an existing item -> return cleanly to select mode
+    app.movingOrigin = null;
+    exitStaging(false);
+  } else {
+    // Keep staging another copy offset slightly so rapid building is a breeze
+    const nx = snapCoord(THREE.MathUtils.clamp(x + 2.5, -64, 64));
+    ghostObj.position.set(nx, 0, z);
+    ghostRing.position.set(nx, 0.08, z);
+  }
+}
+
+function rebuildDesktopGhost() {
+  clearGhost();
+  if (app.mode !== "build" || app.tool !== "place") return;
+  buildGhostMesh(app.selectedCatalogId);
+  ghostObj.visible = false;
+  ghostRing.visible = false;
 }
 
 // ---------------- UI SYNC ----------------
@@ -312,6 +470,18 @@ function syncHudLabels() {
   $("hud-weather").textContent = WEATHER_LABELS[env.weather];
   $("hud-light").textContent = LIGHT_LABELS[env.lighting];
   $("hud-audio").textContent = app.audio.musicEnabled ? "♫" : "♫̸";
+
+  $("m-val-season").textContent = SEASON_LABELS[env.season];
+  $("m-val-weather").textContent = WEATHER_LABELS[env.weather];
+  $("m-val-light").textContent = LIGHT_LABELS[env.lighting];
+  $("m-val-audio").textContent = app.audio.musicEnabled ? "Actif" : "Muet";
+}
+
+function updateCamModePill() {
+  const btn = $("btn-cam-mode");
+  const isOrbit = controls.touchOneFingerMode === "orbit";
+  btn.textContent = isOrbit ? "🔄 Tourner" : "✋ Déplacer";
+  btn.classList.toggle("is-orbit", isOrbit);
 }
 
 function cycleList(list, current, dir = 1) {
@@ -379,11 +549,16 @@ function renderDockItems() {
     card.addEventListener("click", () => {
       app.audio.playTick();
       app.selectedCatalogId = it.id;
-      app.tool = "place";
-      updateToolButtons();
-      rebuildGhost();
       renderDockItems();
-      $("hud-status-pill").textContent = `Sélection : ${it.name} • [R] Pivoter • [G] Grille`;
+      if (isMobileUI()) {
+        startStaging(it.id);
+      } else {
+        app.tool = "place";
+        clearSelection();
+        updateToolButtons();
+        rebuildDesktopGhost();
+        $("hud-status-pill").textContent = `Sélection : ${it.name} • [R] Pivoter • [G] Grille`;
+      }
     });
     frag.appendChild(card);
   });
@@ -395,9 +570,10 @@ function updateToolButtons() {
     b.classList.toggle("active", b.dataset.tool === app.tool);
   });
   $("btn-snap").classList.toggle("active", app.snap);
+  $("pab-snap").classList.toggle("active", app.snap);
 }
 
-// ---------------- POINTER INTERACTIONS (BUILD MODE) ----------------
+// ---------------- POINTER & TOUCH INTERACTIONS ----------------
 function getHitGround(ev) {
   const rect = renderer.domElement.getBoundingClientRect();
   ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
@@ -405,12 +581,10 @@ function getHitGround(ev) {
   raycaster.setFromCamera(ndc, camera);
   const hits = raycaster.intersectObject(baseGround, false);
   if (!hits.length) return null;
-  let { x, z } = hits[0].point;
-  if (app.snap) {
-    x = Math.round(x);
-    z = Math.round(z);
-  }
-  return { x, z };
+  return {
+    x: snapCoord(THREE.MathUtils.clamp(hits[0].point.x, -66, 66)),
+    z: snapCoord(THREE.MathUtils.clamp(hits[0].point.z, -66, 66)),
+  };
 }
 
 function getHitObjectUid(ev) {
@@ -423,32 +597,88 @@ function getHitObjectUid(ev) {
   return hits[0].object.userData?.ownerUid || null;
 }
 
-renderer.domElement.addEventListener("pointermove", (ev) => {
-  if (app.mode !== "build" || app.tool !== "place" || !ghostObj) return;
-  const pt = getHitGround(ev);
-  if (pt) {
-    ghostObj.visible = true;
-    ghostObj.position.set(pt.x, 0, pt.z);
-    ghostObj.rotation.y = app.rotation;
-  } else {
-    ghostObj.visible = false;
-  }
-});
+function hitGhost(ev) {
+  if (!ghostObj || !ghostObj.visible) return false;
+  const rect = renderer.domElement.getBoundingClientRect();
+  ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+  ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(ndc, camera);
+  return raycaster.intersectObject(ghostObj, true).length > 0;
+}
 
 renderer.domElement.addEventListener("pointerdown", (ev) => {
   app.audio.unlock();
+  $("mobile-env-popover").classList.add("hidden");
   app.pointerDownPos = { x: ev.clientX, y: ev.clientY, btn: ev.button };
+
+  // In staging mode, grabbing the ghost itself drags it directly across the ground!
+  if (app.mode === "build" && app.tool === "stage" && hitGhost(ev)) {
+    app.draggingGhost = true;
+    controls.enabled = false;
+    controls.cancelActiveDrag();
+  }
+});
+
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  if (app.mode !== "build") return;
+
+  if (app.draggingGhost && app.tool === "stage" && ghostObj) {
+    const pt = getHitGround(ev);
+    if (pt) {
+      ghostObj.position.set(pt.x, 0, pt.z);
+      ghostRing.position.set(pt.x, 0.08, pt.z);
+    }
+    return;
+  }
+
+  // Desktop hover preview in place mode
+  if (app.tool === "place" && ev.pointerType === "mouse" && ghostObj) {
+    const pt = getHitGround(ev);
+    if (pt) {
+      ghostObj.visible = true;
+      ghostObj.position.set(pt.x, 0, pt.z);
+      ghostObj.rotation.y = app.rotation;
+      ghostRing.position.set(pt.x, 0.08, pt.z);
+      ghostRing.visible = true;
+    } else {
+      ghostObj.visible = false;
+      ghostRing.visible = false;
+    }
+  }
 });
 
 renderer.domElement.addEventListener("pointerup", (ev) => {
+  if (app.draggingGhost) {
+    app.draggingGhost = false;
+    controls.enabled = true;
+    app.pointerDownPos = null;
+    return;
+  }
   if (app.mode !== "build" || !app.pointerDownPos) return;
+
   const dx = ev.clientX - app.pointerDownPos.x;
   const dy = ev.clientY - app.pointerDownPos.y;
-  const wasClick = Math.hypot(dx, dy) < 6 && ev.button === 0;
+  const wasTap = Math.hypot(dx, dy) < 10 && ev.button === 0 && !controls.wasMultiTouch && controls.totalDragDist < 12;
   app.pointerDownPos = null;
-  if (!wasClick) return;
+  if (!wasTap) return;
 
-  if (app.tool === "place") {
+  if (app.tool === "stage" && ghostObj) {
+    // Tap anywhere on lawn to jump the staged object right there
+    const pt = getHitGround(ev);
+    if (pt) {
+      ghostObj.position.set(pt.x, 0, pt.z);
+      ghostRing.position.set(pt.x, 0.08, pt.z);
+      app.audio.playTick();
+    }
+  } else if (app.tool === "select") {
+    const uid = getHitObjectUid(ev);
+    if (uid) {
+      selectPlaced(uid);
+      app.audio.playTick();
+    } else {
+      clearSelection();
+    }
+  } else if (app.tool === "place") {
     const pt = getHitGround(ev);
     if (!pt) return;
     const def = getCatalogById(app.selectedCatalogId);
@@ -467,7 +697,7 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
       app.selectedCatalogId = found.id;
       app.tool = "place";
       updateToolButtons();
-      rebuildGhost();
+      rebuildDesktopGhost();
       renderDockItems();
       app.audio.playTick();
     }
@@ -476,7 +706,9 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
 
 // ---------------- EVENT WIRING ----------------
 $("btn-load-next").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); showSlide(app.slideIdx + 1); });
+$("btn-load-next-m").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); showSlide(app.slideIdx + 1); });
 $("btn-load-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
+$("btn-load-audio-m").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
 
 $("btn-play").addEventListener("click", enterBuildMode);
 $("btn-float-play").addEventListener("click", enterBuildMode);
@@ -486,22 +718,9 @@ $("btn-preset-list").addEventListener("click", () => { app.audio.unlock(); $("pr
 $("btn-drawer-close").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
 $("drawer-backdrop").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
 
-function stepSeason(d = 1) {
-  env.setState({ season: cycleList(SEASON_LIST, env.season, d) }, placedRoot);
-  syncMenuLabels(); syncHudLabels();
-}
-function stepWeather(d = 1) {
-  const w = cycleList(WEATHER_LIST, env.weather, d);
-  env.setState({ weather: w }, placedRoot);
-  app.audio.setWeather(w);
-  syncMenuLabels(); syncHudLabels();
-}
-function stepLight(d = 1) {
-  const l = cycleList(LIGHT_LIST, env.lighting, d);
-  env.setState({ lighting: l }, placedRoot);
-  app.audio.setLighting(l);
-  syncMenuLabels(); syncHudLabels();
-}
+function stepSeason(d = 1) { env.setState({ season: cycleList(SEASON_LIST, env.season, d) }, placedRoot); syncMenuLabels(); syncHudLabels(); }
+function stepWeather(d = 1) { const w = cycleList(WEATHER_LIST, env.weather, d); env.setState({ weather: w }, placedRoot); app.audio.setWeather(w); syncMenuLabels(); syncHudLabels(); }
+function stepLight(d = 1) { const l = cycleList(LIGHT_LIST, env.lighting, d); env.setState({ lighting: l }, placedRoot); app.audio.setLighting(l); syncMenuLabels(); syncHudLabels(); }
 
 $("btn-season").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepSeason(1); });
 $("btn-weather").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepWeather(1); });
@@ -514,19 +733,100 @@ $("hud-weather").addEventListener("click", () => { app.audio.playTick(); stepWea
 $("hud-light").addEventListener("click", () => { app.audio.playTick(); stepLight(1); });
 $("hud-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
 
+// Mobile top controls & popover
+$("btn-mobile-undo").addEventListener("click", undoLast);
+$("btn-mobile-env").addEventListener("click", (e) => {
+  e.stopPropagation();
+  app.audio.playTick();
+  $("mobile-env-popover").classList.toggle("hidden");
+});
+$("m-env-season").addEventListener("click", () => { app.audio.playTick(); stepSeason(1); });
+$("m-env-weather").addEventListener("click", () => { app.audio.playTick(); stepWeather(1); });
+$("m-env-light").addEventListener("click", () => { app.audio.playTick(); stepLight(1); });
+$("m-env-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
+$("m-env-photo").addEventListener("click", () => { $("mobile-env-popover").classList.add("hidden"); togglePhotoMode(); });
+$("m-env-save").addEventListener("click", () => { $("mobile-env-popover").classList.add("hidden"); $("hud-save").click(); });
+$("m-env-load").addEventListener("click", () => { $("mobile-env-popover").classList.add("hidden"); $("hud-load-input").click(); });
+
+$("btn-cam-mode").addEventListener("click", () => {
+  app.audio.playTick();
+  controls.touchOneFingerMode = controls.touchOneFingerMode === "pan" ? "orbit" : "pan";
+  updateCamModePill();
+});
+
+// Mobile Staging Action Bar
+$("pab-rot-l").addEventListener("click", () => {
+  app.audio.playTick();
+  app.rotation = (app.rotation - Math.PI / 4 + Math.PI * 2) % (Math.PI * 2);
+  if (ghostObj) ghostObj.rotation.y = app.rotation;
+});
+$("pab-rot-r").addEventListener("click", () => {
+  app.audio.playTick();
+  app.rotation = (app.rotation + Math.PI / 4) % (Math.PI * 2);
+  if (ghostObj) ghostObj.rotation.y = app.rotation;
+});
+$("pab-snap").addEventListener("click", () => {
+  app.audio.playTick();
+  app.snap = !app.snap;
+  gridHelper.visible = app.mode === "build" && app.snap;
+  updateToolButtons();
+});
+$("pab-confirm").addEventListener("click", confirmStaging);
+$("pab-cancel").addEventListener("click", () => { app.audio.playTick(); exitStaging(true); });
+
+// Selected Object Action Bar
+$("sab-rotate").addEventListener("click", () => {
+  const found = app.placed.find((p) => p.uid === app.selectedUid);
+  if (!found) return;
+  found.rot = (found.rot + Math.PI / 4) % (Math.PI * 2);
+  found.obj.rotation.y = found.rot;
+  app.audio.playTick();
+});
+$("sab-move").addEventListener("click", () => {
+  const found = app.placed.find((p) => p.uid === app.selectedUid);
+  if (!found) return;
+  const origin = { id: found.id, x: found.x, z: found.z, rot: found.rot };
+  removeItemByUid(found.uid, false);
+  startStaging(origin.id, origin.x, origin.z, origin.rot, origin);
+  app.audio.playTick();
+});
+$("sab-clone").addEventListener("click", () => {
+  const found = app.placed.find((p) => p.uid === app.selectedUid);
+  if (!found) return;
+  startStaging(found.id, found.x + 2.5, found.z, found.rot, null);
+  app.audio.playTick();
+});
+$("sab-delete").addEventListener("click", () => {
+  if (!app.selectedUid) return;
+  removeItemByUid(app.selectedUid, true);
+  app.audio.playDelete();
+});
+$("sab-close").addEventListener("click", clearSelection);
+
+// Dock open/close
+$("btn-open-build").addEventListener("click", () => {
+  app.audio.playTick();
+  setDockMinimized(false);
+});
+$("btn-dock-toggle").addEventListener("click", () => {
+  app.audio.playTick();
+  if (isMobileUI()) setDockMinimized(true);
+  else $("build-dock").classList.toggle("collapsed");
+});
+
 function togglePhotoMode() {
   if (app.mode === "build") {
     app.mode = "photo";
     $("build-hud").classList.add("hidden");
     $("btn-exit-photo").classList.remove("hidden");
-    clearGhost();
+    exitStaging(true);
+    clearSelection();
     gridHelper.visible = false;
   } else if (app.mode === "photo") {
     app.mode = "build";
     $("build-hud").classList.remove("hidden");
     $("btn-exit-photo").classList.add("hidden");
     gridHelper.visible = app.snap;
-    rebuildGhost();
   }
 }
 $("hud-photo").addEventListener("click", togglePhotoMode);
@@ -535,9 +835,11 @@ $("btn-exit-photo").addEventListener("click", togglePhotoMode);
 document.querySelectorAll(".tool-btn[data-tool]").forEach((b) => {
   b.addEventListener("click", () => {
     app.audio.playTick();
+    exitStaging(true);
+    clearSelection();
     app.tool = b.dataset.tool;
     updateToolButtons();
-    rebuildGhost();
+    rebuildDesktopGhost();
   });
 });
 $("btn-rotate").addEventListener("click", () => {
@@ -552,7 +854,6 @@ $("btn-snap").addEventListener("click", () => {
   updateToolButtons();
 });
 $("btn-undo").addEventListener("click", undoLast);
-$("btn-dock-toggle").addEventListener("click", () => $("build-dock").classList.toggle("collapsed"));
 $("dock-search").addEventListener("input", (e) => {
   app.dockSearch = e.target.value;
   renderDockTabs();
@@ -586,6 +887,8 @@ $("hud-load-input").addEventListener("change", (ev) => {
       app.placed.forEach((p) => placedRoot.remove(p.obj));
       app.placed = [];
       app.undoStack = [];
+      clearSelection();
+      exitStaging(false);
       env.setState({ season: data.season || "spring", weather: data.weather || "none", lighting: data.lighting || "goldenHour" }, placedRoot);
       (data.items || []).forEach((it) => spawnItem(it.id, it.x, it.z, it.rot || 0, false));
       env.applyToObjects(placedRoot);
@@ -605,7 +908,13 @@ window.addEventListener("keydown", (e) => {
   if (e.target.tagName === "INPUT") return;
   const k = e.key.toLowerCase();
   if (k === "m") { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); return; }
-  if (k === "escape") { $("preset-drawer").classList.add("hidden"); return; }
+  if (k === "escape") {
+    $("preset-drawer").classList.add("hidden");
+    $("mobile-env-popover").classList.add("hidden");
+    if (app.tool === "stage") exitStaging(true);
+    clearSelection();
+    return;
+  }
 
   if (app.mode === "loading") {
     if (e.key === "ArrowRight") showSlide(app.slideIdx + 1);
@@ -633,11 +942,15 @@ window.addEventListener("keydown", (e) => {
   if (app.mode === "build" || app.mode === "photo") {
     if (k === "p") togglePhotoMode();
     if (app.mode !== "build") return;
-    if (k === "r") { app.rotation = (app.rotation + Math.PI / 4) % (Math.PI * 2); if (ghostObj) ghostObj.rotation.y = app.rotation; }
+    if (k === "r") {
+      app.rotation = (app.rotation + Math.PI / 4) % (Math.PI * 2);
+      if (ghostObj) ghostObj.rotation.y = app.rotation;
+    }
     if (k === "g") { app.snap = !app.snap; gridHelper.visible = app.snap; updateToolButtons(); }
-    if (k === "x") { app.tool = "bulldoze"; updateToolButtons(); rebuildGhost(); }
-    if (k === "i") { app.tool = "eyedrop"; updateToolButtons(); rebuildGhost(); }
-    if (k === "1") { app.tool = "place"; updateToolButtons(); rebuildGhost(); }
+    if (k === "v") { exitStaging(true); app.tool = "select"; updateToolButtons(); }
+    if (k === "x") { exitStaging(true); app.tool = "bulldoze"; updateToolButtons(); }
+    if (k === "i") { exitStaging(true); app.tool = "eyedrop"; updateToolButtons(); }
+    if (k === "1") { exitStaging(true); app.tool = "place"; updateToolButtons(); rebuildDesktopGhost(); }
     if ((e.ctrlKey || e.metaKey) && k === "z") { e.preventDefault(); undoLast(); }
   }
 });
@@ -658,7 +971,13 @@ function animate() {
   controls.update();
   env.update(dt);
 
-  // Subtle living animations (tree sway, fountain jets, swans)
+  if (ghostRing.visible) {
+    const pulse = 1 + Math.sin(elapsed * 4.5) * 0.05;
+    ghostRing.material.opacity = 0.72 + Math.sin(elapsed * 4.5) * 0.18;
+    const bs = ghostRing.userData.baseScale || 1;
+    ghostRing.scale.set(bs * pulse, bs * pulse, 1);
+  }
+
   placedRoot.children.forEach((obj) => {
     if (obj.userData.sway) {
       obj.rotation.z = Math.sin(elapsed * 0.9 + obj.userData.swayPhase) * 0.012;
