@@ -77,6 +77,12 @@ const ctrlMobileBtn = document.getElementById('ctrlMobileBtn');
 const ctrlPcBtn = document.getElementById('ctrlPcBtn');
 const gfxLiteBtn = document.getElementById('gfxLiteBtn');
 const gfxNormalBtn = document.getElementById('gfxNormalBtn');
+const styleNormalBtn = document.getElementById('styleNormalBtn');
+const styleCalibratedBtn = document.getElementById('styleCalibratedBtn');
+const styleRetro95Btn = document.getElementById('styleRetro95Btn');
+const styleComicBtn = document.getElementById('styleComicBtn');
+const styleDescText = document.getElementById('styleDescText');
+const customCastToggle = document.getElementById('customCastToggle');
 const modeEndlessBtn = document.getElementById('modeEndlessBtn');
 const modeLevelsBtn = document.getElementById('modeLevelsBtn');
 const levelSelectWrap = document.getElementById('levelSelectWrap');
@@ -119,6 +125,278 @@ function applyControlMode(mode) {
   document.body.classList.toggle('pc-mode', controlMode === 'pc');
   if (ctrlMobileBtn) ctrlMobileBtn.classList.toggle('active', controlMode === 'mobile');
   if (ctrlPcBtn) ctrlPcBtn.classList.toggle('active', controlMode === 'pc');
+}
+
+// ---------------------------------------------------------------------------
+// Visual Style Unification Toggle (Original / Unified / Retro '95 / Comic Ink)
+// + Custom Cast Only toggle (retire generic filler pedestrians)
+// ---------------------------------------------------------------------------
+const VISUAL_STYLES = ['normal', 'calibrated', 'retro95', 'comic'];
+const VISUAL_STYLE_INFO = {
+  normal: 'Original look — standard lighting & materials.',
+  calibrated: 'Unified — calibrated materials, time-of-day tinting & muted buildings.',
+  retro95: "Retro '95 — crisp low-res PS1/Win95 pixels, nearest textures & scanlines.",
+  comic: 'Comic Ink — 3-step cel shading & dark ink outlines on characters & street.'
+};
+const rawStyleParam = params.get('style');
+let visualStyle = VISUAL_STYLES.includes(rawStyleParam)
+  ? rawStyleParam
+  : (VISUAL_STYLES.includes(localStorage.getItem('hsd_visual_style'))
+    ? localStorage.getItem('hsd_visual_style')
+    : 'normal');
+let customCastOnly = params.get('cast') === 'custom' || localStorage.getItem('hsd_custom_cast') === '1';
+const GENERIC_FILLER_TYPES = new Set(['pedestrian_elder', 'pedestrian_diverse', 'dublin_shopper']);
+
+let _toonGradTex = null;
+function getToonGradientMap() {
+  if (_toonGradTex) return _toonGradTex;
+  const data = new Uint8Array([
+    95, 95, 95, 255,
+    178, 178, 178, 255,
+    255, 255, 255, 255
+  ]);
+  const tex = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _toonGradTex = tex;
+  return tex;
+}
+
+let _scanlinePattern = null;
+function getScanlinePattern() {
+  if (_scanlinePattern !== null) return _scanlinePattern;
+  const c = document.createElement('canvas');
+  c.width = 2;
+  c.height = 4;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(0,0,0,0.16)';
+  g.fillRect(0, 0, 2, 1);
+  _scanlinePattern = fxCtx.createPattern(c, 'repeat') || false;
+  return _scanlinePattern;
+}
+
+const _styleHsl = { h: 0, s: 0, l: 0 };
+const _tintCol = new THREE.Color();
+const _fogTintCol = new THREE.Color();
+
+function getThemeActorTint(th) {
+  if (th.isChristmas) {
+    return { color: _tintCol.setHex(0xffe0b5), strength: 0.25 };
+  }
+  _fogTintCol.setHex(th.bgHex).getHSL(_styleHsl);
+  if (th.exposure < 1.12 || _styleHsl.l < 0.14) {
+    return { color: _tintCol.setHex(0x7c96c4), strength: 0.36 };
+  }
+  if (activeThemeId === 'golden_hour' || activeThemeId === 'evening_dusk') {
+    return { color: _tintCol.setHex(0xffc78e), strength: 0.26 };
+  }
+  if (th.exposure >= 1.28) {
+    return { color: _tintCol.setHex(0xfffdf6), strength: 0.08 };
+  }
+  return { color: _tintCol.setHex(0xc2d5ec), strength: 0.22 };
+}
+
+function resolveStyleRole(obj, forcedRole) {
+  let cur = obj;
+  while (cur) {
+    if (cur.userData && cur.userData._styleRole) return cur.userData._styleRole;
+    cur = cur.parent;
+  }
+  return forcedRole || (obj.isSkinnedMesh ? 'actor' : 'env');
+}
+
+function snapshotOriginalMat(m) {
+  if (m.userData._orig) return m.userData._orig;
+  m.userData._orig = {
+    color: m.color ? m.color.clone() : null,
+    roughness: typeof m.roughness === 'number' ? m.roughness : null,
+    metalness: typeof m.metalness === 'number' ? m.metalness : null,
+    envMapIntensity: typeof m.envMapIntensity === 'number' ? m.envMapIntensity : null,
+    emissiveIntensity: typeof m.emissiveIntensity === 'number' ? m.emissiveIntensity : null,
+    mapMinFilter: m.map ? m.map.minFilter : null,
+    mapMagFilter: m.map ? m.map.magFilter : null,
+    mapAnisotropy: m.map ? m.map.anisotropy : null
+  };
+  return m.userData._orig;
+}
+
+function getOrCreateToonMat(m, orig, role) {
+  m.userData._toonMatByRole = m.userData._toonMatByRole || {};
+  if (m.userData._toonMatByRole[role]) return m.userData._toonMatByRole[role];
+
+  const isActor = role === 'actor';
+  const toonMat = new THREE.MeshToonMaterial({
+    color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
+    map: m.map || null,
+    alphaMap: m.alphaMap || null,
+    transparent: !!m.transparent,
+    opacity: typeof m.opacity === 'number' ? m.opacity : 1,
+    alphaTest: m.alphaTest || 0,
+    side: m.side,
+    vertexColors: !!m.vertexColors,
+    emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: m.emissiveMap || null,
+    emissiveIntensity: m.userData._isNightout ? 0 : Math.min(orig.emissiveIntensity || 0, 0.45),
+    gradientMap: getToonGradientMap()
+  });
+  toonMat.customProgramCacheKey = () => (isActor ? 'hsd_toon_actor_v1' : 'hsd_toon_env_v1');
+  const edgeLow = isActor ? '0.22' : '0.10';
+  const edgeHigh = isActor ? '0.38' : '0.22';
+  const inkStr = isActor ? '0.94' : '0.42';
+  const boost = isActor ? '1.08' : '0.96';
+  toonMat.onBeforeCompile = (shader) => {
+    const snippet = `
+      float _inkN = abs(dot(normalize(normal), normalize(vViewPosition)));
+      float _inkM = smoothstep(${edgeLow}, ${edgeHigh}, _inkN);
+      outgoingLight = mix(vec3(0.05, 0.04, 0.08), outgoingLight * ${boost}, mix(1.0, _inkM, ${inkStr}));
+    `;
+    if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${snippet}\n#include <opaque_fragment>`);
+    } else if (shader.fragmentShader.includes('#include <output_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `${snippet}\n#include <output_fragment>`);
+    }
+  };
+  m.userData._toonMatByRole[role] = toonMat;
+  return toonMat;
+}
+
+function applyVisualStyleToObject(root, forcedRole = null) {
+  if (!root) return;
+  const th = STREET_THEMES[activeThemeId] || STREET_THEMES.default;
+  const tint = getThemeActorTint(th);
+  _fogTintCol.setHex(th.fogHex);
+
+  root.traverse((o) => {
+    if (!o.isMesh || !o.material) return;
+    const role = resolveStyleRole(o, forcedRole);
+    if (role === 'skip') return;
+
+    if (!o.userData._origMat) o.userData._origMat = o.material;
+    const isArr = Array.isArray(o.userData._origMat);
+    const origMats = isArr ? o.userData._origMat : [o.userData._origMat];
+
+    const nextMats = origMats.map((m) => {
+      if (
+        !m ||
+        m.userData._skipStyle ||
+        m.isSpriteMaterial ||
+        m.isPointsMaterial ||
+        m.isLineBasicMaterial ||
+        m.blending === THREE.AdditiveBlending ||
+        (m.isMeshBasicMaterial && m.transparent && m.opacity < 0.85)
+      ) {
+        return m;
+      }
+
+      const orig = snapshotOriginalMat(m);
+
+      // Texture filtering: crisp NearestFilter in Retro '95, original elsewhere
+      if (m.map) {
+        if (visualStyle === 'retro95') {
+          if (m.map.magFilter !== THREE.NearestFilter || m.map.minFilter !== THREE.NearestFilter) {
+            m.map.magFilter = THREE.NearestFilter;
+            m.map.minFilter = THREE.NearestFilter;
+            m.map.anisotropy = 1;
+            m.map.needsUpdate = true;
+          }
+        } else if (orig.mapMinFilter !== null) {
+          if (m.map.magFilter !== orig.mapMagFilter || m.map.minFilter !== orig.mapMinFilter) {
+            m.map.magFilter = orig.mapMagFilter;
+            m.map.minFilter = orig.mapMinFilter;
+            m.map.anisotropy = orig.mapAnisotropy;
+            m.map.needsUpdate = true;
+          }
+        }
+      }
+
+      if (visualStyle === 'normal') {
+        if (m.color && orig.color) m.color.copy(orig.color);
+        if (orig.roughness !== null) m.roughness = orig.roughness;
+        if (orig.metalness !== null) m.metalness = orig.metalness;
+        if (orig.envMapIntensity !== null) m.envMapIntensity = orig.envMapIntensity;
+        if (orig.emissiveIntensity !== null) m.emissiveIntensity = orig.emissiveIntensity;
+        return m;
+      }
+
+      if (visualStyle === 'calibrated') {
+        if (role === 'actor') {
+          if (m.userData._isNightout) {
+            if (orig.roughness !== null) m.roughness = Math.max(0.82, orig.roughness);
+            if (orig.metalness !== null) m.metalness = 0.0;
+            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.18;
+            if (orig.emissiveIntensity !== null) m.emissiveIntensity = 0;
+          } else {
+            if (orig.roughness !== null) m.roughness = Math.min(0.88, Math.max(0.58, orig.roughness));
+            if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.18);
+            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.36;
+          }
+          if (m.color && orig.color) m.color.copy(orig.color).lerp(tint.color, tint.strength);
+        } else {
+          if (!m.userData._keepWet) {
+            if (orig.roughness !== null) m.roughness = Math.max(0.68, orig.roughness);
+            if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.12);
+            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.32;
+          }
+          if (m.color && orig.color) {
+            m.color.copy(orig.color).getHSL(_styleHsl);
+            m.color.setHSL(_styleHsl.h, _styleHsl.s * 0.72, _styleHsl.l * 0.86);
+            m.color.lerp(_fogTintCol, 0.12);
+          }
+        }
+        return m;
+      }
+
+      if (visualStyle === 'retro95') {
+        if (orig.roughness !== null) {
+          m.roughness = m.userData._keepWet ? Math.max(0.28, orig.roughness) : Math.max(0.74, orig.roughness);
+        }
+        if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.08);
+        if (orig.envMapIntensity !== null) m.envMapIntensity = 0.28;
+        if (m.color && orig.color) {
+          m.color.copy(orig.color);
+          if (role === 'actor') m.color.lerp(tint.color, tint.strength * 0.45);
+        }
+        return m;
+      }
+
+      // 'comic' — 3-step toon ramp + Fresnel dark ink rim
+      const toonMat = getOrCreateToonMat(m, orig, role);
+      if (toonMat.color && orig.color) {
+        if (role === 'actor') {
+          toonMat.color.copy(orig.color).lerp(tint.color, tint.strength * 0.4);
+        } else {
+          toonMat.color.copy(orig.color).getHSL(_styleHsl);
+          toonMat.color.setHSL(_styleHsl.h, _styleHsl.s * 0.85, _styleHsl.l * 0.92);
+        }
+      }
+      return toonMat;
+    });
+
+    o.material = isArr ? nextMats : nextMats[0];
+  });
+}
+
+function applyVisualStyle(styleId) {
+  visualStyle = VISUAL_STYLES.includes(styleId) ? styleId : 'normal';
+  try { localStorage.setItem('hsd_visual_style', visualStyle); } catch {}
+  for (const s of VISUAL_STYLES) {
+    document.body.classList.toggle(`style-${s}`, visualStyle === s);
+  }
+  resize();
+  applyStreetTheme(activeThemeId);
+  applyVisualStyleToObject(scene);
+  syncMenuUI();
+}
+
+function applyCustomCast(enabled) {
+  customCastOnly = !!enabled;
+  try { localStorage.setItem('hsd_custom_cast', customCastOnly ? '1' : '0'); } catch {}
+  for (const c of crowd) {
+    if (c.isGeneric && c.root) c.root.visible = !customCastOnly;
+  }
+  syncMenuUI();
 }
 
 function triggerHaptic(kind = 'tap') {
@@ -242,6 +520,11 @@ function resize() {
   const rect = container.getBoundingClientRect();
   const w = Math.max(300, Math.floor(rect.width));
   const h = Math.max(180, Math.floor(rect.height));
+  if (visualStyle === 'retro95') {
+    renderer.setPixelRatio(Math.max(0.42, Math.min(window.devicePixelRatio || 1, 1.0) * 0.50));
+  } else {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA_LITE ? 0.85 : 1.0));
+  }
   camera.aspect = w / h;
   camera.fov = getChaseCameraParams(false, 3.4).fov;
   camera.updateProjectionMatrix();
@@ -637,7 +920,8 @@ function applyStreetTheme(themeId) {
   skyLight.intensity = th.keyInt;
   rimLight.color.setHex(th.rimColor);
   rimLight.intensity = th.rimInt;
-  renderer.toneMappingExposure = th.exposure;
+  const styleExpMult = visualStyle === 'retro95' ? 1.05 : (visualStyle === 'comic' ? 1.04 : 1.0);
+  renderer.toneMappingExposure = th.exposure * styleExpMult;
   lampLights.forEach((l) => {
     l.color.setHex(th.lampColor);
     l.intensity = th.lampInt;
@@ -664,6 +948,9 @@ function applyStreetTheme(themeId) {
   }
   if (Audio && typeof Audio.setMusicTheme === 'function') {
     Audio.setMusicTheme(th.isChristmas ? 'christmas' : 'default');
+  }
+  if (visualStyle !== 'normal' && typeof scene !== 'undefined' && scene) {
+    applyVisualStyleToObject(scene);
   }
 }
 
@@ -1070,8 +1357,10 @@ function buildRoad(diff, nor, rough) {
     envMapIntensity: ULTRA_LITE ? 0.2 : 0.85
   });
   if (!ULTRA_LITE) applyWetPuddleShader(roadMat);
+  roadMat.userData._keepWet = true;
 
   const road = new THREE.Mesh(new THREE.PlaneGeometry(STREET_HALF * 2 + 8, length), roadMat);
+  road.userData._styleRole = 'env';
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0.004, zCenter);
   road.receiveShadow = true;
@@ -1116,6 +1405,7 @@ function buildRoad(diff, nor, rough) {
   // Perpendicular O'Connell St / An Post GPO Luas Cross-Street (z = +3.4)
   // Includes wide textured granite avenue floor along X (-120..+120) so Luas vista never shows open void!
   crossStreetGroup = new THREE.Group();
+  crossStreetGroup.userData._styleRole = 'env';
   const oconDiff = cloneRep(diff, 36, 3.5);
   const oconNor = cloneRep(nor, 36, 3.5);
   const oconMat = new THREE.MeshStandardMaterial({
@@ -1202,6 +1492,7 @@ const festoonBulbMat = new THREE.MeshStandardMaterial({
   emissiveIntensity: 1.55,
   roughness: 0.15
 });
+festoonBulbMat.userData._skipStyle = true;
 
 function buildFestoonStrand(withBunting = false) {
   const g = new THREE.Group();
@@ -1379,10 +1670,15 @@ function buildXmasStreetDecor() {
   const g = new THREE.Group();
   const bulbCols = [0xfde047, 0xef4444, 0x22c55e, 0xffffff];
   const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  starMat.userData._skipStyle = true;
   const pineMat = new THREE.MeshLambertMaterial({ color: 0x14532d });
   const trunkMat = new THREE.MeshLambertMaterial({ color: 0x451a03 });
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x1f2937 });
-  const bulbMats = bulbCols.map((col) => new THREE.MeshBasicMaterial({ color: col }));
+  const bulbMats = bulbCols.map((col) => {
+    const bm = new THREE.MeshBasicMaterial({ color: col });
+    bm.userData._skipStyle = true;
+    return bm;
+  });
   const bulbGeo = new THREE.SphereGeometry(0.11, 6, 6);
 
   // 3 Extra overhead Christmas fairy-light arches with glowing hanging star in the center!
@@ -1437,6 +1733,7 @@ function buildXmasStreetDecor() {
 function buildStreetWorld() {
   for (let i = 0; i < SEG_COUNT; i++) {
     const seg = new THREE.Group();
+    seg.userData._styleRole = 'env';
     seg.userData.lights = [];
     // First building block begins at z = -10.8 (flush behind the O'Connell St / GPO corner buildings!)
     seg.position.z = -21.8 - i * SEG_LEN;
@@ -1456,6 +1753,7 @@ function buildStreetWorld() {
   }
 
   const spireObj = assets.spire ? assets.spire.clone() : makeLiteSpire();
+  spireObj.userData._styleRole = 'env';
   spireObj.position.set(0, 0, -230);
   if (assets.spire) spireObj.scale.setScalar(1.9);
   scene.add(spireObj);
@@ -1464,6 +1762,7 @@ function buildStreetWorld() {
     new THREE.CylinderGeometry(7.2, 7.6, 0.22, 16),
     new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.55 })
   );
+  plaza.userData._styleRole = 'env';
   plaza.position.set(0, 0.11, -230);
   scene.add(plaza);
 }
@@ -1514,6 +1813,7 @@ const rainLines = new THREE.LineSegments(
   new THREE.LineBasicMaterial({ color: 0xc8dcff, transparent: true, opacity: 0.22, fog: true })
 );
 rainLines.frustumCulled = false;
+rainLines.userData._styleRole = 'skip';
 rainLines.visible = RAIN_COUNT > 0;
 scene.add(rainLines);
 
@@ -1523,6 +1823,7 @@ const splashes = [];
 for (let i = 0; i < SPLASH_COUNT; i++) {
   const mat = new THREE.MeshBasicMaterial({ color: 0xd8e4f5, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
   const m = new THREE.Mesh(splashGeo, mat);
+  m.userData._styleRole = 'skip';
   m.rotation.x = -Math.PI / 2;
   m.position.set((Math.random() - 0.5) * 8.4, 0.015, 1.5 - Math.random() * 28);
   scene.add(m);
@@ -1550,6 +1851,7 @@ function attachContactShadow(parent, rx = 0.44, rz = 0.44, opacity = 0.45, yOff 
     new THREE.PlaneGeometry(rx * 2, rz * 2),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity, depthWrite: false })
   );
+  mesh.userData._styleRole = 'skip';
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.y = yOff;
   parent.add(mesh);
@@ -1594,6 +1896,7 @@ function cloneHuman(key, defaultClip = 'Walk', scale = 1.0, timeScale = 1.0) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
         for (const m of mats) {
           if (key === 'nightout_crew') {
+            m.userData._isNightout = true;
             if (m.envMapIntensity !== undefined) m.envMapIntensity = 0.2;
             if (typeof m.roughness === 'number') m.roughness = Math.max(0.78, m.roughness);
             if (typeof m.metalness === 'number') m.metalness = 0.0;
@@ -1691,6 +1994,7 @@ function makeGlowSprite(color, size) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({
     map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
   }));
+  s.userData._styleRole = 'skip';
   s.scale.setScalar(size);
   return s;
 }
@@ -1700,6 +2004,7 @@ function makeGlowSprite(color, size) {
 // ---------------------------------------------------------------------------
 let playerRig = null;
 const playerGroup = new THREE.Group();
+playerGroup.userData._styleRole = 'actor';
 scene.add(playerGroup);
 
 const punchRingMat = new THREE.MeshBasicMaterial({
@@ -1707,6 +2012,7 @@ const punchRingMat = new THREE.MeshBasicMaterial({
   blending: THREE.AdditiveBlending, depthWrite: false
 });
 const punchRing = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.65, 32), punchRingMat);
+punchRing.userData._styleRole = 'skip';
 punchRing.position.set(0.15, 1.25, -0.85);
 playerGroup.add(punchRing);
 
@@ -1716,6 +2022,7 @@ playerGroup.add(rushLight);
 
 // 3D Magnetic Aura (two perpendicular spinning cyan rings + pulsing glow sprite)
 const magnetAuraGroup = new THREE.Group();
+magnetAuraGroup.userData._styleRole = 'skip';
 magnetAuraGroup.position.set(0, 0.95, 0);
 const magRingMat = new THREE.MeshBasicMaterial({
   color: 0x22d3ee, transparent: true, opacity: 0.78, side: THREE.DoubleSide,
@@ -1731,6 +2038,7 @@ playerGroup.add(magnetAuraGroup);
 
 // 3D "SURE I'M GRAND!" 10-Guinness Superpower Aura (emerald & gold spinning halo)
 const superAuraGroup = new THREE.Group();
+superAuraGroup.userData._styleRole = 'skip';
 superAuraGroup.position.set(0, 1.0, 0);
 const superRingMat = new THREE.MeshBasicMaterial({
   color: 0x4ade80, transparent: true, opacity: 0.9, side: THREE.DoubleSide,
@@ -1762,10 +2070,13 @@ function addCrowdMember(key) {
   const h = cloneHuman(key, 'Walk', 0.96 + Math.random() * 0.08, 0.85 + Math.random() * 0.25);
   const side = Math.random() < 0.5 ? -1 : 1;
   const dir = Math.random() < 0.5 ? 1 : -1;
+  h.root.userData._styleRole = 'actor';
   h.root.position.set(side * (5.1 + Math.random() * 0.85), 0.08, -4 - Math.random() * 110);
   h.root.rotation.y = dir > 0 ? 0 : Math.PI;
+  if (visualStyle !== 'normal') applyVisualStyleToObject(h.root, 'actor');
+  h.root.visible = !customCastOnly;
   scene.add(h.root);
-  crowd.push({ root: h.root, mixer: h.mixer, isSkinned: h.isSkinned, dir, walk: 0.9 + Math.random() * 0.4, phase: Math.random() * 6.28 });
+  crowd.push({ root: h.root, mixer: h.mixer, isSkinned: h.isSkinned, dir, walk: 0.9 + Math.random() * 0.4, phase: Math.random() * 6.28, isGeneric: true });
 }
 
 function spawnCrowd() {
@@ -1896,6 +2207,7 @@ const blastRingMat = new THREE.MeshBasicMaterial({
   blending: THREE.AdditiveBlending, depthWrite: false
 });
 const blastRing = new THREE.Mesh(new THREE.RingGeometry(0.6, 1.35, 36), blastRingMat);
+blastRing.userData._styleRole = 'skip';
 blastRing.rotation.x = -Math.PI / 2;
 blastRing.position.set(0, 0.35, 0);
 blastRing.visible = false;
@@ -2976,6 +3288,8 @@ function buildObstacleGroup(typeId) {
 function addObstacleAt(typeId, laneVal, zPos, occupiedLanes = null, canShift = false) {
   const type = OBSTACLE_TYPES[typeId];
   const { group, mixers, isSkinned } = buildObstacleGroup(typeId);
+  group.userData._styleRole = 'actor';
+  if (visualStyle !== 'normal') applyVisualStyleToObject(group, 'actor');
   group.position.set(laneVal * LANE_W, 0, zPos);
   scene.add(group);
 
@@ -3063,34 +3377,36 @@ function spawnWave(zOverride = SPAWN_Z, forcedOpenLane = null, forcePint = false
   if (pendingShowcase) {
     const scType = pendingShowcase;
     pendingShowcase = null;
-    if (scType === 'horse_carriage') {
-      const pairs = [[-2, -1], [-1, 0], [0, 1], [1, 2]].filter(([a, b]) => freeLanes.includes(a) && freeLanes.includes(b));
-      if (pairs.length > 0) {
-        const [a, b] = pairs[Math.floor(Math.random() * pairs.length)];
-        addObstacleAt('horse_carriage', (a + b) / 2, zOverride, [a, b], false);
-        used.add(a);
-        used.add(b);
-        addObstacleAt('horse_poop', Math.random() < 0.5 ? a : b, zOverride + 5.8, null, false);
+    if (!(customCastOnly && GENERIC_FILLER_TYPES.has(scType))) {
+      if (scType === 'horse_carriage') {
+        const pairs = [[-2, -1], [-1, 0], [0, 1], [1, 2]].filter(([a, b]) => freeLanes.includes(a) && freeLanes.includes(b));
+        if (pairs.length > 0) {
+          const [a, b] = pairs[Math.floor(Math.random() * pairs.length)];
+          addObstacleAt('horse_carriage', (a + b) / 2, zOverride, [a, b], false);
+          used.add(a);
+          used.add(b);
+          addObstacleAt('horse_poop', Math.random() < 0.5 ? a : b, zOverride + 5.8, null, false);
+        }
+      } else if (scType === 'street_sweeper') {
+        const pairs = [[-2, -1], [-1, 0], [0, 1], [1, 2]].filter(([a, b]) => freeLanes.includes(a) && freeLanes.includes(b));
+        if (pairs.length > 0) {
+          const [a, b] = pairs[Math.floor(Math.random() * pairs.length)];
+          addObstacleAt('street_sweeper', (a + b) / 2, zOverride, [a, b], false);
+          used.add(a);
+          used.add(b);
+        }
+      } else if (scType === 'street_sleeper') {
+        const outer = [-2, 2].filter((l) => freeLanes.includes(l));
+        if (outer.length > 0) {
+          const ol = outer[Math.floor(Math.random() * outer.length)];
+          addObstacleAt('street_sleeper', ol, zOverride, [ol], false);
+          used.add(ol);
+        }
+      } else {
+        const l = freeLanes[Math.floor(Math.random() * freeLanes.length)];
+        addObstacleAt(scType, l, zOverride, [l], OBSTACLE_TYPES[scType].mover);
+        used.add(l);
       }
-    } else if (scType === 'street_sweeper') {
-      const pairs = [[-2, -1], [-1, 0], [0, 1], [1, 2]].filter(([a, b]) => freeLanes.includes(a) && freeLanes.includes(b));
-      if (pairs.length > 0) {
-        const [a, b] = pairs[Math.floor(Math.random() * pairs.length)];
-        addObstacleAt('street_sweeper', (a + b) / 2, zOverride, [a, b], false);
-        used.add(a);
-        used.add(b);
-      }
-    } else if (scType === 'street_sleeper') {
-      const outer = [-2, 2].filter((l) => freeLanes.includes(l));
-      if (outer.length > 0) {
-        const ol = outer[Math.floor(Math.random() * outer.length)];
-        addObstacleAt('street_sleeper', ol, zOverride, [ol], false);
-        used.add(ol);
-      }
-    } else {
-      const l = freeLanes[Math.floor(Math.random() * freeLanes.length)];
-      addObstacleAt(scType, l, zOverride, [l], OBSTACLE_TYPES[scType].mover);
-      used.add(l);
     }
   }
 
@@ -3132,9 +3448,11 @@ function spawnWave(zOverride = SPAWN_Z, forcedOpenLane = null, forcePint = false
     }
   }
 
-  const normalPool = Array.from(unlockedTypes).filter(
+  let normalPool = Array.from(unlockedTypes).filter(
     (t) => t !== 'horse_carriage' && t !== 'street_sweeper' && t !== 'street_sleeper'
+      && !(customCastOnly && GENERIC_FILLER_TYPES.has(t))
   );
+  if (normalPool.length === 0) normalPool = ['two_shoppers'];
 
   // Fill remaining Tetris slots from unlocked cast only
   const candidates = freeLanes.filter((l) => !used.has(l)).sort(() => Math.random() - 0.5);
@@ -3178,6 +3496,8 @@ function spawnWave(zOverride = SPAWN_Z, forcedOpenLane = null, forcePint = false
       }
       holder.add(makeGlowSprite(kind === 'spicebag' ? 0xff7a1a : 0xfbbf24, 1.35));
     }
+    holder.userData._styleRole = 'actor';
+    if (visualStyle !== 'normal') applyVisualStyleToObject(holder, 'actor');
     holder.position.set(openLane * LANE_W, 0.95, zOverride);
     scene.add(holder);
     collectibles.push({ mesh: holder, lane: openLane, z: zOverride, kind, collected: false });
@@ -3818,6 +4138,36 @@ function drawFXOverlay() {
   const h = fxCanvas.height;
   fxCtx.clearRect(0, 0, w, h);
 
+  // Retro '95 CRT scanlines + soft corner vignette
+  if (visualStyle === 'retro95') {
+    const pat = getScanlinePattern();
+    if (pat) {
+      fxCtx.save();
+      fxCtx.fillStyle = pat;
+      fxCtx.fillRect(0, 0, w, h);
+      fxCtx.restore();
+    }
+    const vig = fxCtx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.hypot(w, h) * 0.56);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(10,8,20,0.34)');
+    fxCtx.save();
+    fxCtx.fillStyle = vig;
+    fxCtx.fillRect(0, 0, w, h);
+    fxCtx.restore();
+  }
+
+  // Comic Ink crisp outer panel border
+  if (visualStyle === 'comic') {
+    fxCtx.save();
+    fxCtx.strokeStyle = 'rgba(15, 12, 24, 0.85)';
+    fxCtx.lineWidth = 8;
+    fxCtx.strokeRect(4, 4, w - 8, h - 8);
+    fxCtx.strokeStyle = 'rgba(255, 250, 230, 0.28)';
+    fxCtx.lineWidth = 2;
+    fxCtx.strokeRect(10, 10, w - 20, h - 20);
+    fxCtx.restore();
+  }
+
   // Pulsing cyan electric border when Magnetised!
   if (magnetTimer > 0 && state === 'playing') {
     const pulse = 0.25 + 0.18 * Math.sin(performance.now() * 0.015);
@@ -3996,6 +4346,12 @@ function syncMenuUI() {
   if (ctrlPcBtn) ctrlPcBtn.classList.toggle('active', controlMode === 'pc');
   if (gfxLiteBtn) gfxLiteBtn.classList.toggle('active', ULTRA_LITE);
   if (gfxNormalBtn) gfxNormalBtn.classList.toggle('active', !ULTRA_LITE);
+  if (styleNormalBtn) styleNormalBtn.classList.toggle('active', visualStyle === 'normal');
+  if (styleCalibratedBtn) styleCalibratedBtn.classList.toggle('active', visualStyle === 'calibrated');
+  if (styleRetro95Btn) styleRetro95Btn.classList.toggle('active', visualStyle === 'retro95');
+  if (styleComicBtn) styleComicBtn.classList.toggle('active', visualStyle === 'comic');
+  if (styleDescText) styleDescText.textContent = VISUAL_STYLE_INFO[visualStyle] || VISUAL_STYLE_INFO.normal;
+  if (customCastToggle) customCastToggle.checked = customCastOnly;
   if (modeEndlessBtn) modeEndlessBtn.classList.toggle('active', gameMode === 'endless');
   if (modeLevelsBtn) modeLevelsBtn.classList.toggle('active', gameMode === 'levels');
   if (levelSelectWrap) levelSelectWrap.classList.toggle('hidden', gameMode !== 'levels');
@@ -4100,6 +4456,24 @@ if (gfxNormalBtn) {
   gfxNormalBtn.addEventListener('click', () => {
     pressFeedback(gfxNormalBtn, 'tap', true);
     switchGraphicsMode(false);
+  });
+}
+[
+  [styleNormalBtn, 'normal'],
+  [styleCalibratedBtn, 'calibrated'],
+  [styleRetro95Btn, 'retro95'],
+  [styleComicBtn, 'comic']
+].forEach(([btn, sid]) => {
+  if (!btn) return;
+  btn.addEventListener('click', () => {
+    pressFeedback(btn, 'tap', true);
+    applyVisualStyle(sid);
+  });
+});
+if (customCastToggle) {
+  customCastToggle.addEventListener('change', () => {
+    pressFeedback(null, 'tap', true);
+    applyCustomCast(customCastToggle.checked);
   });
 }
 if (menuShareBtn) {
@@ -4296,6 +4670,7 @@ async function boot() {
     if (isFinite(luasBox.min.y)) rawLuas.position.y -= luasBox.min.y;
     luasPivot.add(rawLuas);
     luasMesh = luasPivot;
+    luasMesh.userData._styleRole = 'actor';
     luasMesh.visible = false;
     scene.add(luasMesh);
   }
@@ -4318,6 +4693,8 @@ async function boot() {
 
   applyControlMode(controlMode);
   setGameMode(gameMode);
+  applyVisualStyle(visualStyle);
+  applyCustomCast(customCastOnly);
   ready = true;
   startBtn.disabled = false;
   startBtn.textContent = 'Play';
