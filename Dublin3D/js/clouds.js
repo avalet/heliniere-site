@@ -1,0 +1,385 @@
+// Dublin 3D v20 — Real Fly-Through Volumetric-Style 3D Clouds & Irish Rain System!
+// - 96 multi-puff billowing cumulus clusters (~672 GPU-instanced billboards) in ONE single draw call
+// - Smooth camera-proximity fade so flying right through cloud cores never pops or clips
+// - Dynamic cloudImmersion (0..1) drives fog density boost + soft full-screen mist veil
+// - Lightweight 3D diagonal Irish Rain streak box (~1,200 LineSegments) toggled in Rain weather
+import * as THREE from 'three';
+
+function createCloudPuffTexture() {
+  const sz = 256;
+  const c = document.createElement('canvas');
+  c.width = sz; c.height = sz;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, sz, sz);
+
+  // Overlapping soft multi-lobe radial puffs for realistic billowing cumulus silhouette
+  const lobes = [
+    [128, 128, 86, 0.42],
+    [94, 134, 66, 0.34],
+    [164, 132, 68, 0.34],
+    [116, 100, 62, 0.32],
+    [146, 102, 58, 0.30],
+    [128, 148, 72, 0.28],
+    [82, 114, 48, 0.22],
+    [176, 116, 48, 0.22],
+  ];
+  for (const [cx, cy, r, a] of lobes) {
+    const g = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+    g.addColorStop(0.0, `rgba(255, 255, 255, ${a})`);
+    g.addColorStop(0.45, `rgba(248, 250, 255, ${a * 0.72})`);
+    g.addColorStop(0.78, `rgba(235, 240, 248, ${a * 0.26})`);
+    g.addColorStop(1.0, 'rgba(230, 236, 246, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Deterministic subtle mottling for fluffy wispy edges
+  let seed = 1337;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 42; i++) {
+    const ang = rnd() * Math.PI * 2;
+    const dist = rnd() * 68;
+    const cx = 128 + Math.cos(ang) * dist;
+    const cy = 128 + Math.sin(ang) * dist * 0.85;
+    const r = 18 + rnd() * 34;
+    const a = 0.06 + rnd() * 0.09;
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    g.addColorStop(0.0, `rgba(255,255,255,${a})`);
+    g.addColorStop(1.0, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+const CLOUD_TIME_COLORS = {
+  night:    { top: 0x3f547a, bottom: 0x1a2640, mist: 0x1d2d4a },
+  morning:  { top: 0xffffff, bottom: 0xb7c9df, mist: 0xdfeaf5 },
+  golden:   { top: 0xffd2a8, bottom: 0x8d636e, mist: 0xe6b491 },
+  overcast: { top: 0xd0d7de, bottom: 0x7e8894, mist: 0xbac4ce },
+};
+
+export class DublinCloudManager {
+  constructor(scene, bounds = null) {
+    this.scene = scene;
+    this.bounds = bounds || { x_min: -2250, x_max: 5950, z_min: -3050, z_max: 1200 };
+    this.immersion = 0.0;
+    this.windSpeed = 3.2;
+    this.cloudDensity = 0.92;
+    this.cloudYOffset = 0.0;
+    this.mistColor = new THREE.Color(CLOUD_TIME_COLORS.night.mist);
+    this.rainVisible = false;
+
+    this._initClouds();
+    this._initRain();
+  }
+
+  _initClouds() {
+    let seed = 202612;
+    const rnd = () => { seed = (seed * 48271) % 2147483647; return (seed - 1) / 2147483646; };
+
+    const CLUSTER_COUNT = 96;
+    const PUFFS_PER_CLUSTER = 7;
+    const TOTAL = CLUSTER_COUNT * PUFFS_PER_CLUSTER;
+
+    this.clusters = [];
+    const posArr = new Float32Array(TOTAL * 3);
+    const scaleArr = new Float32Array(TOTAL * 2);
+    const metaArr = new Float32Array(TOTAL * 3); // rot, shadeTop, alphaWeight
+    const clusterIdxArr = new Float32Array(TOTAL);
+    const driftArr = new Float32Array(TOTAL);
+
+    const xSpan = (this.bounds.x_max - this.bounds.x_min) + 500;
+    const zSpan = (this.bounds.z_max - this.bounds.z_min) + 500;
+    const x0 = this.bounds.x_min - 250;
+    const z0 = this.bounds.z_min - 250;
+
+    let pi = 0;
+    for (let ci = 0; ci < CLUSTER_COUNT; ci++) {
+      // Cluster core distribution: lower flyable cumulus (62..135m) + high scenic deck (145..245m)
+      const isLow = ci < 62;
+      // Place extra hero fly-through clouds directly near central Dublin & Barrow St!
+      let cx, cz;
+      if (ci < 14) {
+        cx = -1650 + rnd() * 2100;
+        cz = -950 + rnd() * 1350;
+      } else {
+        cx = x0 + rnd() * xSpan;
+        cz = z0 + rnd() * zSpan;
+      }
+      const cy = isLow ? (64 + rnd() * 68) : (146 + rnd() * 98);
+      const rx = isLow ? (48 + rnd() * 44) : (78 + rnd() * 62);
+      const ry = isLow ? (17 + rnd() * 13) : (22 + rnd() * 16);
+      const rz = isLow ? (38 + rnd() * 34) : (58 + rnd() * 48);
+      const driftMul = 0.65 + rnd() * 0.7;
+
+      const puffOffsets = [];
+      for (let k = 0; k < PUFFS_PER_CLUSTER; k++) {
+        const ang = (k / PUFFS_PER_CLUSTER) * Math.PI * 2 + rnd() * 0.6;
+        const radF = k === 0 ? 0.0 : (0.35 + rnd() * 0.55);
+        const ox = Math.cos(ang) * rx * radF * 0.68;
+        const oz = Math.sin(ang) * rz * radF * 0.68;
+        const oy = (k === 0 ? 0.35 : (rnd() * 0.85 - 0.35)) * ry;
+        const sx = rx * (k === 0 ? 1.45 : (0.85 + rnd() * 0.55));
+        const sy = ry * (k === 0 ? 2.15 : (1.55 + rnd() * 0.75));
+        const shadeTop = Math.max(0.0, Math.min(1.0, 0.5 + oy / (ry * 1.4)));
+        const rot = rnd() * Math.PI * 2;
+        const alphaW = (k === 0 ? 0.92 : (0.62 + rnd() * 0.28));
+
+        posArr[pi * 3] = cx + ox;
+        posArr[pi * 3 + 1] = cy + oy;
+        posArr[pi * 3 + 2] = cz + oz;
+        scaleArr[pi * 2] = sx;
+        scaleArr[pi * 2 + 1] = sy;
+        metaArr[pi * 3] = rot;
+        metaArr[pi * 3 + 1] = shadeTop;
+        metaArr[pi * 3 + 2] = alphaW;
+        clusterIdxArr[pi] = ci / CLUSTER_COUNT;
+        driftArr[pi] = driftMul;
+        puffOffsets.push({ ox, oy, oz });
+        pi++;
+      }
+
+      this.clusters.push({
+        baseX: cx, baseY: cy, baseZ: cz,
+        x: cx, y: cy, z: cz,
+        rx, ry, rz,
+        driftMul,
+        visibleNorm: ci / CLUSTER_COUNT,
+        puffOffsets,
+      });
+    }
+
+    this._x0 = x0;
+    this._xSpan = xSpan;
+    this._windOffset = 0.0;
+
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.setAttribute('aCloudPos', new THREE.InstancedBufferAttribute(posArr, 3));
+    geo.setAttribute('aCloudScale', new THREE.InstancedBufferAttribute(scaleArr, 2));
+    geo.setAttribute('aCloudMeta', new THREE.InstancedBufferAttribute(metaArr, 3));
+    geo.setAttribute('aClusterNorm', new THREE.InstancedBufferAttribute(clusterIdxArr, 1));
+    geo.setAttribute('aDriftMul', new THREE.InstancedBufferAttribute(driftArr, 1));
+
+    const tex = createCloudPuffTexture();
+    this.cloudMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: tex },
+        uTopColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.top) },
+        uBotColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.bottom) },
+        uFogColor: { value: new THREE.Color(0x132440) },
+        uFogDensity: { value: 0.00052 },
+        uOpacity: { value: 0.78 },
+        uDensity: { value: 0.92 },
+        uYOffset: { value: 0.0 },
+        uWindOffset: { value: 0.0 },
+        uX0: { value: x0 },
+        uXSpan: { value: xSpan },
+      },
+      vertexShader: `
+        attribute vec3 aCloudPos;
+        attribute vec2 aCloudScale;
+        attribute vec3 aCloudMeta;
+        attribute float aClusterNorm;
+        attribute float aDriftMul;
+        uniform float uDensity;
+        uniform float uYOffset;
+        uniform float uWindOffset;
+        uniform float uX0;
+        uniform float uXSpan;
+        varying vec2 vUv;
+        varying float vShade;
+        varying float vAlpha;
+        varying float vCamDist;
+        varying float vFogDepth;
+
+        void main() {
+          vUv = uv;
+          float cVis = step(aClusterNorm, uDensity);
+          float wx = mod(aCloudPos.x + uWindOffset * aDriftMul - uX0, uXSpan) + uX0;
+          vec3 center = vec3(wx, max(36.0, aCloudPos.y + uYOffset), aCloudPos.z);
+          vec4 mvCenter = modelViewMatrix * vec4(center, 1.0);
+          float camDist = length(mvCenter.xyz);
+          vCamDist = camDist;
+          vFogDepth = -mvCenter.z;
+
+          // Smooth camera-facing billboard with gentle roll
+          float ca = cos(aCloudMeta.x);
+          float sa = sin(aCloudMeta.x);
+          vec2 local = position.xy * aCloudScale;
+          vec2 rotLocal = vec2(local.x * ca - local.y * sa, local.x * sa + local.y * ca);
+          mvCenter.xy += rotLocal * cVis;
+          gl_Position = projectionMatrix * mvCenter;
+
+          vShade = clamp(aCloudMeta.y + position.y * 0.45, 0.0, 1.0);
+          // True fly-through soft fade near camera AND smooth far horizon fade
+          float nearFade = smoothstep(5.0, 34.0, camDist);
+          float farFade = 1.0 - smoothstep(1700.0, 3100.0, camDist);
+          vAlpha = aCloudMeta.z * nearFade * farFade * cVis;
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D uMap;
+        uniform vec3 uTopColor;
+        uniform vec3 uBotColor;
+        uniform vec3 uFogColor;
+        uniform float uFogDensity;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying float vShade;
+        varying float vAlpha;
+        varying float vCamDist;
+        varying float vFogDepth;
+
+        void main() {
+          vec4 tex = texture2D(uMap, vUv);
+          float alpha = tex.a * vAlpha * uOpacity;
+          if (alpha < 0.015) discard;
+          vec3 col = mix(uBotColor, uTopColor, vShade);
+          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth * 0.42);
+          col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.72));
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+
+    this.cloudMesh = new THREE.InstancedMesh(geo, this.cloudMat, TOTAL);
+    this.cloudMesh.frustumCulled = false;
+    this.cloudMesh.renderOrder = 4;
+    const idMat = new THREE.Matrix4();
+    for (let i = 0; i < TOTAL; i++) this.cloudMesh.setMatrixAt(i, idMat);
+    this.cloudMesh.instanceMatrix.needsUpdate = true;
+    this.scene.add(this.cloudMesh);
+  }
+
+  _initRain() {
+    const COUNT = 1150;
+    const positions = new Float32Array(COUNT * 2 * 3);
+    this._rainBase = new Float32Array(COUNT * 3);
+    this._rainSpeed = new Float32Array(COUNT);
+    for (let i = 0; i < COUNT; i++) {
+      this._rainBase[i * 3] = (Math.random() - 0.5) * 180;
+      this._rainBase[i * 3 + 1] = Math.random() * 95;
+      this._rainBase[i * 3 + 2] = (Math.random() - 0.5) * 180;
+      this._rainSpeed[i] = 44 + Math.random() * 18;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    this.rainMat = new THREE.LineBasicMaterial({
+      color: 0xc8def4,
+      transparent: true,
+      opacity: 0.34,
+      depthWrite: false,
+    });
+    this.rainLines = new THREE.LineSegments(geo, this.rainMat);
+    this.rainLines.frustumCulled = false;
+    this.rainLines.visible = false;
+    this.scene.add(this.rainLines);
+    this._rainCount = COUNT;
+  }
+
+  setTimeAndWeather(timePreset, weatherPreset) {
+    const tc = CLOUD_TIME_COLORS[timePreset.id] || CLOUD_TIME_COLORS.morning;
+    const wId = weatherPreset ? weatherPreset.id : 'snow';
+
+    // Darken storm clouds slightly for Irish Rain
+    const topCol = new THREE.Color(tc.top);
+    const botCol = new THREE.Color(tc.bottom);
+    if (wId === 'rain') {
+      topCol.multiplyScalar(0.70);
+      botCol.multiplyScalar(0.62);
+    } else if (wId === 'cloudy') {
+      topCol.multiplyScalar(0.90);
+      botCol.multiplyScalar(0.84);
+    }
+
+    this.cloudMat.uniforms.uTopColor.value.copy(topCol);
+    this.cloudMat.uniforms.uBotColor.value.copy(botCol);
+    this.cloudMat.uniforms.uFogColor.value.setHex(timePreset.fog);
+    this.cloudMat.uniforms.uFogDensity.value = timePreset.fogDensity;
+
+    if (weatherPreset) {
+      this.cloudDensity = weatherPreset.cloudDensity;
+      this.cloudYOffset = weatherPreset.cloudYOffset;
+      this.windSpeed = weatherPreset.windSpeed;
+      this.cloudMat.uniforms.uDensity.value = weatherPreset.cloudDensity;
+      this.cloudMat.uniforms.uOpacity.value = weatherPreset.cloudOpacity;
+      this.cloudMat.uniforms.uYOffset.value = weatherPreset.cloudYOffset;
+      this.rainVisible = !!weatherPreset.rain;
+      this.rainLines.visible = this.rainVisible;
+      this.rainMat.color.setHex(timePreset.id === 'night' ? 0x99b8dc : 0xdce8f4);
+      this.rainMat.opacity = timePreset.id === 'night' ? 0.28 : 0.36;
+    }
+
+    this.mistColor.setHex(tc.mist);
+  }
+
+  update(dt, cameraPos, focusPos) {
+    // 1. Zero-CPU wind drift on GPU vertex shader; only check 96 cluster centers for immersion!
+    this._windOffset += this.windSpeed * dt;
+    this.cloudMat.uniforms.uWindOffset.value = this._windOffset;
+
+    let targetImm = 0.0;
+    const x0 = this._x0, span = this._xSpan, wOff = this._windOffset;
+    for (let ci = 0; ci < this.clusters.length; ci++) {
+      const c = this.clusters[ci];
+      if (c.visibleNorm > this.cloudDensity) continue;
+      let cx = (c.baseX + wOff * c.driftMul - x0) % span;
+      if (cx < 0) cx += span;
+      cx += x0;
+      const cy = Math.max(36.0, c.y + this.cloudYOffset);
+
+      const dx = (cameraPos.x - cx) / (c.rx * 0.92);
+      const dy = (cameraPos.y - cy) / (c.ry * 1.15);
+      const dz = (cameraPos.z - c.z) / (c.rz * 0.92);
+      const q = dx * dx + dy * dy + dz * dz;
+      if (q < 1.35) {
+        const strength = Math.max(0.0, 1.0 - Math.sqrt(q) / 1.16);
+        if (strength > targetImm) targetImm = strength;
+      }
+    }
+    this.immersion += (targetImm - this.immersion) * Math.min(1, dt * 3.8);
+
+    // 2. Wrap Irish Rain streak box around camera/player when active
+    if (this.rainVisible && focusPos) {
+      const arr = this.rainLines.geometry.attributes.position.array;
+      const fx = focusPos.x, fy = Math.max(focusPos.y, 12), fz = focusPos.z;
+      const windX = 3.2;
+      for (let i = 0; i < this._rainCount; i++) {
+        const spd = this._rainSpeed[i];
+        this._rainBase[i * 3] += windX * dt;
+        this._rainBase[i * 3 + 1] -= spd * dt;
+        if (this._rainBase[i * 3 + 1] < -20) {
+          this._rainBase[i * 3 + 1] = 75;
+          this._rainBase[i * 3] = (Math.random() - 0.5) * 180;
+          this._rainBase[i * 3 + 2] = (Math.random() - 0.5) * 180;
+        }
+        if (this._rainBase[i * 3] > 90) this._rainBase[i * 3] -= 180;
+        const x = fx + this._rainBase[i * 3];
+        const y = fy + this._rainBase[i * 3 + 1];
+        const z = fz + this._rainBase[i * 3 + 2];
+        const o = i * 6;
+        arr[o] = x;
+        arr[o + 1] = y;
+        arr[o + 2] = z;
+        arr[o + 3] = x - 0.16;
+        arr[o + 4] = y + 2.35;
+        arr[o + 5] = z;
+      }
+      this.rainLines.geometry.attributes.position.needsUpdate = true;
+    }
+
+    return { immersion: this.immersion, mistColor: this.mistColor };
+  }
+}

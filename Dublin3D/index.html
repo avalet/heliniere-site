@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&family=Outfit:wght@500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=19" />
+  <link rel="stylesheet" href="./style.css?v=20" />
   <script type="importmap">
   {
     "imports": {
@@ -22,21 +22,24 @@
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
+  <div id="cloud-veil" class="cloud-veil" aria-hidden="true"></div>
 
-  <!-- ==================== 2.5D VICE PARALLAX LOADING SCREEN (8 RANDOM DUBLIN SCENES) ==================== -->
-  <div id="loading-screen" class="vice-loading-screen" aria-label="Loading Dublin 3D">
+  <!-- ==================== SHARED 2.5D PARALLAX SLIDE DECK (LOADING + MAIN MENU BACKGROUND) ==================== -->
+  <div id="vice-bg-deck" class="vice-bg-deck" aria-hidden="true">
     <div id="vice-load-slides" class="vice-load-slides"></div>
     <div class="vice-load-tint" aria-hidden="true"></div>
+    <!-- Sleek 8-scene progress pips (top-left on loading, top-right on menu) -->
+    <div id="vice-load-pips" class="vice-load-pips" aria-label="Scene selector"></div>
+  </div>
 
-    <!-- Sleek top-left 8-scene progress pips -->
-    <div id="vice-load-pips" class="vice-load-pips" aria-label="Loading scene selector"></div>
-
+  <!-- ==================== 2.5D PARALLAX LOADING OVERLAY (8 RANDOM DUBLIN SCENES) ==================== -->
+  <div id="loading-screen" class="vice-loading-screen" aria-label="Loading Dublin 3D">
     <!-- Top-right subtle brand watermark -->
     <div class="vice-load-brand" aria-hidden="true">
       <span class="vlb-main">DUBLIN</span><span class="vlb-3d">3D</span>
     </div>
 
-    <!-- Bottom-left minimal GTA VI corner loader -->
+    <!-- Bottom-left minimal corner loader -->
     <div class="vice-corner-loader">
       <span class="vice-ring" aria-hidden="true"></span>
       <div class="vice-loader-copy">
@@ -50,22 +53,16 @@
 
     <!-- Bottom-right whisper console prompts -->
     <div class="vice-prompts vice-load-prompts">
-      <button type="button" id="btn-load-prev" class="vp-btn" title="Previous Scene [←]"><span>[← →]</span> Scene</button>
-      <button type="button" id="btn-load-synth" class="vp-btn" title="Toggle Vice Synthwave [M]"><span>[M]</span> Synth</button>
-      <button type="button" id="btn-load-back" class="vp-btn hidden" title="Return to Menu [Esc]"><span>[ESC]</span> Menu</button>
+      <button type="button" id="btn-load-prev" class="vp-btn" title="Next Scene [← →]"><span>[← →]</span> Scene</button>
+      <button type="button" id="btn-load-synth" class="vp-btn" title="Toggle Synthwave [M]"><span>[M]</span> Synth</button>
     </div>
   </div>
 
-  <!-- ==================== OPTION 2: DUBLIN VICE '86 LIVE-WORLD TITLE MENU ==================== -->
+  <!-- ==================== MAIN MENU OVER 2.5D ANIMATED DUBLIN SLIDES ==================== -->
   <div id="title-screen" class="vice-title-screen hidden" aria-label="Dublin 3D Main Menu">
     <div class="vice-title-scrim" aria-hidden="true"></div>
 
-    <!-- Right-side standing Vice hero cutout (live-swaps Santa ↔ Giant Google T-Rex!) -->
-    <div id="title-hero-wrap" class="vice-hero-wrap" aria-hidden="true">
-      <img id="title-hero-img" src="./assets/opening/fg_santa.webp" alt="" />
-    </div>
-
-    <!-- Upper-left iconic split Vice lockup (NO card, NO box!) -->
+    <!-- Upper-left iconic split lockup (NO card, NO box!) -->
     <header class="vice-lockup">
       <h1 class="vice-word">DUBLIN</h1>
       <div class="vice-3d">3D</div>
@@ -74,89 +71,74 @@
 
     <!-- Lower-left naked bare-text console menu (ZERO boxes!) -->
     <nav class="vice-menu" aria-label="Game start options">
-      <button type="button" id="btn-play-santa" class="vice-item is-selected" data-hero="santa">
+      <button type="button" id="btn-play" class="vice-item is-selected">
         <i class="vice-tick" aria-hidden="true"></i>
-        <span>Play &mdash; <em class="v-aqua">Santa's Sleigh</em></span>
+        <span>Play</span>
       </button>
-      <button type="button" id="btn-play-trex" class="vice-item" data-hero="trex">
+      <button type="button" id="btn-start-player" class="vice-item" data-keep="true">
         <i class="vice-tick" aria-hidden="true"></i>
-        <span>Play &mdash; Google T-Rex</span>
+        <span>Player: <em id="start-player-label" class="v-aqua">Santa's Sleigh</em> &#9666;&#9656;</span>
       </button>
-      <button type="button" id="btn-start-zone" class="vice-item" data-keep="true">
+      <button type="button" id="btn-start-places" class="vice-item" data-keep="true">
         <i class="vice-tick" aria-hidden="true"></i>
-        <span>Spawn: <em id="start-zone-label" class="v-peach">Barrow St / Google HQ</em> &#9666;&#9656;</span>
+        <span>Places: <em id="start-place-label" class="v-peach">Barrow St / Google HQ</em> &#9656;</span>
       </button>
       <button type="button" id="btn-start-time" class="vice-item" data-keep="true">
         <i class="vice-tick" aria-hidden="true"></i>
         <span>Sky: <em id="start-time-label" class="v-aqua">Night</em> &#9666;&#9656;</span>
       </button>
-      <button type="button" id="btn-preview-loading" class="vice-item" data-keep="true">
+      <button type="button" id="btn-start-weather" class="vice-item" data-keep="true">
         <i class="vice-tick" aria-hidden="true"></i>
-        <span>2.5D Loading Scenes (8)</span>
+        <span>Weather: <em id="start-weather-label" class="v-peach">Snow</em> &#9666;&#9656;</span>
+      </button>
+      <button type="button" id="btn-start-sfx" class="vice-item" data-keep="true">
+        <i class="vice-tick" aria-hidden="true"></i>
+        <span>Sound Effects: <em id="start-sfx-label" class="v-aqua">On</em> &#9666;&#9656;</span>
       </button>
     </nav>
-
-    <!-- Bottom-left whisper build info -->
-    <div class="vice-title-meta">
-      v19 &bull; SSOT Roads &amp; Sealed Gaps &bull; 14 Districts &bull; 2,400 Dubliners &bull; 560 Cars &bull; 135 Buses &bull; 240 Cyclists
-    </div>
 
     <!-- Bottom-right bare console prompts -->
     <div class="vice-prompts">
       <button type="button" id="btn-title-enter" class="vp-btn"><span>[Enter]</span> Start</button>
+      <button type="button" id="btn-title-scene" class="vp-btn" title="Cycle Background Scene"><span>[← →]</span> Option / Scene</button>
       <button type="button" id="btn-title-synth" class="vp-btn"><span>[M]</span> Synth</button>
     </div>
   </div>
 
-  <!-- ==================== IN-GAME HUD (DUBLIN VICE '86 THEME) ==================== -->
+  <!-- ==================== IN-GAME HUD (ULTRA-CLEAN) ==================== -->
   <div id="hud" class="hud hidden">
-    <!-- Top Left: Live Zone, Status & Delivery Compass -->
+    <!-- Top Left: Streaming indicator only -->
     <div class="hud-top-left">
-      <div class="zone-pill">
-        <span class="zone-accent"></span>
-        <span id="zone-label">BARROW STREET &amp; 3-WAY SKYBRIDGE</span>
-      </div>
-      <div id="status-chip" class="mode-chip">SANTA SLEIGH &bull; READY</div>
       <div id="stream-chip" class="mode-chip stream hidden">STREAMING DISTRICTS…</div>
-      <div id="target-compass" class="compass-pill hidden" title="Nearest Undelivered Chimney">
-        <span id="compass-arrow" class="compass-arrow">▲</span>
-        <span id="compass-text">NEXT CHIMNEY</span>
-      </div>
     </div>
 
-    <!-- Top Right: Vice Score & Sleek Angular Controls -->
+    <!-- Top Right: Delivered Count Only & Essential Controls -->
     <div class="hud-top-right">
-      <div id="score-pill" class="hud-pill amber">🎁 0 / 90 &bull; 0 PTS</div>
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 90</div>
       <div class="hud-btn-row">
-        <button id="btn-action" class="hud-btn action-btn" title="Drop Present / Roar [R]">🎁 DROP</button>
-        <button id="btn-switch-mode" class="hud-btn" title="Switch Santa Sleigh / Giant T-Rex [V]">🦖 T-REX</button>
         <button id="btn-skin" class="hud-btn hidden" title="Toggle Google / Chrome Dino [G]">🎨 GOOGLE</button>
-        <button id="btn-tour" class="hud-btn" title="Cinematic Autopilot Tour [O]">🎬 TOUR</button>
-        <button id="btn-photo" class="hud-btn" title="HUD-Free Photo Mode [H]">📸</button>
-        <button id="btn-time" class="hud-btn" title="Cycle Time of Day [T]">🌙 NIGHT</button>
-        <button id="btn-places" class="hud-btn" title="Fast Travel / Landmarks [F]">📍 PLACES</button>
-        <button id="btn-mute" class="hud-btn" title="Toggle Audio [N]">🔊</button>
-        <button id="btn-hud-synth" class="hud-btn" title="Toggle Vice Synthwave [M]">♪</button>
-        <button id="btn-back-title" class="hud-btn menu-mini" title="Main Menu [Esc]">MENU</button>
+        <button id="btn-time" class="hud-btn" title="Cycle Sky [T]">🌙 NIGHT</button>
+        <button id="btn-weather" class="hud-btn" title="Cycle Weather [B]">❄ SNOW</button>
+        <button id="btn-back-title" class="hud-btn menu-mini" title="Main Menu">MENU</button>
       </div>
     </div>
 
-    <!-- Top Center Vice Mission Toast -->
+    <!-- Top Center Toast -->
     <div id="toast-banner" class="toast hidden">
       <div id="toast-title" class="toast-title">DELIVERED!</div>
       <div id="toast-sub" class="toast-sub"></div>
     </div>
 
-    <!-- Bottom Left: Georeferenced GTA Vice Radar Minimap -->
-    <div id="minimap-wrap" class="minimap-wrap" title="Click to toggle Satellite / OSM Map">
+    <!-- Bottom Left: Georeferenced Minimap (Click to Open Big Jump Map!) -->
+    <div id="minimap-wrap" class="minimap-wrap" title="Click to open Big Dublin Map & fast-travel">
       <canvas id="minimap" width="164" height="164"></canvas>
       <div class="minimap-n">N</div>
-      <div id="minimap-tag" class="minimap-tag">SAT</div>
+      <div id="minimap-tag" class="minimap-tag">MAP ⤢</div>
     </div>
 
     <!-- Desktop Controls Hint -->
     <div id="desktop-hints" class="desktop-hints">
-      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; V T-Rex &bull; O Tour &bull; H Photo &bull; T Time &bull; M Synth
+      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; T Sky &bull; B Weather &bull; Click Map to Jump
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -185,7 +167,27 @@
     </div>
     <div id="places-list" class="places-list"></div>
     <div class="drawer-footer">
-      Click any landmark to jump instantly &bull; Press <b>V</b> for <b>Santa / T-Rex</b> &bull; <b>M</b> for Vice Synthwave
+      Click any landmark to select your starting location
+    </div>
+  </div>
+
+  <!-- Interactive Full-Size Dublin Jump Map -->
+  <div id="bigmap-modal" class="bigmap-modal hidden" role="dialog" aria-label="Interactive Dublin Map">
+    <div class="bigmap-card">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">INTERACTIVE DUBLIN WORLD MAP &bull; 8.2 &times; 4.2 KM</div>
+          <h2 class="drawer-title">Click Anywhere to Jump</h2>
+        </div>
+        <div class="bigmap-head-btns">
+          <button id="btn-bigmap-style" class="hud-btn" title="Toggle Satellite / Street Map">SAT</button>
+          <button id="btn-close-bigmap" class="hud-btn" title="Close Map [Esc]">✕</button>
+        </div>
+      </div>
+      <div class="bigmap-canvas-wrap">
+        <canvas id="bigmap-canvas"></canvas>
+      </div>
+      <div id="bigmap-hint" class="drawer-footer">Click or tap anywhere on Dublin to jump straight there!</div>
     </div>
   </div>
 
@@ -194,17 +196,14 @@
     <div class="victory-body">
       <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION PASSED</div>
       <h2 class="victory-title">ALL 90 PRESENTS DELIVERED!</h2>
-      <p id="victory-score" class="victory-sub">Final Score: 0 PTS</p>
+      <p id="victory-score" class="victory-sub">All 90 / 90 presents delivered — Nollaig Shona, Dublin!</p>
       <div class="title-btn-group">
         <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>
-        <button id="btn-victory-trex" class="btn-secondary">🦖 PLAY AS T-REX</button>
+        <button id="btn-victory-menu" class="btn-secondary">MAIN MENU</button>
       </div>
     </div>
   </div>
 
-  <!-- Floating exit pill for HUD-free Photo Mode [H] -->
-  <button id="btn-exit-photo" class="exit-photo-pill hidden" title="Restore HUD [H]">✕ EXIT PHOTO</button>
-
-  <script type="module" src="./js/main.js?v=19"></script>
+  <script type="module" src="./js/main.js?v=20"></script>
 </body>
 </html>

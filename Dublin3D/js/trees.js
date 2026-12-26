@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 
 const TREE_CELL = 45.0;
-const NEAR_LOD_RADIUS = 380.0;
+const NEAR_LOD_RADIUS = 260.0;
 const FAR_LOD_RADIUS = 1850.0;
 const MAX_NEAR_PER_SPECIES = 180;
 
@@ -534,11 +534,21 @@ export class BreakableTreeManager {
     return brokeNow;
   }
 
-  update(dt, actorPos = null) {
+  update(dt, actorPos = null, cameraY = 20.0) {
     this.windUniform.value += dt;
     if (actorPos && this.farTrunkMesh) {
       const movedSq = (actorPos.x - this._lastLodPos.x) ** 2 + (actorPos.z - this._lastLodPos.z) ** 2;
-      if (this._lodForceDirty || movedSq > 144.0) this._refreshLOD(actorPos);
+      if (this._lodForceDirty || movedSq > 484.0) this._refreshLOD(actorPos);
+    }
+    const castTreeShadows = cameraY <= 90.0;
+    if (this._lastCastShadows !== castTreeShadows) {
+      this._lastCastShadows = castTreeShadows;
+      for (let s = 0; s < this.nearMeshes.length; s++) {
+        const nm = this.nearMeshes[s];
+        if (!nm) continue;
+        nm.trunk.castShadow = castTreeShadows;
+        nm.canopy.castShadow = castTreeShadows;
+      }
     }
 
     for (let i = this.falling.length - 1; i >= 0; i--) {

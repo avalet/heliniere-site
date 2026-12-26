@@ -127,17 +127,23 @@ export class DublinPhysicsWorld {
       }
     }
 
-    // Precompute bridge unit vectors & lengths
+    // Precompute bridge unit vectors, lengths & fast AABBs for O(1) rejection on flat streets
     this._bridgeMeta = this.bridges.map((br) => {
       const dx = br.p1[0] - br.p0[0];
       const dz = br.p1[1] - br.p0[1];
       const len = Math.hypot(dx, dz) || 1;
+      const halfW = (br.width || 12.0) * 0.5;
+      const pad = halfW + 4.0;
       return {
         ...br,
         dx, dz, len,
         ux: dx / len, uz: dz / len,
         nx: -dz / len, nz: dx / len,
-        halfW: (br.width || 12.0) * 0.5,
+        halfW,
+        bx0: Math.min(br.p0[0], br.p1[0]) - pad,
+        bx1: Math.max(br.p0[0], br.p1[0]) + pad,
+        bz0: Math.min(br.p0[1], br.p1[1]) - pad,
+        bz1: Math.max(br.p0[1], br.p1[1]) + pad,
       };
     });
   }
@@ -168,6 +174,7 @@ export class DublinPhysicsWorld {
     let best = null;
     for (let i = 0; i < this._bridgeMeta.length; i++) {
       const br = this._bridgeMeta[i];
+      if (x < br.bx0 || x > br.bx1 || z < br.bz0 || z > br.bz1) continue;
       const rx = x - br.p0[0];
       const rz = z - br.p0[1];
       const along = rx * br.ux + rz * br.uz;
@@ -189,6 +196,12 @@ export class DublinPhysicsWorld {
   getBridgeDeckY(x, z) {
     const info = this.getBridgeInfo(x, z, 0.45);
     return info ? info.deckY : null;
+  }
+
+  /** Fast O(1)-rejected road/ground height for crowds & traffic (skips water checks on flat dry streets). */
+  getFastGroundY(x, z) {
+    const by = this.getBridgeDeckY(x, z);
+    return by !== null ? by : this.groundY;
   }
 
   isInRawWater(x, z) {

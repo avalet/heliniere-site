@@ -40,31 +40,58 @@ const _TMP_QUAT = new THREE.Quaternion();
 const _TMP_SCALE = new THREE.Vector3(1, 1, 1);
 const _TMP_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
 
+const _POLY_CACHE = new WeakMap();
+function prepPolyline(pts) {
+  let c = _POLY_CACHE.get(pts);
+  if (c) return c;
+  const n = pts ? pts.length : 0;
+  if (n < 2) {
+    c = { cum: [0], dx: [0], dz: [-1], inv: [1], total: 1 };
+    if (pts) _POLY_CACHE.set(pts, c);
+    return c;
+  }
+  const cum = new Float32Array(n);
+  const dx = new Float32Array(n - 1);
+  const dz = new Float32Array(n - 1);
+  const inv = new Float32Array(n - 1);
+  let total = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const lx = pts[i + 1][0] - pts[i][0];
+    const lz = pts[i + 1][1] - pts[i][1];
+    const sl = Math.hypot(lx, lz);
+    dx[i] = lx; dz[i] = lz; inv[i] = sl > 1e-4 ? 1 / sl : 1;
+    total += sl;
+    cum[i + 1] = total;
+  }
+  c = { cum, dx, dz, inv, total: Math.max(1, total) };
+  _POLY_CACHE.set(pts, c);
+  return c;
+}
+
 function samplePolyline(pts, t, out) {
   if (!pts || pts.length < 2) { out.x = 0; out.z = 0; out.tx = 0; out.tz = -1; return out; }
-  let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-  const target = Math.max(0, Math.min(total, t * total));
-  let acc = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const dx = pts[i + 1][0] - pts[i][0], dz = pts[i + 1][1] - pts[i][1];
-    const sl = Math.hypot(dx, dz);
-    if (acc + sl >= target || i === pts.length - 2) {
-      const f = sl > 1e-4 ? (target - acc) / sl : 0;
-      const inv = sl > 1e-4 ? 1 / sl : 1;
-      out.x = pts[i][0] + dx * f; out.z = pts[i][1] + dz * f; out.tx = dx * inv; out.tz = dz * inv;
-      return out;
-    }
-    acc += sl;
+  const c = prepPolyline(pts);
+  const cum = c.cum;
+  const target = Math.max(0, Math.min(c.total, t * c.total));
+  let lo = 0, hi = cum.length - 2;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (cum[mid + 1] < target) lo = mid + 1;
+    else hi = mid;
   }
-  out.x = pts[0][0]; out.z = pts[0][1]; out.tx = 0; out.tz = -1;
+  const segStart = cum[lo];
+  const segLen = cum[lo + 1] - segStart;
+  const f = segLen > 1e-4 ? (target - segStart) / segLen : 0;
+  const inv = c.inv[lo];
+  out.x = pts[lo][0] + c.dx[lo] * f;
+  out.z = pts[lo][1] + c.dz[lo] * f;
+  out.tx = c.dx[lo] * inv;
+  out.tz = c.dz[lo] * inv;
   return out;
 }
 
 function polylineLength(pts) {
-  let s = 0;
-  for (let i = 0; i < pts.length - 1; i++) s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-  return Math.max(1, s);
+  return prepPolyline(pts).total;
 }
 
 function weightedPick(weights, rnd) {
@@ -627,19 +654,17 @@ export class DublinCrowdManager {
     const s = this._sampleOut;
     const bnd = this.walkData.bounds;
 
-    // 1. 720 Photorealistic MPFB2 Dubliners (water-safe + GPU walk shader!)
-    const dirtyPeople = new Array(10).fill(false);
+    // 1. 2,400 Photorealistic MPFB2 Dubliners — tightly packed active instances + distance-tiered cadence!
+    const peopleCounts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const fBit = this.frameCount & 1;
+    const fastGY = (x, z) => (this.physics ? (this.physics.getFastGroundY ? this.physics.getFastGroundY(x, z) : this.physics.getSurfaceY(x, z, false)) : this.groundY);
     for (let i = 0; i < this.npcs.length; i++) {
       const n = this.npcs[i];
       const pool = this.peoplePools[n.typeIdx];
       const dx = n.pos.x - actorPos.x, dz = n.pos.z - actorPos.z;
       const dSq = dx * dx + dz * dz;
       if (dSq > 265.0 * 265.0) {
-        if (n.wasVisible && pool) {
-          n.wasVisible = false;
-          for (const m of pool.meshes) m.im.setMatrixAt(n.slot, _ZERO_MAT);
-          dirtyPeople[n.typeIdx] = true;
-        }
+        n.wasVisible = false;
         if ((i % 10) === fMod10) {
           n.t += (n.baseSpeed / n.pathLen) * n.dir * (dt * 10.0);
           if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
@@ -649,83 +674,90 @@ export class DublinCrowdManager {
         continue;
       }
 
-      const d = Math.sqrt(dSq);
-      let wAmp = 1.0;
-      if (isSantaMode) {
-        if (d < 55) n.cheerTimer = Math.max(n.cheerTimer || 0, 2.0);
-        if ((n.cheerTimer || 0) > 0) {
-          n.cheerTimer -= dt; reactedCount += 1;
-          n.yaw = Math.atan2(-dx, -dz); n.phase += dt * 10.0; wAmp = 0.65;
+      let wAmp = n._lastAmp || 1.0;
+      const needTick = dSq <= 160.0 * 160.0 || (i & 1) === fBit;
+      const stepDt = dSq <= 160.0 * 160.0 ? dt : dt * 2.0;
+      if (needTick) {
+        const d = Math.sqrt(dSq);
+        wAmp = 1.0;
+        if (isSantaMode) {
+          if (d < 55) n.cheerTimer = Math.max(n.cheerTimer || 0, 2.0);
+          if ((n.cheerTimer || 0) > 0) {
+            n.cheerTimer -= stepDt; reactedCount += 1;
+            n.yaw = Math.atan2(-dx, -dz); n.phase += stepDt * 10.0; wAmp = 0.65;
+          } else {
+            n.t += (n.baseSpeed / n.pathLen) * n.dir * stepDt;
+            if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
+            samplePolyline(n.pathPts, n.t, s);
+            let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
+            if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
+            const k = Math.min(1, stepDt * 2.2);
+            const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
+            if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
+            n.pos.y = fastGY(n.pos.x, n.pos.z);
+            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
+          }
         } else {
-          n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
-          if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
-          samplePolyline(n.pathPts, n.t, s);
-          let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
-          if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
-          const k = Math.min(1, dt * 2.2);
-          const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
-          if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
-          n.pos.y = this.physics ? this.physics.getSurfaceY(n.pos.x, n.pos.z, false) : this.groundY;
-          n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += dt * 7.2;
+          if (d < (roarActive ? 62 : 28)) {
+            n.panicTimer = Math.max(n.panicTimer, 2.8);
+            const inv = d > 0.1 ? 1 / d : 1; n.fleeX = dx * inv; n.fleeZ = dz * inv;
+          }
+          if (n.panicTimer > 0) {
+            n.panicTimer -= stepDt; reactedCount += 1; wAmp = 1.95;
+            const spd = 6.2;
+            const cx = Math.max(bnd.x_min + 6, Math.min(bnd.x_max - 6, n.pos.x + n.fleeX * spd * stepDt));
+            const cz = Math.max(bnd.z_min + 6, Math.min(bnd.z_max - 6, n.pos.z + n.fleeZ * spd * stepDt));
+            const blocked = this.physics && (this.physics.isOnWaterNotBridge(cx, cz) || this.physics.isPointInsideBuilding(cx, this.groundY + 1.0, cz, 0.45));
+            if (!blocked) { n.pos.x = cx; n.pos.z = cz; } else { n.fleeX = -n.fleeZ; n.fleeZ = n.fleeX; }
+            n.pos.y = fastGY(n.pos.x, n.pos.z);
+            n.yaw = Math.atan2(-n.fleeX, -n.fleeZ); n.phase += stepDt * 15.0;
+          } else {
+            n.t += (n.baseSpeed / n.pathLen) * n.dir * stepDt;
+            if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
+            samplePolyline(n.pathPts, n.t, s);
+            let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
+            if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
+            const k = Math.min(1, stepDt * 2.2);
+            const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
+            if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
+            n.pos.y = fastGY(n.pos.x, n.pos.z);
+            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
+          }
         }
-      } else {
-        if (d < (roarActive ? 62 : 28)) {
-          n.panicTimer = Math.max(n.panicTimer, 2.8);
-          const inv = d > 0.1 ? 1 / d : 1; n.fleeX = dx * inv; n.fleeZ = dz * inv;
-        }
-        if (n.panicTimer > 0) {
-          n.panicTimer -= dt; reactedCount += 1; wAmp = 1.95;
-          const spd = 6.2;
-          const cx = Math.max(bnd.x_min + 6, Math.min(bnd.x_max - 6, n.pos.x + n.fleeX * spd * dt));
-          const cz = Math.max(bnd.z_min + 6, Math.min(bnd.z_max - 6, n.pos.z + n.fleeZ * spd * dt));
-          const blocked = this.physics && (this.physics.isOnWaterNotBridge(cx, cz) || this.physics.isPointInsideBuilding(cx, this.groundY + 1.0, cz, 0.45));
-          if (!blocked) { n.pos.x = cx; n.pos.z = cz; } else { n.fleeX = -n.fleeZ; n.fleeZ = n.fleeX; }
-          n.pos.y = this.physics ? this.physics.getSurfaceY(n.pos.x, n.pos.z, false) : this.groundY;
-          n.yaw = Math.atan2(-n.fleeX, -n.fleeZ); n.phase += dt * 15.0;
-        } else {
-          n.t += (n.baseSpeed / n.pathLen) * n.dir * dt;
-          if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
-          samplePolyline(n.pathPts, n.t, s);
-          let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
-          if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
-          const k = Math.min(1, dt * 2.2);
-          const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
-          if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
-          n.pos.y = this.physics ? this.physics.getSurfaceY(n.pos.x, n.pos.z, false) : this.groundY;
-          n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += dt * 7.2;
-        }
+        n._lastAmp = wAmp;
       }
       if (pool) {
+        const slot = peopleCounts[n.typeIdx]++;
         _TMP_POS.set(n.pos.x, n.pos.y, n.pos.z);
         _TMP_EULER.set(0, n.yaw, 0, 'YXZ');
         _TMP_QUAT.setFromEuler(_TMP_EULER);
         _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
-        for (const m of pool.meshes) m.im.setMatrixAt(n.slot, _TMP_M1);
-        pool.animArr[n.slot * 2] = n.phase;
-        pool.animArr[n.slot * 2 + 1] = wAmp;
+        for (const m of pool.meshes) m.im.setMatrixAt(slot, _TMP_M1);
+        pool.animArr[slot * 2] = n.phase;
+        pool.animArr[slot * 2 + 1] = wAmp;
         n.wasVisible = true;
-        dirtyPeople[n.typeIdx] = true;
       }
     }
     for (let ti = 0; ti < 10; ti++) {
-      if (dirtyPeople[ti] && this.peoplePools[ti]) {
-        for (const m of this.peoplePools[ti].meshes) { m.im.instanceMatrix.needsUpdate = true; m.attr.needsUpdate = true; }
+      const pool = this.peoplePools[ti];
+      if (!pool) continue;
+      const cnt = peopleCounts[ti];
+      for (const m of pool.meshes) {
+        m.im.count = cnt;
+        m.im.visible = cnt > 0;
+        if (cnt > 0) { m.im.instanceMatrix.needsUpdate = true; m.attr.needsUpdate = true; }
       }
     }
 
-    // 2. Helper for Instanced Vehicles (Buses, Cars & Cyclists)
+    // 2. Helper for Tightly Packed Instanced Vehicles (Buses, Cars & Cyclists)
     const tickVehicles = (list, pools, maxDist, yOff, bobFn) => {
-      const dirty = new Array(pools.length).fill(false);
+      const visCounts = new Array(pools.length).fill(0);
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
         const pool = pools[v.typeIdx];
         const dSq = (v.pos.x - actorPos.x) ** 2 + (v.pos.z - actorPos.z) ** 2;
         if (dSq > maxDist * maxDist) {
-          if (v.wasVisible && pool) {
-            v.wasVisible = false;
-            for (const im of pool.meshes) im.setMatrixAt(v.slot, _ZERO_MAT);
-            dirty[v.typeIdx] = true;
-          }
+          v.wasVisible = false;
           if ((i % 6) === fMod6) {
             v.t += (v.speed / v.len) * v.dir * (dt * 6.0);
             if (v.oneway) {
@@ -737,31 +769,40 @@ export class DublinCrowdManager {
           }
           continue;
         }
-        v.t += (v.speed / v.len) * v.dir * dt;
-        if (v.oneway) {
-          if (v.t > 1) v.t -= 1;
-        } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
-        else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
-        samplePolyline(v.pts, v.t, s);
-        let vx = s.x + s.tz * v.laneOff, vz = s.z - s.tx * v.laneOff;
-        if (this.physics && this.physics.isOnWaterNotBridge(vx, vz)) { vx = s.x; vz = s.z; }
-        const vy = (this.physics ? this.physics.getSurfaceY(vx, vz, false) : this.groundY) + yOff;
-        v.pos.x = vx; v.pos.y = vy; v.pos.z = vz;
-        const yaw = Math.atan2(-s.tx * v.dir, -s.tz * v.dir);
-        let roll = 0;
-        if (bobFn) { v.bobPhase += dt * 9.0; roll = Math.sin(v.bobPhase) * 0.045; }
+        const needTick = dSq <= 165.0 * 165.0 || (i & 1) === fBit;
+        const stepDt = dSq <= 165.0 * 165.0 ? dt : dt * 2.0;
+        if (needTick) {
+          v.t += (v.speed / v.len) * v.dir * stepDt;
+          if (v.oneway) {
+            if (v.t > 1) v.t -= 1;
+          } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
+          else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
+          samplePolyline(v.pts, v.t, s);
+          let vx = s.x + s.tz * v.laneOff, vz = s.z - s.tx * v.laneOff;
+          if (this.physics && this.physics.isOnWaterNotBridge(vx, vz)) { vx = s.x; vz = s.z; }
+          v.pos.x = vx; v.pos.y = fastGY(vx, vz) + yOff; v.pos.z = vz;
+          v._lastYaw = Math.atan2(-s.tx * v.dir, -s.tz * v.dir);
+          if (bobFn) { v.bobPhase += stepDt * 9.0; v._lastRoll = Math.sin(v.bobPhase) * 0.045; }
+        }
         if (pool) {
-          _TMP_POS.set(vx, vy, vz);
-          _TMP_EULER.set(0, yaw, roll, 'YXZ');
+          const slot = visCounts[v.typeIdx]++;
+          _TMP_POS.set(v.pos.x, v.pos.y, v.pos.z);
+          _TMP_EULER.set(0, v._lastYaw || 0, v._lastRoll || 0, 'YXZ');
           _TMP_QUAT.setFromEuler(_TMP_EULER);
           _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
-          for (const im of pool.meshes) im.setMatrixAt(v.slot, _TMP_M1);
+          for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M1);
           v.wasVisible = true;
-          dirty[v.typeIdx] = true;
         }
       }
       for (let ti = 0; ti < pools.length; ti++) {
-        if (dirty[ti] && pools[ti]) { for (const im of pools[ti].meshes) im.instanceMatrix.needsUpdate = true; }
+        const pool = pools[ti];
+        if (!pool) continue;
+        const cnt = visCounts[ti];
+        for (const im of pool.meshes) {
+          im.count = cnt;
+          im.visible = cnt > 0;
+          if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+        }
       }
     };
     tickVehicles(this.buses, this.busPools, 590.0, 0.08, false);

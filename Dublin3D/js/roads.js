@@ -68,6 +68,9 @@ export class DublinRoadDetails {
     this.group = new THREE.Group();
     this.group.name = 'DublinRoadsSSOT';
     this.scene.add(this.group);
+    this._cullChunks = [];
+    this._hardwareMeshes = [];
+    this._lastCullTs = 0;
 
     this._buildHardware(maxAnisotropy);
   }
@@ -84,8 +87,8 @@ export class DublinRoadDetails {
       loader.load(url, (g) => res(g), undefined, (err) => { console.warn('SSOT GLB warn:', url, err); res(null); });
     });
     const [roadsG, voidsG] = await Promise.all([
-      loadGLB('./assets/models/dublin_roads_ssot.glb?v=19'),
-      loadGLB('./assets/models/dublin_void_fill.glb?v=19'),
+      loadGLB('./assets/models/dublin_roads_ssot.glb?v=20'),
+      loadGLB('./assets/models/dublin_void_fill.glb?v=20'),
     ]);
 
     const prepMesh = (root, castShadow) => {
@@ -116,13 +119,29 @@ export class DublinRoadDetails {
             m.roughness = 0.20;
             m.metalness = 0.55;
           }
-          m.side = THREE.DoubleSide;
+          m.side = THREE.FrontSide;
         }
       });
     };
 
     if (roadsG) {
       prepMesh(roadsG.scene, false);
+      roadsG.scene.updateMatrixWorld(true);
+      roadsG.scene.traverse((ch) => {
+        if (!ch.isMesh) return;
+        const nm = (ch.name || '').toLowerCase();
+        if (nm.includes('bridges3d')) ch.castShadow = true;
+        if (nm.includes('yellow') || nm.includes('white') || nm.includes('buslane') || nm.includes('cycle')) {
+          if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+          const c = new THREE.Vector3();
+          ch.geometry.boundingBox.getCenter(c).applyMatrix4(ch.matrixWorld);
+          this._cullChunks.push({
+            mesh: ch,
+            cx: c.x, cz: c.z,
+            tier: (nm.includes('yellow') || nm.includes('white')) ? 'marking' : 'lane',
+          });
+        }
+      });
       this.group.add(roadsG.scene);
     }
     if (voidsG) {
@@ -184,7 +203,26 @@ export class DublinRoadDetails {
 
     const m1 = makeInst(mhGeo, decalMat, manholes, 0.112);
     const m2 = makeInst(drainGeo, drainMat, drains, 0.110);
-    if (m1) this.group.add(m1);
-    if (m2) this.group.add(m2);
+    if (m1) { this.group.add(m1); this._hardwareMeshes.push(m1); }
+    if (m2) { this.group.add(m2); this._hardwareMeshes.push(m2); }
+  }
+
+  /** Sub-pixel culling for far road markings & high-altitude hardware (~6 Hz). */
+  update(actorPos, cameraY = 20.0) {
+    const now = performance.now();
+    if (now - this._lastCullTs < 165) return;
+    this._lastCullTs = now;
+
+    const showHw = cameraY <= 80.0;
+    for (let i = 0; i < this._hardwareMeshes.length; i++) this._hardwareMeshes[i].visible = showHw;
+
+    const markD2 = (950 + cameraY * 2.5) ** 2;
+    const laneD2 = (1450 + cameraY * 3.5) ** 2;
+    const ax = actorPos.x, az = actorPos.z;
+    for (let i = 0; i < this._cullChunks.length; i++) {
+      const ch = this._cullChunks[i];
+      const dx = ch.cx - ax, dz = ch.cz - az;
+      ch.mesh.visible = (dx * dx + dz * dz) <= (ch.tier === 'marking' ? markD2 : laneD2);
+    }
   }
 }

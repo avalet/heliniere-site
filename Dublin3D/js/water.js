@@ -50,6 +50,7 @@ uniform vec3 uRiverColor;
 uniform vec3 uCanalColor;
 uniform vec3 uLakeColor;
 uniform vec4 uRipples[16];
+uniform float uHasRipples;
 
 varying vec3 vWorldPos;
 varying vec3 vNormalW;
@@ -121,23 +122,25 @@ vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, out float
 
   foam = smoothstep(0.62, 0.96, crest + (n1 - 0.45) * 0.55) * seaW * 0.72;
 
-  // 16 live expanding interactive ripple rings (T-Rex, Santa skim, presents, boats!)
-  for (int i = 0; i < 16; i++) {
-    vec4 rp = uRipples[i];
-    if (rp.w <= 0.001) continue;
-    float age = uTime - rp.z;
-    if (age < 0.0 || age > 4.2) continue;
-    vec2 dv = xz - rp.xy;
-    float dist = length(dv);
-    float radius = 1.6 + age * (11.5 + rp.w * 4.5);
-    float band = dist - radius;
-    float env = exp(-band * band * 0.085) * exp(-age * 0.85) * rp.w;
-    if (env > 0.002 && dist > 0.05) {
-      float wave = cos(band * 2.15) * env * 0.42;
-      vec2 dir = dv / dist;
-      hdx += dir.x * wave;
-      hdz += dir.y * wave;
-      foam += smoothstep(0.18, 0.85, env) * abs(sin(band * 2.15)) * 0.55;
+  // 16 live expanding interactive ripple rings (skipped cleanly when water is calm!)
+  if (uHasRipples > 0.5) {
+    for (int i = 0; i < 16; i++) {
+      vec4 rp = uRipples[i];
+      if (rp.w <= 0.001) continue;
+      float age = uTime - rp.z;
+      if (age < 0.0 || age > 4.2) continue;
+      vec2 dv = xz - rp.xy;
+      float dist = length(dv);
+      float radius = 1.6 + age * (11.5 + rp.w * 4.5);
+      float band = dist - radius;
+      float env = exp(-band * band * 0.085) * exp(-age * 0.85) * rp.w;
+      if (env > 0.002 && dist > 0.05) {
+        float wave = cos(band * 2.15) * env * 0.42;
+        vec2 dir = dv / dist;
+        hdx += dir.x * wave;
+        hdz += dir.y * wave;
+        foam += smoothstep(0.18, 0.85, env) * abs(sin(band * 2.15)) * 0.55;
+      }
     }
   }
 
@@ -290,6 +293,7 @@ export class DublinWaterManager {
       uCanalColor: { value: new THREE.Color(0x0a211f) },
       uLakeColor: { value: new THREE.Color(0x0e2a28) },
       uRipples: { value: this._ripples },
+      uHasRipples: { value: 0.0 },
     };
 
     this.waterMat = new THREE.ShaderMaterial({
@@ -522,6 +526,12 @@ export class DublinWaterManager {
   update(dt, elapsed, actorPos, crowd = null) {
     this.elapsed = elapsed;
     this.uniforms.uTime.value = elapsed;
+    let hasRip = false;
+    for (let i = 0; i < MAX_RIPPLES; i++) {
+      const rp = this._ripples[i];
+      if (rp.w > 0.001 && elapsed - rp.z <= 4.2) { hasRip = true; break; }
+    }
+    this.uniforms.uHasRipples.value = hasRip ? 1.0 : 0.0;
 
     // 1. Update gravity-arcing splash droplets
     let dDirty = false;

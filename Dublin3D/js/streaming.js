@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors (GTA-style map blocks)
-const STREAM_RADIUS_M = 2350.0; // Only download & mount districts within 2.35km (or predicted ahead!)
+const STREAM_RADIUS_M = 1850.0; // Only download & mount districts within 1.85km (or predicted ahead!)
 
 function classifyMeshLayer(mesh, worldBox, sizeVec) {
   const nm = (mesh.name || '').toLowerCase();
@@ -176,13 +176,14 @@ export class CityStreamingManager {
     this.dedupedCount = 0;
 
     // Adaptive DPR guard (preserves crisp retina quality, smooths FPS on slower GPUs)
-    this.maxDpr = Math.min(window.devicePixelRatio || 1, 2.0);
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, 1.75);
     this.curDpr = this.maxDpr;
     this.fpsAccum = 0;
     this.fpsFrames = 0;
     this.lowFpsStreak = 0;
     this.highFpsStreak = 0;
     this.rollingFps = 60;
+    this._nextFetchAfter = 0;
   }
 
   /**
@@ -386,6 +387,7 @@ export class CityStreamingManager {
       if (job.idx >= job.buckets.length) {
         this.loadedTileIds.add(job.tileId);
         this.pendingJobs.shift();
+        this._nextFetchAfter = performance.now() + 140;
         if (this.onStreamStatus) {
           this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
         }
@@ -413,14 +415,14 @@ export class CityStreamingManager {
     // 1. Drain pending frame-sliced merges within a strict 2.5ms budget -> zero frame hitches!
     this.processMergeBudget(2.5);
 
-    // 2. Adaptive DPR guard (keeps crisp retina on fast GPUs, smooths FPS cleanly on laptops)
+    // 2. Adaptive DPR guard (keeps crisp retina on fast GPUs, smooths FPS cleanly on laptops/phones)
     this.fpsAccum += dt;
     this.fpsFrames += 1;
-    if (this.fpsAccum >= 1.0 && renderer) {
+    if (this.fpsAccum >= 0.75 && renderer) {
       this.rollingFps = this.fpsFrames / this.fpsAccum;
       this.fpsAccum = 0;
       this.fpsFrames = 0;
-      if (this.rollingFps < 46 && this.curDpr > 1.0) {
+      if (this.rollingFps < 48 && this.curDpr > 1.0) {
         this.lowFpsStreak += 1;
         this.highFpsStreak = 0;
         if (this.lowFpsStreak >= 2) {
@@ -451,7 +453,7 @@ export class CityStreamingManager {
 
     // 4. Distance-gated GTA streaming: only stream districts within STREAM_RADIUS_M (or urgent teleports!)
     // Prevents parsing 500MB of faraway districts on startup while pre-loading everything smoothly as you fly!
-    if (!this.inFlightTileId && this.loadedTileIds.size + this.pendingJobs.length < this.tiles.length) {
+    if (!this.inFlightTileId && performance.now() >= this._nextFetchAfter && this.loadedTileIds.size + this.pendingJobs.length < this.tiles.length) {
       let nextTile = null;
       while (this.urgentTileIds.length > 0 && !nextTile) {
         const uid = this.urgentTileIds.shift();

@@ -51,15 +51,35 @@ html, body {
 em.v-aqua { font-style: normal; color: var(--vice-aqua); }
 em.v-peach { font-style: normal; color: var(--vice-peach); }
 
+.cloud-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(var(--cloud-rgb, 232, 240, 248), 0.92) 0%, rgba(var(--cloud-rgb, 232, 240, 248), 0.64) 60%, rgba(var(--cloud-rgb, 232, 240, 248), 0.42) 100%);
+  transition: opacity 0.14s linear;
+}
+
 /* =========================================================================
-   2.5D VICE PARALLAX LOADING SCREEN (8 RANDOMIZED DUBLIN MAP SCENES)
+   SHARED 2.5D PARALLAX SLIDE DECK (LOADING + MAIN MENU BACKGROUND)
    ========================================================================= */
+.vice-bg-deck {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  overflow: hidden;
+  background: #0f0419;
+  transition: opacity 0.45s ease;
+}
+
 .vice-loading-screen {
   position: fixed;
   inset: 0;
   z-index: 60;
   overflow: hidden;
-  background: #0f0419;
+  background: transparent;
+  pointer-events: auto;
   transition: opacity 0.45s ease;
 }
 
@@ -159,6 +179,10 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.vice-load-pips.on-title {
+  left: auto;
+  right: max(22px, env(safe-area-inset-right));
 }
 .v-pip {
   appearance: none;
@@ -499,9 +523,16 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
 .zone-accent {
   width: 7px;
   height: 7px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--vice-aqua);
   box-shadow: 0 0 10px var(--vice-aqua);
+}
+#zone-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mode-chip {
@@ -729,7 +760,7 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   transform: translate(-50%, -50%);
   width: min(92vw, 530px);
   max-height: 82vh;
-  z-index: 52;
+  z-index: 65;
   display: flex;
   flex-direction: column;
   border-radius: 8px;
@@ -810,6 +841,50 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   font-size: 11px;
   color: var(--vice-muted);
   text-align: center;
+}
+
+/* Interactive Full-Size Dublin Jump Map Modal */
+.bigmap-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(8, 3, 16, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+}
+.bigmap-card {
+  width: min(94vw, 980px);
+  height: min(84vh, 660px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  background: var(--vice-plum-strong);
+  border: 1px solid rgba(255, 79, 163, 0.55);
+  border-top: 3px solid var(--vice-aqua);
+  overflow: hidden;
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85), 0 0 36px rgba(0, 245, 212, 0.14);
+}
+.bigmap-head-btns {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.bigmap-canvas-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #0c1420;
+}
+#bigmap-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
 }
 
 /* Victory Modal Buttons */
@@ -968,10 +1043,8 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   }
 }
 @media (max-width: 780px) {
-  .zone-pill { padding: 5px 10px; font-size: 10px; max-width: 58vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mode-chip { font-size: 9px; padding: 3px 8px; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hud-pill { font-size: 10px; padding: 4px 9px; }
-  .hud-btn { padding: 5px 8px; font-size: 10px; }
+  .hud-pill { font-size: 10px; padding: 5px 10px; }
+  .hud-btn { padding: 6px 9px; font-size: 10px; }
   .hud-top-right { top: max(14px, env(safe-area-inset-top)); max-width: 96vw; }
-  .hud-btn-row { gap: 4px; margin-top: 28px; max-width: calc(100vw - 24px); }
+  .hud-btn-row { gap: 4px; margin-top: 0; max-width: calc(100vw - 24px); }
 }

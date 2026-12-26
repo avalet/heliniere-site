@@ -1,61 +1,54 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=19';
-import { GoogleTRex } from './trex.js?v=19';
-import { SantaSleigh } from './santa.js?v=19';
-import { SantaDeliveryGame } from './santa_game.js?v=19';
-import { DublinCrowdManager } from './npcs.js?v=19';
-import { CityStreamingManager } from './streaming.js?v=19';
-import { DublinPhysicsWorld } from './physics.js?v=19';
-import { BreakableTreeManager } from './trees.js?v=19';
-import { DublinCityDetails } from './details.js?v=19';
-import { DublinRoadDetails } from './roads.js?v=19';
-import { DublinWaterManager } from './water.js?v=19';
+import { DinoAudio } from './audio.js?v=20';
+import { GoogleTRex } from './trex.js?v=20';
+import { SantaSleigh } from './santa.js?v=20';
+import { SantaDeliveryGame } from './santa_game.js?v=20';
+import { DublinCrowdManager } from './npcs.js?v=20';
+import { CityStreamingManager } from './streaming.js?v=20';
+import { DublinPhysicsWorld } from './physics.js?v=20';
+import { BreakableTreeManager } from './trees.js?v=20';
+import { DublinCityDetails } from './details.js?v=20';
+import { DublinRoadDetails } from './roads.js?v=20';
+import { DublinWaterManager } from './water.js?v=20';
+import { DublinCloudManager } from './clouds.js?v=20';
 
 // ---------------------------------------------------------------------------
 // DOM References
 // ---------------------------------------------------------------------------
 const canvas = document.getElementById('game-canvas');
+const cloudVeil = document.getElementById('cloud-veil');
+const viceBgDeck = document.getElementById('vice-bg-deck');
 const loadingScreen = document.getElementById('loading-screen');
 const loadBar = document.getElementById('load-bar');
 const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
-const btnPlaySanta = document.getElementById('btn-play-santa');
-const btnPlayTrex = document.getElementById('btn-play-trex');
-const btnStartZone = document.getElementById('btn-start-zone');
-const startZoneLabel = document.getElementById('start-zone-label');
+const btnPlay = document.getElementById('btn-play');
+const btnStartPlayer = document.getElementById('btn-start-player');
+const startPlayerLabel = document.getElementById('start-player-label');
+const btnStartPlaces = document.getElementById('btn-start-places');
+const startPlaceLabel = document.getElementById('start-place-label');
 const btnStartTime = document.getElementById('btn-start-time');
 const startTimeLabel = document.getElementById('start-time-label');
-const btnPreviewLoading = document.getElementById('btn-preview-loading');
+const btnStartWeather = document.getElementById('btn-start-weather');
+const startWeatherLabel = document.getElementById('start-weather-label');
+const btnStartSfx = document.getElementById('btn-start-sfx');
+const startSfxLabel = document.getElementById('start-sfx-label');
 const btnTitleEnter = document.getElementById('btn-title-enter');
+const btnTitleScene = document.getElementById('btn-title-scene');
 const btnTitleSynth = document.getElementById('btn-title-synth');
 const btnLoadSynth = document.getElementById('btn-load-synth');
 const btnLoadPrev = document.getElementById('btn-load-prev');
-const btnLoadBack = document.getElementById('btn-load-back');
 const viceLoadSlides = document.getElementById('vice-load-slides');
 const viceLoadPips = document.getElementById('vice-load-pips');
 const loadSceneTag = document.getElementById('load-scene-tag');
-const titleHeroWrap = document.getElementById('title-hero-wrap');
-const titleHeroImg = document.getElementById('title-hero-img');
-const btnHudSynth = document.getElementById('btn-hud-synth');
 const btnBackTitle = document.getElementById('btn-back-title');
 const hud = document.getElementById('hud');
-const zoneLabel = document.getElementById('zone-label');
-const statusChip = document.getElementById('status-chip');
 const streamChip = document.getElementById('stream-chip');
 const scorePill = document.getElementById('score-pill');
-const btnAction = document.getElementById('btn-action');
-const btnSwitchMode = document.getElementById('btn-switch-mode');
 const btnSkin = document.getElementById('btn-skin');
-const btnTour = document.getElementById('btn-tour');
-const btnPhoto = document.getElementById('btn-photo');
-const btnExitPhoto = document.getElementById('btn-exit-photo');
 const btnTime = document.getElementById('btn-time');
-const targetCompass = document.getElementById('target-compass');
-const compassArrow = document.getElementById('compass-arrow');
-const compassText = document.getElementById('compass-text');
-const btnPlaces = document.getElementById('btn-places');
-const btnMute = document.getElementById('btn-mute');
+const btnWeather = document.getElementById('btn-weather');
 const desktopHints = document.getElementById('desktop-hints');
 const toastBanner = document.getElementById('toast-banner');
 const toastTitle = document.getElementById('toast-title');
@@ -63,14 +56,19 @@ const toastSub = document.getElementById('toast-sub');
 const minimapWrap = document.getElementById('minimap-wrap');
 const minimapCanvas = document.getElementById('minimap');
 const minimapCtx = minimapCanvas.getContext('2d');
-const minimapTag = document.getElementById('minimap-tag');
 const placesDrawer = document.getElementById('places-drawer');
 const placesList = document.getElementById('places-list');
 const btnClosePlaces = document.getElementById('btn-close-places');
+const bigmapModal = document.getElementById('bigmap-modal');
+const bigmapCanvas = document.getElementById('bigmap-canvas');
+const bigmapCtx = bigmapCanvas ? bigmapCanvas.getContext('2d') : null;
+const btnBigmapStyle = document.getElementById('btn-bigmap-style');
+const btnCloseBigmap = document.getElementById('btn-close-bigmap');
+const bigmapHint = document.getElementById('bigmap-hint');
 const victoryModal = document.getElementById('victory-modal');
 const victoryScore = document.getElementById('victory-score');
 const btnReplaySanta = document.getElementById('btn-replay-santa');
-const btnVictoryTrex = document.getElementById('btn-victory-trex');
+const btnVictoryMenu = document.getElementById('btn-victory-menu');
 const touchUi = document.getElementById('touch-ui');
 const joyZone = document.getElementById('joy-zone');
 const joyKnob = document.getElementById('joy-knob');
@@ -110,13 +108,15 @@ const TIME_PRESETS = [
     hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
     exposure: 1.02, emissiveBoost: 1.2, stalkBoost: 1.8, windowGlow: 0.22, nightSkyOpacity: 0.0, waterColor: 0x1e2f36,
   },
-  {
-    id: 'vice', label: '🌆 VICE DUSK',
-    sky: 0x3b1852, fog: 0xb85b86, fogDensity: 0.00066,
-    sunColor: 0xff8f6b, sunIntensity: 2.85, sunPos: [-240, 72, 130],
-    hemiSky: 0xf49bc4, hemiGround: 0x2d1a3d, hemiIntensity: 1.08,
-    exposure: 1.18, emissiveBoost: 3.4, stalkBoost: 2.5, windowGlow: 1.95, nightSkyOpacity: 0.45, waterColor: 0x1e1330,
-  },
+];
+
+// Weather Presets (selectable on Main Menu & in-game [B]!)
+const WEATHER_PRESETS = [
+  { id: 'snow',   label: '❄ SNOW',       short: 'Snow',       snow: true,  rain: false, cloudDensity: 0.92, cloudOpacity: 0.78, cloudYOffset: 0,   fogMul: 1.05, sunMul: 0.92, windSpeed: 3.4 },
+  { id: 'clear',  label: '☀ CLEAR',      short: 'Clear',      snow: false, rain: false, cloudDensity: 0.48, cloudOpacity: 0.65, cloudYOffset: 16,  fogMul: 0.72, sunMul: 1.12, windSpeed: 2.2 },
+  { id: 'cloudy', label: '☁ CLOUDY',     short: 'Cloudy',     snow: false, rain: false, cloudDensity: 1.0,  cloudOpacity: 0.88, cloudYOffset: -4,  fogMul: 1.08, sunMul: 0.78, windSpeed: 4.5 },
+  { id: 'rain',   label: '🌧 IRISH RAIN', short: 'Irish Rain', snow: false, rain: true,  cloudDensity: 1.0,  cloudOpacity: 0.92, cloudYOffset: -12, fogMul: 1.45, sunMul: 0.62, windSpeed: 7.2 },
+  { id: 'fog',    label: '🌫 MISTY FOG',  short: 'Misty Fog',  snow: false, rain: false, cloudDensity: 1.0,  cloudOpacity: 0.84, cloudYOffset: -26, fogMul: 2.45, sunMul: 0.72, windSpeed: 1.8 },
 ];
 
 // ---------------------------------------------------------------------------
@@ -192,11 +192,16 @@ const START_ZONES = [
   { id: 'clontarf_castle', label: 'Clontarf Castle' },
 ];
 
-let startZoneIdx = 0;
+let selectedPlayer = 'santa';
+let selectedSpawnLm = null;
+let sfxEnabled = true;
+let weatherIdx = 0;
+let shadowTick = 0;
+let lastLmScan = 0;
+let bigmapRect = null;
 let shuffledScenes = [];
 let viceSlideIdx = 0;
 let viceSlideTimer = null;
-let loadingShowcaseMode = false;
 const previewHash = window.location.hash || '';
 const previewMode =
   previewHash.startsWith('#preview-loading') ? 'loading' :
@@ -298,46 +303,33 @@ function syncSynthButtons() {
   const label = on ? '<span>[M]</span> Synth: On' : '<span>[M]</span> Synth';
   if (btnLoadSynth) { btnLoadSynth.innerHTML = label; btnLoadSynth.classList.toggle('is-on', on); }
   if (btnTitleSynth) { btnTitleSynth.innerHTML = label; btnTitleSynth.classList.toggle('is-on', on); }
-  if (btnHudSynth) {
-    btnHudSynth.classList.toggle('active', on);
-    btnHudSynth.textContent = on ? '♪ ON' : '♪';
+  if (startSfxLabel) {
+    startSfxLabel.textContent = sfxEnabled ? 'On' : 'Off';
+    startSfxLabel.classList.toggle('v-aqua', sfxEnabled);
+    startSfxLabel.classList.toggle('v-peach', !sfxEnabled);
   }
+}
+
+function toggleSfxSetting() {
+  sfxEnabled = !sfxEnabled;
+  audio.setMuted(!sfxEnabled);
+  syncSynthButtons();
+  if (sfxEnabled) audio.playUiTick();
 }
 
 function toggleViceSynthUI() {
+  if (!sfxEnabled) sfxEnabled = true;
   audio.toggleViceSynth();
-  if (btnMute) btnMute.textContent = audio.muted ? '🔇' : '🔊';
   syncSynthButtons();
 }
 
-function setTitleHero(who) {
-  if (!titleHeroImg || !titleHeroWrap) return;
-  if (who === 'trex') {
-    if (!titleHeroImg.src.includes('fg_trex.webp')) titleHeroImg.src = './assets/opening/fg_trex.webp';
-    titleHeroWrap.classList.add('is-trex');
-  } else {
-    if (!titleHeroImg.src.includes('fg_santa.webp')) titleHeroImg.src = './assets/opening/fg_santa.webp';
-    titleHeroWrap.classList.remove('is-trex');
+function setPlayerSelection(who) {
+  selectedPlayer = who === 'trex' ? 'trex' : 'santa';
+  if (startPlayerLabel) {
+    startPlayerLabel.textContent = selectedPlayer === 'trex' ? 'Google T-Rex' : "Santa's Sleigh";
+    startPlayerLabel.classList.toggle('v-aqua', selectedPlayer === 'santa');
+    startPlayerLabel.classList.toggle('v-peach', selectedPlayer === 'trex');
   }
-}
-
-function openLoadingShowcase() {
-  loadingShowcaseMode = true;
-  buildViceLoadingDeck(false);
-  titleScreen.classList.add('hidden');
-  loadingScreen.classList.remove('hidden');
-  if (btnLoadBack) btnLoadBack.classList.remove('hidden');
-  if (loadBar) loadBar.style.width = '100%';
-  if (loadStatus) loadStatus.textContent = '2.5D Vice Showcase — All 8 Dublin Map Scenes';
-  restartViceSlideTimer();
-}
-
-function closeLoadingShowcase() {
-  loadingShowcaseMode = false;
-  stopViceSlideTimer();
-  loadingScreen.classList.add('hidden');
-  if (btnLoadBack) btnLoadBack.classList.add('hidden');
-  titleScreen.classList.remove('hidden');
 }
 
 // Kick off randomized 8-scene 2.5D parallax loading screen IMMEDIATELY on page boot!
@@ -347,13 +339,16 @@ restartViceSlideTimer();
 // ---------------------------------------------------------------------------
 // Three.js Setup
 // ---------------------------------------------------------------------------
+const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
 const scene = new THREE.Scene();
@@ -555,7 +550,10 @@ let treeMgr = null;
 let cityDetails = null;
 let roadDetails = null;
 let waterMgr = null;
+let cloudMgr = null;
 let walkData = null;
+let baseFogDensity = TIME_PRESETS[0].fogDensity;
+const _baseFogColor = new THREE.Color(TIME_PRESETS[0].fog);
 let loadedEmissives = [];
 let facadeEmissives = [];
 let floodlitEmissives = [];
@@ -638,16 +636,33 @@ function isInWater(x, z) {
   return false;
 }
 
+function applyWeatherPreset(idx) {
+  weatherIdx = (idx + WEATHER_PRESETS.length) % WEATHER_PRESETS.length;
+  const w = WEATHER_PRESETS[weatherIdx];
+  const p = TIME_PRESETS[timeIdx];
+  if (btnWeather) btnWeather.textContent = w.label;
+  if (startWeatherLabel) startWeatherLabel.textContent = w.short;
+  baseFogDensity = p.fogDensity * w.fogMul;
+  scene.fog.density = baseFogDensity;
+  sunLight.intensity = p.sunIntensity * w.sunMul;
+  if (santaGame) santaGame.setSnowVisible(w.snow);
+  if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
+  renderer.shadowMap.needsUpdate = true;
+}
+
 function applyTimePreset(idx) {
   timeIdx = (idx + TIME_PRESETS.length) % TIME_PRESETS.length;
   const p = TIME_PRESETS[timeIdx];
+  const w = WEATHER_PRESETS[weatherIdx];
   btnTime.textContent = p.label;
   if (startTimeLabel) startTimeLabel.textContent = p.label.replace(/^[^\w]+/, '').trim();
   scene.background.setHex(p.sky);
-  scene.fog.color.setHex(p.fog);
-  scene.fog.density = p.fogDensity;
+  _baseFogColor.setHex(p.fog);
+  scene.fog.color.copy(_baseFogColor);
+  baseFogDensity = p.fogDensity * w.fogMul;
+  scene.fog.density = baseFogDensity;
   sunLight.color.setHex(p.sunColor);
-  sunLight.intensity = p.sunIntensity;
+  sunLight.intensity = p.sunIntensity * w.sunMul;
   hemiLight.color.setHex(p.hemiSky);
   hemiLight.groundColor.setHex(p.hemiGround);
   hemiLight.intensity = p.hemiIntensity;
@@ -667,9 +682,11 @@ function applyTimePreset(idx) {
   moonMat.opacity = p.nightSkyOpacity;
   moonHaloMat.opacity = p.nightSkyOpacity * 0.9;
   starMat.opacity = p.nightSkyOpacity * 0.92;
-  if (santaGame) santaGame.setSnowVisible(playMode === 'santa' || p.id === 'night');
+  if (santaGame) santaGame.setSnowVisible(w.snow);
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
   if (waterMgr) waterMgr.setTimePreset(p);
+  if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
+  renderer.shadowMap.needsUpdate = true;
 }
 
 function showToast(title, sub) {
@@ -710,26 +727,23 @@ function setPlayMode(nextMode) {
   trex.root.visible = isTrex;
   if (santaGame) {
     santaGame.setVisible(isSanta);
-    santaGame.setSnowVisible(isSanta || TIME_PRESETS[timeIdx].id === 'night');
+    santaGame.setSnowVisible(WEATHER_PRESETS[weatherIdx].snow);
   }
-  btnAction.textContent = isSanta ? '🎁 DROP' : '🦖 ROAR';
   btnTAction.textContent = isSanta ? '🎁' : '🦖';
-  btnSwitchMode.textContent = isSanta ? '🦖 T-REX' : '🎅 SANTA';
   btnSkin.classList.toggle('hidden', !isTrex);
   btnTDown.classList.toggle('hidden', !isSanta);
-  targetCompass.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
     camDist = 28.0; camPitch = 0.26;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Low Skim • Shift Turbo • R Drop (Momentum!) • Drag Orbit • V Giant T-Rex • O Tour • H Photo • T Time';
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • T Sky • B Weather • Click Map to Jump';
     if (santaGame) {
-      scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length} • ${santaGame.score} PTS`;
+      scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length}`;
     }
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • Smash Trees & Cross Bridges • R Roar • G Chrome Dino • V Santa • O Tour • T Time';
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData ? walkData.landmarks.length : 55}`;
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • G Dino • T Sky • B Weather • Click Map to Jump';
+    scorePill.textContent = `🦖 ${visited.size} / ${walkData ? walkData.landmarks.length : 63}`;
     audio.playRoar();
   }
 }
@@ -765,29 +779,40 @@ function markVisited(lm) {
   if (!lm || !lm.discoverable || visited.has(lm.id)) return;
   visited.add(lm.id);
   if (playMode !== 'santa') {
-    scorePill.textContent = `VISITED ${visited.size} / ${walkData.landmarks.length}`;
-    showToast(`DISCOVERED: ${lm.title.toUpperCase()}`, lm.subtitle);
+    scorePill.textContent = `🦖 ${visited.size} / ${walkData.landmarks.length}`;
   }
   renderPlacesList();
 }
 
-function teleportTo(lm) {
+function teleportToCoords(wx, wz, label = null) {
+  if (!walkData) return;
+  const b = walkData.bounds;
+  const x = THREE.MathUtils.clamp(wx, b.x_min + 2, b.x_max - 2);
+  const z = THREE.MathUtils.clamp(wz, b.z_min + 2, b.z_max - 2);
   if (streaming) {
-    const urgent = streaming.prioritizePos(lm.pos[0], lm.pos[2]);
-    if (urgent && state === 'playing') showToast('STREAMING DISTRICT…', `Prioritizing ${urgent.name}`);
+    const urgent = streaming.prioritizePos(x, z);
+    if (urgent && state === 'playing') showToast('STREAMING DISTRICT…', urgent.name);
   }
   if (playMode === 'santa') {
-    const targetAlt = (lm.id === 'spire_gpo' || lm.id === 'poolbeg_chimneys') ? 68.0 : 40.0;
-    santaPos.set(lm.pos[0], targetAlt, lm.pos[2] + 22.0);
-    santaYaw = lm.yaw; camYaw = lm.yaw;
+    const baseY = physics ? physics.getLandingSurfaceY(x, z, 2.2, 60.0) : (walkData.ground_y || 4.68);
+    santaPos.set(x, Math.max(42.0, baseY + 26.0), z + 18.0);
+    santaVel.set(0, 0, 0);
     audio.playJingleBell();
   } else {
-    const sy = physics ? physics.getSurfaceY(lm.pos[0], lm.pos[2], true) : walkData.ground_y + 0.14;
-    rexPos.set(lm.pos[0], sy, lm.pos[2]);
+    const sy = physics ? physics.getSurfaceY(x, z, true) : (walkData.ground_y || 4.68) + 0.14;
+    rexPos.set(x, sy, z);
     if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
-    rexYaw = lm.yaw; camYaw = lm.yaw; rexVelY = 0; grounded = true;
+    rexVelY = 0; grounded = true;
   }
-  zoneLabel.textContent = lm.title.toUpperCase();
+  renderer.shadowMap.needsUpdate = true;
+  if (label && state === 'playing') showToast('JUMPED!', label);
+}
+
+function teleportTo(lm) {
+  if (!lm) return;
+  teleportToCoords(lm.pos[0], lm.pos[2], null);
+  if (playMode === 'santa') { santaYaw = lm.yaw || 0; camYaw = lm.yaw || 0; }
+  else { rexYaw = lm.yaw || 0; camYaw = lm.yaw || 0; }
   markVisited(lm);
   placesDrawer.classList.add('hidden');
 }
@@ -798,23 +823,30 @@ function renderPlacesList() {
   for (const lm of walkData.landmarks) {
     const btn = document.createElement('button');
     btn.className = 'place-item';
-    const isVis = visited.has(lm.id);
+    const isSel = selectedSpawnLm && selectedSpawnLm.id === lm.id;
     btn.innerHTML = `
       <div><div class="place-name">${lm.title}</div><div class="place-sub">${lm.subtitle}</div></div>
-      <span class="place-badge ${isVis ? 'visited' : ''}">${isVis ? '✓ VISITED' : 'GO'}</span>
+      <span class="place-badge ${isSel ? 'visited' : ''}">${isSel ? 'SELECTED' : 'PICK'}</span>
     `;
-    btn.addEventListener('click', () => teleportTo(lm));
+    btn.addEventListener('click', () => {
+      selectedSpawnLm = lm;
+      if (startPlaceLabel) startPlaceLabel.textContent = lm.title;
+      audio.playUiTick();
+      placesDrawer.classList.add('hidden');
+      renderPlacesList();
+      if (state === 'playing') teleportTo(lm);
+    });
     placesList.appendChild(btn);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Minimap (Delivery Beacons, Sleigh/T-Rex, NPCs, Buses, DART!)
+// Minimap (10 Hz, off-screen culled) + Full-Size Interactive Click-to-Jump Map
 // ---------------------------------------------------------------------------
 function drawMinimap() {
   if (!walkData) return;
   const nowTs = performance.now();
-  if (nowTs - lastMinimapTs < 66) return; // Smooth 15 Hz minimap redraw (saves CPU every frame!)
+  if (nowTs - lastMinimapTs < 100) return; // Smooth 10 Hz minimap redraw
   lastMinimapTs = nowTs;
   const ctx = minimapCtx, w = minimapCanvas.width, h = minimapCanvas.height;
   ctx.clearRect(0, 0, w, h);
@@ -824,7 +856,6 @@ function drawMinimap() {
   const pos = playMode === 'santa' ? santaPos : rexPos;
   const yaw = playMode === 'santa' ? santaYaw : rexYaw;
 
-  // True 1:1 scale GTA-style player-centered radar window (2.2km x 2.2km across the 8.2km Dublin Bay map!)
   const spanM = Math.min(2200.0, worldH);
   const vx0 = THREE.MathUtils.clamp(pos.x - spanM * 0.5, b.x_min, Math.max(b.x_min, b.x_max - spanM));
   const vz0 = THREE.MathUtils.clamp(pos.z - spanM * 0.5, b.z_min, Math.max(b.z_min, b.z_max - spanM));
@@ -845,77 +876,53 @@ function drawMinimap() {
   if (crowd) {
     for (const n of crowd.npcs) {
       const [nx, ny] = toPx(n.group.position.x, n.group.position.z);
+      if (nx < 0 || nx > w || ny < 0 || ny > h) continue;
       ctx.fillStyle = (playMode === 'trex' && n.panicTimer > 0) ? '#ff4444' : 'rgba(255,255,255,0.7)';
       ctx.fillRect(nx - 1, ny - 1, 2, 2);
     }
-    if (crowd.dart) {
-      const [dx, dy] = toPx(crowd.dart.position.x, crowd.dart.position.z);
-      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx, dy, 3.8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (crowd.dart2) {
-      const [dx2, dy2] = toPx(crowd.dart2.position.x, crowd.dart2.position.z);
-      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx2, dy2, 3.8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (crowd.dart3) {
-      const [dx3, dy3] = toPx(crowd.dart3.position.x, crowd.dart3.position.z);
-      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx3, dy3, 3.8, 0, Math.PI * 2); ctx.fill();
+    for (const tr of [crowd.dart, crowd.dart2, crowd.dart3]) {
+      if (!tr) continue;
+      const [dx, dy] = toPx(tr.position.x, tr.position.z);
+      if (dx < -4 || dx > w + 4 || dy < -4 || dy > h + 4) continue;
+      ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(dx, dy, 3.6, 0, Math.PI * 2); ctx.fill();
     }
     for (const sb of (crowd.bayBoats || [])) {
       const [sx, sy] = toPx(sb.mesh.position.x, sb.mesh.position.z);
+      if (sx < -4 || sx > w + 4 || sy < -4 || sy > h + 4) continue;
       ctx.fillStyle = '#7dd3fc'; ctx.beginPath(); ctx.arc(sx, sy, 2.8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (crowd.luas) {
-      const [lx, ly] = toPx(crowd.luas.position.x, crowd.luas.position.z);
-      ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(lx, ly, 3.8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (crowd.luas2) {
-      const [l2x, l2y] = toPx(crowd.luas2.position.x, crowd.luas2.position.z);
-      ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(l2x, l2y, 3.8, 0, Math.PI * 2); ctx.fill();
     }
     if (crowd.liffeyBoat) {
       const [bx, by] = toPx(crowd.liffeyBoat.position.x, crowd.liffeyBoat.position.z);
-      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(bx, by, 3.4, 0, Math.PI * 2); ctx.fill();
+      if (bx >= -4 && bx <= w + 4 && by >= -4 && by <= h + 4) {
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(bx, by, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
     }
     for (const car of (crowd.cars || [])) {
       const [cx, cy] = toPx(car.mesh.position.x, car.mesh.position.z);
+      if (cx < 0 || cx > w || cy < 0 || cy > h) continue;
       ctx.fillStyle = car.isTaxi ? '#fde047' : 'rgba(251, 146, 60, 0.85)';
       ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
     }
-    for (const cyc of (crowd.cyclists || [])) {
-      const [cx, cy] = toPx(cyc.pos.x, cyc.pos.z);
-      ctx.fillStyle = cyc.typeIdx === 1 ? '#2dd4bf' : (cyc.typeIdx === 0 ? '#38bdf8' : '#a3e635');
-      ctx.fillRect(cx - 1.0, cy - 1.0, 2.0, 2.0);
-    }
-    for (const hc of (crowd.carriages || [])) {
-      const [hx, hy] = toPx(hc.mesh.position.x, hc.mesh.position.z);
-      ctx.fillStyle = '#fbbf24';
-      ctx.beginPath(); ctx.moveTo(hx, hy - 4.2); ctx.lineTo(hx + 3.6, hy); ctx.lineTo(hx, hy + 4.2); ctx.lineTo(hx - 3.6, hy); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.stroke();
-    }
-    if (crowd.luas3) {
-      const [l3x, l3y] = toPx(crowd.luas3.position.x, crowd.luas3.position.z);
-      ctx.fillStyle = '#8b5cf6'; ctx.beginPath(); ctx.arc(l3x, l3y, 3.8, 0, Math.PI * 2); ctx.fill();
-    }
     for (const bus of crowd.buses) {
       const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
+      if (bx < 0 || bx > w || by < 0 || by > h) continue;
       ctx.fillStyle = bus.isGreen ? '#22c55e' : '#facc15';
-      ctx.fillRect(bx - 2.3, by - 2.3, 4.6, 4.6);
+      ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
     }
   }
 
-  // Delivery targets in Santa Mode!
   if (playMode === 'santa' && santaGame) {
     for (const t of santaGame.targets) {
       const [tx, ty] = toPx(t.pos[0], t.pos[2]);
+      if (tx < -5 || tx > w + 5 || ty < -5 || ty > h + 5) continue;
       ctx.beginPath();
-      ctx.arc(tx, ty, t.is_landmark ? 4.4 : 3.0, 0, Math.PI * 2);
+      ctx.arc(tx, ty, t.is_landmark ? 4.2 : 2.8, 0, Math.PI * 2);
       ctx.fillStyle = t.delivered ? '#22c55e' : (t.is_landmark ? '#facc15' : '#ef4444');
       ctx.fill();
       if (!t.delivered) { ctx.lineWidth = 1; ctx.strokeStyle = '#fff'; ctx.stroke(); }
     }
   }
 
-  // Player icon + cone
   const [px, py] = toPx(pos.x, pos.z);
   const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
   ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 18, ang - 0.55, ang + 0.55); ctx.closePath();
@@ -925,36 +932,178 @@ function drawMinimap() {
   ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
 }
 
+const BIGMAP_FEATURED_IDS = new Set([
+  'barrow_skybridge', 'bolands_mills', 'grand_canal_square', 'temple_bar_pub',
+  'spire_gpo', 'grafton_street', 'st_stephens_green', 'merrion_square',
+  'aviva_stadium', 'crokepark', 'croke_park_stadium', 'clontarf_castle',
+  'poolbeg_lighthouse', 'poolbeg_chimneys', 'portobello_harbour', 'pearse_station',
+  '3arena', 'custom_house', 'wooden_bridge_bull',
+]);
+
+function openBigMap() {
+  if (!bigmapModal || !walkData) return;
+  audio.playUiTick();
+  bigmapModal.classList.remove('hidden');
+  if (btnBigmapStyle) btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
+  requestAnimationFrame(() => drawBigMap(null));
+}
+
+function closeBigMap() {
+  if (!bigmapModal) return;
+  bigmapModal.classList.add('hidden');
+}
+
+function getBigMapCoords(clientX, clientY) {
+  if (!bigmapCanvas || !bigmapRect || !walkData) return null;
+  const rect = bigmapCanvas.getBoundingClientRect();
+  const px = clientX - rect.left;
+  const py = clientY - rect.top;
+  const b = walkData.bounds;
+  const worldW = Math.max(1, b.x_max - b.x_min);
+  const worldH = Math.max(1, b.z_max - b.z_min);
+  const fx = (px - bigmapRect.ox) / bigmapRect.rw;
+  const fy = (py - bigmapRect.oy) / bigmapRect.rh;
+  if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+  return { px, py, wx: b.x_min + fx * worldW, wz: b.z_min + fy * worldH };
+}
+
+function findNearestBigMapLandmark(px, py, maxPx = 18) {
+  if (!bigmapRect || !walkData) return null;
+  const b = walkData.bounds;
+  const worldW = Math.max(1, b.x_max - b.x_min);
+  const worldH = Math.max(1, b.z_max - b.z_min);
+  let best = null, bestD = maxPx;
+  for (const lm of walkData.landmarks) {
+    const lx = bigmapRect.ox + ((lm.pos[0] - b.x_min) / worldW) * bigmapRect.rw;
+    const ly = bigmapRect.oy + ((lm.pos[2] - b.z_min) / worldH) * bigmapRect.rh;
+    const d = Math.hypot(lx - px, ly - py);
+    if (d < bestD) { bestD = d; best = lm; }
+  }
+  return best;
+}
+
+function drawBigMap(hoverPx = null) {
+  if (!bigmapCanvas || !bigmapCtx || !walkData) return;
+  const wrap = bigmapCanvas.parentElement;
+  const cw = Math.max(100, wrap.clientWidth);
+  const ch = Math.max(100, wrap.clientHeight);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (bigmapCanvas.width !== Math.round(cw * dpr) || bigmapCanvas.height !== Math.round(ch * dpr)) {
+    bigmapCanvas.width = Math.round(cw * dpr);
+    bigmapCanvas.height = Math.round(ch * dpr);
+  }
+  const ctx = bigmapCtx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0c1420';
+  ctx.fillRect(0, 0, cw, ch);
+
+  const b = walkData.bounds;
+  const worldW = Math.max(1, b.x_max - b.x_min);
+  const worldH = Math.max(1, b.z_max - b.z_min);
+  const scale = Math.min(cw / worldW, ch / worldH);
+  const rw = worldW * scale, rh = worldH * scale;
+  const ox = (cw - rw) * 0.5, oy = (ch - rh) * 0.5;
+  bigmapRect = { ox, oy, rw, rh };
+
+  const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
+  if (img && img.complete && img.naturalWidth > 0) {
+    ctx.drawImage(img, ox, oy, rw, rh);
+  }
+  const toPx = (wx, wz) => [ox + ((wx - b.x_min) / worldW) * rw, oy + ((wz - b.z_min) / worldH) * rh];
+
+  // Delivery beacons in Santa mode
+  if (playMode === 'santa' && santaGame) {
+    for (const t of santaGame.targets) {
+      const [tx, ty] = toPx(t.pos[0], t.pos[2]);
+      ctx.beginPath();
+      ctx.arc(tx, ty, t.is_landmark ? 4.2 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = t.delivered ? '#22c55e' : (t.is_landmark ? '#facc15' : '#ef4444');
+      ctx.fill();
+    }
+  }
+
+  // Key landmark pins + crisp labels
+  ctx.font = 'bold 11px Outfit, sans-serif';
+  ctx.textBaseline = 'middle';
+  for (const lm of walkData.landmarks) {
+    const featured = BIGMAP_FEATURED_IDS.has(lm.id);
+    if (!featured && !lm.discoverable) continue;
+    const [lx, ly] = toPx(lm.pos[0], lm.pos[2]);
+    ctx.beginPath();
+    ctx.arc(lx, ly, featured ? 4.5 : 2.4, 0, Math.PI * 2);
+    ctx.fillStyle = featured ? '#00f5d4' : 'rgba(255,255,255,0.55)';
+    ctx.fill();
+    if (featured) {
+      ctx.lineWidth = 1.2; ctx.strokeStyle = '#12061e'; ctx.stroke();
+      const short = lm.title.split('&')[0].split('(')[0].trim();
+      const tw = ctx.measureText(short).width;
+      ctx.fillStyle = 'rgba(12, 6, 22, 0.78)';
+      ctx.fillRect(lx + 6, ly - 8, tw + 8, 16);
+      ctx.fillStyle = '#fff8fc';
+      ctx.fillText(short, lx + 10, ly);
+    }
+  }
+
+  // Player live dot + heading cone
+  const pos = playMode === 'santa' ? santaPos : rexPos;
+  const yaw = playMode === 'santa' ? santaYaw : rexYaw;
+  const [px, py] = toPx(pos.x, pos.z);
+  const ang = Math.atan2(-Math.cos(yaw), -Math.sin(yaw));
+  ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 20, ang - 0.55, ang + 0.55); ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 79, 163, 0.42)'; ctx.fill();
+  ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#ff4fa3'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+
+  // Hover crosshair
+  if (hoverPx) {
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.85)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(hoverPx.px - 12, hoverPx.py); ctx.lineTo(hoverPx.px + 12, hoverPx.py); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(hoverPx.px, hoverPx.py - 12); ctx.lineTo(hoverPx.px, hoverPx.py + 12); ctx.stroke();
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Input Handlers
 // ---------------------------------------------------------------------------
 window.addEventListener('keydown', (e) => {
   const code = e.code; keys[code] = true;
-  if (code === 'KeyM') { toggleViceSynthUI(); return; }
+  if (code === 'KeyM' && state !== 'playing') { toggleViceSynthUI(); return; }
 
-  // Loading screen / 2.5D showcase navigation
+  // Loading screen slide navigation
   if (!loadingScreen.classList.contains('hidden')) {
     if (code === 'ArrowRight') { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); }
     else if (code === 'ArrowLeft') { audio.playUiTick(); showViceSlide(viceSlideIdx - 1); restartViceSlideTimer(); }
-    else if (code === 'Escape' && loadingShowcaseMode) closeLoadingShowcase();
     return;
   }
 
   if (state === 'title') {
+    if (!placesDrawer.classList.contains('hidden')) {
+      if (code === 'Escape') placesDrawer.classList.add('hidden');
+      return;
+    }
     const menuItems = [...titleScreen.querySelectorAll('.vice-item')];
     const curIdx = Math.max(0, menuItems.findIndex((el) => el.classList.contains('is-selected')));
     if (code === 'ArrowDown' || code === 'KeyS') {
       e.preventDefault();
       const next = (curIdx + 1) % menuItems.length;
       menuItems.forEach((el, i) => el.classList.toggle('is-selected', i === next));
-      if (menuItems[next].dataset.hero) setTitleHero(menuItems[next].dataset.hero);
       audio.playUiTick();
     } else if (code === 'ArrowUp' || code === 'KeyW') {
       e.preventDefault();
       const prev = (curIdx - 1 + menuItems.length) % menuItems.length;
       menuItems.forEach((el, i) => el.classList.toggle('is-selected', i === prev));
-      if (menuItems[prev].dataset.hero) setTitleHero(menuItems[prev].dataset.hero);
       audio.playUiTick();
+    } else if (code === 'ArrowRight' || code === 'ArrowLeft') {
+      e.preventDefault();
+      const dir = code === 'ArrowRight' ? 1 : -1;
+      const curId = menuItems[curIdx].id;
+      if (curId === 'btn-start-player') { setPlayerSelection(selectedPlayer === 'santa' ? 'trex' : 'santa'); audio.playUiTick(); }
+      else if (curId === 'btn-start-time') { applyTimePreset(timeIdx + dir); audio.playUiTick(); }
+      else if (curId === 'btn-start-weather') { applyWeatherPreset(weatherIdx + dir); audio.playUiTick(); }
+      else if (curId === 'btn-start-sfx') { toggleSfxSetting(); }
+      else { showViceSlide(viceSlideIdx + dir); restartViceSlideTimer(); audio.playUiTick(); }
     } else if (code === 'Space' || code === 'Enter') {
       e.preventDefault();
       menuItems[curIdx].click();
@@ -968,21 +1117,13 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (playMode === 'trex') doJump();
   }
-  else if (code === 'KeyV') cyclePlayMode();
   else if (code === 'KeyG' && playMode === 'trex') {
     const sk = trex.toggleSkin();
     btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
   }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
-  else if (code === 'KeyO') toggleTour();
-  else if (code === 'KeyH') togglePhotoMode();
-  else if (code === 'KeyF') {
-    if (playMode === 'santa') doPrimaryAction();
-    else placesDrawer.classList.toggle('hidden');
-  }
-  else if (code === 'KeyP') placesDrawer.classList.toggle('hidden');
-  else if (code === 'KeyN') toggleMute();
-  else if (code === 'Escape') placesDrawer.classList.add('hidden');
+  else if (code === 'KeyB') applyWeatherPreset(weatherIdx + 1);
+  else if (code === 'Escape') { closeBigMap(); placesDrawer.classList.add('hidden'); }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -1035,122 +1176,31 @@ btnTUp.addEventListener('touchend', () => { touchUp = false; });
 btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown = true; });
 btnTDown.addEventListener('touchend', () => { touchDown = false; });
 
-function toggleMute() {
-  audio.setMuted(!audio.muted);
-  btnMute.textContent = audio.muted ? '🔇' : '🔊';
-  syncSynthButtons();
+function returnToMainMenu() {
+  audio.playUiTick();
+  closeBigMap();
+  hud.classList.add('hidden');
+  placesDrawer.classList.add('hidden');
+  victoryModal.classList.add('hidden');
+  if (cloudVeil) cloudVeil.style.opacity = '0';
+  if (viceBgDeck) viceBgDeck.classList.remove('hidden');
+  if (viceLoadPips) viceLoadPips.classList.add('on-title');
+  restartViceSlideTimer();
+  titleScreen.classList.remove('hidden');
+  state = 'title';
 }
 
-function toggleTour(forceVal = null) {
-  tourActive = forceVal !== null ? forceVal : !tourActive;
-  btnTour.classList.toggle('active', tourActive);
-  btnTour.textContent = tourActive ? '⏹ STOP' : '🎬 TOUR';
-  if (tourActive) showToast('CINEMATIC DUBLIN TOUR', 'Press O or any movement key to take back control');
-}
-
-function togglePhotoMode(forceVal = null) {
-  photoMode = forceVal !== null ? forceVal : !photoMode;
-  hud.classList.toggle('hidden', photoMode);
-  btnExitPhoto.classList.toggle('hidden', !photoMode);
-}
-
-const TOUR_WAYPOINTS = [
-  { pos: [-825, 84, -2445], look: [-1000, 18, -2270] }, // Croke Park 82,300-Seat GAA Stadium & Hill 16 Scoreboard!
-  { pos: [-932, 16, -1288], look: [-868, 18, -1244] },  // Dublin Connolly Station (1844) Italianate Campanile & Clock!
-  { pos: [625, 56, -2165], look: [355, 14, -2445] },    // Fairview Park, Coastal DART Viaduct & Marino Crescent!
-  { pos: [1968, 18, -2678], look: [1955, 16, -2742] },  // Clontarf Castle (1172) Ivy-Draped Norman Keep & Flagpoles!
-  { pos: [1935, 28, -2135], look: [2068, 8, -2180] },   // Clontarf Promenade, Turquoise Shelter & Clontarf Baths Pool!
-  { pos: [3520, 32, -2325], look: [3765, 8, -2135] },   // 1819 Wooden Bridge (Bull Island) & Dollymount Strand!
-  { pos: [5735, 29, -138], look: [5635, 16, -212] },    // Poolbeg Lighthouse (1820) & Great South Wall in Dublin Bay!
-  { pos: [2520, 56, -420], look: [3115, 84, -4] },      // Iconic Twin 207.8m Poolbeg Chimneys & Dublin Port Cruise Ferry!
-  { pos: [345, 58, 415], look: [529, 20, 569] },        // Aviva Stadium Translucent Wave Bowl & Illuminated Rugby Pitch!
-  { pos: [745, 34, -565], look: [545, 24, -775] },      // 3Arena, Exo Building (73m), Capital Dock (79m) & East-Link Bridge!
-  { pos: [-622, 10, 296], look: [-497, 20, 380] },      // Upper Mount St Georgian Vista to St Stephen's 'Pepper Canister' Church!
-  { pos: [-912, 14, -48], look: [-1118, 21, 106] },     // Merrion Square Park, Oscar Wilde Monument & Government Buildings Clock Dome!
-  { pos: [-1125, 7.5, 241], look: [-1106, 9.5, 241] },  // Lower Baggot Street Walk & Doheny & Nesbitt (1867)!
-  { pos: [-1918, 9, 1148], look: [-1888, 13, 1096] },   // Portobello House (1807), Copper Cupola, Lock 6 & Chained Bollards!
-  { pos: [-1926, 7.2, 708], look: [-1906, 8.5, 752] },  // Eye-Level Camden Street Walk & The Bleeding Horse (1649)!
-  { pos: [-1655, 14, 618], look: [-1605, 10, 545] },    // Iveagh Gardens Twin Angel Fountains & National Concert Hall!
-  { pos: [-1631, 10, -4], look: [-1605, 13, -145] },    // Grafton Street 'NOLLAIG SHONA DUIT' Lights & Bewley's!
-  { pos: [-1624, 14, 44], look: [-1660, 18, 24] },      // St Stephen's Green Shopping Centre Conservatory & Fusiliers' Arch!
-  { pos: [-1462, 22, 218], look: [-1322, 18, 146] },    // St Stephen's Green Lake, Formal Garden & The Shelbourne Hotel!
-  { pos: [-1736, 15, -682], look: [-1792, 11, -682] },  // Ha'penny Bridge Pure-White Arch & Reflections!
-  { pos: [-1564, 22, -978], look: [-1606, 26, -1034] }, // GPO 6-Column Ionic Portico, Irish Tricolour & 120m Spire!
-  { pos: [-1882, 10, -589], look: [-1856, 10, -590] },  // The Temple Bar Pub Backlit Crimson Corner & Cobblestones!
-  { pos: [-1128, 22, -792], look: [-1129, 24, -928] },  // The Custom House Neoclassical Palace & Copper Dome!
-  { pos: [-1336, 28, -818], look: [-1232, 26, -886] },  // Liberty Hall Zigzag Crown, Butt Bridge & Loopline DART!
-  { pos: [-846, 20, -762], look: [-776, 14, -882] },    // Seán O'Casey Swing Bridge & CHQ 4-Gable Glass Front!
-  { pos: [-475, 22, -742], look: [-295, 24, -788] },    // Samuel Beckett Harp Bridge & Convention Centre Dublin!
-  { pos: [-518, 22, -748], look: [-565, 16, -818] },    // Jeanie Johnston Famine Tall Ship!
-  { pos: [-116, 18, -208], look: [-46, 26, -154] },     // Bolands 1 & 2 Twin Bridges
-  { pos: [-18, 42, 130], look: [-21, 14, 48] },         // Barrow St Skybridge & Google Docks
-  { pos: [-102, 48, -338], look: [-202, 16, -446] },    // Grand Canal Square, Bord Gáis Theatre & Marker Hotel
-];
-
-function updateTour(dt) {
-  tourTime += dt * 0.14;
-  const n = TOUR_WAYPOINTS.length;
-  const f = (tourTime % n);
-  const i0 = Math.floor(f);
-  const i1 = (i0 + 1) % n;
-  const t = f - i0;
-  const sm = t * t * (3 - 2 * t);
-  const p0 = TOUR_WAYPOINTS[i0], p1 = TOUR_WAYPOINTS[i1];
-  _tourCp.set(
-    THREE.MathUtils.lerp(p0.pos[0], p1.pos[0], sm),
-    THREE.MathUtils.lerp(p0.pos[1], p1.pos[1], sm),
-    THREE.MathUtils.lerp(p0.pos[2], p1.pos[2], sm)
-  );
-  _tourLp.set(
-    THREE.MathUtils.lerp(p0.look[0], p1.look[0], sm),
-    THREE.MathUtils.lerp(p0.look[1], p1.look[1], sm),
-    THREE.MathUtils.lerp(p0.look[2], p1.look[2], sm)
-  );
-  camera.position.lerp(_tourCp, Math.min(1, dt * 3.0));
-  camera.lookAt(_tourLp);
-  if (streaming) {
-    streaming.prioritizePos(_tourLp.x, _tourLp.z);
-    _tmpVel.set(p1.look[0] - p0.look[0], 0, p1.look[2] - p0.look[2]).normalize().multiplyScalar(32.0);
-    streaming.update(dt, _tourLp, _tmpVel, 38.0, camera.position.y, renderer);
-  }
-  skyDome.position.copy(camera.position);
-  updateShadowFollow(_tourLp.x, _tourLp.z);
-  localCityLight.position.set(_tourLp.x, 14, _tourLp.z);
-  if (santaGame) santaGame.updateSnow(dt, camera.position);
-  if (crowd) crowd.update(dt, _tourLp, false, playMode === 'santa');
-  if (cityDetails) cityDetails.update(dt, _tourLp);
-  if (waterMgr) waterMgr.update(dt, clock.elapsedTime, _tourLp, crowd);
-}
-
-function updateCompass() {
-  if (playMode !== 'santa' || !santaGame) return;
-  let best = null, bestD = Infinity;
-  for (const t of santaGame.targets) {
-    if (t.delivered) continue;
-    const d = Math.hypot(t.pos[0] - santaPos.x, t.pos[2] - santaPos.z);
-    if (d < bestD) { bestD = d; best = t; }
-  }
-  if (!best) {
-    compassArrow.textContent = '★';
-    compassArrow.style.transform = 'rotate(0deg)';
-    compassText.textContent = 'ALL DELIVERED! 🎉';
-    return;
-  }
-  const worldBearing = Math.atan2(-(best.pos[0] - santaPos.x), -(best.pos[2] - santaPos.z));
-  const relDeg = ((camYaw - worldBearing) * 180) / Math.PI;
-  compassArrow.textContent = '▲';
-  compassArrow.style.transform = `rotate(${relDeg.toFixed(1)}deg)`;
-  const shortName = best.label.length > 22 ? best.label.slice(0, 21) + '…' : best.label;
-  compassText.textContent = `${shortName} • ${Math.round(bestD)}m`;
-}
-
-btnPlaySanta.addEventListener('click', () => { audio.playUiConfirm(); startGame('santa'); });
-btnPlayTrex.addEventListener('click', () => { audio.playUiConfirm(); startGame('trex'); });
-if (btnStartZone) {
-  btnStartZone.addEventListener('click', () => {
-    startZoneIdx = (startZoneIdx + 1) % START_ZONES.length;
-    if (startZoneLabel) startZoneLabel.textContent = START_ZONES[startZoneIdx].label;
+if (btnPlay) btnPlay.addEventListener('click', () => { audio.playUiConfirm(); startGame(selectedPlayer); });
+if (btnStartPlayer) {
+  btnStartPlayer.addEventListener('click', () => {
+    setPlayerSelection(selectedPlayer === 'santa' ? 'trex' : 'santa');
     audio.playUiTick();
+  });
+}
+if (btnStartPlaces) {
+  btnStartPlaces.addEventListener('click', () => {
+    audio.playUiTick();
+    placesDrawer.classList.remove('hidden');
   });
 }
 if (btnStartTime) {
@@ -1159,73 +1209,81 @@ if (btnStartTime) {
     audio.playUiTick();
   });
 }
-if (btnPreviewLoading) btnPreviewLoading.addEventListener('click', () => { audio.playUiConfirm(); openLoadingShowcase(); });
-if (btnTitleEnter) {
-  btnTitleEnter.addEventListener('click', () => {
-    const active = titleScreen.querySelector('.vice-item.is-selected');
-    if (active) active.click();
-    else startGame('santa');
+if (btnStartWeather) {
+  btnStartWeather.addEventListener('click', () => {
+    applyWeatherPreset(weatherIdx + 1);
+    audio.playUiTick();
   });
 }
+if (btnStartSfx) btnStartSfx.addEventListener('click', toggleSfxSetting);
+if (btnTitleEnter) btnTitleEnter.addEventListener('click', () => startGame(selectedPlayer));
+if (btnTitleScene) btnTitleScene.addEventListener('click', () => { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); });
 if (btnLoadSynth) btnLoadSynth.addEventListener('click', toggleViceSynthUI);
 if (btnTitleSynth) btnTitleSynth.addEventListener('click', toggleViceSynthUI);
-if (btnHudSynth) btnHudSynth.addEventListener('click', toggleViceSynthUI);
 if (btnLoadPrev) btnLoadPrev.addEventListener('click', () => { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); });
-if (btnLoadBack) btnLoadBack.addEventListener('click', closeLoadingShowcase);
-if (btnBackTitle) {
-  btnBackTitle.addEventListener('click', () => {
-    audio.playUiTick();
-    toggleTour(false);
-    hud.classList.add('hidden');
-    placesDrawer.classList.add('hidden');
-    victoryModal.classList.add('hidden');
-    titleScreen.classList.remove('hidden');
-    state = 'title';
-  });
-}
-// Title screen hover highlight & live Santa <-> T-Rex hero cutout swap
+if (btnBackTitle) btnBackTitle.addEventListener('click', returnToMainMenu);
+if (btnVictoryMenu) btnVictoryMenu.addEventListener('click', returnToMainMenu);
+
 titleScreen.querySelectorAll('.vice-item').forEach((item) => {
   item.addEventListener('mouseenter', () => {
     titleScreen.querySelectorAll('.vice-item').forEach((el) => el.classList.remove('is-selected'));
     item.classList.add('is-selected');
-    if (item.dataset.hero) setTitleHero(item.dataset.hero);
     audio.playUiTick();
   });
 });
 
-btnAction.addEventListener('click', doPrimaryAction);
-btnSwitchMode.addEventListener('click', cyclePlayMode);
 btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
-btnTour.addEventListener('click', () => toggleTour());
-btnPhoto.addEventListener('click', () => togglePhotoMode(true));
-btnExitPhoto.addEventListener('click', () => togglePhotoMode(false));
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
-btnPlaces.addEventListener('click', () => placesDrawer.classList.toggle('hidden'));
+if (btnWeather) btnWeather.addEventListener('click', () => applyWeatherPreset(weatherIdx + 1));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
-btnMute.addEventListener('click', toggleMute);
-btnReplaySanta.addEventListener('click', () => { santaGame.reset(); victoryModal.classList.add('hidden'); scorePill.textContent = `🎁 0 / ${santaGame.targets.length} • 0 PTS`; audio.playJingleBell(); });
-btnVictoryTrex.addEventListener('click', () => setPlayMode('trex'));
-minimapWrap.addEventListener('click', () => { minimapMode = minimapMode === 'sat' ? 'osm' : 'sat'; minimapTag.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP'; });
-window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+btnReplaySanta.addEventListener('click', () => { santaGame.reset(); victoryModal.classList.add('hidden'); scorePill.textContent = `🎁 0 / ${santaGame.targets.length}`; audio.playJingleBell(); });
+minimapWrap.addEventListener('click', openBigMap);
+if (btnCloseBigmap) btnCloseBigmap.addEventListener('click', closeBigMap);
+if (btnBigmapStyle) {
+  btnBigmapStyle.addEventListener('click', () => {
+    minimapMode = minimapMode === 'sat' ? 'osm' : 'sat';
+    btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
+    drawBigMap(null);
+  });
+}
+if (bigmapModal) {
+  bigmapModal.addEventListener('click', (e) => { if (e.target === bigmapModal) closeBigMap(); });
+}
+if (bigmapCanvas) {
+  bigmapCanvas.addEventListener('mousemove', (e) => {
+    const c = getBigMapCoords(e.clientX, e.clientY);
+    if (!c) return;
+    const lm = findNearestBigMapLandmark(c.px, c.py, 18);
+    if (bigmapHint) bigmapHint.textContent = lm ? `Click to jump to: ${lm.title}` : 'Click or tap anywhere on Dublin to jump straight there!';
+    drawBigMap(c);
+  });
+  bigmapCanvas.addEventListener('click', (e) => {
+    const c = getBigMapCoords(e.clientX, e.clientY);
+    if (!c) return;
+    const lm = findNearestBigMapLandmark(c.px, c.py, 18);
+    if (lm) { teleportTo(lm); closeBigMap(); }
+    else { teleportToCoords(c.wx, c.wz, 'Selected Map Location'); closeBigMap(); }
+  });
+}
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (bigmapModal && !bigmapModal.classList.contains('hidden')) drawBigMap(null);
+});
 
 function startGame(chosenMode = 'santa') {
   audio.unlock();
   stopViceSlideTimer();
   state = 'playing';
+  if (viceBgDeck) viceBgDeck.classList.add('hidden');
   titleScreen.classList.add('hidden');
+  placesDrawer.classList.add('hidden');
   hud.classList.remove('hidden');
-  if (window.matchMedia('(pointer: coarse)').matches) touchUi.classList.remove('hidden');
+  if (isTouchDevice) touchUi.classList.remove('hidden');
   setPlayMode(chosenMode);
-  const chosenZone = START_ZONES[startZoneIdx];
-  if (chosenZone && chosenZone.id !== 'barrow_skybridge' && walkData) {
-    const lm = walkData.landmarks.find((l) => l.id === chosenZone.id);
-    if (lm) teleportTo(lm);
-  }
-  if (chosenMode === 'santa') {
-    showToast('HO HO HO! FLY OVER DUBLIN BAY!', 'Deliver presents from Temple Bar & Google HQ all the way out to Poolbeg Lighthouse!');
-  } else {
-    showToast('ROOOOAAR!', 'Stomp Dublin streets, cross bridges, smash trees & roar across Dublin Bay!');
-  }
+  if (selectedSpawnLm) teleportTo(selectedSpawnLm);
+  renderer.shadowMap.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1235,12 +1293,15 @@ async function init() {
   try {
     const [resp, rnResp] = await Promise.all([
       fetch('./data/walk_data.json'),
-      fetch('./data/road_network_ssot.json?v=19').catch(() => null),
+      fetch('./data/road_network_ssot.json?v=20').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
     const roadNet = (rnResp && rnResp.ok) ? await rnResp.json() : null;
     if (roadNet && roadNet.void_colliders) walkData.void_colliders = roadNet.void_colliders;
+    if (roadNet && roadNet.extra_bridges && roadNet.extra_bridges.length) {
+      walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
+    }
     renderPlacesList();
     minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';
     minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
@@ -1354,6 +1415,7 @@ async function init() {
     physics = new DublinPhysicsWorld(walkData);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
+    cloudMgr = new DublinCloudManager(scene, walkData.bounds);
     crowd = new DublinCrowdManager(scene, walkData, physics, roadNet);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
@@ -1374,6 +1436,7 @@ async function init() {
     treeMgr.update(0.016, santaPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
+    applyWeatherPreset(0); // Snow default!
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ho Ho Ho — Ready!';
     setTimeout(() => {
@@ -1382,11 +1445,15 @@ async function init() {
         loadBar.style.width = '72%';
         return;
       }
-      stopViceSlideTimer();
       loadingScreen.classList.add('hidden');
       if (previewMode === 'hud') {
+        stopViceSlideTimer();
+        if (viceBgDeck) viceBgDeck.classList.add('hidden');
         startGame('santa');
       } else {
+        // Keep shared 2.5D animated slide deck playing behind Main Menu!
+        if (viceLoadPips) viceLoadPips.classList.add('on-title');
+        if (viceBgDeck) viceBgDeck.classList.remove('hidden');
         titleScreen.classList.remove('hidden');
         state = 'title';
       }
@@ -1444,7 +1511,7 @@ function updateSanta(dt) {
   const minSurfaceY = physics
     ? Math.max(physics.waterY + 1.45, physics.getLandingSurfaceY(santaPos.x, santaPos.z, 2.2, santaPos.y) + 1.45)
     : 6.2;
-  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, minSurfaceY, 245.0);
+  santaPos.y = THREE.MathUtils.clamp(santaPos.y + santaVel.y * dt, minSurfaceY, 315.0);
   if (santaPos.y <= minSurfaceY + 0.05 && santaVel.y < 0) santaVel.y = 0;
 
   // Solid building wall collision when flying low between Dublin's streets & terraces!
@@ -1491,28 +1558,20 @@ function updateSanta(dt) {
     santaGame.updateSnow(dt, santaPos);
     santaGame.update(
       dt, santaPos, santaVel, physics,
-      (target, pts, combo, done, total) => {
+      (target, _pts, combo, done, total) => {
         audio.playDeliveryChime(combo);
-        scorePill.textContent = `🎁 ${done} / ${total} • ${santaGame.score} PTS`;
-        showToast(`+${pts} PTS (${target.label})`, combo > 1 ? `🔥 ${combo}× Christmas Streak! (${done}/${total})` : `Present delivered! (${done}/${total})`);
+        scorePill.textContent = `🎁 ${done} / ${total}`;
+        showToast(`🎁 ${done} / ${total} DELIVERED!`, target.label);
         if (crowd) crowd.cheerNear(_cheerPos.set(target.pos[0], target.pos[1], target.pos[2]), 85.0);
       },
-      (finalScore) => {
+      () => {
         audio.playVictoryFanfare();
-        victoryScore.textContent = `Final Score: ${finalScore} PTS — Nollaig Shona, Dublin!`;
+        victoryScore.textContent = `All ${santaGame.targets.length} / ${santaGame.targets.length} presents delivered — Nollaig Shona, Dublin!`;
         victoryModal.classList.remove('hidden');
       },
       waterMgr,
       () => audio.playPresentSplash()
     );
-    const agl = Math.max(1, Math.round(santaPos.y - (walkData.ground_y || 4.68)));
-    if (isSkimmingWater) {
-      statusChip.textContent = `🌊 SKIMMING ${santaWater.label} • ALT ${agl}m`;
-    } else {
-      statusChip.textContent = santaGame.combo > 1
-        ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${agl}m`
-        : `🎅 SANTA SLEIGH • ALT ${agl}m`;
-    }
   }
 
   if (crowd) crowd.update(dt, santaPos, false, true);
@@ -1542,15 +1601,7 @@ function updateSanta(dt) {
   if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer);
   localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, Math.max(10.0, santaPos.y + 4.0), santaPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(santaPos.x, santaPos.z);
-  updateCompass();
   drawMinimap();
-
-  let nearest = null, bestD = Infinity;
-  for (const lm of walkData.landmarks) {
-    const d = Math.hypot(santaPos.x - lm.pos[0], santaPos.z - lm.pos[2]);
-    if (d < bestD) { bestD = d; nearest = lm; }
-  }
-  zoneLabel.textContent = (nearest && bestD < 120) ? nearest.title.toUpperCase() : 'DUBLIN 3D • CLONTARF & CROKE PARK TO POOLBEG LIGHTHOUSE';
 }
 
 function updateTrex(dt) {
@@ -1636,14 +1687,8 @@ function updateTrex(dt) {
   }
   trex.root.position.copy(rexPos); trex.root.rotation.y = rexYaw;
 
-  let startled = 0;
-  if (crowd) startled = crowd.update(dt, rexPos, trex.roarTimer > 0, false);
+  if (crowd) crowd.update(dt, rexPos, trex.roarTimer > 0, false);
   if (cityDetails) cityDetails.update(dt, rexPos);
-  const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
-  const brokenTxt = treeMgr && treeMgr.brokenCount > 0 ? ` • 🌳 ${treeMgr.brokenCount}` : '';
-  statusChip.textContent = inWat
-    ? `🌊 WADING IN ${rexWater.label}${brokenTxt}`
-    : `🦖 ${skinLabel} • ${startled} STARTLED${brokenTxt}`;
 
   // Anti-clipping spring-arm camera for Giant T-Rex!
   _lookTarget.set(rexPos.x, rexPos.y + 10.5, rexPos.z);
@@ -1670,13 +1715,14 @@ function updateTrex(dt) {
   updateShockwaves(dt);
   drawMinimap();
 
-  let nearest = null, bestD = Infinity;
-  for (const lm of walkData.landmarks) {
-    const d = Math.hypot(rexPos.x - lm.pos[0], rexPos.z - lm.pos[2]);
-    if (d < bestD) { bestD = d; nearest = lm; }
-    if (d <= lm.radius) markVisited(lm);
+  const nowLm = performance.now();
+  if (nowLm - lastLmScan > 250) {
+    lastLmScan = nowLm;
+    for (const lm of walkData.landmarks) {
+      const d = Math.hypot(rexPos.x - lm.pos[0], rexPos.z - lm.pos[2]);
+      if (d <= lm.radius) markVisited(lm);
+    }
   }
-  zoneLabel.textContent = (nearest && bestD < 85) ? nearest.title.toUpperCase() : 'DUBLIN 3D • 14 DISTRICTS';
 }
 
 function animate() {
@@ -1692,29 +1738,26 @@ function animate() {
   lighthouseBeamGroup.rotation.y = elapsed * 0.95;
   lhBeamMat.opacity = TIME_PRESETS[timeIdx].id === 'night' ? 0.24 : (TIME_PRESETS[timeIdx].id === 'golden' ? 0.14 : 0.04);
   if (state === 'title' && walkData) {
-    titleAngle += dt * 0.20;
-    santa.update(dt, 24, 0.12, 0);
-    if (santaGame) santaGame.updateSnow(dt, santaPos);
-    if (crowd) crowd.update(dt, santaPos, false, true);
-    if (cityDetails) cityDetails.update(dt, santaPos);
-    if (treeMgr) treeMgr.update(dt, santaPos);
-    if (waterMgr) waterMgr.update(dt, elapsed, santaPos, crowd);
-    _titleFocus.set(santaPos.x, santaPos.y + 2.2, santaPos.z);
-    camera.position.set(_titleFocus.x + Math.cos(titleAngle) * 28, _titleFocus.y + 9.5, _titleFocus.z + Math.sin(titleAngle) * 28);
-    camera.lookAt(_titleFocus);
-    skyDome.position.copy(camera.position);
-    if (streaming) streaming.update(dt, santaPos, _zeroVel, 28.0, camera.position.y, renderer);
-    updateShadowFollow(santaPos.x, santaPos.z);
+    return;
   } else if (state === 'playing' && walkData) {
-    if (tourActive && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || joyActive)) {
-      toggleTour(false);
-    }
-    const focusP = tourActive ? _tourLp : (playMode === 'santa' ? santaPos : rexPos);
-    if (tourActive) updateTour(dt);
-    else if (playMode === 'santa') updateSanta(dt);
+    const focusP = playMode === 'santa' ? santaPos : rexPos;
+    if (playMode === 'santa') updateSanta(dt);
     else updateTrex(dt);
-    if (treeMgr) treeMgr.update(dt, focusP);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
+    if (cloudMgr) {
+      const cRes = cloudMgr.update(dt, camera.position, focusP);
+      const imm = cRes.immersion;
+      scene.fog.density = baseFogDensity + imm * 0.0046;
+      scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, imm * 0.75);
+      if (cloudVeil) {
+        const mc = cRes.mistColor;
+        cloudVeil.style.setProperty('--cloud-rgb', `${Math.round(mc.r * 255)}, ${Math.round(mc.g * 255)}, ${Math.round(mc.b * 255)}`);
+        cloudVeil.style.opacity = (imm * 0.42).toFixed(3);
+      }
+    }
+    if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
   }
   renderer.render(scene, camera);
 }
