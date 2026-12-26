@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#2C3E2D" />
+  <title>Domaine — Architecture &amp; Jardins de France (3D)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232C3E2D'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23F6F0DE' font-family='Georgia,serif'%3ED%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ==================== STAGE A: 2.5D PARALLAX LOADING DECK (/gta-style-menu) ==================== -->
+  <div id="domaine-bg-deck" class="bg-deck" aria-hidden="true">
+    <div id="bg-slides" class="bg-slides"></div>
+    <div class="bg-fg-wrap">
+      <img src="./assets/menu/fg_arch.webp" alt="" class="bg-fg-arch" loading="eager" />
+    </div>
+    <div class="bg-tint"></div>
+    <div id="load-pips" class="load-pips" aria-label="Diaporama"></div>
+  </div>
+
+  <div id="loading-screen" class="loading-screen" aria-label="Chargement de Domaine">
+    <div class="load-brand">
+      <span class="lb-name">DOMAINE</span>
+      <span class="lb-sub">Châteaux &amp; Jardins de France</span>
+    </div>
+
+    <div class="corner-loader">
+      <span class="loader-ring" aria-hidden="true"></span>
+      <div class="loader-copy">
+        <div id="load-scene-tag" class="load-scene-tag">CHÂTEAU DE LA LOIRE • HEURE DORÉE</div>
+        <div id="load-status" class="load-status">Préparation des pierres, jardins et partitions… 0%</div>
+        <div class="progress-track"><div id="load-bar" class="progress-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="menu-prompts load-prompts">
+      <button type="button" id="btn-load-next" class="vp-btn">[← →] Scène</button>
+      <button type="button" id="btn-load-audio" class="vp-btn">[M] Musique</button>
+    </div>
+  </div>
+
+  <!-- ==================== STAGE B: COZY BOTANICAL START MENU (C02 / C04) OVER LIVE 3D WORLD ==================== -->
+  <div id="title-screen" class="title-screen hidden" aria-label="Menu principal Domaine">
+    <aside class="botanical-sidebar">
+      <header class="menu-lockup">
+        <div class="lockup-eyebrow">Édition Extérieur • v1.0</div>
+        <h1 class="lockup-title">Domaine</h1>
+        <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
+      </header>
+
+      <nav class="menu-nav" aria-label="Options du domaine">
+        <button type="button" id="btn-play" class="m-item is-primary is-selected">
+          <i class="m-tick"></i>
+          <span>Entrer au Domaine</span>
+        </button>
+
+        <div class="m-compound">
+          <button type="button" id="btn-preset" class="m-item">
+            <i class="m-tick"></i>
+            <span>Domaine : <em id="val-preset">Château de la Loire</em> ◂▸</span>
+          </button>
+          <button type="button" id="btn-preset-list" class="m-pill-mini" title="Liste [L]">Liste ☰</button>
+        </div>
+
+        <button type="button" id="btn-season" class="m-item">
+          <i class="m-tick"></i>
+          <span>Saison : <em id="val-season">Printemps</em> ◂▸</span>
+        </button>
+
+        <button type="button" id="btn-weather" class="m-item">
+          <i class="m-tick"></i>
+          <span>Météo : <em id="val-weather">Clair</em> ◂▸</span>
+        </button>
+
+        <button type="button" id="btn-light" class="m-item">
+          <i class="m-tick"></i>
+          <span>Lumière : <em id="val-light">Heure dorée</em> ◂▸</span>
+        </button>
+
+        <button type="button" id="btn-audio" class="m-item">
+          <i class="m-tick"></i>
+          <span>Musique &amp; Sons : <em id="val-audio">Actif</em></span>
+        </button>
+
+        <div class="m-divider"></div>
+
+        <a href="./catalogue.html" class="m-item m-link">
+          <i class="m-tick"></i>
+          <span>Catalogue Master (5 700+) ↗</span>
+        </a>
+
+        <button type="button" id="btn-replay-loader" class="m-item m-subtle">
+          <i class="m-tick"></i>
+          <span>Revoir l'introduction</span>
+        </button>
+      </nav>
+
+      <footer class="sidebar-foot">
+        <span>[↑↓] Naviguer • [←→] Varier • [Entrée] Jouer • [M] Musique</span>
+      </footer>
+    </aside>
+
+    <!-- Floating Quick Architectural Pills (C04 Isometric Toybox nod) -->
+    <div class="menu-floating-bar">
+      <button type="button" id="btn-float-play" class="float-pill accent">Bâtir maintenant →</button>
+      <a href="./catalogue.html" class="float-pill">200 Inspirations &amp; Catalogue</a>
+    </div>
+  </div>
+
+  <!-- Estate Preset Drawer -->
+  <div id="preset-drawer" class="preset-drawer hidden" role="dialog" aria-label="Choisir un domaine">
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <div class="drawer-card">
+      <div class="drawer-head">
+        <h2>Choisir un domaine</h2>
+        <button type="button" id="btn-drawer-close" class="drawer-close">&times;</button>
+      </div>
+      <div id="drawer-list" class="drawer-list"></div>
+    </div>
+  </div>
+
+  <!-- ==================== STAGE C: SIMS-STYLE EXTERIOR BUILD HUD ==================== -->
+  <div id="build-hud" class="build-hud hidden">
+    <!-- Top Floating Pill Bar -->
+    <header class="hud-top">
+      <div class="hud-top-left">
+        <button type="button" id="btn-hud-menu" class="hud-pill" title="Menu principal">← Menu</button>
+        <div class="hud-badge">
+          <strong id="hud-estate-name">Château de la Loire</strong>
+          <span id="hud-object-count">0 éléments</span>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="env-mini-group" title="Saison">
+          <button type="button" id="hud-season" class="hud-pill">Printemps</button>
+          <button type="button" id="hud-weather" class="hud-pill">Clair</button>
+          <button type="button" id="hud-light" class="hud-pill">Heure dorée</button>
+        </div>
+        <button type="button" id="hud-photo" class="hud-pill" title="Mode Photo [P]">Photo</button>
+        <button type="button" id="hud-audio" class="hud-pill" title="Musique [M]">♫</button>
+        <button type="button" id="hud-save" class="hud-pill" title="Sauvegarder JSON">Sauver</button>
+        <button type="button" id="hud-load" class="hud-pill" title="Charger JSON">Ouvrir</button>
+        <input type="file" id="hud-load-input" accept=".json" hidden />
+        <a href="./catalogue.html" class="hud-pill hud-link" title="Ouvrir le catalogue photo">Catalogue ↗</a>
+      </div>
+    </header>
+
+    <!-- Tool Strip (Left Vertical) -->
+    <aside class="hud-tools" aria-label="Outils de construction">
+      <button type="button" class="tool-btn active" data-tool="place" title="Placer [1]">Placer</button>
+      <button type="button" class="tool-btn" data-tool="bulldoze" title="Supprimer [X]">Effacer</button>
+      <button type="button" class="tool-btn" data-tool="eyedrop" title="Pipette [I]">Pipette</button>
+      <button type="button" id="btn-rotate" class="tool-btn" title="Pivoter [R]">Pivoter ↻</button>
+      <button type="button" id="btn-snap" class="tool-btn active" title="Grille 1 m [G]">Grille</button>
+      <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
+    </aside>
+
+    <!-- Active Selection Toast -->
+    <div id="hud-status-pill" class="hud-status-pill">Cliquez sur le terrain pour placer • Clic droit / glisser pour orbiter</div>
+
+    <!-- Bottom Collapsible Catalog Dock -->
+    <section id="build-dock" class="build-dock" aria-label="Catalogue de construction 3D">
+      <div class="dock-head">
+        <div id="dock-tabs" class="dock-tabs"></div>
+        <div class="dock-search-wrap">
+          <input id="dock-search" type="search" placeholder="Filtrer 528 éléments…" />
+          <span id="dock-count" class="dock-count">528</span>
+          <button type="button" id="btn-dock-toggle" class="dock-collapse" title="Réduire / Ouvrir">▾</button>
+        </div>
+      </div>
+      <div id="dock-items" class="dock-items"></div>
+    </section>
+  </div>
+
+  <!-- Photo Mode Exit Pill -->
+  <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo [P]</button>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
