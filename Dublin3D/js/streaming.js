@@ -5,11 +5,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors (GTA-style map blocks)
-const MENU_STREAM_RADIUS_M = 460.0;  // Main Menu: ONLY load current landmark district + immediate neighbor!
-const MENU_UNLOAD_RADIUS_M = 1150.0; // Main Menu: Evict far districts when cycling Places
-const GAME_STREAM_RADIUS_M = 1050.0; // In-Game: Pre-load districts ~20-35s before arrival!
-const GAME_UNLOAD_RADIUS_M = 1850.0; // In-Game: Unload opposite side of Dublin (re-streams from HTTP cache if you fly back!)
-const MAX_ACTIVE_GAME_TILES = 6;     // Never hoard all 14 districts in VRAM at once!
+const MENU_STREAM_RADIUS_M = 340.0;  // Main Menu: ONLY load current landmark district + immediate edge!
+const MENU_UNLOAD_RADIUS_M = 850.0;  // Main Menu: Evict far districts promptly when cycling Places
+const GAME_BASE_STREAM_M = 500.0;    // In-Game base radius + speed & altitude scaling (~25-35s ahead!)
+const MAX_ACTIVE_GAME_TILES = 5;     // Keep active ~5-district bubble around player (never hoard all 14!)
 const MAX_ACTIVE_MENU_TILES = 3;
 
 function classifyMeshLayer(mesh, worldBox, sizeVec) {
@@ -450,7 +449,7 @@ export class CityStreamingManager {
     this.tileTouchTs.delete(tileId);
   }
 
-  _evictFarTiles(actorPos, predX, predZ, cameraY, isTitleMenu) {
+  _evictFarTiles(actorPos, predX, predZ, streamLimit, isTitleMenu) {
     const now = performance.now();
     if (now - this.lastEvictTime < 1200) return;
     this.lastEvictTime = now;
@@ -458,16 +457,14 @@ export class CityStreamingManager {
     const maxActive = isTitleMenu ? MAX_ACTIVE_MENU_TILES : MAX_ACTIVE_GAME_TILES;
     if (this.loadedTileIds.size <= maxActive) return;
 
-    const unloadR = isTitleMenu
-      ? MENU_UNLOAD_RADIUS_M
-      : (GAME_UNLOAD_RADIUS_M + Math.max(0, cameraY - 30.0) * 5.0);
+    const unloadR = isTitleMenu ? MENU_UNLOAD_RADIUS_M : (streamLimit + 460.0);
 
-    // Find the farthest loaded district beyond unloadR (and never evict a tile touched < 4s ago)
+    // Find the farthest loaded district beyond unloadR (and never evict a tile touched < 5s ago)
     let worstId = null;
     let worstDist = unloadR;
     for (const tid of this.loadedTileIds) {
       if (this.inFlightTileId === tid) continue;
-      if (now - (this.tileTouchTs.get(tid) || 0) < 4000) continue;
+      if (now - (this.tileTouchTs.get(tid) || 0) < 5000) continue;
       const t = this.tileById.get(tid);
       if (!t || !t.bounds) continue;
       const dNow = distToAabbXZ(actorPos.x, actorPos.z, t.bounds);
@@ -577,12 +574,17 @@ export class CityStreamingManager {
     const predX = actorPos.x + vx * 6.5;
     const predZ = actorPos.z + vz * 6.5;
 
-    // 4. Evict faraway opposite-side-of-Dublin districts so VRAM & scene graph stay lean forever!
-    this._evictFarTiles(actorPos, predX, predZ, cameraY, isTitleMenu);
+    const streamLimit = isTitleMenu
+      ? MENU_STREAM_RADIUS_M
+      : (GAME_BASE_STREAM_M + maxSpeed * 8.0 + Math.max(0, cameraY - 25.0) * 3.5);
 
-    // 5. Distance-gated GTA streaming:
-    //    - Main Menu: ONLY load the active landmark's tile + immediate 460m border (ZERO background city hoard!)
-    //    - In-Game: Pre-load districts within ~1050-1350m (or predicted ahead by velocity!)
+    // 4. Evict faraway opposite-side-of-Dublin districts so VRAM & scene graph stay lean forever!
+    this._evictFarTiles(actorPos, predX, predZ, streamLimit, isTitleMenu);
+
+    // 5. Speed-adaptive distance-gated GTA streaming:
+    //    - Main Menu: ONLY load active landmark district + immediate 340m border
+    //    - On foot (T-Rex): ~600m bubble (~35s walk radius, skips distant Northside/Port mega-tiles!)
+    //    - Flying (Santa): ~800-1250m bubble + 6.5s forward velocity lookahead!
     if (!this.inFlightTileId && performance.now() >= this._nextFetchAfter) {
       let nextTile = null;
       while (this.urgentTileIds.length > 0 && !nextTile) {
@@ -593,9 +595,6 @@ export class CityStreamingManager {
         }
       }
       if (!nextTile) {
-        const streamLimit = isTitleMenu
-          ? MENU_STREAM_RADIUS_M
-          : (GAME_STREAM_RADIUS_M + Math.max(0, cameraY - 25.0) * 5.0 + maxSpeed * 4.0);
         let bestScore = Infinity;
         for (const t of this.tiles) {
           if (this.loadedTileIds.has(t.id) || this.pendingJobs.some((j) => j.tileId === t.id)) continue;
