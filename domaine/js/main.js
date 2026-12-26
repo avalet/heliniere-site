@@ -1,6 +1,6 @@
 /* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Sims Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { OrbitControls } from "./controls.js";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
 import { createAssetObject } from "./assetFactory.js";
 import {
@@ -216,6 +216,7 @@ function loadPreset(idx) {
 
   camera.position.set(...preset.camera.pos);
   controls.target.set(...preset.camera.target);
+  controls._syncFromCamera();
   controls.update();
 
   syncMenuLabels();
