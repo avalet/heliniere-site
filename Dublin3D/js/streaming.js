@@ -398,9 +398,12 @@ export class CityStreamingManager {
       }
     };
 
-    if (immediate) {
+    if (immediate || bucketList.length === 0) {
       for (const bk of bucketList) flushBucket(bk);
       this.loadedTileIds.add(tileInfo.id);
+      if (this.onStreamStatus && !this.inFlightTileId && this.pendingJobs.length === 0) {
+        this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
+      }
     } else {
       this.pendingJobs.push({ tileId: tileInfo.id, buckets: bucketList, idx: 0, flushBucket });
     }
@@ -447,6 +450,9 @@ export class CityStreamingManager {
     this.chunks.length = w;
     this.loadedTileIds.delete(tileId);
     this.tileTouchTs.delete(tileId);
+    if (this.onStreamStatus && !this.inFlightTileId && this.pendingJobs.length === 0) {
+      this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
+    }
   }
 
   _evictFarTiles(actorPos, predX, predZ, streamLimit, isTitleMenu) {
@@ -622,8 +628,13 @@ export class CityStreamingManager {
           (err) => {
             console.warn('Tile stream warning:', nextTile.id, err);
             this.inFlightTileId = null;
+            if (this.onStreamStatus && this.pendingJobs.length === 0) {
+              this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
+            }
           }
         );
+      } else if (this.onStreamStatus && this.pendingJobs.length === 0) {
+        this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
       }
     }
 
