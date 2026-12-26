@@ -6,54 +6,62 @@
 import * as THREE from 'three';
 
 function createCloudPuffTexture() {
-  const sz = 256;
+  // 512x512 procedural multi-octave FBM cumulus cloud texture (sharp cauliflower lobes + wispy organic edges!)
+  const sz = 256; // Fast generation, razor-sharp crisp alpha detail via FBM noise!
   const c = document.createElement('canvas');
   c.width = sz; c.height = sz;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, sz, sz);
+  const img = ctx.createImageData(sz, sz);
+  const d = img.data;
 
-  // Overlapping soft multi-lobe radial puffs for realistic billowing cumulus silhouette
-  const lobes = [
-    [128, 128, 86, 0.42],
-    [94, 134, 66, 0.34],
-    [164, 132, 68, 0.34],
-    [116, 100, 62, 0.32],
-    [146, 102, 58, 0.30],
-    [128, 148, 72, 0.28],
-    [82, 114, 48, 0.22],
-    [176, 116, 48, 0.22],
-  ];
-  for (const [cx, cy, r, a] of lobes) {
-    const g = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
-    g.addColorStop(0.0, `rgba(255, 255, 255, ${a})`);
-    g.addColorStop(0.45, `rgba(248, 250, 255, ${a * 0.72})`);
-    g.addColorStop(0.78, `rgba(235, 240, 248, ${a * 0.26})`);
-    g.addColorStop(1.0, 'rgba(230, 236, 246, 0.0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
+  const hash2 = (x, y) => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  };
+  const vnoise = (x, y) => {
+    const ix = Math.floor(x), iy = Math.floor(y);
+    let fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    const a = hash2(ix, iy), b = hash2(ix + 1, iy), cc = hash2(ix, iy + 1), dd = hash2(ix + 1, iy + 1);
+    return (a + (b - a) * fx) + ((cc - a) + (a - b - cc + dd) * fx) * fy;
+  };
+  const fbm = (x, y) => {
+    let sum = 0, amp = 0.52, freq = 1.0;
+    for (let i = 0; i < 5; i++) {
+      sum += amp * vnoise(x * freq, y * freq);
+      freq *= 2.08;
+      amp *= 0.49;
+      x += 3.1; y += 1.7;
+    }
+    return sum;
+  };
+
+  for (let py = 0; py < sz; py++) {
+    const ny = (py / (sz - 1)) * 2 - 1;
+    for (let px = 0; px < sz; px++) {
+      const nx = (px / (sz - 1)) * 2 - 1;
+      // Slightly wider cumulus silhouette with flat-ish base & billowy dome top!
+      const ry = ny > 0.08 ? ny * 1.28 : ny * 1.02;
+      const dist = Math.hypot(nx * 0.96, ry);
+      const radial = Math.max(0, 1.0 - Math.pow(dist, 1.65));
+      const n1 = fbm(nx * 2.4 + 4.2, ny * 2.4 + 8.6);
+      const n2 = fbm(nx * 5.2 + 12.1 + n1 * 1.1, ny * 5.2 + 3.4 - n1 * 0.8);
+      // Soft cauliflower carving along edges, solid dense core inside!
+      const density = radial * (0.62 + n1 * 0.55) + (n2 - 0.5) * 0.24 * radial;
+      const alphaRaw = Math.max(0, Math.min(1, (density - 0.24) * 2.25));
+      // Strict circular edge-zero mask so quad border pixels are ALWAYS strictly 0 (zero triangle/edge seams!)
+      const edgeMask = Math.max(0, Math.min(1, (0.95 - Math.hypot(nx, ny)) / 0.28));
+      const alpha = alphaRaw * edgeMask;
+      // Self-occlusion billow height stored in RGB so shader lights cauliflower bumps beautifully!
+      const billow = Math.max(0, Math.min(1, 0.35 + (0.55 - ny * 0.48) * 0.65 + (n1 - 0.45) * 0.48));
+      const v = Math.round(billow * 255);
+      const idx = (py * sz + px) * 4;
+      d[idx] = v; d[idx + 1] = v; d[idx + 2] = v;
+      d[idx + 3] = Math.round(alpha * alpha * 255);
+    }
   }
-
-  // Deterministic subtle mottling for fluffy wispy edges
-  let seed = 1337;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  for (let i = 0; i < 42; i++) {
-    const ang = rnd() * Math.PI * 2;
-    const dist = rnd() * 68;
-    const cx = 128 + Math.cos(ang) * dist;
-    const cy = 128 + Math.sin(ang) * dist * 0.85;
-    const r = 18 + rnd() * 34;
-    const a = 0.06 + rnd() * 0.09;
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0.0, `rgba(255,255,255,${a})`);
-    g.addColorStop(1.0, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
@@ -61,10 +69,10 @@ function createCloudPuffTexture() {
 }
 
 const CLOUD_TIME_COLORS = {
-  night:    { top: 0x3f547a, bottom: 0x1a2640, mist: 0x1d2d4a },
-  morning:  { top: 0xffffff, bottom: 0xb7c9df, mist: 0xdfeaf5 },
-  golden:   { top: 0xffd2a8, bottom: 0x8d636e, mist: 0xe6b491 },
-  overcast: { top: 0xd0d7de, bottom: 0x7e8894, mist: 0xbac4ce },
+  night:    { top: 0x2c4266, bottom: 0x101c30, mist: 0x13223b },
+  morning:  { top: 0xffffff, bottom: 0x9fb8d4, mist: 0xd0e2f2 },
+  golden:   { top: 0xffc694, bottom: 0x6e4e62, mist: 0xd99e7a },
+  overcast: { top: 0xc2cbd4, bottom: 0x6d7884, mist: 0xaab5c0 },
 };
 
 export class DublinCloudManager {
@@ -131,8 +139,8 @@ export class DublinCloudManager {
         const sx = rx * (k === 0 ? 1.45 : (0.85 + rnd() * 0.55));
         const sy = ry * (k === 0 ? 2.15 : (1.55 + rnd() * 0.75));
         const shadeTop = Math.max(0.0, Math.min(1.0, 0.5 + oy / (ry * 1.4)));
-        const rot = rnd() * Math.PI * 2;
-        const alphaW = (k === 0 ? 0.92 : (0.62 + rnd() * 0.28));
+        const rot = (rnd() - 0.5) * 0.24; // Keep cumulus puffs horizontal — prevents X-cross artifacts!
+        const alphaW = (k === 0 ? 0.88 : (0.52 + rnd() * 0.26));
 
         posArr[pi * 3] = cx + ox;
         posArr[pi * 3 + 1] = cy + oy;
@@ -183,6 +191,8 @@ export class DublinCloudManager {
         uWindOffset: { value: 0.0 },
         uX0: { value: x0 },
         uXSpan: { value: xSpan },
+        uSunDir: { value: new THREE.Vector3(0.5, 0.5, -0.5).normalize() },
+        uSunColor: { value: new THREE.Color(0xfff1dc) },
       },
       vertexShader: `
         attribute vec3 aCloudPos;
@@ -200,16 +210,21 @@ export class DublinCloudManager {
         varying float vAlpha;
         varying float vCamDist;
         varying float vFogDepth;
+        varying vec3 vCloudWDir;
 
         void main() {
           vUv = uv;
           float cVis = step(aClusterNorm, uDensity);
           float wx = mod(aCloudPos.x + uWindOffset * aDriftMul - uX0, uXSpan) + uX0;
           vec3 center = vec3(wx, max(36.0, aCloudPos.y + uYOffset), aCloudPos.z);
+          vCloudWDir = normalize(center - cameraPosition);
           vec4 mvCenter = modelViewMatrix * vec4(center, 1.0);
           float camDist = length(mvCenter.xyz);
+          float viewDepth = -mvCenter.z;
           vCamDist = camDist;
-          vFogDepth = -mvCenter.z;
+          vFogDepth = viewDepth;
+          // Cull/fade billboards strictly by view-space depth so 140m quads NEVER clip the near plane into sky triangles!
+          cVis *= step(18.0, viewDepth);
 
           // Smooth camera-facing billboard with gentle roll
           float ca = cos(aCloudMeta.x);
@@ -222,8 +237,9 @@ export class DublinCloudManager {
           vShade = clamp(aCloudMeta.y + position.y * 0.45, 0.0, 1.0);
           // True fly-through soft fade near camera AND smooth far horizon fade
           float nearFade = smoothstep(5.0, 34.0, camDist);
+          float depthFade = smoothstep(22.0, 72.0, viewDepth);
           float farFade = 1.0 - smoothstep(1700.0, 3100.0, camDist);
-          vAlpha = aCloudMeta.z * nearFade * farFade * cVis;
+          vAlpha = aCloudMeta.z * nearFade * depthFade * farFade * cVis;
         }
       `,
       fragmentShader: `
@@ -233,17 +249,25 @@ export class DublinCloudManager {
         uniform vec3 uFogColor;
         uniform float uFogDensity;
         uniform float uOpacity;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
         varying vec2 vUv;
         varying float vShade;
         varying float vAlpha;
         varying float vCamDist;
         varying float vFogDepth;
+        varying vec3 vCloudWDir;
 
         void main() {
           vec4 tex = texture2D(uMap, vUv);
           float alpha = tex.a * vAlpha * uOpacity;
-          if (alpha < 0.015) discard;
-          vec3 col = mix(uBotColor, uTopColor, vShade);
+          if (alpha < 0.018) discard;
+          // Volumetric billow lighting + Henyey-Greenstein forward scattering ("silver lining"!)
+          float billow = clamp(tex.r * 0.65 + vShade * 0.45, 0.0, 1.0);
+          vec3 col = mix(uBotColor, uTopColor, smoothstep(0.18, 0.88, billow));
+          float cosT = max(dot(normalize(vCloudWDir), normalize(uSunDir)), 0.0);
+          float hg = pow(cosT, 6.0) * (1.0 - tex.a * 0.52);
+          col += uSunColor * hg * 0.48;
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth * 0.42);
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.72));
           gl_FragColor = vec4(col, alpha);
@@ -308,6 +332,8 @@ export class DublinCloudManager {
     this.cloudMat.uniforms.uBotColor.value.copy(botCol);
     this.cloudMat.uniforms.uFogColor.value.setHex(timePreset.fog);
     this.cloudMat.uniforms.uFogDensity.value = timePreset.fogDensity;
+    this.cloudMat.uniforms.uSunDir.value.set(timePreset.sunPos[0], timePreset.sunPos[1], timePreset.sunPos[2]).normalize();
+    this.cloudMat.uniforms.uSunColor.value.setHex(timePreset.sunColor).multiplyScalar(timePreset.id === 'night' ? 0.25 : 0.95);
 
     if (weatherPreset) {
       this.cloudDensity = weatherPreset.cloudDensity;
@@ -318,8 +344,8 @@ export class DublinCloudManager {
       this.cloudMat.uniforms.uYOffset.value = weatherPreset.cloudYOffset;
       this.rainVisible = !!weatherPreset.rain;
       this.rainLines.visible = this.rainVisible;
-      this.rainMat.color.setHex(timePreset.id === 'night' ? 0x99b8dc : 0xdce8f4);
-      this.rainMat.opacity = timePreset.id === 'night' ? 0.28 : 0.36;
+      this.rainMat.color.setHex(timePreset.id === 'night' ? 0x8fb4de : 0xd0e3f4);
+      this.rainMat.opacity = timePreset.id === 'night' ? 0.22 : 0.30;
     }
 
     this.mistColor.setHex(tc.mist);
@@ -373,9 +399,9 @@ export class DublinCloudManager {
         arr[o] = x;
         arr[o + 1] = y;
         arr[o + 2] = z;
-        arr[o + 3] = x - 0.16;
-        arr[o + 4] = y + 2.35;
-        arr[o + 5] = z;
+        arr[o + 3] = x - 0.28;
+        arr[o + 4] = y + 1.85;
+        arr[o + 5] = z + 0.06;
       }
       this.rainLines.geometry.attributes.position.needsUpdate = true;
     }

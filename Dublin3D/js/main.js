@@ -1,17 +1,20 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=20';
-import { GoogleTRex } from './trex.js?v=20';
-import { SantaSleigh } from './santa.js?v=20';
-import { SantaDeliveryGame } from './santa_game.js?v=20';
-import { DublinCrowdManager } from './npcs.js?v=20';
-import { CityStreamingManager } from './streaming.js?v=20';
-import { DublinPhysicsWorld } from './physics.js?v=20';
-import { BreakableTreeManager } from './trees.js?v=20';
-import { DublinCityDetails } from './details.js?v=20';
-import { DublinRoadDetails } from './roads.js?v=20';
-import { DublinWaterManager } from './water.js?v=20';
-import { DublinCloudManager } from './clouds.js?v=20';
+import { DinoAudio } from './audio.js?v=21';
+import { GoogleTRex } from './trex.js?v=21';
+import { SantaSleigh } from './santa.js?v=21';
+import { SantaDeliveryGame } from './santa_game.js?v=21';
+import { DublinCrowdManager } from './npcs.js?v=21';
+import { CityStreamingManager } from './streaming.js?v=21';
+import { DublinPhysicsWorld } from './physics.js?v=21';
+import { BreakableTreeManager } from './trees.js?v=21';
+import { DublinCityDetails } from './details.js?v=21';
+import { DublinRoadDetails } from './roads.js?v=21';
+import { DublinWaterManager } from './water.js?v=21';
+import { DublinCloudManager } from './clouds.js?v=21';
+import { DublinAtmosphere } from './atmosphere.js?v=21';
+import { DublinPostFX } from './postfx.js?v=21';
+import { enhanceCityMaterial } from './materials.js?v=21';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -82,31 +85,31 @@ const btnTDown = document.getElementById('t-down');
 const TIME_PRESETS = [
   {
     id: 'night', label: '🌙 NIGHT',
-    sky: 0x0d1b33, fog: 0x132440, fogDensity: 0.00062,
-    sunColor: 0x99bef0, sunIntensity: 1.05, sunPos: [-120, 175, 110],
-    hemiSky: 0x4b6e9e, hemiGround: 0x282423, hemiIntensity: 0.92,
-    exposure: 1.24, emissiveBoost: 4.2, stalkBoost: 2.6, windowGlow: 2.3, nightSkyOpacity: 1.0, waterColor: 0x071321,
+    sky: 0x051029, fog: 0x0f1f3d, fogDensity: 0.00046,
+    sunColor: 0x8fb8f0, sunIntensity: 1.05, sunPos: [-120, 175, 110],
+    hemiSky: 0x4b70a8, hemiGround: 0x1a1716, hemiIntensity: 0.62,
+    exposure: 1.15, emissiveBoost: 2.1, stalkBoost: 1.45, windowGlow: 1.05, nightSkyOpacity: 1.0, waterColor: 0x030b14,
   },
   {
     id: 'morning', label: '☀ MORNING',
-    sky: 0x7ab2e8, fog: 0xaacae8, fogDensity: 0.00052,
-    sunColor: 0xfff3de, sunIntensity: 2.9, sunPos: [190, 175, -130],
-    hemiSky: 0xa2d0ff, hemiGround: 0x5c574d, hemiIntensity: 1.08,
-    exposure: 1.08, emissiveBoost: 0.8, stalkBoost: 1.6, windowGlow: 0.05, nightSkyOpacity: 0.0, waterColor: 0x0c3040,
+    sky: 0x569ce0, fog: 0x8cb8dc, fogDensity: 0.00032,
+    sunColor: 0xfff0d4, sunIntensity: 3.25, sunPos: [210, 140, -135],
+    hemiSky: 0x8abef8, hemiGround: 0x4b443b, hemiIntensity: 0.68,
+    exposure: 0.98, emissiveBoost: 0.45, stalkBoost: 1.15, windowGlow: 0.02, nightSkyOpacity: 0.0, waterColor: 0x0a3246,
   },
   {
     id: 'golden', label: '🌇 GOLDEN',
-    sky: 0xe39b66, fog: 0xdca178, fogDensity: 0.00068,
-    sunColor: 0xffb36c, sunIntensity: 3.15, sunPos: [-240, 82, 130],
-    hemiSky: 0xffc69c, hemiGround: 0x45352d, hemiIntensity: 0.90,
-    exposure: 1.05, emissiveBoost: 1.6, stalkBoost: 2.0, windowGlow: 0.85, nightSkyOpacity: 0.25, waterColor: 0x162e36,
+    sky: 0xd98045, fog: 0xc27c54, fogDensity: 0.00042,
+    sunColor: 0xff9b48, sunIntensity: 3.55, sunPos: [-260, 56, 130],
+    hemiSky: 0x7b7fa8, hemiGround: 0x2e211c, hemiIntensity: 0.55,
+    exposure: 1.02, emissiveBoost: 1.25, stalkBoost: 1.40, windowGlow: 0.42, nightSkyOpacity: 0.0, waterColor: 0x0a1c26,
   },
   {
     id: 'overcast', label: '☁ OVERCAST',
-    sky: 0xb0bcc6, fog: 0xb7c2cb, fogDensity: 0.00088,
-    sunColor: 0xe6edf5, sunIntensity: 1.2, sunPos: [110, 210, 90],
-    hemiSky: 0xd6dfe8, hemiGround: 0x626669, hemiIntensity: 1.6,
-    exposure: 1.02, emissiveBoost: 1.2, stalkBoost: 1.8, windowGlow: 0.22, nightSkyOpacity: 0.0, waterColor: 0x1e2f36,
+    sky: 0x90a0b0, fog: 0x92a0ae, fogDensity: 0.00056,
+    sunColor: 0xdce6f0, sunIntensity: 1.15, sunPos: [110, 210, 90],
+    hemiSky: 0xbac7d4, hemiGround: 0x4c5055, hemiIntensity: 1.05,
+    exposure: 0.98, emissiveBoost: 1.0, stalkBoost: 1.45, windowGlow: 0.25, nightSkyOpacity: 0.0, waterColor: 0x182b34,
   },
 ];
 
@@ -210,6 +213,29 @@ const previewMode =
 const previewSlideParam = (() => {
   const m = previewHash.match(/slide=(\d+)/);
   return m ? Number(m[1]) : null;
+})();
+const urlParams = new URLSearchParams(window.location.search);
+const qaMode = urlParams.get('qa') === '1';
+const qaSky = urlParams.get('sky');
+const qaWeather = urlParams.get('weather');
+const qaLoc = urlParams.get('loc');
+const qaPlayer = urlParams.get('mode');
+const qaAlt = urlParams.get('alt') !== null ? Number(urlParams.get('alt')) : null;
+const qaYaw = urlParams.get('yaw') !== null ? Number(urlParams.get('yaw')) : null;
+const qaPitch = urlParams.get('pitch') !== null ? Number(urlParams.get('pitch')) : null;
+const qaDist = urlParams.get('dist') !== null ? Number(urlParams.get('dist')) : null;
+const qaHideUi = urlParams.get('noui') === '1';
+const qaCamPos = (() => {
+  const s = urlParams.get('pos');
+  if (!s) return null;
+  const parts = s.split(',').map(Number);
+  return parts.length === 3 && parts.every(Number.isFinite) ? parts : null;
+})();
+const qaCamLook = (() => {
+  const s = urlParams.get('look');
+  if (!s) return null;
+  const parts = s.split(',').map(Number);
+  return parts.length === 3 && parts.every(Number.isFinite) ? parts : null;
 })();
 
 function shuffleArray(arr) {
@@ -366,21 +392,12 @@ sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 480;
 const shadowHalf = 125;
 sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
-sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.05;
+sunLight.shadow.bias = -0.00065; sunLight.shadow.normalBias = 0.07;
 scene.add(sunLight); scene.add(sunLight.target);
 
-const skyMat = new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false,
-  uniforms: {
-    topColor: { value: new THREE.Color(0x060e1f) },
-    horizonColor: { value: new THREE.Color(0x162a48) },
-    bottomColor: { value: new THREE.Color(0x0a1322) },
-  },
-  vertexShader: `varying vec3 vWP; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-  fragmentShader: `uniform vec3 topColor,horizonColor,bottomColor; varying vec3 vWP; void main(){ float h=normalize(vWP).y; vec3 c=h>=0.0?mix(horizonColor,topColor,pow(h,0.55)):mix(horizonColor,bottomColor,pow(-h,0.6)); gl_FragColor=vec4(c,1.0); }`,
-});
-const skyDome = new THREE.Mesh(new THREE.SphereGeometry(2950, 24, 16), skyMat);
-scene.add(skyDome);
+// v21 Cinema Engine: Physical Rayleigh/Mie Atmosphere + Cratered Moon + Cached HDR PMREM + WebGL2 HDR MSAA Bloom/AgX!
+const atmosphere = new DublinAtmosphere(scene, renderer);
+const postfx = new DublinPostFX(renderer, scene, camera);
 
 // Live Rotating 3D Volumetric Golden Beacon Beam at Poolbeg Lighthouse (5640, 24.8, -212.3)!
 const lighthouseBeamGroup = new THREE.Group();
@@ -402,97 +419,9 @@ lhBeam2.rotation.y = Math.PI;
 lighthouseBeamGroup.add(lhBeam1, lhBeam2);
 scene.add(lighthouseBeamGroup);
 
-// Procedural PMREM environment reflections cached per time-of-day preset
-const pmremGenerator = new THREE.PMREMGenerator(renderer);
-pmremGenerator.compileEquirectangularShader();
-const envCache = new Map();
-function getEnvMapForPreset(p) {
-  if (envCache.has(p.id)) return envCache.get(p.id);
-  const envScene = new THREE.Scene();
-  const eSkyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    uniforms: {
-      topColor: { value: new THREE.Color(p.sky).multiplyScalar(p.id === 'night' ? 0.5 : 0.85) },
-      horizonColor: { value: new THREE.Color(p.fog) },
-      bottomColor: { value: new THREE.Color(p.hemiGround) },
-    },
-    vertexShader: `varying vec3 vWP; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vWP=wp.xyz; gl_Position=projectionMatrix*viewMatrix*wp; }`,
-    fragmentShader: `uniform vec3 topColor,horizonColor,bottomColor; varying vec3 vWP; void main(){ float h=normalize(vWP).y; vec3 c=h>=0.0?mix(horizonColor,topColor,pow(h,0.55)):mix(horizonColor,bottomColor,pow(-h,0.55)); gl_FragColor=vec4(c,1.0); }`,
-  });
-  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 16, 12), eSkyMat));
-  // Subtle warm amber city-horizon glow band for night/golden window & canal reflections
-  if (p.id === 'night' || p.id === 'golden') {
-    const bandMat = new THREE.MeshBasicMaterial({
-      color: p.id === 'night' ? 0xffb35c : 0xffcc88,
-      side: THREE.BackSide,
-      transparent: true,
-      opacity: p.id === 'night' ? 0.42 : 0.32,
-    });
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(88, 88, 18, 24, 1, true), bandMat);
-    band.position.y = 4;
-    envScene.add(band);
-  }
-  const orb = new THREE.Mesh(
-    new THREE.SphereGeometry(8, 12, 10),
-    new THREE.MeshBasicMaterial({ color: p.sunColor })
-  );
-  orb.position.set(p.sunPos[0], p.sunPos[1], p.sunPos[2]).normalize().multiplyScalar(82);
-  envScene.add(orb);
-  const rt = pmremGenerator.fromScene(envScene, 0.035);
-  envCache.set(p.id, rt.texture);
-  return rt.texture;
-}
-
 // Dynamic local warm streetlamp bounce light following player near street level
-const localCityLight = new THREE.PointLight(0xffb866, 0, 110, 1.4);
+const localCityLight = new THREE.PointLight(0xffb866, 0, 115, 1.4);
 scene.add(localCityLight);
-
-// Night sky starfield + luminous crescent/full moon halo attached to skyDome
-const skyNightGroup = new THREE.Group();
-const starCount = 650;
-const starPos = new Float32Array(starCount * 3);
-for (let i = 0; i < starCount; i++) {
-  const u = Math.random();
-  const v = Math.random();
-  const theta = u * Math.PI * 2;
-  const phi = Math.acos(0.12 + v * 0.88); // Upper hemisphere
-  const r = 1080;
-  starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-  starPos[i * 3 + 1] = r * Math.cos(phi);
-  starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
-}
-const starGeo = new THREE.BufferGeometry();
-starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
-const starMat = new THREE.PointsMaterial({
-  color: 0xeaf2ff, size: 3.8, sizeAttenuation: true, transparent: true, opacity: 0.92, depthWrite: false,
-});
-skyNightGroup.add(new THREE.Points(starGeo, starMat));
-
-// Glowing moon disc + subtle soft additive halo
-const moonMat = new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 0.96, depthWrite: false, fog: false });
-const moonDisc = new THREE.Mesh(new THREE.CircleGeometry(28, 28), moonMat);
-moonDisc.position.set(-420, 560, 480);
-moonDisc.lookAt(0, 0, 0);
-skyNightGroup.add(moonDisc);
-
-const haloCanvas = document.createElement('canvas');
-haloCanvas.width = 128; haloCanvas.height = 128;
-const hctx = haloCanvas.getContext('2d');
-const hgrad = hctx.createRadialGradient(64, 64, 8, 64, 64, 64);
-hgrad.addColorStop(0.0, 'rgba(255, 240, 195, 0.55)');
-hgrad.addColorStop(0.35, 'rgba(180, 210, 255, 0.18)');
-hgrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-hctx.fillStyle = hgrad;
-hctx.fillRect(0, 0, 128, 128);
-const moonHaloMat = new THREE.SpriteMaterial({
-  map: new THREE.CanvasTexture(haloCanvas),
-  transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.9,
-});
-const moonHalo = new THREE.Sprite(moonHaloMat);
-moonHalo.scale.set(220, 220, 1);
-moonHalo.position.copy(moonDisc.position);
-skyNightGroup.add(moonHalo);
-skyDome.add(skyNightGroup);
 
 // Procedural tileable 128x128 normal map for gentle Grand Canal Dock water shimmer
 function createWaterNormalTexture() {
@@ -564,9 +493,10 @@ let shockwaves = [];
 let state = 'loading';
 let playMode = 'santa'; // 'santa' (DEFAULT!) | 'trex'
 let timeIdx = 0;        // 0 = Christmas Eve Night!
-let tourActive = false;
 let tourTime = 0;
 let photoMode = false;
+let _cloudImm = 0;
+const _cloudMistCol = new THREE.Color(0xdde8f2);
 
 // Santa flight state
 let santaPos = new THREE.Vector3(-25.0, 42.0, 96.0);
@@ -636,15 +566,38 @@ function isInWater(x, z) {
   return false;
 }
 
+function syncWaterToAtmosphere() {
+  if (!waterMgr) return;
+  const su = atmosphere.sharedUniforms;
+  const wu = waterMgr.uniforms;
+  wu.uSunDir.value.copy(su.uSunDir.value);
+  wu.uSunColor.value.copy(su.uSunColor.value);
+  wu.uSkyTop.value.copy(su.uSkyTop.value);
+  wu.uSkyHorizon.value.copy(su.uSkyHorizon.value);
+  wu.uFogColor.value.copy(su.uFogColor.value);
+  wu.uFogDensity.value = su.uFogDensity.value;
+  if (wu.uHeightFogDensity) wu.uHeightFogDensity.value = su.uHeightFogDensity.value;
+  if (wu.uHeightFogFalloff) wu.uHeightFogFalloff.value = su.uHeightFogFalloff.value;
+  wu.uNightFactor.value = su.uNightFactor.value;
+  if (wu.uGoldenFactor) wu.uGoldenFactor.value = su.uGoldenFactor.value;
+  if (wu.uOvercast) wu.uOvercast.value = su.uOvercast.value;
+}
+
 function applyWeatherPreset(idx) {
   weatherIdx = (idx + WEATHER_PRESETS.length) % WEATHER_PRESETS.length;
   const w = WEATHER_PRESETS[weatherIdx];
   const p = TIME_PRESETS[timeIdx];
   if (btnWeather) btnWeather.textContent = w.label;
   if (startWeatherLabel) startWeatherLabel.textContent = w.short;
-  baseFogDensity = p.fogDensity * w.fogMul;
+  atmosphere.applyTimeAndWeather(p, w);
+  _baseFogColor.copy(atmosphere.sharedUniforms.uFogColor.value);
+  scene.fog.color.copy(_baseFogColor);
+  baseFogDensity = atmosphere.sharedUniforms.uFogDensity.value;
   scene.fog.density = baseFogDensity;
+  scene.background.copy(atmosphere.sharedUniforms.uSkyHorizon.value);
+  scene.environment = atmosphere.getEnvMap(p, w);
   sunLight.intensity = p.sunIntensity * w.sunMul;
+  syncWaterToAtmosphere();
   if (santaGame) santaGame.setSnowVisible(w.snow);
   if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
   renderer.shadowMap.needsUpdate = true;
@@ -656,10 +609,11 @@ function applyTimePreset(idx) {
   const w = WEATHER_PRESETS[weatherIdx];
   btnTime.textContent = p.label;
   if (startTimeLabel) startTimeLabel.textContent = p.label.replace(/^[^\w]+/, '').trim();
-  scene.background.setHex(p.sky);
-  _baseFogColor.setHex(p.fog);
+  atmosphere.applyTimeAndWeather(p, w);
+  scene.background.copy(atmosphere.sharedUniforms.uSkyHorizon.value);
+  _baseFogColor.copy(atmosphere.sharedUniforms.uFogColor.value);
   scene.fog.color.copy(_baseFogColor);
-  baseFogDensity = p.fogDensity * w.fogMul;
+  baseFogDensity = atmosphere.sharedUniforms.uFogDensity.value;
   scene.fog.density = baseFogDensity;
   sunLight.color.setHex(p.sunColor);
   sunLight.intensity = p.sunIntensity * w.sunMul;
@@ -667,24 +621,18 @@ function applyTimePreset(idx) {
   hemiLight.groundColor.setHex(p.hemiGround);
   hemiLight.intensity = p.hemiIntensity;
   renderer.toneMappingExposure = p.exposure;
-  skyMat.uniforms.horizonColor.value.setHex(p.fog);
-  skyMat.uniforms.topColor.value.setHex(p.sky).multiplyScalar(p.id === 'night' ? 0.45 : 0.72);
-  skyMat.uniforms.bottomColor.value.setHex(p.fog).multiplyScalar(0.5);
-  scene.environment = getEnvMapForPreset(p);
-  if ('environmentIntensity' in scene) scene.environmentIntensity = (p.id === 'night' ? 0.65 : 1.05);
-  localCityLight.intensity = p.id === 'night' ? 22 : (p.id === 'golden' ? 10 : 0);
+  scene.environment = atmosphere.getEnvMap(p, w);
+  if ('environmentIntensity' in scene) scene.environmentIntensity = (p.id === 'night' ? 0.65 : (p.id === 'golden' ? 0.90 : 0.95));
+  localCityLight.intensity = p.id === 'night' ? 18 : (p.id === 'golden' ? 8 : 0);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
-  for (const m of floodlitEmissives) m.emissiveIntensity = p.id === 'night' ? 0.48 : (p.id === 'golden' ? 0.24 : 0.03);
+  for (const m of floodlitEmissives) m.emissiveIntensity = p.id === 'night' ? 0.56 : (p.id === 'golden' ? 0.28 : 0.03);
   for (const m of stalkEmissives) m.emissiveIntensity = p.stalkBoost;
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
-  skyNightGroup.visible = p.nightSkyOpacity > 0.01;
-  moonMat.opacity = p.nightSkyOpacity;
-  moonHaloMat.opacity = p.nightSkyOpacity * 0.9;
-  starMat.opacity = p.nightSkyOpacity * 0.92;
   if (santaGame) santaGame.setSnowVisible(w.snow);
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
   if (waterMgr) waterMgr.setTimePreset(p);
+  syncWaterToAtmosphere();
   if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
   renderer.shadowMap.needsUpdate = true;
 }
@@ -1037,10 +985,15 @@ function drawBigMap(hoverPx = null) {
       ctx.lineWidth = 1.2; ctx.strokeStyle = '#12061e'; ctx.stroke();
       const short = lm.title.split('&')[0].split('(')[0].trim();
       const tw = ctx.measureText(short).width;
-      ctx.fillStyle = 'rgba(12, 6, 22, 0.78)';
-      ctx.fillRect(lx + 6, ly - 8, tw + 8, 16);
+      // Flip near right canvas edge (e.g. Poolbeg Lighthouse) and de-overlap Grafton St / Merrion Sq
+      let bx = lx + 6, by = ly;
+      if (lx + tw + 18 > cw) bx = lx - tw - 14;
+      if (lm.id === 'grafton_street') { bx = lx - tw - 14; by = ly + 10; }
+      else if (lm.id === 'merrion_square') { by = ly + 6; }
+      ctx.fillStyle = 'rgba(12, 6, 22, 0.80)';
+      ctx.fillRect(bx, by - 8, tw + 8, 16);
       ctx.fillStyle = '#fff8fc';
-      ctx.fillText(short, lx + 10, ly);
+      ctx.fillText(short, bx + 4, by);
     }
   }
 
@@ -1269,6 +1222,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  postfx.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
   if (bigmapModal && !bigmapModal.classList.contains('hidden')) drawBigMap(null);
 });
 
@@ -1309,6 +1263,24 @@ async function init() {
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
     const primaryTiles = tiles.filter((t) => (t.priority || 1) === 1);
+    if (qaMode) {
+      const qaTarget = qaCamLook
+        ? [qaCamLook[0], qaCamLook[2]]
+        : (qaLoc ? (() => {
+            const lm = walkData.landmarks.find((l) => l.id === qaLoc);
+            return lm ? [lm.pos[0], lm.pos[2]] : null;
+          })() : null);
+      if (qaTarget) {
+        const [tx, tz] = qaTarget;
+        for (const t of tiles) {
+          if (primaryTiles.includes(t) || !t.bounds) continue;
+          const b = t.bounds;
+          const dx = tx < b.x_min ? b.x_min - tx : (tx > b.x_max ? tx - b.x_max : 0);
+          const dz = tz < b.z_min ? b.z_min - tz : (tz > b.z_max ? tz - b.z_max : 0);
+          if (Math.hypot(dx, dz) < 550) primaryTiles.push(t);
+        }
+      }
+    }
     const seenMatUuids = new Set();
 
     // Initialize ultrarealistic multi-region GLSL water system BEFORE mounting tiles so Mat_Canal_Water swaps seamlessly!
@@ -1352,14 +1324,14 @@ async function init() {
       ) {
         m.emissiveIntensity = p.stalkBoost;
         stalkEmissives.push(m);
-      } else if (mn.includes('portland_floodlit') || mn.includes('dart_gcd_sign') || mn.includes('dart_tara_sign') || mn.includes('dart_connolly_sign') || mn.includes('dart_clontarf_sign')) {
-        m.emissiveIntensity = p.id === 'night' ? 0.48 : (p.id === 'golden' ? 0.24 : 0.03);
+      } else if (mn.includes('portland_floodlit') || mn.includes('boardwalk_led') || mn.includes('bolands_cafe_indigo') || mn.includes('dart_gcd_sign') || mn.includes('dart_tara_sign') || mn.includes('dart_connolly_sign') || mn.includes('dart_clontarf_sign')) {
+        m.emissiveIntensity = p.id === 'night' ? 0.85 : (p.id === 'golden' ? 0.38 : 0.05);
         floodlitEmissives.push(m);
       } else if (
         mn.includes('skybridge_yellowglow') || mn.includes('lamp_bulb') ||
         mn.includes('warm_window_glow') || mn.includes('festive_bulb') ||
-        mn.includes('boardwalk_led') || mn.includes('theatre_green_led') ||
-        mn.includes('theatre_white_rim') || mn.includes('bolands_cafe_indigo') ||
+        mn.includes('theatre_green_led') ||
+        mn.includes('theatre_white_rim') ||
         mn.includes('ccd_cyan_glow') || mn.includes('ccd_magenta_glow') ||
         mn.includes('spire_tip') || mn.includes('connolly_clockglow') ||
         mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
@@ -1372,6 +1344,7 @@ async function init() {
       } else if (mn.includes('skybridge_tealglass') || mn.includes('chq_blueglass') || mn.includes('aviva_polycarb')) {
         m.transparent = true; m.opacity = mn.includes('aviva_polycarb') ? 0.78 : (mn.includes('chq_blueglass') ? 0.72 : 0.62); m.depthWrite = false;
       }
+      enhanceCityMaterial(m, atmosphere.sharedUniforms, m.name || '');
     }
 
     let announcedAllReady = false;
@@ -1420,9 +1393,9 @@ async function init() {
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
     treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
-    const treesLoad = treeMgr.loadSpecies(loader, maxAniso);
+    const treesLoad = treeMgr.loadSpecies(loader, maxAniso, atmosphere.sharedUniforms);
     const castLoad = crowd.loadModels(loader, maxAniso);
-    const ssotRoadLoad = roadDetails.loadSSOT(loader, maxAniso);
+    const ssotRoadLoad = roadDetails.loadSSOT(loader, maxAniso, (m, nm) => enhanceCityMaterial(m, atmosphere.sharedUniforms, nm));
     await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
 
@@ -1439,6 +1412,66 @@ async function init() {
     applyWeatherPreset(0); // Snow default!
     loadBar.style.width = '100%';
     loadStatus.textContent = 'Ho Ho Ho — Ready!';
+
+    // Deterministic automated QA hook (?qa=1&sky=...&weather=...&loc=...&mode=...&alt=...&yaw=...&pitch=...&dist=...)
+    if (qaMode) {
+      loadingScreen.classList.add('hidden');
+      stopViceSlideTimer();
+      if (viceBgDeck) viceBgDeck.classList.add('hidden');
+      const sIdx = qaSky ? TIME_PRESETS.findIndex((x) => x.id === qaSky) : 0;
+      const wIdx = qaWeather ? WEATHER_PRESETS.findIndex((x) => x.id === qaWeather) : 1;
+      applyTimePreset(sIdx >= 0 ? sIdx : 0);
+      applyWeatherPreset(wIdx >= 0 ? wIdx : 1);
+      startGame(qaPlayer === 'trex' ? 'trex' : 'santa');
+      if (qaHideUi) hud.classList.add('hidden');
+      if (qaLoc) {
+        const lm = walkData.landmarks.find((l) => l.id === qaLoc);
+        if (lm) {
+          teleportTo(lm);
+          if (playMode === 'santa' && qaAlt !== null && Number.isFinite(qaAlt)) santaPos.y = qaAlt;
+        }
+      }
+      if (qaYaw !== null && Number.isFinite(qaYaw)) { camYaw = qaYaw; santaYaw = qaYaw; }
+      if (qaPitch !== null && Number.isFinite(qaPitch)) camPitch = qaPitch;
+      if (qaDist !== null && Number.isFinite(qaDist)) camDist = qaDist;
+      const focusP = qaCamLook ? new THREE.Vector3(qaCamLook[0], qaCamLook[1], qaCamLook[2]) : (playMode === 'santa' ? santaPos : rexPos);
+      if (streaming) streaming.prioritizePos(focusP.x, focusP.z);
+      if (qaCamPos && qaCamLook) {
+        camera.position.set(qaCamPos[0], qaCamPos[1], qaCamPos[2]);
+        camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
+        santa.root.visible = false;
+        trex.root.visible = false;
+        if (santaGame) santaGame.setVisible(false);
+        updateShadowFollow(qaCamLook[0], qaCamLook[2]);
+      } else {
+        updateShadowFollow(focusP.x, focusP.z);
+      }
+      renderer.shadowMap.needsUpdate = true;
+      window.__DUBLIN_QA__ = {
+        getStats: () => ({
+          calls: renderer.info.render.calls,
+          tris: renderer.info.render.triangles,
+          geoms: renderer.info.memory.geometries,
+          texs: renderer.info.memory.textures,
+          cam: camera.position.toArray(),
+          sky: TIME_PRESETS[timeIdx].id,
+          weather: WEATHER_PRESETS[weatherIdx].id,
+          loadedTiles: streaming ? streaming.loadedCount : 0,
+        }),
+        setPreset: (skyId, weatherId) => {
+          const si = TIME_PRESETS.findIndex((x) => x.id === skyId);
+          const wi = WEATHER_PRESETS.findIndex((x) => x.id === weatherId);
+          if (si >= 0) applyTimePreset(si);
+          if (wi >= 0) applyWeatherPreset(wi);
+        },
+        setCam: (pos, look) => {
+          camera.position.set(pos[0], pos[1], pos[2]);
+          camera.lookAt(look[0], look[1], look[2]);
+        },
+      };
+      return;
+    }
+
     setTimeout(() => {
       if (previewMode === 'loading') {
         loadStatus.textContent = 'Streaming Core Dublin 3D (2/14 districts)… 72%';
@@ -1594,10 +1627,13 @@ function updateSanta(dt) {
   _safeCam.x += (Math.random() - 0.5) * shakeAmount * 0.9;
   _safeCam.y += (Math.random() - 0.5) * shakeAmount * 0.9;
   const camLerp = camT < 0.99 ? Math.min(1, dt * 22.0) : Math.min(1, dt * 9.0);
-  camera.position.lerp(_safeCam, camLerp);
-  camera.lookAt(_lookTarget);
-
-  skyDome.position.copy(camera.position);
+  if (qaMode && qaCamPos && qaCamLook) {
+    camera.position.set(qaCamPos[0], qaCamPos[1], qaCamPos[2]);
+    camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
+  } else {
+    camera.position.lerp(_safeCam, camLerp);
+    camera.lookAt(_lookTarget);
+  }
   if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer);
   localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, Math.max(10.0, santaPos.y + 4.0), santaPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(santaPos.x, santaPos.z);
@@ -1708,7 +1744,6 @@ function updateTrex(dt) {
   camera.lookAt(_lookTarget);
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
-  skyDome.position.copy(camera.position);
   if (streaming) streaming.update(dt, rexPos, _tmpVel, maxSpd, camera.position.y, renderer);
   localCityLight.position.set(rexPos.x - Math.sin(camYaw) * 14, rexPos.y + 11.0, rexPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(rexPos.x, rexPos.z);
@@ -1731,34 +1766,42 @@ function animate() {
   const elapsed = clock.elapsedTime;
   waterNormalTex.offset.x = (waterNormalTex.offset.x + dt * 0.032) % 1;
   waterNormalTex.offset.y = (waterNormalTex.offset.y + dt * 0.018) % 1;
-  if (skyNightGroup.visible) {
-    const baseOp = TIME_PRESETS[timeIdx].nightSkyOpacity * 0.92;
-    starMat.opacity = baseOp * (0.86 + Math.sin(elapsed * 1.9) * 0.14);
-  }
   lighthouseBeamGroup.rotation.y = elapsed * 0.95;
   lhBeamMat.opacity = TIME_PRESETS[timeIdx].id === 'night' ? 0.24 : (TIME_PRESETS[timeIdx].id === 'golden' ? 0.14 : 0.04);
   if (state === 'title' && walkData) {
     return;
   } else if (state === 'playing' && walkData) {
-    const focusP = playMode === 'santa' ? santaPos : rexPos;
-    if (playMode === 'santa') updateSanta(dt);
-    else updateTrex(dt);
+    const focusP = qaMode && qaCamLook ? new THREE.Vector3(qaCamLook[0], qaCamLook[1], qaCamLook[2]) : (playMode === 'santa' ? santaPos : rexPos);
+    if (qaMode && qaCamPos && qaCamLook) {
+      camera.position.set(qaCamPos[0], qaCamPos[1], qaCamPos[2]);
+      camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
+      if (crowd) crowd.update(dt, focusP, false, true);
+      if (cityDetails) cityDetails.update(dt, focusP);
+      if (santaGame && WEATHER_PRESETS[weatherIdx].snow) santaGame.updateSnow(dt, focusP);
+      if (streaming) streaming.update(dt, focusP, _zeroVel, 28, camera.position.y, renderer);
+      updateShadowFollow(focusP.x, focusP.z);
+    } else if (playMode === 'santa') {
+      updateSanta(dt);
+    } else {
+      updateTrex(dt);
+    }
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
       const cRes = cloudMgr.update(dt, camera.position, focusP);
-      const imm = cRes.immersion;
-      scene.fog.density = baseFogDensity + imm * 0.0046;
-      scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, imm * 0.75);
-      if (cloudVeil) {
-        const mc = cRes.mistColor;
-        cloudVeil.style.setProperty('--cloud-rgb', `${Math.round(mc.r * 255)}, ${Math.round(mc.g * 255)}, ${Math.round(mc.b * 255)}`);
-        cloudVeil.style.opacity = (imm * 0.42).toFixed(3);
-      }
+      _cloudImm = cRes.immersion;
+      _cloudMistCol.copy(cRes.mistColor);
+      scene.fog.density = baseFogDensity + _cloudImm * 0.0046;
+      scene.fog.color.copy(_baseFogColor).lerp(_cloudMistCol, _cloudImm * 0.75);
+      if (cloudVeil) cloudVeil.style.opacity = '0';
     }
+    atmosphere.update(elapsed, camera.position);
     if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol);
+    return;
   }
+  atmosphere.update(elapsed, camera.position);
   renderer.render(scene, camera);
 }
 

@@ -82,14 +82,14 @@ export class DublinRoadDetails {
   }
 
   /** Load unified Shapely boolean-clean SSOT road network + 4 void-hole fills in parallel! */
-  async loadSSOT(loader, maxAnisotropy = 8) {
+  loadSSOT(loader, maxAnisotropy = 8, enhanceFn = null) {
     const loadGLB = (url) => new Promise((res) => {
       loader.load(url, (g) => res(g), undefined, (err) => { console.warn('SSOT GLB warn:', url, err); res(null); });
     });
-    const [roadsG, voidsG] = await Promise.all([
-      loadGLB('./assets/models/dublin_roads_ssot.glb?v=20'),
-      loadGLB('./assets/models/dublin_void_fill.glb?v=20'),
-    ]);
+    return Promise.all([
+      loadGLB('./assets/models/dublin_roads_ssot.glb?v=21'),
+      loadGLB('./assets/models/dublin_void_fill.glb?v=21'),
+    ]).then(([roadsG, voidsG]) => {
 
     const prepMesh = (root, castShadow) => {
       root.traverse((ch) => {
@@ -120,6 +120,7 @@ export class DublinRoadDetails {
             m.metalness = 0.55;
           }
           m.side = THREE.FrontSide;
+          if (enhanceFn) enhanceFn(m, ch.name || '');
         }
       });
     };
@@ -151,6 +152,7 @@ export class DublinRoadDetails {
       });
       this.group.add(voidsG.scene);
     }
+    });
   }
 
   _buildHardware(maxAnisotropy) {

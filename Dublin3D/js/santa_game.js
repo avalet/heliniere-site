@@ -45,20 +45,32 @@ export class SantaDeliveryGame {
   _buildChimneySmoke() {
     const houses = this.targets.filter((t) => !t.is_landmark);
     if (houses.length === 0) return;
-    const puffGeo = new THREE.SphereGeometry(0.95, 7, 5);
+    // Soft radial-gradient Sprite puffs (zero faceted low-poly smoke spheres!)
+    const sc = document.createElement('canvas');
+    sc.width = 64; sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    sg.addColorStop(0.0, 'rgba(240, 245, 252, 0.85)');
+    sg.addColorStop(0.45, 'rgba(220, 228, 240, 0.38)');
+    sg.addColorStop(1.0, 'rgba(220, 228, 240, 0.0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
+    const puffTex = new THREE.CanvasTexture(sc);
     const total = Math.min(45, houses.length * 3);
     for (let i = 0; i < total; i++) {
       const target = houses[i % houses.length];
-      const mat = new THREE.MeshBasicMaterial({
+      const mat = new THREE.SpriteMaterial({
+        map: puffTex,
         color: 0xe6ecf5,
         transparent: true,
-        opacity: 0.28,
+        opacity: 0.26,
         depthWrite: false,
       });
-      const mesh = new THREE.Mesh(puffGeo, mat);
+      const mesh = new THREE.Sprite(mat);
       const age = (i / total) * 4.5;
       const life = 4.2 + (i % 3) * 0.6;
       mesh.position.set(target.pos[0], target.pos[1] + age * 2.8, target.pos[2]);
+      mesh.scale.set(2.1, 1.8, 1);
       this.group.add(mesh);
       this.smokePuffs.push({
         mesh, mat, target, age, life,
@@ -119,15 +131,59 @@ export class SantaDeliveryGame {
     return g;
   }
 
+  _makeVolumetricBeamMat(hexColor, baseOpacity) {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(hexColor) },
+        uOpacity: { value: baseOpacity },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          vNormalW = normalize(mat3(modelMatrix) * normal);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalW;
+        varying vec3 vWorldPos;
+        void main() {
+          // Soft bottom/top feather + Fresnel edge rolloff + clean distance fade so skyline stays photographic!
+          float vFade = smoothstep(0.0, 0.18, vUv.y) * (1.0 - smoothstep(0.24, 1.0, vUv.y));
+          vec3 V = normalize(cameraPosition - vWorldPos);
+          float edge = pow(abs(dot(normalize(vNormalW), V)), 2.4);
+          float dist = length(cameraPosition - vWorldPos);
+          float dFade = smoothstep(16.0, 38.0, dist) * (1.0 - smoothstep(110.0, 290.0, dist));
+          float alpha = vFade * edge * dFade * uOpacity;
+          if (alpha < 0.004) discard;
+          gl_FragColor = vec4(uColor * (1.0 + vFade * 0.25), alpha);
+        }
+      `,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+  }
+
   _buildBeacons() {
-    const lmBeamGeo = new THREE.CylinderGeometry(2.2, 4.2, 95, 10, 1, true);
-    const hsBeamGeo = new THREE.CylinderGeometry(1.35, 2.8, 68, 10, 1, true);
-    const lmRingGeo = new THREE.RingGeometry(6.5, 8.2, 20); lmRingGeo.rotateX(-Math.PI / 2);
-    const hsRingGeo = new THREE.RingGeometry(4.5, 6.0, 20); hsRingGeo.rotateX(-Math.PI / 2);
-    const lmBeamMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false });
-    const hsBeamMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
-    const lmRingMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
-    const hsRingMat = new THREE.MeshBasicMaterial({ color: 0x34d399, side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false });
+    const lmBeamGeo = new THREE.CylinderGeometry(0.45, 1.45, 42, 16, 1, true);
+    const hsBeamGeo = new THREE.CylinderGeometry(0.32, 1.05, 28, 14, 1, true);
+    const lmRingGeo = new THREE.RingGeometry(5.0, 5.55, 28); lmRingGeo.rotateX(-Math.PI / 2);
+    const hsRingGeo = new THREE.RingGeometry(3.8, 4.25, 24); hsRingGeo.rotateX(-Math.PI / 2);
+    const lmBeamMat = this._makeVolumetricBeamMat(0xffd260, 0.16);
+    const hsBeamMat = this._makeVolumetricBeamMat(0x2ee6a6, 0.11);
+    const lmRingMat = new THREE.MeshBasicMaterial({ color: 0xffd260, side: THREE.DoubleSide, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending });
+    const hsRingMat = new THREE.MeshBasicMaterial({ color: 0x2ee6a6, side: THREE.DoubleSide, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending });
 
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.targets[i];
@@ -135,7 +191,7 @@ export class SantaDeliveryGame {
       g.position.set(t.pos[0], t.pos[1], t.pos[2]);
 
       const beam = new THREE.Mesh(t.is_landmark ? lmBeamGeo : hsBeamGeo, t.is_landmark ? lmBeamMat : hsBeamMat);
-      beam.position.y = (t.is_landmark ? 95 : 68) * 0.5;
+      beam.position.y = (t.is_landmark ? 42 : 28) * 0.5;
       g.add(beam);
 
       const ring = new THREE.Mesh(t.is_landmark ? lmRingGeo : hsRingGeo, t.is_landmark ? lmRingMat : hsRingMat);
@@ -431,7 +487,7 @@ export class SantaDeliveryGame {
       }
       const f = s.age / s.life;
       const sc = 0.75 + f * 2.15;
-      s.mesh.scale.set(sc, sc * 0.85, sc);
+      s.mesh.scale.set(sc * 2.1, sc * 1.8, 1);
       s.mat.opacity = 0.38 * (1.0 - f);
     }
   }

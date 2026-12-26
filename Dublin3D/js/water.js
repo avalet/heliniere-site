@@ -44,7 +44,11 @@ uniform vec3 uSkyTop;
 uniform vec3 uSkyHorizon;
 uniform vec3 uFogColor;
 uniform float uFogDensity;
+uniform float uHeightFogDensity;
+uniform float uHeightFogFalloff;
 uniform float uNightFactor;
+uniform float uGoldenFactor;
+uniform float uOvercast;
 uniform vec3 uSeaColor;
 uniform vec3 uRiverColor;
 uniform vec3 uCanalColor;
@@ -56,7 +60,6 @@ varying vec3 vWorldPos;
 varying vec3 vNormalW;
 varying float vFogDepth;
 
-// Cheap smooth hash + value noise for organic sea whitecaps & shimmer
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -66,63 +69,50 @@ float vnoise(vec2 p) {
   vec2 i = floor(p);
   vec2 f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  float a = hash21(i);
-  float b = hash21(i + vec2(1.0, 0.0));
-  float c = hash21(i + vec2(0.0, 1.0));
-  float d = hash21(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
 }
 
-// 4-octave directional wave height gradient + live interactive ripple rings!
-vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, out float foam) {
-  float amp = mix(0.06, 0.24, seaW);
-  amp = max(amp, rivW * 0.13);
-  amp = max(amp, canalW * 0.045);
+// Organic domain-warped FBM gradient normals (ZERO periodic plane-wave moiré stripes at grazing angles!)
+// Gentle directional swells ONLY on open Dublin Bay (seaW > 0.25).
+float waterHeightFBM(vec2 p, float t, float seaW) {
+  vec2 q = p * 0.095 + vec2(t * 0.11, -t * 0.06);
+  float w = vnoise(q * 0.55) * 0.55;
+  mat2 r1 = mat2(0.80, -0.60, 0.60, 0.80);
+  mat2 r2 = mat2(-0.54, -0.84, 0.84, -0.54);
+  float h = vnoise(q + vec2(w * 0.45, -w * 0.35)) * 0.50;
+  h += vnoise(r1 * q * 2.15 + vec2(-t * 0.24, t * 0.18)) * 0.32;
+  h += vnoise(r2 * q * 4.45 + vec2(t * 0.36, t * 0.22)) * 0.18;
+  if (seaW > 0.02) {
+    float sw1 = sin(dot(p, vec2(0.085, 0.038)) - t * 1.15) * 0.45;
+    float sw2 = sin(dot(p, vec2(-0.062, 0.105)) - t * 1.55) * 0.30;
+    h += (sw1 + sw2) * seaW * 0.85;
+  }
+  return h;
+}
 
-  // Eastward Liffey current drift!
-  vec2 flow = vec2(uTime * mix(0.18, 1.35, rivW) + uTime * 0.35 * seaW, uTime * 0.08 * seaW);
+vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, float dist, out float foam, out float catPaw) {
+  catPaw = smoothstep(0.30, 0.80, vnoise(xz * 0.015 + vec2(uTime * 0.04, -uTime * 0.03)));
+  float distFade = 1.0 / (1.0 + max(0.0, dist) * 0.0085); // Eliminates far-field grazing moiré!
+  float amp = mix(0.055, 0.24, seaW);
+  amp = max(amp, rivW * 0.095);
+  amp = max(amp, canalW * 0.042);
+  amp *= (0.55 + 0.55 * catPaw) * distFade;
+
+  vec2 flow = vec2(uTime * mix(0.10, 0.85, rivW) + uTime * 0.22 * seaW, uTime * 0.04 * seaW);
   vec2 p = xz - flow;
+  float eps = 0.75;
+  float h0 = waterHeightFBM(p, uTime, seaW);
+  float hx = waterHeightFBM(p + vec2(eps, 0.0), uTime, seaW);
+  float hz = waterHeightFBM(p + vec2(0.0, eps), uTime, seaW);
+  float hdx = (hx - h0) * (amp / eps) * 18.0;
+  float hdz = (hz - h0) * (amp / eps) * 18.0;
 
-  float hdx = 0.0;
-  float hdz = 0.0;
-  float crest = 0.0;
+  foam = smoothstep(0.95, 1.38, h0) * seaW * 0.55 * distFade;
 
-  // Octave 1: Primary Irish Sea swell / river roll
-  float f1 = dot(p, vec2(0.14, 0.06)) - uTime * 1.45;
-  float c1 = cos(f1);
-  hdx += c1 * 0.14 * amp * 1.3;
-  hdz += c1 * 0.06 * amp * 1.3;
-  crest += sin(f1) * 0.45;
-
-  // Octave 2: Cross swell
-  float f2 = dot(p, vec2(-0.11, 0.19)) - uTime * 1.85;
-  float c2 = cos(f2);
-  hdx += c2 * (-0.11) * amp * 0.95;
-  hdz += c2 * 0.19 * amp * 0.95;
-  crest += sin(f2) * 0.32;
-
-  // Octave 3: Mid wind chop
-  float f3 = dot(xz - flow * 0.6, vec2(0.38, -0.29)) - uTime * 2.55;
-  float c3 = cos(f3);
-  hdx += c3 * 0.38 * amp * 0.55;
-  hdz += c3 * (-0.29) * amp * 0.55;
-  crest += sin(f3) * 0.22;
-
-  // Octave 4: Fine capillary ripples
-  float f4 = dot(xz - flow * 1.2, vec2(-0.75, 0.62)) + uTime * 3.1;
-  float c4 = cos(f4);
-  hdx += c4 * (-0.75) * amp * 0.26;
-  hdz += c4 * 0.62 * amp * 0.26;
-
-  // Subtle organic detail perturbation
-  float n1 = vnoise(p * 0.18 + uTime * 0.12);
-  float n2 = vnoise(p * 0.42 - uTime * 0.18);
-  hdx += (n1 - 0.5) * amp * 0.35;
-  hdz += (n2 - 0.5) * amp * 0.35;
-
-  foam = smoothstep(0.62, 0.96, crest + (n1 - 0.45) * 0.55) * seaW * 0.72;
-
-  // 16 live expanding interactive ripple rings (skipped cleanly when water is calm!)
   if (uHasRipples > 0.5) {
     for (int i = 0; i < 16; i++) {
       vec4 rp = uRipples[i];
@@ -130,16 +120,16 @@ vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, out float
       float age = uTime - rp.z;
       if (age < 0.0 || age > 4.2) continue;
       vec2 dv = xz - rp.xy;
-      float dist = length(dv);
+      float rDist = length(dv);
       float radius = 1.6 + age * (11.5 + rp.w * 4.5);
-      float band = dist - radius;
+      float band = rDist - radius;
       float env = exp(-band * band * 0.085) * exp(-age * 0.85) * rp.w;
-      if (env > 0.002 && dist > 0.05) {
+      if (env > 0.002 && rDist > 0.05) {
         float wave = cos(band * 2.15) * env * 0.42;
-        vec2 dir = dv / dist;
+        vec2 dir = dv / rDist;
         hdx += dir.x * wave;
         hdz += dir.y * wave;
-        foam += smoothstep(0.18, 0.85, env) * abs(sin(band * 2.15)) * 0.55;
+        foam += smoothstep(0.18, 0.85, env) * abs(sin(band * 2.15)) * 0.45;
       }
     }
   }
@@ -149,12 +139,13 @@ vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, out float
 
 void main() {
   vec2 xz = vWorldPos.xz;
+  vec3 toPt = vWorldPos - cameraPosition;
+  float dist = length(toPt);
+  vec3 rDir = toPt / max(dist, 0.001);
 
-  // Smooth world-space classification of Dublin's waterways!
   float seaEast = smoothstep(920.0, 1480.0, xz.x);
   float seaNorth = smoothstep(-1420.0, -1980.0, xz.y);
   float seaW = clamp(max(seaEast, seaNorth), 0.0, 1.0);
-
   float lakeW = (1.0 - smoothstep(140.0, 230.0, abs(xz.x + 1515.0))) *
                 (1.0 - smoothstep(85.0, 155.0, abs(xz.y - 165.0)));
   float rivBand = (1.0 - smoothstep(115.0, 265.0, abs(xz.y + 760.0))) * (1.0 - seaEast);
@@ -163,53 +154,67 @@ void main() {
   float canalW = clamp((1.0 - seaW) * (1.0 - rivW) * (1.0 - lakeW), 0.0, 1.0);
 
   float foam = 0.0;
-  vec3 N = computeWaterNormal(xz, seaW, rivW, canalW, foam);
-  vec3 V = normalize(cameraPosition - vWorldPos);
+  float catPaw = 0.5;
+  vec3 N = computeWaterNormal(xz, seaW, rivW, canalW, dist, foam, catPaw);
+  vec3 V = -rDir;
   vec3 L = normalize(uSunDir);
 
-  // Authentic region-blended water albedo
+  // Rich dark-mirror Irish waters (deep navy/teal-slate — zero pink/white blowout!)
   vec3 baseCol = mix(uCanalColor, uRiverColor, rivW);
   baseCol = mix(baseCol, uLakeColor, lakeW);
   baseCol = mix(baseCol, uSeaColor, seaW);
 
-  // Shallow-edge turquoise tint near Clontarf Promenade, Bull Island & Great South Wall
-  float depthVar = vnoise(xz * 0.0085);
-  baseCol += vec3(0.015, 0.055, 0.062) * depthVar * seaW;
+  float depthVar = vnoise(xz * 0.0075);
+  baseCol += vec3(0.008, 0.024, 0.032) * depthVar * (0.35 + 0.65 * seaW) * (1.0 - uNightFactor * 0.65);
 
-  // Physical Schlick Fresnel (F0 = 0.02 for water)
+  // Physical water Schlick Fresnel (F0 = 0.025) — deep dark bodies up close, mirror sky at grazing angles!
   float NdotV = max(dot(N, V), 0.0);
-  float fresnel = 0.025 + 0.975 * pow(1.0 - NdotV, 4.4);
+  float fresnel = clamp(0.025 + 0.975 * pow(1.0 - NdotV, 4.8), 0.0, 0.94);
   vec3 R = reflect(-V, N);
   float ry = clamp(R.y, 0.0, 1.0);
   vec3 skyRefl = mix(uSkyHorizon, uSkyTop, pow(ry, 0.55));
+  // Keep night & golden reflections dark-grounded and silky (prevents pastel pink/white slab washout!)
+  skyRefl *= mix(0.88, 0.36, uNightFactor);
+  skyRefl *= mix(1.0, 0.62, uGoldenFactor);
 
-  // Crisp sun / moon specular glitter
+  // Restrained directional Mie sun sheen mirrored in water
+  float sunReflDot = max(dot(R, L), 0.0);
+  float sunVis = (1.0 - uNightFactor * 0.88) * (1.0 - uOvercast * 0.82);
+  skyRefl += mix(uSunColor, vec3(1.0, 0.54, 0.22), uGoldenFactor * 0.72) * pow(sunReflDot, 12.0) * 0.34 * sunVis;
+
+  // Subsurface emerald/turquoise crest scatter (daylight only)
+  float sss = pow(max(dot(V, -L + N * 0.55), 0.0), 3.0) * (1.0 - uNightFactor * 0.92);
+  vec3 sssCol = vec3(0.04, 0.22, 0.22) * sss * (0.30 + 0.70 * seaW + 0.25 * canalW);
+
+  // Tight crisp sun/moon specular glitter (no bloom blowout!)
   vec3 H = normalize(L + V);
-  float specSharp = pow(max(dot(N, H), 0.0), 190.0) * 1.85;
-  float specSoft = pow(max(dot(N, H), 0.0), 28.0) * 0.24;
-  vec3 specular = uSunColor * (specSharp + specSoft);
+  float specSharp = pow(max(dot(N, H), 0.0), 320.0) * mix(1.65, 0.42, uNightFactor) * (0.65 + 0.45 * catPaw);
+  float specSoft = pow(max(dot(N, H), 0.0), 48.0) * 0.04;
+  vec3 specular = uSunColor * (specSharp + specSoft) * (1.0 - uOvercast * 0.80);
 
-  // Warm golden-amber Dublin quay & city-light reflections across night rivers & canals!
-  float cityMask = (1.0 - smoothstep(1050.0, 2600.0, xz.x));
-  float quayGlow = (0.45 + 0.55 * sin(xz.x * 0.07 + N.x * 16.0)) *
-                   (0.45 + 0.55 * sin(xz.y * 0.09 + N.z * 16.0));
-  vec3 nightStreaks = vec3(1.0, 0.68, 0.30) * max(0.0, quayGlow) * (0.28 + fresnel * 0.62) * uNightFactor * cityMask * 0.58;
-  // Subtle ruby/emerald Poolbeg & Custom House dock shimmer
-  float portAccent = pow(max(0.0, sin(xz.x * 0.03 + uTime * 0.35) * cos(xz.y * 0.04 + N.x * 8.0)), 3.0);
-  nightStreaks += vec3(0.95, 0.24, 0.18) * portAccent * uNightFactor * smoothstep(2600.0, 3400.0, xz.x) * 0.35;
+  // Restrained dark-grounded warm golden shimmer near city quays (zero pink/cream blowout blob!)
+  float cityMask = (1.0 - smoothstep(900.0, 2400.0, xz.x));
+  float shN1 = vnoise(xz * 0.032 + vec2(N.x * 2.2, -uTime * 0.06));
+  float shN2 = vnoise(xz * 0.088 + vec2(-N.x * 1.6, N.z * 1.4));
+  float qShimmer = smoothstep(0.54, 0.92, shN1 * 0.62 + shN2 * 0.38);
+  float reflStrength = max(uNightFactor * 0.85, uGoldenFactor * 0.25);
+  vec3 nightStreaks = vec3(1.0, 0.68, 0.30) * qShimmer * (0.20 + fresnel * 0.80) * reflStrength * cityMask * 0.14;
 
-  // Diffuse fill so water reads richly from above as well as grazing angles
   float NdotL = max(dot(N, L), 0.0);
-  vec3 waterBody = baseCol * (0.72 + 0.52 * NdotL);
-  vec3 col = mix(waterBody, skyRefl, fresnel * 0.86) + specular + nightStreaks;
+  vec3 waterBody = baseCol * (0.85 + 0.45 * NdotL) + sssCol;
+  vec3 col = mix(waterBody, skyRefl, fresnel * 0.82) + specular + nightStreaks;
 
   // Sea whitecaps & ripple crest foam!
-  vec3 foamCol = mix(vec3(0.86, 0.91, 0.95), vec3(0.44, 0.54, 0.66), uNightFactor * 0.72);
-  col = mix(col, foamCol, clamp(foam, 0.0, 0.78));
+  vec3 foamCol = mix(vec3(0.84, 0.88, 0.94), vec3(0.32, 0.42, 0.56), uNightFactor * 0.78);
+  col = mix(col, foamCol, clamp(foam, 0.0, 0.72));
 
-  // Exact Three.js FogExp2 distance blend to horizon!
-  float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
-  col = mix(col, uFogColor, clamp(fogFactor, 0.0, 1.0));
+  // Unified physical aerial perspective + valley height fog!
+  float distFog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+  float hMist = (1.0 - exp(-dist * uHeightFogDensity)) * exp(-max(0.0, vWorldPos.y - 2.4) * uHeightFogFalloff);
+  float fogAmt = clamp(max(distFog, hMist * 0.68), 0.0, 0.96);
+  float sunAmt = pow(max(dot(rDir, L), 0.0), 4.0);
+  vec3 hazeCol = mix(uFogColor, mix(uSunColor, vec3(1.0, 0.68, 0.40), uGoldenFactor * 0.65), sunAmt * 0.34 * (1.0 - uNightFactor * 0.85));
+  col = mix(col, hazeCol, fogAmt);
 
   gl_FragColor = vec4(col, 1.0);
 }
@@ -287,7 +292,11 @@ export class DublinWaterManager {
       uSkyHorizon: { value: new THREE.Color(0x1f3554) },
       uFogColor: { value: new THREE.Color(0x132440) },
       uFogDensity: { value: 0.00062 },
+      uHeightFogDensity: { value: 0.00078 },
+      uHeightFogFalloff: { value: 0.055 },
       uNightFactor: { value: 1.0 },
+      uGoldenFactor: { value: 0.0 },
+      uOvercast: { value: 0.0 },
       uSeaColor: { value: new THREE.Color(0x071b2a) },
       uRiverColor: { value: new THREE.Color(0x091d22) },
       uCanalColor: { value: new THREE.Color(0x0a211f) },
@@ -330,14 +339,16 @@ export class DublinWaterManager {
     this.uniforms.uFogColor.value.setHex(p.fog);
     this.uniforms.uFogDensity.value = p.fogDensity;
     this.uniforms.uNightFactor.value = isNight ? 1.0 : (isGolden ? 0.45 : 0.0);
+    this.uniforms.uGoldenFactor.value = isGolden ? 1.0 : 0.0;
+    this.uniforms.uOvercast.value = isOver ? 1.0 : 0.0;
 
     if (isNight) {
-      this.uniforms.uSkyTop.value.setHex(0x081326);
-      this.uniforms.uSkyHorizon.value.setHex(0x1b3052);
-      this.uniforms.uSeaColor.value.setHex(0x06192a);
-      this.uniforms.uRiverColor.value.setHex(0x091d22);
-      this.uniforms.uCanalColor.value.setHex(0x0b211f);
-      this.uniforms.uLakeColor.value.setHex(0x0d2825);
+      this.uniforms.uSkyTop.value.setHex(0x040d20);
+      this.uniforms.uSkyHorizon.value.setHex(0x132648);
+      this.uniforms.uSeaColor.value.setHex(0x041220);
+      this.uniforms.uRiverColor.value.setHex(0x040e18);
+      this.uniforms.uCanalColor.value.setHex(0x030b14);
+      this.uniforms.uLakeColor.value.setHex(0x05131c);
     } else if (isGolden) {
       this.uniforms.uSkyTop.value.setHex(0x6d5d82);
       this.uniforms.uSkyHorizon.value.setHex(0xe8a472);

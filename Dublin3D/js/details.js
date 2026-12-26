@@ -864,7 +864,7 @@ export class DublinCityDetails {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.haloMat = new THREE.PointsMaterial({
-      size: 9.8, map: makeHaloTexture(), transparent: true, opacity: 0.72,
+      size: 4.2, map: makeHaloTexture(), transparent: true, opacity: 0.36,
       blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     });
     this.haloPoints = new THREE.Points(geo, this.haloMat);
@@ -939,7 +939,7 @@ export class DublinCityDetails {
 
   setTimeOfDay(presetId) {
     if (this.haloMat) {
-      this.haloMat.opacity = presetId === 'night' ? 0.72 : (presetId === 'golden' ? 0.38 : 0.0);
+      this.haloMat.opacity = presetId === 'night' ? 0.38 : (presetId === 'golden' ? 0.22 : 0.0);
       if (this.haloPoints) this.haloPoints.visible = this.haloMat.opacity > 0.02;
     }
     if (this.lampBulbMat) this.lampBulbMat.emissiveIntensity = presetId === 'night' ? 3.8 : (presetId === 'golden' ? 2.0 : 0.25);

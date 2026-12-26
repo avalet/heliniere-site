@@ -119,15 +119,23 @@ export class SantaSleigh {
   }
 
   _buildTrail() {
+    // Delicate 4-point star-glint sprite (replaces clumped yellow headlight blobs!)
     const c = document.createElement('canvas');
     c.width = 64; c.height = 64;
     const ctx = c.getContext('2d');
-    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0.0, 'rgba(255, 248, 200, 1.0)');
-    g.addColorStop(0.35, 'rgba(250, 204, 21, 0.72)');
-    g.addColorStop(1.0, 'rgba(250, 204, 21, 0.0)');
+    const g = ctx.createRadialGradient(32, 32, 1, 32, 32, 22);
+    g.addColorStop(0.0, 'rgba(255, 248, 220, 0.95)');
+    g.addColorStop(0.28, 'rgba(250, 212, 92, 0.45)');
+    g.addColorStop(1.0, 'rgba(250, 190, 40, 0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
+    // Crisp soft diamond cross flare
+    ctx.fillStyle = 'rgba(255, 252, 232, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(32, 6); ctx.lineTo(35, 29); ctx.lineTo(58, 32); ctx.lineTo(35, 35);
+    ctx.lineTo(32, 58); ctx.lineTo(29, 35); ctx.lineTo(6, 32); ctx.lineTo(29, 29);
+    ctx.closePath();
+    ctx.fill();
 
     this.trailPos = new Float32Array(this.trailCount * 3);
     this.trailCol = new Float32Array(this.trailCount * 3);
@@ -139,10 +147,11 @@ export class SantaSleigh {
     geo.setAttribute('position', new THREE.BufferAttribute(this.trailPos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(this.trailCol, 3));
     const mat = new THREE.PointsMaterial({
-      size: 2.6,
+      size: 1.08,
       map: new THREE.CanvasTexture(c),
       vertexColors: true,
       transparent: true,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -184,34 +193,35 @@ export class SantaSleigh {
       this.noseLight.intensity = 15 + Math.sin(this.bobPhase * 2.2) * 4.5;
     }
 
-    // Magical golden stardust trail streaming off BOTH bronze sleigh runner tips (zero GC allocations!)
+    // Delicate golden stardust wake (gated on movement so hovering never stacks blobs!)
     if (this.trailPoints) {
       this.trailPoints.visible = this.root.visible;
       if (this.root.visible) {
         this.root.updateMatrixWorld(true);
         this.trailTimer += dt;
-        if (this.trailTimer >= 0.028) {
+        const spawnEvery = speed > 4.0 ? 0.038 : 0.19;
+        if (this.trailTimer >= spawnEvery) {
           this.trailTimer = 0;
-          // Runner rear tips in scaled local space: x = +/-1.24, y = 0.25, z = +5.75
           for (let side = -1; side <= 1; side += 2) {
-            this._tmpVec.set(side * 1.24, 0.28, 5.75).applyMatrix4(this.model.matrixWorld);
+            this._tmpVec.set(side * 1.24, 0.28, 5.95 + Math.random() * 0.65).applyMatrix4(this.model.matrixWorld);
             const idx = this.trailHead;
             const o = idx * 3;
-            this.trailPos[o] = this._tmpVec.x + (Math.random() - 0.5) * 0.32;
-            this.trailPos[o + 1] = this._tmpVec.y + (Math.random() - 0.5) * 0.22;
-            this.trailPos[o + 2] = this._tmpVec.z + (Math.random() - 0.5) * 0.32;
+            this.trailPos[o] = this._tmpVec.x + (Math.random() - 0.5) * 0.72;
+            this.trailPos[o + 1] = this._tmpVec.y + (Math.random() - 0.5) * 0.42;
+            this.trailPos[o + 2] = this._tmpVec.z + (Math.random() - 0.5) * 0.72;
             this.trailAges[idx] = 0;
             this.trailHead = (this.trailHead + 1) % this.trailCount;
           }
         }
         for (let i = 0; i < this.trailCount; i++) {
           this.trailAges[i] += dt;
-          const f = Math.max(0, 1.0 - this.trailAges[i] / 1.45);
+          const f = Math.max(0, 1.0 - this.trailAges[i] / 1.15);
+          const br = f * f * 0.62;
           const o = i * 3;
-          if (f > 0) this.trailPos[o + 1] -= dt * 0.85;
-          this.trailCol[o] = 1.0 * f;
-          this.trailCol[o + 1] = (0.78 + 0.20 * f) * f;
-          this.trailCol[o + 2] = 0.24 * f;
+          if (f > 0) this.trailPos[o + 1] -= dt * 0.55;
+          this.trailCol[o] = 1.0 * br;
+          this.trailCol[o + 1] = (0.76 + 0.18 * f) * br;
+          this.trailCol[o + 2] = 0.28 * br;
         }
         this.trailPoints.geometry.attributes.position.needsUpdate = true;
         this.trailPoints.geometry.attributes.color.needsUpdate = true;

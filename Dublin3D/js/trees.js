@@ -94,11 +94,21 @@ function createSubTileImpostorGeo(col, row) {
   return out;
 }
 
-function injectWindShader(mat, windUniform, key) {
+function injectWindShader(mat, windUniform, key, sharedUniforms = null) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
+    if (sharedUniforms) {
+      shader.uniforms.uDubSunDir = sharedUniforms.uSunDir;
+      shader.uniforms.uDubSunColor = sharedUniforms.uSunColor;
+      shader.uniforms.uDubFogColor = sharedUniforms.uFogColor;
+      shader.uniforms.uDubFogDensity = sharedUniforms.uFogDensity;
+      shader.uniforms.uDubHeightFogDensity = sharedUniforms.uHeightFogDensity;
+      shader.uniforms.uDubHeightFogFalloff = sharedUniforms.uHeightFogFalloff;
+      shader.uniforms.uDubNightFactor = sharedUniforms.uNightFactor;
+      shader.uniforms.uDubGoldenFactor = sharedUniforms.uGoldenFactor;
+    }
     shader.vertexShader =
-      'uniform float uWindTime;\n' +
+      'uniform float uWindTime;\nvarying vec3 vTreeWPos;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
@@ -112,9 +122,58 @@ function injectWindShader(mat, windUniform, key) {
          float wGust = sin(wPhase) * 0.13 + cos(wPhase * 2.15 + transformed.y * 0.5) * 0.05;
          transformed.x += wGust * wMask;
          transformed.z += cos(wPhase * 0.88) * 0.085 * wMask;`
+      ).replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+         vec4 twp = vec4(transformed, 1.0);
+         #ifdef USE_INSTANCING
+           twp = instanceMatrix * twp;
+         #endif
+         vTreeWPos = (modelMatrix * twp).xyz;`
       );
+    if (sharedUniforms) {
+      shader.fragmentShader =
+        `uniform vec3 uDubSunDir;
+         uniform vec3 uDubSunColor;
+         uniform vec3 uDubFogColor;
+         uniform float uDubFogDensity;
+         uniform float uDubHeightFogDensity;
+         uniform float uDubHeightFogFalloff;
+         uniform float uDubNightFactor;
+         uniform float uDubGoldenFactor;
+         varying vec3 vTreeWPos;\n` +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           // Warm backlit foliage subsurface translucency (SSS)!
+           vec3 tV = normalize(cameraPosition - vTreeWPos);
+           float tSSS = pow(max(dot(tV, -normalize(uDubSunDir)), 0.0), 3.0) * (1.0 - uDubNightFactor * 0.88);
+           totalEmissiveRadiance += diffuseColor.rgb * uDubSunColor * tSSS * (0.48 + 0.35 * uDubGoldenFactor);`
+        ).replace(
+          '#include <fog_fragment>',
+          `{
+             vec3 dtp = vTreeWPos - cameraPosition;
+             float dd = length(dtp);
+             float df = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dd * dd);
+             float hm = (1.0 - exp(-dd * uDubHeightFogDensity)) * exp(-max(0.0, vTreeWPos.y - 2.4) * uDubHeightFogFalloff);
+             gl_FragColor.rgb = mix(gl_FragColor.rgb, uDubFogColor, clamp(max(df, hm * 0.72), 0.0, 0.96));
+           }`
+        );
+    }
   };
-  mat.customProgramCacheKey = () => `dublin_wind20_${key}`;
+  mat.customProgramCacheKey = () => `dublin_wind21_${key}_${sharedUniforms ? 'at' : 'b'}`;
+}
+
+function makeTreeContactAOTexture() {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 64;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+  g.addColorStop(0.0, 'rgba(8, 12, 8, 0.48)');
+  g.addColorStop(0.55, 'rgba(10, 14, 10, 0.22)');
+  g.addColorStop(1.0, 'rgba(10, 14, 10, 0.0)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
 }
 
 export class BreakableTreeManager {
@@ -227,7 +286,7 @@ export class BreakableTreeManager {
     }
   }
 
-  async loadSpecies(loader, maxAnisotropy = 8) {
+  async loadSpecies(loader, maxAnisotropy = 8, sharedUniforms = null) {
     if (this.trees.length === 0) return;
 
     const gltf = await new Promise((resolve) => {
@@ -278,7 +337,7 @@ export class BreakableTreeManager {
           mat.roughness = 0.80;
           mat.metalness = 0.0;
           if ('envMapIntensity' in mat) mat.envMapIntensity = 0.72;
-          injectWindShader(mat, this.windUniform, `atlas${aIdx}`);
+          injectWindShader(mat, this.windUniform, `atlas${aIdx}`, sharedUniforms);
           mat.needsUpdate = true;
           folMats[aIdx] = mat;
         }
@@ -331,6 +390,22 @@ export class BreakableTreeManager {
     this.farTrunkMesh.count = 0;
     this.group.add(this.farTrunkMesh);
 
+    // Soft radial ground-contact AO discs beneath near trees (1 single draw call!)
+    const aoGeo = new THREE.PlaneGeometry(1, 1);
+    aoGeo.rotateX(-Math.PI * 0.5);
+    const aoMat = new THREE.MeshBasicMaterial({
+      map: makeTreeContactAOTexture(),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    this.nearAoMesh = new THREE.InstancedMesh(aoGeo, aoMat, Math.min(this.trees.length, 1600));
+    this.nearAoMesh.frustumCulled = false;
+    this.nearAoMesh.count = 0;
+    this.group.add(this.nearAoMesh);
+
     const impMats = folMats.map((fm) => {
       const im = new THREE.MeshStandardMaterial({
         map: fm ? fm.map : null,
@@ -375,6 +450,7 @@ export class BreakableTreeManager {
     const nearCounts = new Array(SPECIES_META.length).fill(0);
     const farCounts = new Array(8).fill(0);
     let farTrunkCount = 0;
+    let aoCount = 0;
 
     for (let i = 0; i < this.trees.length; i++) {
       const rec = this.trees[i];
@@ -395,6 +471,14 @@ export class BreakableTreeManager {
         nm.canopy.setMatrixAt(slot, this._dummy.matrix);
         this._tmpCol.setHex(rec.tintHex);
         nm.canopy.setColorAt(slot, this._tmpCol);
+        if (this.nearAoMesh && aoCount < this.nearAoMesh.instanceMatrix.count) {
+          this._dummy.position.set(rec.x, this.groundY + 0.14, rec.z);
+          this._dummy.rotation.set(0, 0, 0);
+          const ar = Math.max(2.6, rec.cr * 1.9);
+          this._dummy.scale.set(ar, 1.0, ar);
+          this._dummy.updateMatrix();
+          this.nearAoMesh.setMatrixAt(aoCount++, this._dummy.matrix);
+        }
       } else {
         const gi = getImpGroupIdx(SPECIES_META[sp]);
         const fc = this.farCanopyMeshes[gi];
@@ -435,6 +519,10 @@ export class BreakableTreeManager {
     }
     this.farTrunkMesh.count = farTrunkCount;
     this.farTrunkMesh.instanceMatrix.needsUpdate = true;
+    if (this.nearAoMesh) {
+      this.nearAoMesh.count = aoCount;
+      this.nearAoMesh.instanceMatrix.needsUpdate = true;
+    }
     this._lastLodPos.set(ax, 0, az);
     this._lodForceDirty = false;
   }
