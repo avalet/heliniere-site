@@ -63,6 +63,12 @@ const overlay = document.getElementById('overlay');
 const overlayTitle = document.getElementById('overlayTitle');
 const goStats = document.getElementById('goStats');
 const startBtn = document.getElementById('startBtn');
+const openingSlideshow = document.getElementById('openingSlideshow');
+const openingSub = document.getElementById('openingSub');
+const openingProgressWrap = document.getElementById('openingProgressWrap');
+const openingProgressLabel = document.getElementById('openingProgressLabel');
+const openingProgressFill = document.getElementById('openingProgressFill');
+const openingSlides = Array.from(document.querySelectorAll('#openingSlideshow .opening-slide'));
 const nextLevelBtn = document.getElementById('nextLevelBtn');
 const shareBtn = document.getElementById('shareBtn');
 const shareStatus = document.getElementById('shareStatus');
@@ -2919,6 +2925,9 @@ function resetGame() {
 
   overlay.classList.remove('is-menu', 'is-paused', 'is-gameover', 'is-levelclear');
   overlay.classList.add('hidden');
+  document.body.classList.remove('is-title', 'is-loading');
+  if (openingSlideshow) openingSlideshow.classList.add('is-hidden');
+  stopOpeningSlideshow();
   updateHUD();
 
   // Start with the iconic Dublin Luas drop-off intro cutscene only when full GLB Luas is loaded (and Endless / L1)
@@ -4747,12 +4756,60 @@ if (menuShareBtn) {
 }
 
 // ---------------------------------------------------------------------------
+// Retro Cross-Fading "how Henry Street must feel like..." Opening Slideshow
+// ---------------------------------------------------------------------------
+const OPENING_CAPTIONS = [
+  'Warming up the chicken fillet roll…',
+  'Waiting on the Red Line Luas…',
+  'Only popped into Penneys for socks…',
+  'Arnotts clock hitting 5pm…',
+  'Galway Girl echoing under The Spire…',
+  'Seagulls eyeing your spice bag…'
+];
+let openingSlideIdx = 0;
+let openingSlideTimer = null;
+let lastLoadPct = 0;
+
+function updateOpeningLoadingText(pct) {
+  lastLoadPct = Math.max(0, Math.min(100, Math.round(pct)));
+  const cap = OPENING_CAPTIONS[openingSlideIdx % OPENING_CAPTIONS.length];
+  if (openingProgressFill) openingProgressFill.style.width = `${lastLoadPct}%`;
+  if (openingProgressLabel) openingProgressLabel.textContent = `${cap} ${lastLoadPct}%`;
+  if (!ready && startBtn) startBtn.textContent = `Loading… ${lastLoadPct}%`;
+}
+
+function setOpeningSlide(idx) {
+  if (!openingSlides.length) return;
+  openingSlideIdx = ((idx % openingSlides.length) + openingSlides.length) % openingSlides.length;
+  openingSlides.forEach((el, i) => el.classList.toggle('active', i === openingSlideIdx));
+  const cap = OPENING_CAPTIONS[openingSlideIdx % OPENING_CAPTIONS.length];
+  if (openingSub) openingSub.textContent = cap;
+  if (!ready) updateOpeningLoadingText(lastLoadPct);
+}
+
+function startOpeningSlideshow() {
+  if (openingSlideTimer || openingSlides.length < 2) return;
+  setOpeningSlide(openingSlideIdx);
+  openingSlideTimer = setInterval(() => {
+    if (state === 'menu') setOpeningSlide(openingSlideIdx + 1);
+  }, 4400);
+}
+
+function stopOpeningSlideshow() {
+  if (openingSlideTimer) {
+    clearInterval(openingSlideTimer);
+    openingSlideTimer = null;
+  }
+}
+startOpeningSlideshow();
+
+// ---------------------------------------------------------------------------
 // Boot — Fast initial load (core humans + props), then stream remaining MPFB2 cast
 // ---------------------------------------------------------------------------
 startBtn.disabled = true;
 startBtn.textContent = 'Loading…';
 manager.onProgress = (_url, loaded, total) => {
-  if (!ready) startBtn.textContent = `Loading… ${Math.round((loaded / total) * 100)}%`;
+  if (!ready) updateOpeningLoadingText((loaded / Math.max(1, total)) * 100);
 };
 
 const PROP_CAST_KEYS = [
@@ -4960,6 +5017,9 @@ async function boot() {
   applyVisualStyle(visualStyle);
   applyCustomCast(customCastOnly);
   ready = true;
+  updateOpeningLoadingText(100);
+  document.body.classList.remove('is-loading');
+  if (openingProgressWrap) openingProgressWrap.classList.add('hidden');
   startBtn.disabled = false;
   startBtn.textContent = 'Play';
   updateHUD();

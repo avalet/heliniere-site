@@ -7,8 +7,9 @@
   <link rel="canonical" href="https://heliniere.fr/henrystreet/" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Uncial+Antiqua&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=gpo30" />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Uncial+Antiqua&display=swap" rel="stylesheet" />
+  <link rel="preload" as="image" href="assets/opening/slide_1_deli.jpg" />
+  <link rel="stylesheet" href="styles.css?v=gpo31" />
   <script type="importmap">
     {
       "imports": {
@@ -18,10 +19,21 @@
     }
   </script>
 </head>
-<body>
+<body class="is-title is-loading">
   <div class="game-frame">
     <div id="viewport3d" class="viewport-3d"></div>
     <canvas id="fxCanvas"></canvas>
+
+    <!-- Retro Cross-Fading "how Henry Street must feel like..." Loading & Title Slideshow -->
+    <div class="opening-slideshow" id="openingSlideshow" aria-hidden="true">
+      <img class="opening-slide active" src="assets/opening/slide_1_deli.jpg" alt="" decoding="async" />
+      <img class="opening-slide" src="assets/opening/slide_2_luas_spire.jpg" alt="" decoding="async" />
+      <img class="opening-slide" src="assets/opening/slide_3_penneys_stalls.jpg" alt="" decoding="async" />
+      <img class="opening-slide" src="assets/opening/slide_4_arnotts_lights.jpg" alt="" decoding="async" />
+      <img class="opening-slide" src="assets/opening/slide_5_busker_spire.jpg" alt="" decoding="async" />
+      <img class="opening-slide" src="assets/opening/slide_6_seagulls_vista.jpg" alt="" decoding="async" />
+      <div class="opening-scrim"></div>
+    </div>
 
     <!-- Top HUD: Left hearts/best | Center live Distance & Challenge Monitor | Right Mute/Pause -->
     <div class="hud-top">
@@ -116,20 +128,32 @@
       </div>
     </div>
 
-    <!-- Clutter-free Start (Top Play button) / Pause / Game Over / Level Clear Overlay -->
+    <!-- Retro "how Henry Street must feel like..." Start / Pause / Game Over / Level Clear Overlay -->
     <div class="overlay is-menu" id="overlay">
       <div class="win-dialog">
         <div class="win-dialog-body">
-          <div class="mode-status-pill menu-only" id="menuModePill">♾️ Infinite Mode</div>
-          <div class="challenge-banner hidden" id="menuChallengePill"></div>
+          <div class="opening-header menu-only">
+            <h1 class="opening-caption">how Henry Street<br />must feel like...</h1>
+            <p class="opening-sub" id="openingSub">Warming up the chicken fillet roll…</p>
+          </div>
           <h2 class="title pause-only" id="overlayTitle">PAUSED</h2>
           <div class="gameover-stats gameover-only" id="goStats"></div>
-          <div class="overlay-actions">
-            <button type="button" class="win-btn btn-primary" id="startBtn" disabled>Loading…</button>
-            <button type="button" class="win-btn btn-next levelclear-only" id="nextLevelBtn">Next Level →</button>
-            <button type="button" class="win-btn btn-share gameover-only" id="shareBtn">📤 Share Score</button>
+          <div class="opening-footer">
+            <div class="mode-status-pill menu-only" id="menuModePill">♾️ Infinite Mode</div>
+            <div class="challenge-banner hidden" id="menuChallengePill"></div>
+            <div class="opening-progress-wrap menu-only" id="openingProgressWrap">
+              <div class="opening-progress-label" id="openingProgressLabel">Warming up the chicken fillet roll… 0%</div>
+              <div class="opening-progress-track">
+                <div class="opening-progress-fill" id="openingProgressFill"></div>
+              </div>
+            </div>
+            <div class="overlay-actions">
+              <button type="button" class="win-btn btn-primary" id="startBtn" disabled>Loading…</button>
+              <button type="button" class="win-btn btn-next levelclear-only" id="nextLevelBtn">Next Level →</button>
+              <button type="button" class="win-btn btn-share gameover-only" id="shareBtn">📤 Share Score</button>
+            </div>
+            <span class="share-status" id="shareStatus" role="status"></span>
           </div>
-          <span class="share-status" id="shareStatus" role="status"></span>
         </div>
       </div>
     </div>
@@ -264,7 +288,7 @@
     <input id="hapticSwitch" type="checkbox" switch tabindex="-1" aria-hidden="true" />
   </label>
 
-  <script src="js/audio.js?v=gpo30"></script>
-  <script type="module" src="js/engine3d.js?v=gpo30"></script>
+  <script src="js/audio.js?v=gpo31"></script>
+  <script type="module" src="js/engine3d.js?v=gpo31"></script>
 </body>
 </html>
