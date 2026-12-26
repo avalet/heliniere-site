@@ -124,7 +124,7 @@ body.style-retro95 .viewport-3d::after {
   inset: 0;
   z-index: 6;
   overflow: hidden;
-  background: #141020;
+  background: #000;
   transition: opacity 0.65s ease;
 }
 
@@ -147,7 +147,7 @@ body.style-retro95 .viewport-3d::after {
   object-position: center 45%;
   opacity: 0;
   transform: scale(1.0);
-  transition: opacity 0.95s ease-in-out;
+  transition: opacity 0.45s ease-in-out;
   filter: contrast(1.04) saturate(1.06);
   will-change: transform, opacity;
 }

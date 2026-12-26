@@ -4803,6 +4803,7 @@ const OPENING_CAPTIONS = [
 ];
 let openingSlideIdx = 0;
 let openingFirstTimeout = null;
+let openingFadeTimeout = null;
 let openingSlideTimer = null;
 let lastLoadPct = 0;
 
@@ -4823,15 +4824,28 @@ function setOpeningSlide(idx) {
   if (!ready) updateOpeningLoadingText(lastLoadPct);
 }
 
+function transitionOpeningSlide(nextIdx) {
+  if (!openingSlides.length) return;
+  if (openingFadeTimeout) {
+    clearTimeout(openingFadeTimeout);
+    openingFadeTimeout = null;
+  }
+  openingSlides.forEach((el) => el.classList.remove('active'));
+  openingFadeTimeout = setTimeout(() => {
+    openingFadeTimeout = null;
+    if (state === 'menu') setOpeningSlide(nextIdx);
+  }, 520);
+}
+
 function startOpeningSlideshow() {
   if (openingFirstTimeout || openingSlideTimer || openingSlides.length < 2) return;
   setOpeningSlide(openingSlideIdx);
   openingFirstTimeout = setTimeout(() => {
     openingFirstTimeout = null;
-    if (state === 'menu') setOpeningSlide(openingSlideIdx + 1);
+    if (state === 'menu') transitionOpeningSlide(openingSlideIdx + 1);
     openingSlideTimer = setInterval(() => {
-      if (state === 'menu') setOpeningSlide(openingSlideIdx + 1);
-    }, 2800);
+      if (state === 'menu') transitionOpeningSlide(openingSlideIdx + 1);
+    }, 3200);
   }, 2000);
 }
 
@@ -4839,6 +4853,10 @@ function stopOpeningSlideshow() {
   if (openingFirstTimeout) {
     clearTimeout(openingFirstTimeout);
     openingFirstTimeout = null;
+  }
+  if (openingFadeTimeout) {
+    clearTimeout(openingFadeTimeout);
+    openingFadeTimeout = null;
   }
   if (openingSlideTimer) {
     clearInterval(openingSlideTimer);
