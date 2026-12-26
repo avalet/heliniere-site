@@ -1220,8 +1220,8 @@ function applyStreetTheme(themeId) {
 
   for (const arch of themeArches) {
     if (arch.bulbMat) {
-      arch.bulbMat.emissive.setHex(th.bulbColor);
-      arch.bulbMat.color.setHex(th.bulbColor);
+      if (arch.bulbMat.emissive) arch.bulbMat.emissive.setHex(0xffd426);
+      if (arch.bulbMat.color) arch.bulbMat.color.setHex(0xffd426);
     }
     arch.buntMats.forEach((bm, idx) => {
       bm.color.setHex(th.buntCols[idx % th.buntCols.length]);
@@ -1771,11 +1771,9 @@ function buildDublinBin() {
 
 const festoonWireMat = new THREE.MeshBasicMaterial({ color: 0x181a20 });
 const festoonBulbGeo = new THREE.SphereGeometry(0.068, 8, 6);
-const festoonBulbMat = new THREE.MeshStandardMaterial({
-  color: 0xffe4a8,
-  emissive: 0xffb84d,
-  emissiveIntensity: 1.55,
-  roughness: 0.15
+const festoonBulbMat = new THREE.MeshBasicMaterial({
+  color: 0xffd426,
+  toneMapped: false
 });
 festoonBulbMat.userData._skipStyle = true;
 
@@ -1953,14 +1951,14 @@ function buildFacadeSide(seg, side, entry, segIdx) {
 
 function buildXmasStreetDecor() {
   const g = new THREE.Group();
-  const bulbCols = [0xfde047, 0xef4444, 0x22c55e, 0xffffff];
-  const starMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+  const bulbCols = [0xffd426, 0xffbe0b, 0xffe047, 0xffaa00];
+  const starMat = new THREE.MeshBasicMaterial({ color: 0xffd426, toneMapped: false });
   starMat.userData._skipStyle = true;
   const pineMat = new THREE.MeshLambertMaterial({ color: 0x14532d });
   const trunkMat = new THREE.MeshLambertMaterial({ color: 0x451a03 });
   const wireMat = new THREE.MeshBasicMaterial({ color: 0x1f2937 });
   const bulbMats = bulbCols.map((col) => {
-    const bm = new THREE.MeshBasicMaterial({ color: col });
+    const bm = new THREE.MeshBasicMaterial({ color: col, toneMapped: false });
     bm.userData._skipStyle = true;
     return bm;
   });
