@@ -308,6 +308,7 @@ export class DublinAtmosphere {
     this._buildSkyDome();
     this._buildNightCelestials();
     this._buildWicklowMountainsAndHeadlands();
+    this._buildDublinCountyLandBase();
     this._buildIrishSeaHorizon();
   }
 
@@ -541,6 +542,76 @@ export class DublinAtmosphere {
     this.howthMesh.frustumCulled = false;
     this.howthMesh.renderOrder = -12;
     this.scene.add(this.howthMesh);
+  }
+
+  /** Seamless low-lying County Dublin land apron (y=1.75) closing unloaded outer-tile gaps & flowing smoothly into Wicklow foothills! */
+  _buildDublinCountyLandBase() {
+    this.countyBaseMat = new THREE.ShaderMaterial({
+      uniforms: this.sharedUniforms,
+      vertexShader: MOUNTAIN_VERT,
+      fragmentShader: `
+        precision highp float;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uSkyHorizon;
+        uniform vec3 uFogColor;
+        uniform float uNightFactor;
+        uniform float uGoldenFactor;
+        uniform float uOvercast;
+        varying vec3 vWPos;
+        varying vec3 vWNorm;
+
+        float h21(vec2 p) {
+          p = fract(p * vec2(127.1, 311.7));
+          p += dot(p, p + 41.27);
+          return fract(p.x * p.y);
+        }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x),
+            mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        void main() {
+          // Keep Dublin Bay / Irish Sea strictly open to the East (curved coastline Sandymount -> Clontarf!)
+          float coastX = vWPos.z > 400.0 ? (2650.0 + (vWPos.z - 400.0) * 0.45)
+                       : (vWPos.z < -2300.0 ? 4500.0 : 420.0);
+          float landMask = 1.0 - smoothstep(coastX - 380.0, coastX + 260.0, vWPos.x);
+          if (landMask < 0.01) discard;
+
+          float dist = length(vWPos - cameraPosition);
+          float n1 = vnoise(vWPos.xz * 0.0045);
+          float n2 = vnoise(vWPos.xz * 0.022);
+          // Soft suburban Dublin slate/green patchwork that blends naturally into South Dublin & Wicklow foothills
+          vec3 suburb = mix(vec3(0.11, 0.13, 0.11), vec3(0.16, 0.17, 0.14), n1);
+          vec3 pasture = mix(vec3(0.075, 0.125, 0.055), vec3(0.115, 0.150, 0.068), n2);
+          float ruralMix = smoothstep(950.0, 2200.0, vWPos.z) + smoothstep(-3600.0, -5200.0, vWPos.x);
+          vec3 albedo = mix(suburb, pasture, clamp(ruralMix, 0.0, 1.0));
+
+          float sunVis = (1.0 - uNightFactor * 0.86) * (1.0 - uOvercast * 0.55);
+          float ndl = max(normalize(uSunDir).y, 0.12);
+          vec3 lit = albedo * (uSkyHorizon * mix(0.42, 0.14, uNightFactor) + uSunColor * ndl * sunVis * 0.95);
+
+          float aerial = clamp(1.0 - exp(-pow(dist * 0.00034, 1.55)), 0.0, 0.90);
+          vec3 hazeCol = mix(uFogColor, uSkyHorizon, 0.55);
+          gl_FragColor = vec4(mix(lit, hazeCol, aerial), landMask);
+        }
+      `,
+      transparent: true,
+      depthWrite: true,
+      fog: false,
+    });
+    // Placed cleanly at y=1.75 (strictly underneath water=2.4 & city ground=4.68 -> ZERO Z-fighting!)
+    const baseGeo = new THREE.PlaneGeometry(14200, 10800, 1, 1);
+    baseGeo.rotateX(-Math.PI / 2);
+    baseGeo.translate(-1400, 1.75, -400);
+    this.countyBaseMesh = new THREE.Mesh(baseGeo, this.countyBaseMat);
+    this.countyBaseMesh.frustumCulled = false;
+    this.countyBaseMesh.renderOrder = -18;
+    this.scene.add(this.countyBaseMesh);
   }
 
   _buildIrishSeaHorizon() {

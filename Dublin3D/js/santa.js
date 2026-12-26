@@ -151,15 +151,17 @@ void main() {
       vec3 scatter = mix(vaporShadowCol, vaporLightCol, clamp(selfShadow + hg * 0.62, 0.0, 1.0));
       scatter += lanternCol * lanternGlow * 0.95;
 
-      float sigma = dens * 2.15;
+      float sigma = dens * 1.38;
       float alphaStep = 1.0 - exp(-sigma * stepLen);
       accumLight += transmittance * scatter * alphaStep;
       transmittance *= (1.0 - alphaStep);
-      if (transmittance < 0.04) break;
+      if (transmittance < 0.05) break;
     }
   }
 
-  float finalAlpha = clamp(1.0 - transmittance, 0.0, 0.92);
+  // Soft near-camera fade prevents the trailing vapor tube from ever clipping the camera lens!
+  float camFade = smoothstep(5.5, 16.5, exitDist);
+  float finalAlpha = clamp((1.0 - transmittance) * camFade, 0.0, 0.84);
   if (finalAlpha < 0.015) discard;
 
   float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * exitDist * exitDist * 0.50);
@@ -460,8 +462,8 @@ export class SantaSleigh {
         this._tmpRight.set(refY ? 0 : 1, refY, 0).cross(this._tmpTan).normalize();
         this._tmpUp.crossVectors(this._tmpTan, this._tmpRight).normalize();
 
-        // Expanding aerodynamic wingtip vortex radius (0.95m at runner -> 3.8..5.6m billowing wake!)
-        const rad = (0.95 + Math.pow(tAlong, 0.76) * (3.15 + altNorm * 1.85)) * (0.92 + Math.min(0.48, speed * 0.008));
+        // Sleek aerodynamic wingtip vortex radius (0.58m at runner -> 1.85..2.55m swirling contrail!)
+        const rad = (0.58 + Math.pow(tAlong, 0.78) * (1.35 + altNorm * 0.65)) * (0.90 + Math.min(0.35, speed * 0.006));
 
         for (let k = 0; k <= VAPOR_RADIAL; k++) {
           const ang = (k / VAPOR_RADIAL) * Math.PI * 2;
