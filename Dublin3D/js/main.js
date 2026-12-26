@@ -13,7 +13,7 @@ import { DublinRoadDetails } from './roads.js?v=29';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=29b';
 import { DublinAtmosphere } from './atmosphere.js?v=29b';
-import { DublinPostFX } from './postfx.js?v=29b';
+import { DublinPostFX } from './postfx.js?v=29c';
 import { enhanceCityMaterial } from './materials.js?v=29';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=29';
@@ -1657,8 +1657,8 @@ async function init() {
       }
       window.__DUBLIN_QA__ = {
         getStats: () => ({
-          calls: renderer.info.render.calls,
-          tris: renderer.info.render.triangles,
+          calls: postfx && postfx.lastSceneCalls ? postfx.lastSceneCalls : renderer.info.render.calls,
+          tris: postfx && postfx.lastSceneTris ? postfx.lastSceneTris : renderer.info.render.triangles,
           geoms: renderer.info.memory.geometries,
           texs: renderer.info.memory.textures,
           cam: camera.position.toArray(),

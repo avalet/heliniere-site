@@ -590,6 +590,45 @@ export class DublinPostFX {
 
     this._sunNDC = new THREE.Vector3();
     this._tmpCamFwd = new THREE.Vector3();
+    this.lastSceneCalls = 0;
+    this.lastSceneTris = 0;
+
+    // Pure Three.js 1x1 sampler-eviction pass: cleanly unbinds sceneRT color/depth from texture units 0..5
+    // before binding sceneRT as draw FBO — ZERO raw GL calls, ZERO resetState(), ZERO 1282 feedback loops!
+    this._dummyTex = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1, THREE.RGBAFormat);
+    this._dummyTex.needsUpdate = true;
+    this._unbindRT = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.UnsignedByteType,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
+    this._unbindMat = new THREE.ShaderMaterial({
+      uniforms: {
+        u0: { value: this._dummyTex },
+        u1: { value: this._dummyTex },
+        u2: { value: this._dummyTex },
+        u3: { value: this._dummyTex },
+        u4: { value: this._dummyTex },
+        u5: { value: this._dummyTex },
+      },
+      vertexShader: FULL_VERT,
+      fragmentShader: `
+        precision lowp float;
+        uniform sampler2D u0; uniform sampler2D u1; uniform sampler2D u2;
+        uniform sampler2D u3; uniform sampler2D u4; uniform sampler2D u5;
+        varying vec2 vUv;
+        void main() {
+          vec4 s = texture2D(u0, vUv) + texture2D(u1, vUv) + texture2D(u2, vUv)
+                 + texture2D(u3, vUv) + texture2D(u4, vUv) + texture2D(u5, vUv);
+          gl_FragColor = s * 0.0;
+        }
+      `,
+      depthTest: false,
+      depthWrite: false,
+    });
+
     this._curW = 0;
     this._curH = 0;
     this._curDpr = 0;
@@ -654,10 +693,17 @@ export class DublinPostFX {
     const prevTM = this.renderer.toneMapping;
     this.renderer.toneMapping = THREE.NoToneMapping;
 
+    // 0. Evict sceneRT color/depth from GL sampler units 0..5 using 100% pure Three.js (1 pixel!)
+    this._quadMesh.material = this._unbindMat;
+    this.renderer.setRenderTarget(this._unbindRT);
+    this.renderer.render(this._quadScene, this._quadCam);
+
     // 1. Render full HDR scene + hardware DepthTexture into sceneRT
     this.renderer.setRenderTarget(this.sceneRT);
     this.renderer.clear(true, true, false);
     this.renderer.render(this.scene, this.camera);
+    this.lastSceneCalls = this.renderer.info.render.calls;
+    this.lastSceneTris = this.renderer.info.render.triangles;
 
     const hasDepth = this.hasDepth && !!this.sceneRT.depthTexture;
     const nf = sharedUniforms.uNightFactor.value;
@@ -776,18 +822,6 @@ export class DublinPostFX {
     this.renderer.setRenderTarget(null);
     this.renderer.render(this._quadScene, this._quadCam);
     this.renderer.toneMapping = prevTM;
-
-    // Unbind sceneRT color & depth textures from active GL units so next frame's
-    // setRenderTarget(sceneRT) NEVER triggers a WebGL2 feedback-loop VALIDATE_STATUS (1282)!
-    const gl = this.renderer.getContext();
-    if (gl) {
-      for (let u = 0; u < 8; u++) {
-        gl.activeTexture(gl.TEXTURE0 + u);
-        gl.bindTexture(gl.TEXTURE_2D, null);
-      }
-      gl.activeTexture(gl.TEXTURE0);
-      this.renderer.resetState();
-    }
 
     this._prevViewProj.copy(this._curViewProj);
     this._prevCamPos.copy(this.camera.position);
