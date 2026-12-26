@@ -37,7 +37,17 @@ export class DublinPhysicsWorld {
     // Classify all 52 Dublin water zones (Liffey, Dodder, Tolka, Grand/Royal Canals, Park Lakes & Dublin Bay!)
     this.waterZones = (walkData.water_zones || []).map((w) => {
       const id = String(w.id || '');
-      const a = w.aabb;
+      let a = w.aabb;
+      if (!a && w.poly && w.poly.length) {
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (let i = 0; i < w.poly.length; i++) {
+          const px = w.poly[i][0], pz = w.poly[i][1];
+          if (px < x0) x0 = px; if (px > x1) x1 = px;
+          if (pz < z0) z0 = pz; if (pz > z1) z1 = pz;
+        }
+        a = [x0, x1, z0, z1];
+      }
+      if (!a) a = [0, 0, 0, 0];
       const cx = (a[0] + a[1]) * 0.5;
       const cz = (a[2] + a[3]) * 0.5;
       let type = 'grand_canal';
@@ -56,7 +66,7 @@ export class DublinPhysicsWorld {
         type = 'liffey_or_sea';
         label = 'RIVER LIFFEY';
         waterY = 2.40; waveScale = 0.48; flowX = 1.15; flowZ = 0.04;
-      } else if (id === 'liffey_tile5_clean' || id === 'rel_5736599') {
+      } else if (id === 'liffey_tile5_clean' || id === 'rel_5736599' || id.startsWith('v28_liffey_west')) {
         type = 'river_liffey';
         label = 'RIVER LIFFEY';
         waterY = 2.40; waveScale = 0.45; flowX = 1.15; flowZ = 0.04;
@@ -72,10 +82,10 @@ export class DublinPhysicsWorld {
         type = 'river_dodder';
         label = 'RIVER DODDER';
         waterY = 2.40; waveScale = 0.35; flowX = 0.30; flowZ = -0.75;
-      } else if (id === 'rel_14581057' || id === 'way_353224850' || id === 'way_353224856' || id === 'way_353224859') {
+      } else if (id === 'rel_14581057' || id === 'way_353224850' || id === 'way_353224856' || id === 'way_353224859' || id.startsWith('v28_pond_')) {
         type = 'park_lake';
-        label = id === 'rel_14581057' ? "ST STEPHEN'S GREEN LAKE" : 'IVEAGH GARDENS FOUNTAIN';
-        waterY = 4.20; waveScale = 0.10; flowX = 0.02; flowZ = 0.0;
+        label = id === 'rel_14581057' ? "ST STEPHEN'S GREEN LAKE" : (id.startsWith('v28_pond_') ? (w.name || 'PHOENIX PARK POND').toUpperCase() : 'IVEAGH GARDENS FOUNTAIN');
+        waterY = id.startsWith('v28_pond_') ? 2.40 : 4.20; waveScale = 0.10; flowX = 0.02; flowZ = 0.0;
       } else if (id === 'rel_2452891' || id === 'way_346963327' || id === 'rel_947841' || id === 'way_12341795' || id === 'way_64059606' || id === 'way_64059604' || id === 'way_1488427754' || id === 'way_238961314' || id === 'way_314594591') {
         type = 'royal_canal';
         label = 'ROYAL CANAL';
@@ -91,7 +101,7 @@ export class DublinPhysicsWorld {
         waterY = (cz > 300 && cx < -250) ? 3.96 : 2.40;
         waveScale = 0.16; flowX = 0.12; flowZ = 0.02;
       }
-      return { ...w, type, label, waterY, waveScale, flowX, flowZ };
+      return { ...w, aabb: a, type, label, waterY, waveScale, flowX, flowZ };
     });
 
     // Decode compact building colliders into fast AABB + polygon structs & spatial hash grid

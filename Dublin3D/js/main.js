@@ -6,7 +6,7 @@ import { SantaSleigh } from './santa.js?v=26';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
 import { DublinCrowdManager } from './npcs.js?v=26';
 import { CityStreamingManager } from './streaming.js?v=28';
-import { DublinPhysicsWorld } from './physics.js?v=26';
+import { DublinPhysicsWorld } from './physics.js?v=28';
 import { BreakableTreeManager } from './trees.js?v=26';
 import { DublinCityDetails } from './details.js?v=26';
 import { DublinRoadDetails } from './roads.js?v=28';
@@ -1423,7 +1423,7 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=28'),
+      fetch('./data/walk_data.json?v=28b'),
       fetch('./data/road_network_ssot.json?v=28').catch(() => null),
       fetch('./data/parks_living.json?v=28').catch(() => null),
     ]);
