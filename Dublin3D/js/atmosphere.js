@@ -472,9 +472,9 @@ export class DublinAtmosphere {
       Math.cos(x * 0.031 - z * 0.024) * 0.06
     );
 
-    // 1. South Wicklow & Dublin Mountains mesh (x: -7400..+6800, z: +2450..+7200)
-    const wSegX = 148, wSegZ = 42;
-    const x0 = -7400, x1 = 6800, z0 = 2450, z1 = 7200;
+    // 1. South Wicklow & Dublin Mountains mesh + seamless South Dublin suburban foothills (x: -7800..+6800, z: +1050..+7200)
+    const wSegX = 148, wSegZ = 48;
+    const x0 = -7800, x1 = 6800, z0 = 1050, z1 = 7200;
     const wGeo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, wSegX, wSegZ);
     wGeo.rotateX(-Math.PI / 2);
     wGeo.translate((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
@@ -483,12 +483,18 @@ export class DublinAtmosphere {
     for (let i = 0; i < wPos.count; i++) {
       const wx = wPos.getX(i);
       const wz = wPos.getZ(i);
-      // Smooth envelope tapering cleanly to y=-4 at North/East/West borders so zero floating cliff edges!
-      const envN = Math.min(1.0, Math.max(0.0, (wz - 2550) / 1150));
+      // Seamless rising foothill apron starting right at South Dublin city edge (z=1150..2500 -> gentle rolling pastures 4.4..38m)
+      // transitioning smoothly up into the towering Dublin & Wicklow Mountain summits (z=2500..7000)!
+      const envN = Math.min(1.0, Math.max(0.0, (wz - 2150) / 1150));
       const envS = Math.min(1.0, Math.max(0.0, (7150 - wz) / 900));
-      const envW = Math.min(1.0, Math.max(0.0, (wx - (-7300)) / 1200));
+      const envW = Math.min(1.0, Math.max(0.0, (wx - (-7700)) / 1100));
       const envE = Math.min(1.0, Math.max(0.0, (6450 - wx) / 1150));
       const env = envN * envS * envW * envE;
+
+      // Rolling South Dublin suburban hills (Rathmines/Dundrum/Rathfarnham/Foxrock) closing the horizon cleanly!
+      const apronZ = Math.min(1.0, Math.max(0.0, (wz - 1180) / 280));
+      const apronE = Math.min(1.0, Math.max(0.0, (3150 - wx) / 650)); // Keep Dublin Bay SE open to the Irish Sea!
+      const foothill = (4.4 + apronZ * 18.0 + Math.max(0, ridgeNoise(wx * 1.4, wz * 1.4)) * 12.0) * apronZ * Math.max(apronE, envN);
 
       let h = 0;
       for (let p = 0; p < peaks.length; p++) {
@@ -498,7 +504,6 @@ export class DublinAtmosphere {
         const r2 = dx * dx + dz * dz;
         if (r2 < 5.5) {
           const val = pk.h * Math.exp(-Math.pow(r2, pk.sharp * 0.5));
-          // Soft-max ridge blend preserves crisp mountain summits
           h = Math.max(h, val) + Math.min(h, val) * 0.24;
         }
       }
@@ -506,7 +511,8 @@ export class DublinAtmosphere {
         const crag = ridgeNoise(wx, wz) * Math.min(82.0, h * 0.16);
         h = Math.max(0, h + crag);
       }
-      wPos.setY(i, -4.0 + h * env);
+      const totalH = Math.max(foothill, h * env);
+      wPos.setY(i, totalH > 0.1 ? totalH : -4.0);
     }
     wGeo.computeVertexNormals();
     this.wicklowMesh = new THREE.Mesh(wGeo, this.mountainMat);

@@ -48,14 +48,14 @@ function createCloudPuffTexture() {
       const n1 = fbm(nx * 2.4 + 4.2, ny * 2.4 + 8.6);
       const n2 = fbm(nx * 5.2 + 12.1 + n1 * 1.1, ny * 5.2 + 3.4 - n1 * 0.8);
       const density = radial * (0.62 + n1 * 0.55) + (n2 - 0.5) * 0.24 * radial;
-      const alphaRaw = Math.max(0, Math.min(1, (density - 0.24) * 2.25));
-      const edgeMask = Math.max(0, Math.min(1, (0.95 - Math.hypot(nx, ny)) / 0.28));
+      const alphaRaw = Math.max(0, Math.min(1, (density - 0.20) * 2.45));
+      const edgeMask = Math.max(0, Math.min(1, (0.95 - Math.hypot(nx, ny)) / 0.26));
       const alpha = alphaRaw * edgeMask;
-      const billow = Math.max(0, Math.min(1, 0.35 + (0.55 - ny * 0.48) * 0.65 + (n1 - 0.45) * 0.48));
+      const billow = Math.max(0, Math.min(1, 0.32 + (0.56 - ny * 0.50) * 0.68 + (n1 - 0.45) * 0.52));
       const v = Math.round(billow * 255);
       const idx = (py * sz + px) * 4;
       d[idx] = v; d[idx + 1] = v; d[idx + 2] = v;
-      d[idx + 3] = Math.round(alpha * alpha * 255);
+      d[idx + 3] = Math.round(Math.pow(alpha, 1.32) * 255);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -98,8 +98,8 @@ export class DublinCloudManager {
     let seed = 202612;
     const rnd = () => { seed = (seed * 48271) % 2147483647; return (seed - 1) / 2147483646; };
 
-    // 220 multi-puff cloud clusters (1,540 billowing puffs!) in ONE instanced draw call!
-    const CLUSTER_COUNT = 220;
+    // 360 multi-puff cloud clusters (2,520 billowing puffs!) in ONE instanced draw call!
+    const CLUSTER_COUNT = 360;
     const PUFFS_PER_CLUSTER = 7;
     const TOTAL = CLUSTER_COUNT * PUFFS_PER_CLUSTER;
 
@@ -118,35 +118,34 @@ export class DublinCloudManager {
 
     let pi = 0;
     for (let ci = 0; ci < CLUSTER_COUNT; ci++) {
-      // Three altitude decks:
-      //   - Low fly-through cumulus/scud (56..126m)
-      //   - Mid dramatic storm/cumulus canopy (128..215m)
-      //   - High sweeping Atlantic anvil/cumulus deck (215..320m)
-      const deck = ci < 110 ? 0 : (ci < 176 ? 1 : 2);
-      // Pack dense hero clouds over central Dublin, Docklands, Temple Bar & Liberties
+      // Three lush dramatic altitude decks visible from ground, flight AND looking toward Wicklow!
+      //   - Deck 0: Low fly-through cumulus/scud (62..135m)
+      //   - Deck 1: Mid dramatic storm & bright white cumulus deck (135..245m)
+      //   - Deck 2: High sweeping Atlantic cloud bank over Wicklow & Dublin Bay (245..410m)
+      const deck = ci < 155 ? 0 : (ci < 275 ? 1 : 2);
       let cx, cz;
-      if (ci < 36) {
-        cx = -2400 + rnd() * 3200;
-        cz = -1300 + rnd() * 2100;
+      if (ci < 150) {
+        // Dense hero cloud canopy right over central Dublin, Docklands, Temple Bar & South Wicklow vista!
+        cx = -2800 + rnd() * 5200;
+        cz = -1800 + rnd() * 4400;
       } else {
         cx = x0 + rnd() * xSpan;
         cz = z0 + rnd() * zSpan;
       }
 
-      // Strong bimodal storm vs white cumulus contrast!
-      // Roughly 46% become very dark brooding storm clouds (0.72..1.0), 42% stay crisp luminous white (0.0..0.18), 12% transitional!
+      // Dramatic bimodal storm vs bright white cumulus contrast!
+      // ~48% very dark brooding storm clouds (0.80..1.0), ~42% bright sunlit pure white (0.0..0.12), ~10% mid
       const stormRoll = rnd();
-      const stormW = stormRoll < 0.42 ? (rnd() * 0.16)
-        : (stormRoll < 0.54 ? (0.30 + rnd() * 0.35) : (0.76 + rnd() * 0.24));
+      const stormW = stormRoll < 0.42 ? (rnd() * 0.12)
+        : (stormRoll < 0.52 ? (0.35 + rnd() * 0.30) : (0.82 + rnd() * 0.18));
 
-      // Dark storm clouds sit slightly thicker & heavier; bright white cumulus puff tall & airy
       const cy = deck === 0
-        ? (58 + rnd() * 68)
-        : (deck === 1 ? (128 + rnd() * 86) : (215 + rnd() * 105));
-      const sizeBoost = stormW > 0.65 ? 1.24 : 1.0;
-      const rx = (deck === 0 ? (54 + rnd() * 52) : (88 + rnd() * 74)) * sizeBoost;
-      const ry = (deck === 0 ? (19 + rnd() * 15) : (26 + rnd() * 22)) * sizeBoost;
-      const rz = (deck === 0 ? (44 + rnd() * 42) : (68 + rnd() * 58)) * sizeBoost;
+        ? (64 + rnd() * 72)
+        : (deck === 1 ? (138 + rnd() * 108) : (248 + rnd() * 165));
+      const sizeBoost = (stormW > 0.65 ? 1.34 : 1.12) * (deck === 2 ? 1.38 : 1.0);
+      const rx = (deck === 0 ? (68 + rnd() * 64) : (108 + rnd() * 88)) * sizeBoost;
+      const ry = (deck === 0 ? (24 + rnd() * 19) : (36 + rnd() * 28)) * sizeBoost;
+      const rz = (deck === 0 ? (58 + rnd() * 52) : (88 + rnd() * 72)) * sizeBoost;
       const driftMul = 0.62 + rnd() * 0.78;
 
       const puffOffsets = [];
@@ -360,16 +359,17 @@ export class DublinCloudManager {
 
     let stormContrast = 0.36;
     if (wId === 'cloudy') {
-      // Dramatic mixed Irish sky: crisp luminous white cumulus right beside VERY dark storm clouds!
-      topCol.multiplyScalar(1.06);
-      sTopCol.multiplyScalar(0.84);
-      sBotCol.multiplyScalar(0.76);
+      // Dramatic mixed Irish sky: crisp luminous white cumulus right beside VERY dark slate-charcoal storm clouds!
+      topCol.multiplyScalar(1.12);
+      botCol.multiplyScalar(1.04);
+      sTopCol.multiplyScalar(0.68);
+      sBotCol.multiplyScalar(0.55);
       stormContrast = 1.0;
     } else if (wId === 'rain') {
-      topCol.multiplyScalar(0.78);
-      botCol.multiplyScalar(0.66);
-      sTopCol.multiplyScalar(0.74);
-      sBotCol.multiplyScalar(0.68);
+      topCol.multiplyScalar(0.76);
+      botCol.multiplyScalar(0.62);
+      sTopCol.multiplyScalar(0.58);
+      sBotCol.multiplyScalar(0.46);
       stormContrast = 1.0;
     } else if (wId === 'clear') {
       stormContrast = 0.14;

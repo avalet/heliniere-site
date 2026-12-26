@@ -777,6 +777,18 @@ export class DublinPostFX {
     this.renderer.render(this._quadScene, this._quadCam);
     this.renderer.toneMapping = prevTM;
 
+    // Unbind sceneRT color & depth textures from active GL units so next frame's
+    // setRenderTarget(sceneRT) NEVER triggers a WebGL2 feedback-loop VALIDATE_STATUS (1282)!
+    const gl = this.renderer.getContext();
+    if (gl) {
+      for (let u = 0; u < 8; u++) {
+        gl.activeTexture(gl.TEXTURE0 + u);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+      this.renderer.resetState();
+    }
+
     this._prevViewProj.copy(this._curViewProj);
     this._prevCamPos.copy(this.camera.position);
   }

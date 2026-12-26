@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DinoAudio } from './audio.js?v=29';
 import { GoogleTRex } from './trex.js?v=27';
-import { SantaSleigh } from './santa.js?v=29';
+import { SantaSleigh } from './santa.js?v=29b';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
 import { DublinCrowdManager } from './npcs.js?v=29';
 import { CityStreamingManager } from './streaming.js?v=29';
@@ -11,9 +11,9 @@ import { BreakableTreeManager } from './trees.js?v=26';
 import { DublinCityDetails } from './details.js?v=29';
 import { DublinRoadDetails } from './roads.js?v=29';
 import { DublinWaterManager } from './water.js?v=26';
-import { DublinCloudManager } from './clouds.js?v=29';
-import { DublinAtmosphere } from './atmosphere.js?v=29';
-import { DublinPostFX } from './postfx.js?v=29';
+import { DublinCloudManager } from './clouds.js?v=29b';
+import { DublinAtmosphere } from './atmosphere.js?v=29b';
+import { DublinPostFX } from './postfx.js?v=29b';
 import { enhanceCityMaterial } from './materials.js?v=29';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=29';
@@ -1700,6 +1700,14 @@ async function init() {
           for (let k = 0; k < 20; k++) santa.update(0.05, spd, 0.08, 0.0, y);
         },
       };
+      renderer.shadowMap.needsUpdate = true;
+      if (qaMode) {
+        setInterval(() => {
+          if (window.__DUBLIN_QA__) {
+            document.body.dataset.qaStats = JSON.stringify(window.__DUBLIN_QA__.getStats());
+          }
+        }, 650);
+      }
       return;
     }
 

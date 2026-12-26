@@ -93,9 +93,9 @@ float sampleVaporDensity(vec3 p, vec3 spine, float rad, float tAlong) {
   float billow = smoothstep(0.24, 0.80, n1 * 0.72 + n2 * 0.34);
 
   // Smooth fade-in right behind bronze runners & graceful dissipation at tail
-  float headFade = smoothstep(0.0, 0.08, tAlong);
-  float tailFade = pow(1.0 - smoothstep(0.18, 1.0, tAlong), 1.35);
-  return coreFalloff * billow * headFade * tailFade * uIntensity * (0.78 + 0.55 * uAltBoost);
+  float headFade = smoothstep(0.0, 0.04, tAlong);
+  float tailFade = pow(1.0 - smoothstep(0.22, 1.0, tAlong), 1.15);
+  return coreFalloff * billow * headFade * tailFade * uIntensity * (0.95 + 0.65 * uAltBoost);
 }
 
 void main() {
@@ -106,17 +106,16 @@ void main() {
   if (exitDist < 0.25) discard;
   vec3 rd = toExit / exitDist;
 
-  // Analytic ray-sphere intersection around local tube cross-section (works cleanly even INSIDE volume!)
-  float rad = max(0.35, vMeta.y);
+  // Full volumetric ray-sphere intersection around local tube cross-section (works cleanly from behind, side & inside!)
+  float rad = max(0.65, vMeta.y);
   vec3 oc = ro - vSpine;
   float b = dot(oc, rd);
   float c = dot(oc, oc) - rad * rad;
   float disc = b * b - c;
   if (disc <= 0.0) discard;
   float sq = sqrt(disc);
-  float tNear = max(0.2, -b - sq);
-  float tFar = min(exitDist, -b + sq);
-  if (tFar <= tNear) discard;
+  float tNear = max(0.25, -b - sq);
+  float tFar = max(tNear + 0.35, -b + sq);
 
   // True 8-step jittered ray-march with Beer-Lambert transmittance & directional sun/lantern scattering
   const int STEPS = 8;
@@ -126,17 +125,16 @@ void main() {
 
   vec3 L = normalize(uSunDir);
   float cosTheta = dot(rd, L);
-  // Henyey-Greenstein forward scattering silver-lining phase function
-  float g = 0.52;
+  float g = 0.56;
   float hg = (1.0 - g * g) / (4.0 * 3.14159 * pow(max(0.15, 1.0 + g * g - 2.0 * g * cosTheta), 1.5));
 
   vec3 vaporLightCol = mix(
-    mix(vec3(0.86, 0.92, 0.98), uSunColor * 1.15, 0.45),
-    vec3(0.45, 0.62, 0.88),
-    uNightFactor * 0.65
+    mix(vec3(0.96, 0.98, 1.00), uSunColor * 1.25, 0.35),
+    vec3(0.58, 0.76, 0.98),
+    uNightFactor * 0.55
   );
-  vec3 vaporShadowCol = mix(uSkyHorizon * 0.68, vec3(0.14, 0.22, 0.36), uNightFactor * 0.72);
-  vec3 lanternCol = vec3(1.18, 0.82, 0.36);
+  vec3 vaporShadowCol = mix(uSkyHorizon * 0.74, vec3(0.20, 0.30, 0.46), uNightFactor * 0.65);
+  vec3 lanternCol = vec3(1.35, 0.92, 0.42);
 
   vec3 accumLight = vec3(0.0);
   float transmittance = 1.0;
@@ -146,16 +144,14 @@ void main() {
     vec3 p = ro + rd * t;
     float dens = sampleVaporDensity(p, vSpine, rad, vMeta.x);
     if (dens > 0.004) {
-      // 1-step directional optical depth toward sun for realistic self-shadowed cloud volume!
       float sunDens = sampleVaporDensity(p + L * (rad * 0.48), vSpine, rad, vMeta.x);
-      float selfShadow = exp(-sunDens * 1.85);
-      // Warm festive sleigh lantern scatter right behind the sleigh runners
-      float lanternGlow = exp(-vMeta.x * 6.5) * (0.48 + 0.52 * uNightFactor);
+      float selfShadow = exp(-sunDens * 1.55);
+      float lanternGlow = exp(-vMeta.x * 5.0) * (0.55 + 0.55 * uNightFactor);
 
-      vec3 scatter = mix(vaporShadowCol, vaporLightCol, clamp(selfShadow + hg * 0.55, 0.0, 1.0));
-      scatter += lanternCol * lanternGlow * 0.85;
+      vec3 scatter = mix(vaporShadowCol, vaporLightCol, clamp(selfShadow + hg * 0.62, 0.0, 1.0));
+      scatter += lanternCol * lanternGlow * 0.95;
 
-      float sigma = dens * 0.95;
+      float sigma = dens * 2.15;
       float alphaStep = 1.0 - exp(-sigma * stepLen);
       accumLight += transmittance * scatter * alphaStep;
       transmittance *= (1.0 - alphaStep);
@@ -163,12 +159,11 @@ void main() {
     }
   }
 
-  float finalAlpha = clamp(1.0 - transmittance, 0.0, 0.88);
-  if (finalAlpha < 0.012) discard;
+  float finalAlpha = clamp(1.0 - transmittance, 0.0, 0.92);
+  if (finalAlpha < 0.015) discard;
 
-  // Match Dublin aerial fog
-  float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * exitDist * exitDist * 0.65);
-  vec3 col = mix(accumLight / max(finalAlpha, 0.001), uFogColor, clamp(fogAmt, 0.0, 0.75));
+  float fogAmt = 1.0 - exp(-uFogDensity * uFogDensity * exitDist * exitDist * 0.50);
+  vec3 col = mix(accumLight / max(finalAlpha, 0.001), uFogColor, clamp(fogAmt, 0.0, 0.65));
   gl_FragColor = vec4(col, finalAlpha);
 }
 `;
@@ -331,7 +326,7 @@ export class SantaSleigh {
       fragmentShader: VAPOR_FRAG,
       transparent: true,
       depthWrite: false,
-      side: THREE.BackSide,
+      side: THREE.DoubleSide,
     });
 
     const ringVerts = VAPOR_RADIAL + 1;
@@ -465,8 +460,8 @@ export class SantaSleigh {
         this._tmpRight.set(refY ? 0 : 1, refY, 0).cross(this._tmpTan).normalize();
         this._tmpUp.crossVectors(this._tmpTan, this._tmpRight).normalize();
 
-        // Expanding aerodynamic wingtip vortex radius (0.62m at runner -> 3.4..4.8m swirling wake!)
-        const rad = (0.62 + Math.pow(tAlong, 0.78) * (2.85 + altNorm * 1.55)) * (0.85 + Math.min(0.45, speed * 0.008));
+        // Expanding aerodynamic wingtip vortex radius (0.95m at runner -> 3.8..5.6m billowing wake!)
+        const rad = (0.95 + Math.pow(tAlong, 0.76) * (3.15 + altNorm * 1.85)) * (0.92 + Math.min(0.48, speed * 0.008));
 
         for (let k = 0; k <= VAPOR_RADIAL; k++) {
           const ang = (k / VAPOR_RADIAL) * Math.PI * 2;
