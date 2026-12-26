@@ -1,16 +1,21 @@
-// Dublin 3D v18 — Photorealistic Living Dublin Cast & Fleet with Realistic Street Probability Math!
-//   - 10 distinct photorealistic MPFB2 Dubliners (720 total: 46% Temple Bar/City Centre, 34% Mid, 20% Outer!)
-//   - 20 distinct European/Irish cars, taxis, vans, Garda & An Post (160 total, realistic Irish market weights!)
-//   - 2 sculpted Dublin double-decker buses (44 total: 70% TFI Green, 30% Classic Yellow/Blue!)
-//   - 3 distinct cyclists using real seated MPFB2 rider (96 total: 42% hi-vis, 35% dublinbikes, 23% e-bike!)
+// Dublin 3D v30 — Photorealistic Living Dublin Cast & Fleet with ALL 21 Diverse Humans (Cafe Girl + 20 Rocketbox)!
+//   - 21 distinct diverse rigged & baked Dubliners (7,200+ total across 16 districts, shared 4096x2048 atlas!)
+//   - 20 distinct European/Irish cars, taxis, vans, Garda & An Post (1,680+ total, realistic Irish market weights!)
+//   - 2 sculpted Dublin double-decker buses (405 total: 70% TFI Green, 30% Classic Yellow/Blue!)
+//   - 3 distinct cyclists using real seated MPFB2 rider (480 total: 42% hi-vis, 35% dublinbikes, 23% e-bike!)
 //   - 3 RARE exact henrystreetdash Horse & Carriages (2 Temple Bar/College Green + 1 St Stephen's Green!)
 //   - 3 exact henrystreetdash Luas Citadis 401 trams (2 Red Line + 1 Green Line!)
 //   - 3 Coastal DART Trains, Liffey Tour Boat, 6 Dublin Bay Sailboats & 60 GPU-Instanced Seagulls!
 import * as THREE from 'three';
 
 const PEOPLE_IDS = [
-  'p00_tech_commuter', 'p01_business_exec', 'p02_cafe_dubliner', 'p03_gaa_fan', 'p04_grafton_shopper',
-  'p05_dublin_elder', 'p06_canal_jogger', 'p07_older_lady', 'p08_docklands_hivis', 'p09_nightout_local',
+  'd00_cafe_girl', 'd01_female_adult_01', 'd02_female_adult_04', 'd03_female_adult_08',
+  'd04_female_adult_12', 'd05_female_adult_16', 'd06_male_adult_01', 'd07_male_adult_05',
+  'd08_male_adult_10', 'd09_male_adult_15', 'd10_male_adult_20',
+  'd11_female_child_01', 'd12_male_child_02',
+  'd13_business_female_01', 'd14_business_male_03', 'd15_chef_female_01',
+  'd16_construction_male', 'd17_medical_female_01', 'd18_medical_male_02',
+  'd19_pilot_male_01', 'd20_sports_female_01',
 ];
 const CAR_IDS = [
   'c00_vw_golf_silver', 'c01_toyota_corolla_blue', 'c02_hyundai_tucson_grey', 'c03_nissan_qashqai_red',
@@ -162,7 +167,7 @@ function extractSubMeshes(root, namePrefix) {
   return hits;
 }
 
-/** Inject ultra-cheap GPU vertex-shader walk stride + cheer bounce onto baked photorealistic humans! */
+/** Inject ultra-cheap GPU vertex-shader walk stride + arm swing + cheer bounce onto baked 21 diverse humans! */
 function injectHumanWalkShader(mat, timeUniform) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWalkTime = timeUniform;
@@ -173,16 +178,16 @@ function injectHumanWalkShader(mat, timeUniform) {
         `#include <begin_vertex>
          float wPh = aAnim.x;
          float wAmp = aAnim.y;
-         // Subtle organic stride bob & leg/arm sway driven purely on GPU!
-         float legMask = 1.0 - smoothstep(0.18, 0.90, transformed.y);
-         float armMask = smoothstep(0.82, 1.38, transformed.y) * smoothstep(0.18, 0.34, abs(transformed.x));
+         // Natural relaxed-arms stride & opposite arm/leg swing tuned for all 21 adult & child diverse models!
+         float legMask = (1.0 - smoothstep(0.10, 0.86, transformed.y)) * smoothstep(0.012, 0.048, abs(transformed.x));
+         float armMask = smoothstep(0.68, 1.32, transformed.y) * smoothstep(0.142, 0.225, abs(transformed.x));
          float side = transformed.x >= 0.0 ? 1.0 : -1.0;
-         transformed.z += sin(wPh) * 0.14 * wAmp * legMask * side;
-         transformed.z -= sin(wPh) * 0.09 * wAmp * armMask * side;
-         transformed.y += abs(sin(wPh)) * 0.038 * wAmp;`
+         transformed.z += sin(wPh) * 0.145 * wAmp * legMask * side;
+         transformed.z -= sin(wPh) * 0.105 * wAmp * armMask * side;
+         transformed.y += abs(sin(wPh)) * 0.036 * wAmp;`
       );
   };
-  mat.customProgramCacheKey = () => 'dublin_people_walk_v18';
+  mat.customProgramCacheKey = () => 'dublin_people_walk_v30_diverse21';
 }
 
 function createDartTrain() {
@@ -256,6 +261,7 @@ export class DublinCrowdManager {
     this._nudgeOut = { x: 0, z: 0 };
 
     this.peoplePools = [];   // [{ meshes, animArr, animAttr, cap }]
+    this._peopleCounts = new Int32Array(PEOPLE_IDS.length);
     this.carPools = [];      // [{ meshes, cap }]
     this.busPools = [];      // [{ meshes, cap }]
     this.cyclistPools = [];  // [{ meshes, cap }]
@@ -321,9 +327,9 @@ export class DublinCrowdManager {
       return npcPaths[idx % npcPaths.length];
     };
 
-    // 7,200 Bustling Dubliners (3× denser!) strictly on semantic-verified footpaths, plazas & parks!
+    // 7,200 Bustling Dubliners across ALL 21 imported diverse humans strictly on semantic-verified footpaths, plazas & parks!
     const TOTAL_PEOPLE = 7200;
-    const typeCounts = new Array(10).fill(0);
+    const typeCounts = new Array(PEOPLE_IDS.length).fill(0);
     for (let i = 0; i < TOTAL_PEOPLE; i++) {
       const frac = i / TOTAL_PEOPLE;
       const zone = frac < 0.52 ? 'CORE' : (frac < 0.82 ? 'MID' : 'OUTER');
@@ -340,29 +346,39 @@ export class DublinCrowdManager {
           t = (t + 0.12) % 1.0; samplePolyline(pts, t, s); sx = s.x; sz = s.z;
         }
       }
-      // District-matched archetype weights
-      let w = [1.0, 1.0, 1.0, 0.5, 1.2, 0.8, 0.8, 0.7, 0.6, 0.8];
-      if (zone === 'CORE') w = [1.1, 1.1, 1.5, 0.7, 1.9, 0.7, 0.4, 0.7, 0.3, 1.8];
-      else if (sz < -1950 && sx < -450) w = [0.6, 0.6, 0.8, 3.8, 0.7, 0.9, 0.9, 0.8, 0.5, 0.9]; // Croke Park GAA!
-      else if (sx > 1100 || sz < -1950) w = [0.7, 0.6, 0.8, 0.5, 0.6, 1.2, 3.6, 1.2, 1.4, 0.5]; // Clontarf joggers!
-      else if (sx > -300 && sx < 950 && sz < -250) w = [1.4, 1.3, 0.9, 0.4, 0.7, 0.5, 0.9, 0.4, 3.2, 0.6]; // Docklands/Port!
+      // District-matched weights across all 21 diverse humans:
+      // [0:CafeGirl, 1..5:F_Adult, 6..10:M_Adult, 11..12:Child, 13..14:Business, 15:Chef, 16:Construct, 17..18:Med, 19:Pilot, 20:Sports]
+      let w = [1.4, 1.2, 1.2, 1.2, 1.1, 0.7, 1.2, 1.2, 1.1, 1.0, 1.2, 0.55, 0.55, 1.2, 1.2, 0.45, 0.65, 0.45, 0.45, 0.28, 0.95];
+      if (zone === 'CORE') {
+        // Temple Bar, Grafton St, O'Connell St: lively mix of Cafe Girl, shoppers, execs, chefs & visitors!
+        w = [1.8, 1.4, 1.4, 1.4, 1.3, 0.8, 1.3, 1.3, 1.2, 1.1, 1.4, 0.45, 0.45, 1.5, 1.5, 0.85, 0.45, 0.45, 0.45, 0.35, 0.65];
+      } else if (sx > -300 && sx < 950 && sz < -250) {
+        // Grand Canal Dock / Google HQ / IFSC / Port: business execs, Cafe Girl, construction workers & canal runners!
+        w = [1.7, 1.1, 1.1, 1.1, 1.0, 0.5, 1.1, 1.1, 1.0, 0.9, 1.2, 0.30, 0.30, 2.2, 2.2, 0.40, 2.10, 0.35, 0.35, 0.30, 1.25];
+      } else if (sx > 1100 || sz < -1950) {
+        // Clontarf seafront, Fairview, Croke Park & suburban parks: joggers, families & casual walkers!
+        w = [1.1, 1.2, 1.2, 1.2, 1.2, 0.6, 1.2, 1.2, 1.1, 1.0, 1.2, 1.15, 1.15, 0.65, 0.65, 0.25, 0.55, 0.45, 0.45, 0.40, 2.40];
+      }
       const typeIdx = weightedPick(w, Math.random());
       const slot = typeCounts[typeIdx]++;
       const sy = this.physics ? this.physics.getSurfaceY(sx, sz, false) : this.groundY;
       const posObj = { x: sx, y: sy, z: sz };
+      const isRunner = typeIdx === 20;
+      const isChild = typeIdx === 11 || typeIdx === 12;
       this.npcs.push({
         idx: i, typeIdx, slot,
         group: { position: posObj }, pos: posObj, yaw: 0,
         pathPts: pts, pathLen: polylineLength(pts), t, dir: Math.random() > 0.5 ? 1 : -1,
-        sideOff: offSide, baseSpeed: (typeIdx === 6 ? 2.65 : 1.32) + Math.random() * 0.75,
+        sideOff: offSide, baseSpeed: (isRunner ? 2.65 : (isChild ? 1.55 : 1.32)) + Math.random() * 0.72,
         phase: Math.random() * Math.PI * 2, panicTimer: 0, cheerTimer: 0, fleeX: 0, fleeZ: 0, wasVisible: false,
       });
     }
-    // 1b. Dedicated Park Runners / Joggers + Pitch Football Kickabout Players (real MPFB2 athletes!)
+    // 1b. Dedicated Park Runners / Joggers + Pitch Football Kickabout Players!
+    const JOGGER_TYPES = [20, 4, 7, 10, 0];
     if (this.parksData && this.parksData.joggers) {
       for (const jg of this.parksData.joggers) {
         if (!jg.pts || jg.pts.length < 2) continue;
-        const typeIdx = Math.random() < 0.72 ? 6 : 3; // p06_canal_jogger & p03_gaa_fan
+        const typeIdx = JOGGER_TYPES[Math.floor(Math.random() * JOGGER_TYPES.length)];
         const slot = typeCounts[typeIdx]++;
         samplePolyline(jg.pts, jg.phase || 0.2, s);
         const sy = this.physics ? this.physics.getSurfaceY(s.x, s.z, false) : this.groundY;
@@ -384,7 +400,7 @@ export class DublinCrowdManager {
           const px1 = kb.cx + ox * 0.6 + (pi % 2 === 0 ? 3.2 : -3.2);
           const pz1 = kb.cz + oz * 0.6 + (pi % 2 === 0 ? -2.8 : 2.8);
           const pts = [[px0, pz0], [px1, pz1]];
-          const typeIdx = pi % 2 === 0 ? 3 : 6; // GAA fan & athletic runner playing kickabout!
+          const typeIdx = JOGGER_TYPES[pi % JOGGER_TYPES.length];
           const slot = typeCounts[typeIdx]++;
           const sy = this.physics ? this.physics.getSurfaceY(px0, pz0, false) : this.groundY;
           const posObj = { x: px0, y: sy, z: pz0 };
@@ -505,7 +521,7 @@ export class DublinCrowdManager {
       .catch(() => null);
 
     const [peopleG, vehG, cycG, luasG, carriageBuf] = await Promise.all([
-      loadGLB('./assets/models/dublin_people_10types.glb'),
+      loadGLB('./assets/models/dublin_people_21diverse.glb?v=30'),
       loadGLB('./assets/models/dublin_vehicles_20cars_buses.glb'),
       loadGLB('./assets/models/dublin_cyclists_3types.glb'),
       loadGLB('./assets/models/luas_tram.glb'),
@@ -520,13 +536,14 @@ export class DublinCrowdManager {
       return m;
     };
 
-    // 1. Mount 10 photorealistic MPFB2 Dubliners (shared atlas material + GPU walk shader!)
+    // 1. Mount ALL 21 diverse humans from diverse-humans-3d-viewer (shared 4096x2048 atlas + GPU walk shader!)
     if (peopleG) {
       peopleG.scene.updateMatrixWorld(true);
       let sharedHumanMat = null;
       PEOPLE_IDS.forEach((pid, ti) => {
         const subs = extractSubMeshes(peopleG.scene, pid);
-        const cap = Math.max(1, this._peopleTypeCounts[ti]);
+        // Visible radius <= 225m -> cap tightly at 220 visible slots per type (saves GPU buffer VRAM!)
+        const cap = Math.min(220, Math.max(16, this._peopleTypeCounts[ti]));
         const animArr = new Float32Array(cap * 2);
         const meshes = [];
         for (const sub of subs) {
@@ -956,8 +973,9 @@ export class DublinCrowdManager {
     const hasCone = !!camFwd;
     const sem = this.sem && this.sem.ready ? this.sem : null;
 
-    // 1. 7,500+ Photorealistic MPFB2 Dubliners — 250m spatial hash grid (12x faster CPU, 0% density loss!)
-    const peopleCounts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    // 1. 7,500+ Photorealistic Diverse Humans (21 models) — 250m spatial hash grid (12x faster CPU!)
+    const peopleCounts = this._peopleCounts;
+    peopleCounts.fill(0);
     const fBit = this.frameCount & 1;
     const fastGY = (x, z) => (this.physics ? (this.physics.getFastGroundY ? this.physics.getFastGroundY(x, z) : this.physics.getSurfaceY(x, z, false)) : this.groundY);
     const pMaxR = isTitleMenu ? 165.0 : 225.0;
@@ -1071,7 +1089,7 @@ export class DublinCrowdManager {
       const n = this._relocateBuf[i];
       gridMove(this._peopleGrid, n, n.pos.x, n.pos.z);
     }
-    for (let ti = 0; ti < 10; ti++) {
+    for (let ti = 0; ti < PEOPLE_IDS.length; ti++) {
       const pool = this.peoplePools[ti];
       if (!pool) continue;
       const cnt = peopleCounts[ti];
