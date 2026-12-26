@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DinoAudio } from './audio.js?v=26';
-import { GoogleTRex } from './trex.js?v=26';
+import { GoogleTRex } from './trex.js?v=27';
 import { SantaSleigh } from './santa.js?v=26';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
 import { DublinCrowdManager } from './npcs.js?v=26';
@@ -57,7 +57,6 @@ const btnBackTitle = document.getElementById('btn-back-title');
 const hud = document.getElementById('hud');
 const streamChip = document.getElementById('stream-chip');
 const scorePill = document.getElementById('score-pill');
-const btnSkin = document.getElementById('btn-skin');
 const btnTime = document.getElementById('btn-time');
 const btnWeather = document.getElementById('btn-weather');
 const desktopHints = document.getElementById('desktop-hints');
@@ -446,13 +445,13 @@ function setPlayerSelection(who) {
   selectedPlayer = who === 'trex' ? 'trex' : 'santa';
   const isTrex = selectedPlayer === 'trex';
   if (startPlayerLabel) {
-    startPlayerLabel.textContent = isTrex ? 'Google T-Rex' : "Santa's Sleigh";
+    startPlayerLabel.textContent = isTrex ? 'Chrome T-Rex' : "Santa's Sleigh";
     startPlayerLabel.classList.toggle('v-aqua', !isTrex);
     startPlayerLabel.classList.toggle('v-peach', isTrex);
   }
   if (titleSubtitle) {
     titleSubtitle.textContent = isTrex
-      ? 'Google T-Rex in Dublin • City Rampage'
+      ? 'Chrome T-Rex in Dublin • City Rampage'
       : 'Santa in Dublin • Christmas Eve';
   }
   if (titleHeroImg) {
@@ -802,7 +801,6 @@ function setPlayMode(nextMode) {
     santaGame.setSnowVisible(WEATHER_PRESETS[weatherIdx].snow);
   }
   btnTAction.textContent = isSanta ? '🎁' : '🦖';
-  btnSkin.classList.toggle('hidden', !isTrex);
   btnTDown.classList.toggle('hidden', !isSanta);
 
   if (isSanta) {
@@ -814,7 +812,7 @@ function setPlayMode(nextMode) {
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • G Dino • T Sky • B Weather • Click Map to Jump';
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • T Sky • B Weather • Click Map to Jump';
     scorePill.textContent = `🦖 ${visited.size} / ${walkData ? walkData.landmarks.length : 63}`;
     audio.playRoar();
   }
@@ -1229,10 +1227,6 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (playMode === 'trex') doJump();
   }
-  else if (code === 'KeyG' && playMode === 'trex') {
-    const sk = trex.toggleSkin();
-    btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME';
-  }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
   else if (code === 'KeyB') applyWeatherPreset(weatherIdx + 1);
   else if (code === 'Escape') { closeBigMap(); placesDrawer.classList.add('hidden'); }
@@ -1356,7 +1350,6 @@ titleScreen.querySelectorAll('.vice-item').forEach((item) => {
   });
 });
 
-btnSkin.addEventListener('click', () => { const sk = trex.toggleSkin(); btnSkin.textContent = sk === 'google' ? '🎨 GOOGLE' : '🎨 CHROME'; });
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 if (btnWeather) btnWeather.addEventListener('click', () => applyWeatherPreset(weatherIdx + 1));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
