@@ -669,10 +669,19 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   color: #ffffff;
 }
 .hud-btn:active { transform: scale(0.95); }
+.hud-btn:focus { outline: none; }
+.hud-btn:focus-visible { outline: 2px solid var(--vice-aqua); outline-offset: 2px; }
 .hud-btn.active {
-  background: rgba(0, 245, 212, 0.22);
+  background: rgba(10, 20, 32, 0.90);
   border-color: var(--vice-aqua);
   color: var(--vice-aqua);
+  box-shadow: 0 0 16px rgba(0, 245, 212, 0.38), inset 0 0 0 1px rgba(0, 245, 212, 0.22);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.hud-btn.active:hover {
+  background: rgba(12, 40, 46, 0.95);
+  border-color: #7affec;
+  color: #ffffff;
 }
 .hud-btn.action-btn {
   background: linear-gradient(125deg, #e11d48 0%, var(--vice-pink) 100%);
