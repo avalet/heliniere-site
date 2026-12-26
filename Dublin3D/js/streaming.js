@@ -304,7 +304,7 @@ export class CityStreamingManager {
         nm.includes('roads_asphalt') ||
         nm.includes('sidewalks_plazas')
       ) {
-        passthrough.push({ mesh: child, layer, canShadow, cx: tmpCenter.x, cz: tmpCenter.z, radius: tmpSize.length() * 0.5 });
+        passthrough.push({ mesh: child, layer, canShadow, cx: tmpCenter.x, cy: tmpCenter.y, cz: tmpCenter.z, radius: tmpSize.length() * 0.5 });
         return;
       }
 
@@ -343,6 +343,7 @@ export class CityStreamingManager {
         mesh: m,
         layer: pt.layer,
         cx: pt.cx,
+        cy: pt.cy,
         cz: pt.cz,
         radius: pt.radius,
         canShadow: pt.canShadow,
@@ -398,6 +399,7 @@ export class CityStreamingManager {
           mesh,
           layer: bk.layer,
           cx: c.x,
+          cy: c.y,
           cz: c.z,
           radius: rad,
           canShadow: bk.canShadow,
@@ -535,7 +537,7 @@ export class CityStreamingManager {
     return null;
   }
 
-  update(dt, actorPos, actorVel, maxSpeed, cameraY, renderer, isTitleMenu = false) {
+  update(dt, actorPos, actorVel, maxSpeed, cameraY, renderer, isTitleMenu = false, occluder = null) {
     // 1. Drain pending frame-sliced merges within a strict 1.8ms budget -> zero frame hitches!
     this.processMergeBudget(isTitleMenu ? 1.5 : 2.0);
 
@@ -645,10 +647,11 @@ export class CityStreamingManager {
       }
     }
 
-    // 6. Speed-adaptive spatial sector horizon & tight local shadow-pass culling (~10 Hz)
+    // 6. Speed-adaptive spatial sector horizon + Conservative Hi-Z Occlusion Culling + tight shadow-pass culling!
     const now = performance.now();
     const moved = Math.hypot(actorPos.x - this.lastFocus.x, actorPos.z - this.lastFocus.z);
-    if (moved < 6.0 && this._lastMenuMode === isTitleMenu && now - this.lastCullTime < 100) return;
+    if (!occluder && moved < 6.0 && this._lastMenuMode === isTitleMenu && now - this.lastCullTime < 100) return;
+    if (occluder && moved < 1.5 && this._lastMenuMode === isTitleMenu && now - this.lastCullTime < 34) return;
     this.lastFocus.set(actorPos.x, actorPos.y, actorPos.z);
     this.lastCullTime = now;
     this._lastMenuMode = isTitleMenu;
@@ -674,8 +677,14 @@ export class CityStreamingManager {
       else if (ch.layer === 'BLOCK') vis = dEff <= blockMaxD;
       else vis = dEff <= skylineMaxD;
 
+      const castsLocalShadow = vis && ch.canShadow && dActor <= (ch.layer === 'DETAIL' ? detailShadowMaxD : shadowMaxD);
+      // Conservative Frustum + Hi-Z Building Occlusion Culling for non-shadow-casting or beyond-shadow chunks!
+      if (vis && occluder && !castsLocalShadow && dActor > 42.0) {
+        vis = occluder.isSphereVisible(ch.cx, ch.cy || 14.0, ch.cz, ch.radius);
+      }
+
       ch.mesh.visible = vis;
-      ch.mesh.castShadow = vis && ch.canShadow && dActor <= (ch.layer === 'DETAIL' ? detailShadowMaxD : shadowMaxD);
+      ch.mesh.castShadow = castsLocalShadow;
     }
   }
 }

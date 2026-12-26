@@ -1,13 +1,14 @@
-// Dublin 3D v20 — Real Fly-Through Volumetric-Style 3D Clouds & Irish Rain System!
-// - 96 multi-puff billowing cumulus clusters (~672 GPU-instanced billboards) in ONE single draw call
+// Dublin 3D v29 — Multi-Contrast Volumetric Fly-Through 3D Clouds & Irish Rain System!
+// - 220 multi-puff billowing cloud clusters (1,540 GPU-instanced billboards) in ONE single draw call
+// - Per-cluster storm/cumulus contrast: dramatic VERY DARK charcoal storm clouds juxtaposed with
+//   BRIGHT sunlit white cumulus clouds in Cloudy & Irish Rain skies (authentic Irish Atlantic weather!)
 // - Smooth camera-proximity fade so flying right through cloud cores never pops or clips
-// - Dynamic cloudImmersion (0..1) drives fog density boost + soft full-screen mist veil
+// - Dynamic cloudImmersion (0..1) drives fog density boost + soft mist veil
 // - Lightweight 3D diagonal Irish Rain streak box (~1,200 LineSegments) toggled in Rain weather
 import * as THREE from 'three';
 
 function createCloudPuffTexture() {
-  // 512x512 procedural multi-octave FBM cumulus cloud texture (sharp cauliflower lobes + wispy organic edges!)
-  const sz = 256; // Fast generation, razor-sharp crisp alpha detail via FBM noise!
+  const sz = 256;
   const c = document.createElement('canvas');
   c.width = sz; c.height = sz;
   const ctx = c.getContext('2d');
@@ -41,19 +42,15 @@ function createCloudPuffTexture() {
     const ny = (py / (sz - 1)) * 2 - 1;
     for (let px = 0; px < sz; px++) {
       const nx = (px / (sz - 1)) * 2 - 1;
-      // Slightly wider cumulus silhouette with flat-ish base & billowy dome top!
       const ry = ny > 0.08 ? ny * 1.28 : ny * 1.02;
       const dist = Math.hypot(nx * 0.96, ry);
       const radial = Math.max(0, 1.0 - Math.pow(dist, 1.65));
       const n1 = fbm(nx * 2.4 + 4.2, ny * 2.4 + 8.6);
       const n2 = fbm(nx * 5.2 + 12.1 + n1 * 1.1, ny * 5.2 + 3.4 - n1 * 0.8);
-      // Soft cauliflower carving along edges, solid dense core inside!
       const density = radial * (0.62 + n1 * 0.55) + (n2 - 0.5) * 0.24 * radial;
       const alphaRaw = Math.max(0, Math.min(1, (density - 0.24) * 2.25));
-      // Strict circular edge-zero mask so quad border pixels are ALWAYS strictly 0 (zero triangle/edge seams!)
       const edgeMask = Math.max(0, Math.min(1, (0.95 - Math.hypot(nx, ny)) / 0.28));
       const alpha = alphaRaw * edgeMask;
-      // Self-occlusion billow height stored in RGB so shader lights cauliflower bumps beautifully!
       const billow = Math.max(0, Math.min(1, 0.35 + (0.55 - ny * 0.48) * 0.65 + (n1 - 0.45) * 0.48));
       const v = Math.round(billow * 255);
       const idx = (py * sz + px) * 4;
@@ -69,18 +66,25 @@ function createCloudPuffTexture() {
 }
 
 const CLOUD_TIME_COLORS = {
-  night:    { top: 0x2c4266, bottom: 0x101c30, mist: 0x13223b },
-  morning:  { top: 0xffffff, bottom: 0x9fb8d4, mist: 0xd0e2f2 },
-  golden:   { top: 0xffc694, bottom: 0x6e4e62, mist: 0xd99e7a },
-  overcast: { top: 0xc2cbd4, bottom: 0x6d7884, mist: 0xaab5c0 },
+  night:    { top: 0x304a72, bottom: 0x101c30, stormTop: 0x101828, stormBot: 0x050912, mist: 0x13223b },
+  morning:  { top: 0xffffff, bottom: 0xa4bdd8, stormTop: 0x45505e, stormBot: 0x161d26, mist: 0xd0e2f2 },
+  golden:   { top: 0xffd2a4, bottom: 0x765568, stormTop: 0x463a4c, stormBot: 0x181522, mist: 0xd99e7a },
+  overcast: { top: 0xdce4ec, bottom: 0x7a8592, stormTop: 0x3b444f, stormBot: 0x141920, mist: 0xaab5c0 },
 };
 
 export class DublinCloudManager {
   constructor(scene, bounds = null) {
     this.scene = scene;
-    this.bounds = bounds || { x_min: -2250, x_max: 5950, z_min: -3050, z_max: 1200 };
+    // Span full 10.5km West-to-East Dublin + Wicklow foothills & Dublin Bay!
+    const b = bounds || { x_min: -4800, x_max: 6100, z_min: -3100, z_max: 1600 };
+    this.bounds = {
+      x_min: Math.min(b.x_min, -4800) - 500,
+      x_max: Math.max(b.x_max, 6100) + 900,
+      z_min: Math.min(b.z_min, -3100) - 500,
+      z_max: Math.max(b.z_max, 1600) + 1200,
+    };
     this.immersion = 0.0;
-    this.windSpeed = 3.2;
+    this.windSpeed = 3.4;
     this.cloudDensity = 0.92;
     this.cloudYOffset = 0.0;
     this.mistColor = new THREE.Color(CLOUD_TIME_COLORS.night.mist);
@@ -94,7 +98,8 @@ export class DublinCloudManager {
     let seed = 202612;
     const rnd = () => { seed = (seed * 48271) % 2147483647; return (seed - 1) / 2147483646; };
 
-    const CLUSTER_COUNT = 96;
+    // 220 multi-puff cloud clusters (1,540 billowing puffs!) in ONE instanced draw call!
+    const CLUSTER_COUNT = 220;
     const PUFFS_PER_CLUSTER = 7;
     const TOTAL = CLUSTER_COUNT * PUFFS_PER_CLUSTER;
 
@@ -104,43 +109,58 @@ export class DublinCloudManager {
     const metaArr = new Float32Array(TOTAL * 3); // rot, shadeTop, alphaWeight
     const clusterIdxArr = new Float32Array(TOTAL);
     const driftArr = new Float32Array(TOTAL);
+    const stormArr = new Float32Array(TOTAL); // 0 = bright white cumulus, 1 = very dark rain-heavy storm cloud!
 
-    const xSpan = (this.bounds.x_max - this.bounds.x_min) + 500;
-    const zSpan = (this.bounds.z_max - this.bounds.z_min) + 500;
-    const x0 = this.bounds.x_min - 250;
-    const z0 = this.bounds.z_min - 250;
+    const xSpan = this.bounds.x_max - this.bounds.x_min;
+    const zSpan = this.bounds.z_max - this.bounds.z_min;
+    const x0 = this.bounds.x_min;
+    const z0 = this.bounds.z_min;
 
     let pi = 0;
     for (let ci = 0; ci < CLUSTER_COUNT; ci++) {
-      // Cluster core distribution: lower flyable cumulus (62..135m) + high scenic deck (145..245m)
-      const isLow = ci < 62;
-      // Place extra hero fly-through clouds directly near central Dublin & Barrow St!
+      // Three altitude decks:
+      //   - Low fly-through cumulus/scud (56..126m)
+      //   - Mid dramatic storm/cumulus canopy (128..215m)
+      //   - High sweeping Atlantic anvil/cumulus deck (215..320m)
+      const deck = ci < 110 ? 0 : (ci < 176 ? 1 : 2);
+      // Pack dense hero clouds over central Dublin, Docklands, Temple Bar & Liberties
       let cx, cz;
-      if (ci < 14) {
-        cx = -1650 + rnd() * 2100;
-        cz = -950 + rnd() * 1350;
+      if (ci < 36) {
+        cx = -2400 + rnd() * 3200;
+        cz = -1300 + rnd() * 2100;
       } else {
         cx = x0 + rnd() * xSpan;
         cz = z0 + rnd() * zSpan;
       }
-      const cy = isLow ? (64 + rnd() * 68) : (146 + rnd() * 98);
-      const rx = isLow ? (48 + rnd() * 44) : (78 + rnd() * 62);
-      const ry = isLow ? (17 + rnd() * 13) : (22 + rnd() * 16);
-      const rz = isLow ? (38 + rnd() * 34) : (58 + rnd() * 48);
-      const driftMul = 0.65 + rnd() * 0.7;
+
+      // Strong bimodal storm vs white cumulus contrast!
+      // Roughly 46% become very dark brooding storm clouds (0.72..1.0), 42% stay crisp luminous white (0.0..0.18), 12% transitional!
+      const stormRoll = rnd();
+      const stormW = stormRoll < 0.42 ? (rnd() * 0.16)
+        : (stormRoll < 0.54 ? (0.30 + rnd() * 0.35) : (0.76 + rnd() * 0.24));
+
+      // Dark storm clouds sit slightly thicker & heavier; bright white cumulus puff tall & airy
+      const cy = deck === 0
+        ? (58 + rnd() * 68)
+        : (deck === 1 ? (128 + rnd() * 86) : (215 + rnd() * 105));
+      const sizeBoost = stormW > 0.65 ? 1.24 : 1.0;
+      const rx = (deck === 0 ? (54 + rnd() * 52) : (88 + rnd() * 74)) * sizeBoost;
+      const ry = (deck === 0 ? (19 + rnd() * 15) : (26 + rnd() * 22)) * sizeBoost;
+      const rz = (deck === 0 ? (44 + rnd() * 42) : (68 + rnd() * 58)) * sizeBoost;
+      const driftMul = 0.62 + rnd() * 0.78;
 
       const puffOffsets = [];
       for (let k = 0; k < PUFFS_PER_CLUSTER; k++) {
         const ang = (k / PUFFS_PER_CLUSTER) * Math.PI * 2 + rnd() * 0.6;
-        const radF = k === 0 ? 0.0 : (0.35 + rnd() * 0.55);
-        const ox = Math.cos(ang) * rx * radF * 0.68;
-        const oz = Math.sin(ang) * rz * radF * 0.68;
-        const oy = (k === 0 ? 0.35 : (rnd() * 0.85 - 0.35)) * ry;
-        const sx = rx * (k === 0 ? 1.45 : (0.85 + rnd() * 0.55));
-        const sy = ry * (k === 0 ? 2.15 : (1.55 + rnd() * 0.75));
+        const radF = k === 0 ? 0.0 : (0.34 + rnd() * 0.58);
+        const ox = Math.cos(ang) * rx * radF * 0.70;
+        const oz = Math.sin(ang) * rz * radF * 0.70;
+        const oy = (k === 0 ? 0.35 : (rnd() * 0.88 - 0.36)) * ry;
+        const sx = rx * (k === 0 ? 1.48 : (0.86 + rnd() * 0.58));
+        const sy = ry * (k === 0 ? 2.18 : (1.56 + rnd() * 0.78));
         const shadeTop = Math.max(0.0, Math.min(1.0, 0.5 + oy / (ry * 1.4)));
-        const rot = (rnd() - 0.5) * 0.24; // Keep cumulus puffs horizontal — prevents X-cross artifacts!
-        const alphaW = (k === 0 ? 0.88 : (0.52 + rnd() * 0.26));
+        const rot = (rnd() - 0.5) * 0.24;
+        const alphaW = (k === 0 ? 0.92 : (0.56 + rnd() * 0.28));
 
         posArr[pi * 3] = cx + ox;
         posArr[pi * 3 + 1] = cy + oy;
@@ -150,8 +170,10 @@ export class DublinCloudManager {
         metaArr[pi * 3] = rot;
         metaArr[pi * 3 + 1] = shadeTop;
         metaArr[pi * 3 + 2] = alphaW;
-        clusterIdxArr[pi] = ci / CLUSTER_COUNT;
+        // Interleave cluster visibility smoothly so both dark & white clouds appear at every density!
+        clusterIdxArr[pi] = ((ci * 37) % CLUSTER_COUNT) / CLUSTER_COUNT;
         driftArr[pi] = driftMul;
+        stormArr[pi] = stormW;
         puffOffsets.push({ ox, oy, oz });
         pi++;
       }
@@ -161,7 +183,8 @@ export class DublinCloudManager {
         x: cx, y: cy, z: cz,
         rx, ry, rz,
         driftMul,
-        visibleNorm: ci / CLUSTER_COUNT,
+        stormW,
+        visibleNorm: ((ci * 37) % CLUSTER_COUNT) / CLUSTER_COUNT,
         puffOffsets,
       });
     }
@@ -176,6 +199,7 @@ export class DublinCloudManager {
     geo.setAttribute('aCloudMeta', new THREE.InstancedBufferAttribute(metaArr, 3));
     geo.setAttribute('aClusterNorm', new THREE.InstancedBufferAttribute(clusterIdxArr, 1));
     geo.setAttribute('aDriftMul', new THREE.InstancedBufferAttribute(driftArr, 1));
+    geo.setAttribute('aStormWeight', new THREE.InstancedBufferAttribute(stormArr, 1));
 
     const tex = createCloudPuffTexture();
     this.cloudMat = new THREE.ShaderMaterial({
@@ -183,8 +207,11 @@ export class DublinCloudManager {
         uMap: { value: tex },
         uTopColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.top) },
         uBotColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.bottom) },
+        uStormTopColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.stormTop) },
+        uStormBotColor: { value: new THREE.Color(CLOUD_TIME_COLORS.night.stormBot) },
+        uStormContrast: { value: 0.42 },
         uFogColor: { value: new THREE.Color(0x132440) },
-        uFogDensity: { value: 0.00052 },
+        uFogDensity: { value: 0.00046 },
         uOpacity: { value: 0.78 },
         uDensity: { value: 0.92 },
         uYOffset: { value: 0.0 },
@@ -200,6 +227,7 @@ export class DublinCloudManager {
         attribute vec3 aCloudMeta;
         attribute float aClusterNorm;
         attribute float aDriftMul;
+        attribute float aStormWeight;
         uniform float uDensity;
         uniform float uYOffset;
         uniform float uWindOffset;
@@ -208,12 +236,13 @@ export class DublinCloudManager {
         varying vec2 vUv;
         varying float vShade;
         varying float vAlpha;
-        varying float vCamDist;
+        varying float vStorm;
         varying float vFogDepth;
         varying vec3 vCloudWDir;
 
         void main() {
           vUv = uv;
+          vStorm = aStormWeight;
           float cVis = step(aClusterNorm, uDensity);
           float wx = mod(aCloudPos.x + uWindOffset * aDriftMul - uX0, uXSpan) + uX0;
           vec3 center = vec3(wx, max(36.0, aCloudPos.y + uYOffset), aCloudPos.z);
@@ -221,12 +250,9 @@ export class DublinCloudManager {
           vec4 mvCenter = modelViewMatrix * vec4(center, 1.0);
           float camDist = length(mvCenter.xyz);
           float viewDepth = -mvCenter.z;
-          vCamDist = camDist;
           vFogDepth = viewDepth;
-          // Cull/fade billboards strictly by view-space depth so 140m quads NEVER clip the near plane into sky triangles!
           cVis *= step(18.0, viewDepth);
 
-          // Smooth camera-facing billboard with gentle roll
           float ca = cos(aCloudMeta.x);
           float sa = sin(aCloudMeta.x);
           vec2 local = position.xy * aCloudScale;
@@ -235,10 +261,9 @@ export class DublinCloudManager {
           gl_Position = projectionMatrix * mvCenter;
 
           vShade = clamp(aCloudMeta.y + position.y * 0.45, 0.0, 1.0);
-          // True fly-through soft fade near camera AND smooth far horizon fade
           float nearFade = smoothstep(5.0, 34.0, camDist);
           float depthFade = smoothstep(22.0, 72.0, viewDepth);
-          float farFade = 1.0 - smoothstep(1700.0, 3100.0, camDist);
+          float farFade = 1.0 - smoothstep(2800.0, 5600.0, camDist);
           vAlpha = aCloudMeta.z * nearFade * depthFade * farFade * cVis;
         }
       `,
@@ -246,6 +271,9 @@ export class DublinCloudManager {
         uniform sampler2D uMap;
         uniform vec3 uTopColor;
         uniform vec3 uBotColor;
+        uniform vec3 uStormTopColor;
+        uniform vec3 uStormBotColor;
+        uniform float uStormContrast;
         uniform vec3 uFogColor;
         uniform float uFogDensity;
         uniform float uOpacity;
@@ -254,23 +282,31 @@ export class DublinCloudManager {
         varying vec2 vUv;
         varying float vShade;
         varying float vAlpha;
-        varying float vCamDist;
+        varying float vStorm;
         varying float vFogDepth;
         varying vec3 vCloudWDir;
 
         void main() {
           vec4 tex = texture2D(uMap, vUv);
-          float alpha = tex.a * vAlpha * uOpacity;
+          float stormAmt = clamp(vStorm * uStormContrast, 0.0, 1.0);
+          // Storm clouds have heavier opaque cores; bright cumulus remain fluffy
+          float alpha = tex.a * vAlpha * uOpacity * mix(1.0, 1.18, stormAmt);
           if (alpha < 0.018) discard;
-          // Volumetric billow lighting + Henyey-Greenstein forward scattering ("silver lining"!)
+
           float billow = clamp(tex.r * 0.65 + vShade * 0.45, 0.0, 1.0);
-          vec3 col = mix(uBotColor, uTopColor, smoothstep(0.18, 0.88, billow));
+          vec3 whiteCol = mix(uBotColor, uTopColor, smoothstep(0.16, 0.86, billow));
+          vec3 darkCol  = mix(uStormBotColor, uStormTopColor, smoothstep(0.24, 0.92, billow));
+          vec3 col = mix(whiteCol, darkCol, stormAmt);
+
+          // Dramatic Henyey-Greenstein silver-lining rims on sunlit edges (especially striking around dark storm clouds!)
           float cosT = max(dot(normalize(vCloudWDir), normalize(uSunDir)), 0.0);
-          float hg = pow(cosT, 6.0) * (1.0 - tex.a * 0.52);
-          col += uSunColor * hg * 0.48;
-          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth * 0.42);
+          float rimMask = 1.0 - tex.a * 0.62;
+          float hg = pow(cosT, 5.5) * rimMask;
+          col += uSunColor * hg * mix(0.46, 0.68, stormAmt);
+
+          float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth * 0.34);
           col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.72));
-          gl_FragColor = vec4(col, alpha);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.97));
         }
       `,
       transparent: true,
@@ -317,31 +353,48 @@ export class DublinCloudManager {
     const tc = CLOUD_TIME_COLORS[timePreset.id] || CLOUD_TIME_COLORS.morning;
     const wId = weatherPreset ? weatherPreset.id : 'snow';
 
-    // Darken storm clouds slightly for Irish Rain
     const topCol = new THREE.Color(tc.top);
     const botCol = new THREE.Color(tc.bottom);
-    if (wId === 'rain') {
-      topCol.multiplyScalar(0.70);
-      botCol.multiplyScalar(0.62);
-    } else if (wId === 'cloudy') {
-      topCol.multiplyScalar(0.90);
-      botCol.multiplyScalar(0.84);
+    const sTopCol = new THREE.Color(tc.stormTop);
+    const sBotCol = new THREE.Color(tc.stormBot);
+
+    let stormContrast = 0.36;
+    if (wId === 'cloudy') {
+      // Dramatic mixed Irish sky: crisp luminous white cumulus right beside VERY dark storm clouds!
+      topCol.multiplyScalar(1.06);
+      sTopCol.multiplyScalar(0.84);
+      sBotCol.multiplyScalar(0.76);
+      stormContrast = 1.0;
+    } else if (wId === 'rain') {
+      topCol.multiplyScalar(0.78);
+      botCol.multiplyScalar(0.66);
+      sTopCol.multiplyScalar(0.74);
+      sBotCol.multiplyScalar(0.68);
+      stormContrast = 1.0;
+    } else if (wId === 'clear') {
+      stormContrast = 0.14;
+    } else if (wId === 'fog') {
+      stormContrast = 0.45;
     }
 
-    this.cloudMat.uniforms.uTopColor.value.copy(topCol);
-    this.cloudMat.uniforms.uBotColor.value.copy(botCol);
-    this.cloudMat.uniforms.uFogColor.value.setHex(timePreset.fog);
-    this.cloudMat.uniforms.uFogDensity.value = timePreset.fogDensity;
-    this.cloudMat.uniforms.uSunDir.value.set(timePreset.sunPos[0], timePreset.sunPos[1], timePreset.sunPos[2]).normalize();
-    this.cloudMat.uniforms.uSunColor.value.setHex(timePreset.sunColor).multiplyScalar(timePreset.id === 'night' ? 0.25 : 0.95);
+    const u = this.cloudMat.uniforms;
+    u.uTopColor.value.copy(topCol);
+    u.uBotColor.value.copy(botCol);
+    u.uStormTopColor.value.copy(sTopCol);
+    u.uStormBotColor.value.copy(sBotCol);
+    u.uStormContrast.value = stormContrast;
+    u.uFogColor.value.setHex(timePreset.fog);
+    u.uFogDensity.value = timePreset.fogDensity;
+    u.uSunDir.value.set(timePreset.sunPos[0], timePreset.sunPos[1], timePreset.sunPos[2]).normalize();
+    u.uSunColor.value.setHex(timePreset.sunColor).multiplyScalar(timePreset.id === 'night' ? 0.28 : 0.96);
 
     if (weatherPreset) {
       this.cloudDensity = weatherPreset.cloudDensity;
       this.cloudYOffset = weatherPreset.cloudYOffset;
       this.windSpeed = weatherPreset.windSpeed;
-      this.cloudMat.uniforms.uDensity.value = weatherPreset.cloudDensity;
-      this.cloudMat.uniforms.uOpacity.value = weatherPreset.cloudOpacity;
-      this.cloudMat.uniforms.uYOffset.value = weatherPreset.cloudYOffset;
+      u.uDensity.value = weatherPreset.cloudDensity;
+      u.uOpacity.value = weatherPreset.cloudOpacity;
+      u.uYOffset.value = weatherPreset.cloudYOffset;
       this.rainVisible = !!weatherPreset.rain;
       this.rainLines.visible = this.rainVisible;
       this.rainMat.color.setHex(timePreset.id === 'night' ? 0x8fb4de : 0xd0e3f4);
@@ -352,7 +405,6 @@ export class DublinCloudManager {
   }
 
   update(dt, cameraPos, focusPos) {
-    // 1. Zero-CPU wind drift on GPU vertex shader; only check 96 cluster centers for immersion!
     this._windOffset += this.windSpeed * dt;
     this.cloudMat.uniforms.uWindOffset.value = this._windOffset;
 
@@ -377,7 +429,6 @@ export class DublinCloudManager {
     }
     this.immersion += (targetImm - this.immersion) * Math.min(1, dt * 3.8);
 
-    // 2. Wrap Irish Rain streak box around camera/player when active
     if (this.rainVisible && focusPos) {
       const arr = this.rainLines.geometry.attributes.position.array;
       const fx = focusPos.x, fy = Math.max(focusPos.y, 12), fz = focusPos.z;

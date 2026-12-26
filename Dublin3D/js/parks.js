@@ -285,6 +285,9 @@ export class DublinParksManager {
     this.windUniform = { value: 0 };
     this._lastStaticPos = new THREE.Vector3(1e9, 0, 1e9);
     this._staticDirty = true;
+    // v29: Smashable inanimate park props (fences, gate piers, benches, gym frames, picnics, bushes — NEVER people/dogs/birds!)
+    this._smashState = new Map();
+    this._activeSmashed = [];
 
     // Data arrays
     this.bushes = this.data.bushes || [];
@@ -388,7 +391,7 @@ export class DublinParksManager {
     // 1. 8 Botanical Bush/Hedge/Flowerbed/Fern Pools
     for (let i = 0; i < BUSH_NAMES.length; i++) {
       const parts = extractSubMeshes(gltf.scene, BUSH_NAMES[i]);
-      this.bushPools.push(parts.length ? addPool(makePool(parts, 780, false, false)) : null);
+      this.bushPools.push(parts.length ? addPool(makePool(parts, 920, false, false)) : null);
     }
 
     // 2. Fences, Gate Piers, Gyms, Picnics, Benches & Footballs
@@ -434,12 +437,90 @@ export class DublinParksManager {
     this._staticDirty = true;
   }
 
+  _placeWithSmash(item, x, z, yaw, baseScale = 1.0) {
+    const sm = this._smashState.get(item);
+    if (sm) {
+      const fade = sm.age > (sm.maxAge - 1.2) ? Math.max(0.01, (sm.maxAge - sm.age) / 1.2) : 1.0;
+      _DUMMY.position.set(sm.x, sm.y, sm.z);
+      _DUMMY.rotation.set(sm.rx, sm.ry, sm.rz);
+      _DUMMY.scale.setScalar(baseScale * fade);
+    } else {
+      _DUMMY.position.set(x, this.groundY, z);
+      _DUMMY.rotation.set(0, yaw, 0);
+      _DUMMY.scale.setScalar(baseScale);
+    }
+    _DUMMY.updateMatrix();
+  }
+
+  /**
+   * v29: Smash inanimate park elements (benches, railings, fences, gate piers, gym frames, picnic props, bushes).
+   * Strictly NEVER touches people (exercisers/kickabouts), dogs, or birds!
+   */
+  checkParkPropSmash(actorPos, actorVel, hitRadius = 3.1, minY = 0, maxY = 16, onSmash = null) {
+    if (!this.ready || !actorPos) return 0;
+    if (minY > this.groundY + 3.4 || maxY < this.groundY - 0.8) return 0;
+
+    const ax = actorPos.x, az = actorPos.z;
+    const avx = actorVel ? actorVel.x : 0;
+    const avz = actorVel ? actorVel.z : 0;
+    const aSpd = Math.hypot(avx, avz);
+    let hits = 0;
+
+    const trySmash = (item, ix, iz, iyaw, itemR, isMetal, heavy = 1.0) => {
+      if (this._smashState.has(item)) return;
+      const dx = ix - ax, dz = iz - az;
+      const rr = hitRadius + itemR;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > rr * rr) return;
+
+      const d = Math.max(0.15, Math.sqrt(dSq));
+      let dirX = dx / d, dirZ = dz / d;
+      if (aSpd > 2.0) {
+        dirX = dirX * 0.55 + (avx / aSpd) * 0.45;
+        dirZ = dirZ * 0.55 + (avz / aSpd) * 0.45;
+        const n = Math.max(0.01, Math.hypot(dirX, dirZ));
+        dirX /= n; dirZ /= n;
+      }
+      const sideX = -dirZ, sideZ = dirX;
+      const sideBias = (Math.random() - 0.5) * 7.5;
+      const burst = (13.0 + Math.min(18.0, aSpd * 0.55) + Math.random() * 5.0) / heavy;
+
+      const st = {
+        item,
+        x: ix, y: this.groundY + 0.12, z: iz,
+        vx: dirX * burst + sideX * sideBias,
+        vy: (8.0 + Math.random() * 6.5) / Math.sqrt(heavy),
+        vz: dirZ * burst + sideZ * sideBias,
+        rx: 0, ry: iyaw, rz: 0,
+        avx: (Math.random() - 0.5) * 10.5,
+        avy: (Math.random() - 0.5) * 9.0,
+        avz: (Math.random() - 0.5) * 10.5,
+        age: 0,
+        maxAge: 24.0,
+        resting: false,
+      };
+      this._smashState.set(item, st);
+      this._activeSmashed.push(st);
+      this._staticDirty = true;
+      hits++;
+      if (onSmash) onSmash(isMetal);
+    };
+
+    const qR = hitRadius + 3.0;
+    queryGrid(this._fenceGrid, ax, az, qR, (f) => trySmash(f, f[0], f[1], f[2], 1.15, f[3] !== 2, 1.0));
+    queryGrid(this._pierGrid, ax, az, qR, (p) => trySmash(p, p[0], p[1], p[2], 0.95, false, 1.35));
+    queryGrid(this._benchGrid, ax, az, qR, (p) => trySmash(p, p[0], p[1], p[2], 1.10, false, 0.95));
+    queryGrid(this._gymGrid, ax, az, qR, (p) => trySmash(p, p[0], p[1], p[2], 1.65, true, 1.25));
+    queryGrid(this._picnicGrid, ax, az, qR, (p) => trySmash(p, p[0], p[1], p[2], 1.25, false, 0.72));
+    queryGrid(this._bushGrid, ax, az, qR, (b) => trySmash(b, b[0], b[1], b[2], 0.85 * b[3], false, 0.80));
+    return hits;
+  }
+
   _refreshStatic(actorPos) {
     const ax = actorPos.x, az = actorPos.z;
-    const gy = this.groundY;
 
-    // 1. Bushes & Flowerbeds (radius 320m via spatial grid!)
-    const bMaxR = 320.0, bMax2 = bMaxR * bMaxR;
+    // 1. Bushes & Flowerbeds (radius 340m via spatial grid, +16% fuller lush park undergrowth!)
+    const bMaxR = 340.0, bMax2 = bMaxR * bMaxR;
     const bCounts = new Array(8).fill(0);
     queryGrid(this._bushGrid, ax, az, bMaxR, (b) => {
       const dx = b[0] - ax, dz = b[1] - az;
@@ -448,10 +529,7 @@ export class DublinParksManager {
       const pool = this.bushPools[ti];
       if (!pool || bCounts[ti] >= pool.cap) return;
       const slot = bCounts[ti]++;
-      _DUMMY.position.set(b[0], gy, b[1]);
-      _DUMMY.rotation.set(0, b[2], 0);
-      _DUMMY.scale.setScalar(b[3]);
-      _DUMMY.updateMatrix();
+      this._placeWithSmash(b, b[0], b[1], b[2], b[3] * 1.16);
       for (const im of pool.meshes) im.setMatrixAt(slot, _DUMMY.matrix);
     });
     for (let ti = 0; ti < this.bushPools.length; ti++) {
@@ -475,10 +553,7 @@ export class DublinParksManager {
       const slot = f[3] === 2 ? timbC : ironC;
       if (slot >= pool.cap) return;
       if (f[3] === 2) timbC++; else ironC++;
-      _DUMMY.position.set(f[0], gy, f[1]);
-      _DUMMY.rotation.set(0, f[2], 0);
-      _DUMMY.scale.set(1, 1, 1);
-      _DUMMY.updateMatrix();
+      this._placeWithSmash(f, f[0], f[1], f[2], 1.0);
       for (const im of pool.meshes) im.setMatrixAt(slot, _DUMMY.matrix);
     });
     const flushPool = (pool, cnt) => {
@@ -501,10 +576,7 @@ export class DublinParksManager {
         if (cnt >= pool.cap) return;
         const dx = p[0] - ax, dz = p[1] - az;
         if (dx * dx + dz * dz > m2) return;
-        _DUMMY.position.set(p[0], gy, p[1]);
-        _DUMMY.rotation.set(0, p[2], 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
+        this._placeWithSmash(p, p[0], p[1], p[2], 1.0);
         for (const im of pool.meshes) im.setMatrixAt(cnt, _DUMMY.matrix);
         cnt++;
       });
@@ -522,6 +594,52 @@ export class DublinParksManager {
   update(dt, elapsed, actorPos, camY = 20.0) {
     if (!this.ready || !actorPos) return;
     this.windUniform.value = elapsed;
+
+    // v29: Step smashed park prop flying/bouncing rigid bodies & auto-respawn
+    if (this._activeSmashed.length > 0) {
+      let anyMoving = false;
+      for (let i = this._activeSmashed.length - 1; i >= 0; i--) {
+        const st = this._activeSmashed[i];
+        st.age += dt;
+        if (st.age >= st.maxAge) {
+          this._smashState.delete(st.item);
+          this._activeSmashed.splice(i, 1);
+          this._staticDirty = true;
+          continue;
+        }
+        if (st.age > st.maxAge - 1.25) anyMoving = true;
+        if (!st.resting) {
+          st.vy -= 26.0 * dt;
+          st.x += st.vx * dt;
+          st.y += st.vy * dt;
+          st.z += st.vz * dt;
+          st.rx += st.avx * dt;
+          st.ry += st.avy * dt;
+          st.rz += st.avz * dt;
+          if (st.y <= this.groundY + 0.14) {
+            st.y = this.groundY + 0.14;
+            if (Math.abs(st.vy) > 1.8) {
+              st.vy = -st.vy * 0.36;
+              st.vx *= 0.68;
+              st.vz *= 0.68;
+              st.avx *= 0.62;
+              st.avy *= 0.62;
+              st.avz *= 0.62;
+            } else {
+              st.vy = 0;
+              st.vx *= Math.max(0, 1.0 - dt * 5.5);
+              st.vz *= Math.max(0, 1.0 - dt * 5.5);
+              st.avx *= Math.max(0, 1.0 - dt * 6.0);
+              st.avy *= Math.max(0, 1.0 - dt * 6.0);
+              st.avz *= Math.max(0, 1.0 - dt * 6.0);
+              if (Math.hypot(st.vx, st.vz) < 0.25) st.resting = true;
+            }
+          }
+          anyMoving = true;
+        }
+      }
+      if (anyMoving) this._staticDirty = true;
+    }
 
     const ax = actorPos.x, az = actorPos.z;
     if (this._staticDirty || (ax - this._lastStaticPos.x) ** 2 + (az - this._lastStaticPos.z) ** 2 > 324.0) {

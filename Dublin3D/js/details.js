@@ -205,6 +205,7 @@ export class DublinCityDetails {
     this._lastDetailCamY = -1;
     this._lastDetailMenu = null;
     this._detailDirty = true;
+    this._brokenProps = [];
 
     this._buildStreetFurniture();
     this._buildAtmosphericHalos();
@@ -254,10 +255,17 @@ export class DublinCityDetails {
           if (!arr) continue;
           for (let i = 0; i < arr.length && cnt < layer.cap; i++) {
             const p = arr[i];
-            const dx = p.x - ax, dz = p.z - az;
+            const px = p._brk ? p._px : p.x;
+            const py = p._brk ? p._py : p.y;
+            const pz = p._brk ? p._pz : p.z;
+            const dx = px - ax, dz = pz - az;
             if (dx * dx + dz * dz > r2) continue;
-            _DUMMY.position.set(p.x, p.y, p.z);
-            _DUMMY.rotation.set(0, p.yaw || 0, 0);
+            _DUMMY.position.set(px, py, pz);
+            if (p._brk) {
+              _DUMMY.rotation.set(p._rx, p._ry, p._rz);
+            } else {
+              _DUMMY.rotation.set(0, p.yaw || 0, 0);
+            }
             _DUMMY.scale.set(1, 1, 1);
             _DUMMY.updateMatrix();
             for (const m of layer.meshes) m.setMatrixAt(cnt, _DUMMY.matrix);
@@ -937,8 +945,87 @@ export class DublinCityDetails {
     }
   }
 
+  /** Smash ANY Dublin street element (lamps, signs, bollards, bins, benches, bus shelters, postboxes, bikes, lights — NEVER people!) */
+  checkPropSmash(actorPos, actorVel, hitRadius, minY, maxY, onSmash = null) {
+    const ax = actorPos.x, az = actorPos.z;
+    const vx = actorVel ? actorVel.x : 0, vz = actorVel ? actorVel.z : 0;
+    const r2 = hitRadius * hitRadius;
+    const gx0 = Math.floor((ax - hitRadius - 2) / DETAIL_CELL);
+    const gx1 = Math.floor((ax + hitRadius + 2) / DETAIL_CELL);
+    const gz0 = Math.floor((az - hitRadius - 2) / DETAIL_CELL);
+    const gz1 = Math.floor((az + hitRadius + 2) / DETAIL_CELL);
+    let hitAny = false;
+    for (let li = 0; li < this._culledLayers.length; li++) {
+      const layer = this._culledLayers[li];
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const arr = layer.grid.get(`${gx},${gz}`);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const p = arr[i];
+            if (p._brk) continue;
+            if (minY > p.y + 5.2 || maxY < p.y - 0.5) continue;
+            const dx = p.x - ax, dz = p.z - az;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > r2) continue;
+            const d = Math.sqrt(dSq) || 0.1;
+            const nx = dx / d, nz = dz / d;
+            const spd = 14.0 + Math.hypot(vx, vz) * 0.65;
+            p._brk = true;
+            p._px = p.x; p._py = p.y; p._pz = p.z;
+            p._vx = nx * spd + vx * 0.45 + (Math.random() - 0.5) * 3.5;
+            p._vy = 7.5 + Math.random() * 6.0;
+            p._vz = nz * spd + vz * 0.45 + (Math.random() - 0.5) * 3.5;
+            p._rx = 0; p._ry = p.yaw || 0; p._rz = 0;
+            p._rvx = (Math.random() - 0.5) * 9.5;
+            p._rvy = (Math.random() - 0.5) * 7.0;
+            p._rvz = (Math.random() > 0.5 ? 1 : -1) * (5.5 + Math.random() * 4.5);
+            p._age = 0;
+            this._brokenProps.push(p);
+            hitAny = true;
+            if (onSmash) onSmash(true);
+          }
+        }
+      }
+    }
+    if (hitAny) this._detailDirty = true;
+    return hitAny;
+  }
+
   update(dt, actorPos, cameraY = 20.0, isTitleMenu = false) {
     this.elapsed += dt;
+    if (this._brokenProps.length > 0) {
+      let write = 0;
+      for (let i = 0; i < this._brokenProps.length; i++) {
+        const p = this._brokenProps[i];
+        p._age += dt;
+        if (p._age > 24.0) {
+          p._brk = false;
+          continue;
+        }
+        p._vy -= 26.0 * dt;
+        p._px += p._vx * dt; p._py += p._vy * dt; p._pz += p._vz * dt;
+        p._rx += p._rvx * dt; p._ry += p._rvy * dt; p._rz += p._rvz * dt;
+        const gY = p.y;
+        if (p._py < gY + 0.18) {
+          p._py = gY + 0.18;
+          if (Math.abs(p._vy) > 2.4) {
+            p._vy *= -0.32; p._vx *= 0.62; p._vz *= 0.62;
+            p._rvx *= 0.55; p._rvy *= 0.55; p._rvz *= 0.55;
+          } else {
+            p._vy = 0;
+            p._vx *= Math.max(0, 1 - dt * 5.0);
+            p._vz *= Math.max(0, 1 - dt * 5.0);
+            p._rvx *= Math.max(0, 1 - dt * 6.0);
+            p._rvy *= Math.max(0, 1 - dt * 6.0);
+            p._rvz *= Math.max(0, 1 - dt * 6.0);
+          }
+        }
+        this._brokenProps[write++] = p;
+      }
+      this._brokenProps.length = write;
+      this._detailDirty = true;
+    }
     const dMovedSq = (actorPos.x - this._lastDetailPos.x) ** 2 + (actorPos.z - this._lastDetailPos.z) ** 2;
     const altChanged = Math.abs(cameraY - this._lastDetailCamY) > 12.0;
     if (this._detailDirty || dMovedSq > 441.0 || altChanged || this._lastDetailMenu !== isTitleMenu) {

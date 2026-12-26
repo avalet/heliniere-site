@@ -509,6 +509,98 @@ export class DinoAudio {
     }
   }
 
+  playCarCrash(intensity = 1.0) {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const gainScale = Math.min(1.3, Math.max(0.45, intensity));
+    // Heavy metallic body impact crunch
+    const ns = this.ctx.createBufferSource();
+    ns.buffer = this._noiseBuffer(0.45);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.setValueAtTime(520, t); bp.frequency.exponentialRampToValueAtTime(140, t + 0.36); bp.Q.value = 1.1;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.24 * gainScale, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    ns.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
+    ns.start(t); ns.stop(t + 0.44);
+    // Low chassis thud
+    const o = this.ctx.createOscillator();
+    const og = this.ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(125, t);
+    o.frequency.exponentialRampToValueAtTime(34, t + 0.28);
+    og.gain.setValueAtTime(0.26 * gainScale, t);
+    og.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+    o.connect(og); og.connect(this.ctx.destination);
+    o.start(t); o.stop(t + 0.32);
+    // Brief shattered windscreen glass sparkle
+    [2450, 3180, 4120].forEach((f, idx) => {
+      const go = this.ctx.createOscillator();
+      const gg = this.ctx.createGain();
+      go.type = 'sine';
+      go.frequency.setValueAtTime(f + Math.random() * 280, t + 0.03 + idx * 0.025);
+      gg.gain.setValueAtTime(0.022 * gainScale, t + 0.03 + idx * 0.025);
+      gg.gain.exponentialRampToValueAtTime(0.0005, t + 0.16 + idx * 0.03);
+      go.connect(gg); gg.connect(this.ctx.destination);
+      go.start(t + 0.03 + idx * 0.025); go.stop(t + 0.20 + idx * 0.03);
+    });
+  }
+
+  playCarHorn() {
+    if (!this._ready()) return;
+    const nowMs = performance.now();
+    if (this._lastHornMs && nowMs - this._lastHornMs < 650) return;
+    this._lastHornMs = nowMs;
+    const t = this.ctx.currentTime;
+    const dur = 0.22 + Math.random() * 0.18;
+    // Classic European dual-tone car horn (400 Hz + 500 Hz)
+    const base = 375 + Math.random() * 55;
+    [base, base * 1.25].forEach((f) => {
+      const o = this.ctx.createOscillator();
+      const fl = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f, t);
+      fl.type = 'bandpass'; fl.frequency.value = 1100; fl.Q.value = 1.6;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.035, t + 0.02);
+      g.gain.setValueAtTime(0.032, t + dur - 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(fl); fl.connect(g); g.connect(this.ctx.destination);
+      o.start(t); o.stop(t + dur + 0.02);
+    });
+  }
+
+  playPropSmash(isMetal = true) {
+    if (!this._ready()) return;
+    const nowMs = performance.now();
+    if (this._lastPropMs && nowMs - this._lastPropMs < 95) return;
+    this._lastPropMs = nowMs;
+    const t = this.ctx.currentTime;
+    const ns = this.ctx.createBufferSource();
+    ns.buffer = this._noiseBuffer(0.24);
+    const fl = this.ctx.createBiquadFilter();
+    fl.type = 'bandpass';
+    fl.frequency.value = isMetal ? 1450 : 620;
+    fl.Q.value = isMetal ? 3.2 : 1.4;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.14, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+    ns.connect(fl); fl.connect(g); g.connect(this.ctx.destination);
+    ns.start(t); ns.stop(t + 0.24);
+    if (isMetal) {
+      const o = this.ctx.createOscillator();
+      const og = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(420 + Math.random() * 180, t);
+      o.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+      og.gain.setValueAtTime(0.055, t);
+      og.gain.exponentialRampToValueAtTime(0.0008, t + 0.20);
+      o.connect(og); og.connect(this.ctx.destination);
+      o.start(t); o.stop(t + 0.22);
+    }
+  }
+
   toggleViceSynth() {
     if (this.muted) this.setMuted(false);
     if (this.synthOn) {

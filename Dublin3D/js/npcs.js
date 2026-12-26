@@ -274,6 +274,10 @@ export class DublinCrowdManager {
     this._parkedGrid = new Map();
     this._cyclistGrid = new Map();
     this._relocateBuf = [];
+    this.crashedCount = 0;
+
+    this._initCrashSparks();
+    this._initTyreSpray();
 
     this._initLogicalPopulation();
     this._initDart();
@@ -760,9 +764,190 @@ export class DublinCrowdManager {
     }
   }
 
-  update(dt, actorPos, roarActive, isSantaMode = false, camFwd = null, isTitleMenu = false) {
+  _initCrashSparks() {
+    const N = 128;
+    const geo = new THREE.BoxGeometry(0.16, 0.16, 0.42);
+    const mat = new THREE.MeshBasicMaterial({ color: 0xffc857 });
+    this._sparkMesh = new THREE.InstancedMesh(geo, mat, N);
+    this._sparkMesh.frustumCulled = false;
+    this._sparkMesh.count = 0;
+    this.scene.add(this._sparkMesh);
+    this._sparks = [];
+    for (let i = 0; i < N; i++) {
+      this._sparks.push({ active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 0.65 });
+    }
+    this._sparkHead = 0;
+  }
+
+  _spawnCrashSparks(x, y, z, vxBase, vzBase, count = 18) {
+    if (!this._sparks) return;
+    for (let i = 0; i < count; i++) {
+      const sp = this._sparks[this._sparkHead];
+      this._sparkHead = (this._sparkHead + 1) % this._sparks.length;
+      const a = Math.random() * Math.PI * 2;
+      const spd = 4.5 + Math.random() * 11.5;
+      sp.active = true;
+      sp.x = x + (Math.random() - 0.5) * 1.4;
+      sp.y = y + 0.6 + Math.random() * 1.2;
+      sp.z = z + (Math.random() - 0.5) * 1.4;
+      sp.vx = vxBase * 0.45 + Math.cos(a) * spd;
+      sp.vy = 4.5 + Math.random() * 9.5;
+      sp.vz = vzBase * 0.45 + Math.sin(a) * spd;
+      sp.age = 0;
+      sp.life = 0.45 + Math.random() * 0.45;
+    }
+  }
+
+  _updateCrashSparks(dt) {
+    if (!this._sparkMesh) return;
+    let cnt = 0;
+    for (let i = 0; i < this._sparks.length; i++) {
+      const sp = this._sparks[i];
+      if (!sp.active) continue;
+      sp.age += dt;
+      if (sp.age >= sp.life) { sp.active = false; continue; }
+      sp.vy -= 22.0 * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.z += sp.vz * dt;
+      if (sp.y < this.groundY + 0.1) { sp.y = this.groundY + 0.1; sp.vy *= -0.35; sp.vx *= 0.7; sp.vz *= 0.7; }
+      const sc = Math.max(0.12, 1.0 - sp.age / sp.life);
+      _TMP_POS.set(sp.x, sp.y, sp.z);
+      _TMP_EULER.set(sp.age * 10.0, Math.atan2(sp.vx, sp.vz), sp.age * 8.0, 'YXZ');
+      _TMP_QUAT.setFromEuler(_TMP_EULER);
+      _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE.set(sc, sc, sc * 1.6));
+      this._sparkMesh.setMatrixAt(cnt++, _TMP_M1);
+    }
+    _TMP_SCALE.set(1, 1, 1);
+    this._sparkMesh.count = cnt;
+    this._sparkMesh.visible = cnt > 0;
+    if (cnt > 0) this._sparkMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  /** GPU-driven wet-road tyre spray particle system (lifts swirling water mist behind moving cars & buses!) */
+  _initTyreSpray() {
+    const N = 1600;
+    this._sprayN = N;
+    this._sprayHead = 0;
+    this._sprayPos = new Float32Array(N * 3);
+    this._sprayVel = new Float32Array(N * 3);
+    this._sprayMeta = new Float32Array(N * 3); // birthTime, life, size
+    for (let i = 0; i < N; i++) {
+      this._sprayPos[i * 3 + 1] = -999;
+      this._sprayMeta[i * 3] = -99;
+      this._sprayMeta[i * 3 + 1] = 0.8;
+      this._sprayMeta[i * 3 + 2] = 1.0;
+    }
+    const geo = new THREE.BufferGeometry();
+    const posAttr = new THREE.BufferAttribute(this._sprayPos, 3);
+    const velAttr = new THREE.BufferAttribute(this._sprayVel, 3);
+    const metaAttr = new THREE.BufferAttribute(this._sprayMeta, 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    velAttr.setUsage(THREE.DynamicDrawUsage);
+    metaAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('position', posAttr);
+    geo.setAttribute('aSprayVel', velAttr);
+    geo.setAttribute('aSprayMeta', metaAttr);
+    this._sprayAttrs = { posAttr, velAttr, metaAttr };
+
+    this._sprayUniforms = {
+      uTime: { value: 0 },
+      uWetness: { value: 0 },
+      uTint: { value: new THREE.Color(0xc8d8e6) },
+    };
+    const mat = new THREE.ShaderMaterial({
+      uniforms: this._sprayUniforms,
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        attribute vec3 aSprayVel;
+        attribute vec3 aSprayMeta;
+        uniform float uTime;
+        uniform float uWetness;
+        varying float vAlpha;
+        void main() {
+          float age = uTime - aSprayMeta.x;
+          float life = max(0.05, aSprayMeta.y);
+          float f = age / life;
+          if (f < 0.0 || f >= 1.0 || uWetness < 0.14) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            gl_PointSize = 0.0;
+            vAlpha = 0.0;
+            return;
+          }
+          // GPU ballistic mist lift + swirling air drag expansion
+          float drag = 1.0 - exp(-age * 2.2);
+          vec3 wp = position + aSprayVel * (drag * 0.45) + vec3(0.0, aSprayVel.y * age * 0.35 - 1.8 * age * age, 0.0);
+          wp.y = max(position.y - 0.05, wp.y);
+          vec4 mv = modelViewMatrix * vec4(wp, 1.0);
+          gl_Position = projectionMatrix * mv;
+          float grow = mix(0.65, 2.45, f);
+          gl_PointSize = clamp((aSprayMeta.z * grow * 195.0) / max(1.5, -mv.z), 1.5, 42.0);
+          float env = smoothstep(0.0, 0.16, f) * (1.0 - smoothstep(0.32, 1.0, f));
+          vAlpha = env * clamp((uWetness - 0.14) * 1.18, 0.0, 1.0) * 0.46;
+        }
+      `,
+      fragmentShader: `
+        precision mediump float;
+        uniform vec3 uTint;
+        varying float vAlpha;
+        void main() {
+          vec2 c = gl_PointCoord - 0.5;
+          float r2 = dot(c, c);
+          if (r2 > 0.25) discard;
+          float soft = pow(1.0 - r2 * 4.0, 1.65);
+          // Crisp water mist droplet speckle + soft spray cloud core
+          float a = soft * vAlpha;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(uTint, a);
+        }
+      `,
+    });
+    this._sprayPoints = new THREE.Points(geo, mat);
+    this._sprayPoints.frustumCulled = false;
+    this._sprayPoints.renderOrder = 3;
+    this.scene.add(this._sprayPoints);
+    this._sprayDirty = false;
+  }
+
+  _emitTyreSpray(x, y, z, vx, vz, spd, isBus, nowT) {
+    const rightX = -vz / (spd || 1.0);
+    const rightZ = vx / (spd || 1.0);
+    const track = isBus ? 1.12 : 0.78;
+    const rearOff = isBus ? 3.8 : 1.7;
+    const bx = x - (vx / (spd || 1.0)) * rearOff;
+    const bz = z - (vz / (spd || 1.0)) * rearOff;
+    for (let side = -1; side <= 1; side += 2) {
+      const idx = this._sprayHead;
+      this._sprayHead = (this._sprayHead + 1) % this._sprayN;
+      const o = idx * 3;
+      this._sprayPos[o] = bx + rightX * (side * track) + (Math.random() - 0.5) * 0.25;
+      this._sprayPos[o + 1] = y + 0.18;
+      this._sprayPos[o + 2] = bz + rightZ * (side * track) + (Math.random() - 0.5) * 0.25;
+      // Backward-upward rooster tail lifted by tyre tread!
+      const lift = (1.6 + Math.min(3.4, spd * 0.18)) * (isBus ? 1.28 : 1.0);
+      this._sprayVel[o] = -vx * 0.32 + rightX * (side * (0.9 + Math.random() * 1.1));
+      this._sprayVel[o + 1] = lift + Math.random() * 1.2;
+      this._sprayVel[o + 2] = -vz * 0.32 + rightZ * (side * (0.9 + Math.random() * 1.1));
+      this._sprayMeta[o] = nowT;
+      this._sprayMeta[o + 1] = 0.52 + Math.random() * 0.42;
+      this._sprayMeta[o + 2] = (isBus ? 1.65 : 1.12) * (0.75 + Math.random() * 0.5);
+    }
+    this._sprayDirty = true;
+  }
+
+  update(dt, actorPos, roarActive, isSantaMode = false, camFwd = null, isTitleMenu = false, actorVel = null, envFx = null, callbacks = null) {
     this.frameCount = (this.frameCount + 1) | 0;
     this.walkTimeUniform.value += dt;
+    const nowT = this.walkTimeUniform.value;
+    const wetness = envFx ? (envFx.wetness || 0) : 0;
+    if (this._sprayUniforms) {
+      this._sprayUniforms.uTime.value = nowT;
+      this._sprayUniforms.uWetness.value = wetness;
+      if (envFx && envFx.sprayTint) this._sprayUniforms.uTint.value.copy(envFx.sprayTint);
+      this._sprayPoints.visible = wetness > 0.14;
+    }
+    this._updateCrashSparks(dt);
     let reactedCount = 0;
     const s = this._sampleOut;
     const bnd = this.walkData.bounds;
@@ -897,15 +1082,27 @@ export class DublinCrowdManager {
       }
     }
 
-    // 2. Helper for Spatial-Grid Cone-Culled Instanced Vehicles (Buses, Cars + Parked Cars & Cyclists)
-    const tickVehicles = (grid, pools, maxDist, yOff, bobFn, extrasGrid = null) => {
+    // 2. Helper for Spatial-Grid Cone-Culled Instanced Vehicles (with T-Rex Fleeing AI + Crash Physics + GPU Wet Tyre Spray!)
+    const avx = actorVel ? actorVel.x : 0;
+    const avz = actorVel ? actorVel.z : 0;
+    const onCrash = callbacks && callbacks.onCrash ? callbacks.onCrash : null;
+    const onHorn = callbacks && callbacks.onHorn ? callbacks.onHorn : null;
+    const canSmash = !isTitleMenu;
+    const canFlee = !isTitleMenu && !isSantaMode;
+
+    const tickVehicles = (grid, pools, maxDist, yOff, bobFn, extrasGrid = null, isMotor = false, isBusPool = false) => {
       const visCounts = new Array(pools.length).fill(0);
       const maxD2 = maxDist * maxDist;
       const vgx0 = Math.floor((actorPos.x - maxDist) / CROWD_CELL);
       const vgx1 = Math.floor((actorPos.x + maxDist) / CROWD_CELL);
       const vgz0 = Math.floor((actorPos.z - maxDist) / CROWD_CELL);
       const vgz1 = Math.floor((actorPos.z + maxDist) / CROWD_CELL);
+      const smashR = isBusPool ? 5.8 : 4.5;
+      const smashR2 = smashR * smashR;
+      const fleeR = roarActive ? 92.0 : 60.0;
+      const fleeR2 = fleeR * fleeR;
       this._relocateBuf.length = 0;
+
       for (let gx = vgx0; gx <= vgx1; gx++) {
         for (let gz = vgz0; gz <= vgz1; gz++) {
           const cellArr = grid.get(`${gx},${gz}`);
@@ -915,16 +1112,103 @@ export class DublinCrowdManager {
               const pool = pools[v.typeIdx];
               const dx = v.pos.x - actorPos.x, dz = v.pos.z - actorPos.z;
               const dSq = dx * dx + dz * dz;
+
+              // Active crashed tumbling vehicle physics!
+              if (v.crashed) {
+                v.crashAge += dt;
+                const gY = fastGY(v.pos.x, v.pos.z) + yOff;
+                v.cvy -= 26.0 * dt;
+                v.pos.x += v.cvx * dt;
+                v.pos.y += v.cvy * dt;
+                v.pos.z += v.cvz * dt;
+                v.crashRx += v.crx * dt;
+                v.crashRy += v.cry * dt;
+                v.crashRz += v.crz * dt;
+                if (v.pos.y <= gY + 0.42) {
+                  v.pos.y = gY + 0.42;
+                  if (Math.abs(v.cvy) > 3.2) {
+                    v.cvy *= -0.34;
+                    v.cvx *= 0.68; v.cvz *= 0.68;
+                    v.crx *= 0.62; v.cry *= 0.62; v.crz *= 0.62;
+                    if (!v._bounced) { v._bounced = true; this._spawnCrashSparks(v.pos.x, gY + 0.4, v.pos.z, v.cvx * 0.4, v.cvz * 0.4, 12); }
+                  } else {
+                    v.cvy = 0;
+                    v.cvx *= Math.max(0, 1 - dt * 5.0);
+                    v.cvz *= Math.max(0, 1 - dt * 5.0);
+                    v.crx *= Math.max(0, 1 - dt * 6.0);
+                    v.cry *= Math.max(0, 1 - dt * 6.0);
+                    v.crz *= Math.max(0, 1 - dt * 6.0);
+                  }
+                }
+                if (v.crashAge > 18.0 && dSq > 1600.0) {
+                  v.crashed = false; v.crashAge = 0; v._bounced = false; v.panicTimer = 0;
+                }
+                if (dSq <= maxD2 && pool && visCounts[v.typeIdx] < pool.cap) {
+                  const slot = visCounts[v.typeIdx]++;
+                  _TMP_POS.set(v.pos.x, v.pos.y, v.pos.z);
+                  _TMP_EULER.set(v.crashRx, v.crashRy, v.crashRz, 'YXZ');
+                  _TMP_QUAT.setFromEuler(_TMP_EULER);
+                  _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
+                  for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M1);
+                  v.wasVisible = true;
+                }
+                continue;
+              }
+
               const behind = hasCone && dSq > 4200.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq);
               if (dSq > maxD2 || behind) {
                 v.wasVisible = false;
                 continue;
               }
+
+              // Check direct collision smash against T-Rex or low-flying Santa sleigh (cars & buses only, NEVER cyclists!)
+              if (canSmash && isMotor && dSq < smashR2 && actorPos.y < v.pos.y + 4.8 && actorPos.y + (isSantaMode ? 3.0 : 14.0) > v.pos.y - 0.8) {
+                const d = Math.sqrt(dSq) || 0.1;
+                const nx = dx / d, nz = dz / d;
+                const pushSpd = (isBusPool ? 13.5 : 21.0) + Math.hypot(avx, avz) * 0.65;
+                v.crashed = true; v.crashAge = 0; v._bounced = false;
+                v.cvx = nx * pushSpd + avx * 0.55 + (Math.random() - 0.5) * 4.0;
+                v.cvy = (isBusPool ? 6.8 : 11.5) + Math.random() * 4.5;
+                v.cvz = nz * pushSpd + avz * 0.55 + (Math.random() - 0.5) * 4.0;
+                v.crashRx = 0; v.crashRy = v._lastYaw || 0; v.crashRz = 0;
+                v.crx = (Math.random() - 0.5) * (isBusPool ? 4.5 : 8.5);
+                v.cry = (Math.random() - 0.5) * 6.5;
+                v.crz = (Math.random() > 0.5 ? 1 : -1) * (isBusPool ? 3.5 : 7.5);
+                this.crashedCount++;
+                this._spawnCrashSparks(v.pos.x, v.pos.y + 0.8, v.pos.z, v.cvx * 0.5, v.cvz * 0.5, isBusPool ? 24 : 18);
+                if (onCrash) onCrash(isBusPool);
+                continue;
+              }
+
               const needTick = dSq <= 165.0 * 165.0 || (v.idx & 1) === fBit;
               const stepDt = dSq <= 165.0 * 165.0 ? dt : dt * 2.0;
               if (needTick) {
-                v.t += (v.speed / v.len) * v.dir * stepDt;
-                if (v.oneway) {
+                let speedMul = 1.0;
+                let panicRoll = 0.0;
+                if (canFlee && isMotor && dSq < fleeR2) {
+                  v.panicTimer = Math.max(v.panicTimer || 0, 3.4);
+                }
+                if ((v.panicTimer || 0) > 0) {
+                  v.panicTimer -= stepDt;
+                  speedMul = isBusPool ? 1.85 : 2.55;
+                  panicRoll = Math.sin(nowT * 11.0 + v.idx * 2.7) * 0.065;
+                  // Check if driving TOWARD T-Rex -> emergency U-turn escape away from T-Rex!
+                  samplePolyline(v.pts, v.t, s);
+                  const mvx = s.tx * v.dir, mvz = s.tz * v.dir;
+                  const dotToRex = mvx * (-dx) + mvz * (-dz);
+                  if (dotToRex > 0.15 * Math.sqrt(dSq) && (!v._flipCd || nowT > v._flipCd)) {
+                    v.dir = -v.dir;
+                    v.laneOff = -v.laneOff;
+                    v._flipCd = nowT + 1.6;
+                    if (onHorn && dSq < 2500.0) onHorn();
+                  } else if (onHorn && dSq < 1800.0 && Math.random() < stepDt * 0.45) {
+                    onHorn();
+                  }
+                }
+
+                const effSpd = v.speed * speedMul;
+                v.t += (effSpd / v.len) * v.dir * stepDt;
+                if (v.oneway && !(v.panicTimer > 0)) {
                   if (v.t > 1) v.t -= 1;
                 } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
                 else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
@@ -933,7 +1217,13 @@ export class DublinCrowdManager {
                 if (this.physics && this.physics.isOnWaterNotBridge(vx, vz)) { vx = s.x; vz = s.z; }
                 v.pos.x = vx; v.pos.y = fastGY(vx, vz) + yOff; v.pos.z = vz;
                 v._lastYaw = Math.atan2(-s.tx * v.dir, -s.tz * v.dir);
-                if (bobFn) { v.bobPhase += stepDt * 9.0; v._lastRoll = Math.sin(v.bobPhase) * 0.045; }
+                v._lastRoll = bobFn ? (Math.sin((v.bobPhase += stepDt * 9.0)) * 0.045) : panicRoll;
+
+                // GPU Wet-Road Tyre Spray emitted behind moving cars & buses!
+                if (isMotor && wetness > 0.14 && dSq < 135.0 * 135.0 && effSpd > 3.5 && ((this.frameCount + v.idx) % 3 === 0)) {
+                  this._emitTyreSpray(vx, v.pos.y, vz, s.tx * v.dir * effSpd, s.tz * v.dir * effSpd, effSpd, isBusPool, nowT);
+                }
+
                 if (Math.floor(vx / CROWD_CELL) !== v._gx || Math.floor(vz / CROWD_CELL) !== v._gz) {
                   this._relocateBuf.push(v);
                 }
@@ -956,11 +1246,43 @@ export class DublinCrowdManager {
                 const e = exArr[ei];
                 const pool = pools[e.typeIdx];
                 if (!pool || visCounts[e.typeIdx] >= pool.cap) continue;
-                const dx = e.x - actorPos.x, dz = e.z - actorPos.z;
-                if (dx * dx + dz * dz > maxD2) continue;
+                const ex = e.crashed ? e.cx : e.x;
+                const ez = e.crashed ? e.cz : e.z;
+                const ey = e.crashed ? e.cy : e.y;
+                const dx = ex - actorPos.x, dz = ez - actorPos.z;
+                const dSq = dx * dx + dz * dz;
+                if (dSq > maxD2) continue;
+
+                // Crash parked cars on contact too!
+                if (!e.crashed && canSmash && dSq < 19.0 && actorPos.y < ey + 4.2 && actorPos.y + (isSantaMode ? 3.0 : 14.0) > ey - 0.8) {
+                  const d = Math.sqrt(dSq) || 0.1;
+                  const nx = dx / d, nz = dz / d;
+                  const push = 18.0 + Math.hypot(avx, avz) * 0.65;
+                  e.crashed = true; e.crashAge = 0;
+                  e.cx = e.x; e.cy = e.y; e.cz = e.z;
+                  e.cvx = nx * push + avx * 0.5; e.cvy = 10.5 + Math.random() * 4.0; e.cvz = nz * push + avz * 0.5;
+                  e.crx = (Math.random() - 0.5) * 8.0; e.cry = (Math.random() - 0.5) * 6.0; e.crz = (Math.random() > 0.5 ? 1 : -1) * 7.0;
+                  e.rx = 0; e.ry = e.yaw; e.rz = 0;
+                  this._spawnCrashSparks(e.x, e.y + 0.7, e.z, e.cvx * 0.5, e.cvz * 0.5, 16);
+                  if (onCrash) onCrash(false);
+                }
+                if (e.crashed) {
+                  e.crashAge += dt;
+                  const gY = fastGY(e.cx, e.cz) + yOff;
+                  e.cvy -= 26.0 * dt;
+                  e.cx += e.cvx * dt; e.cy += e.cvy * dt; e.cz += e.cvz * dt;
+                  e.rx += e.crx * dt; e.ry += e.cry * dt; e.rz += e.crz * dt;
+                  if (e.cy <= gY + 0.42) {
+                    e.cy = gY + 0.42;
+                    if (Math.abs(e.cvy) > 3.0) { e.cvy *= -0.34; e.cvx *= 0.68; e.cvz *= 0.68; e.crx *= 0.6; e.cry *= 0.6; e.crz *= 0.6; }
+                    else { e.cvy = 0; e.cvx *= Math.max(0, 1 - dt * 5); e.cvz *= Math.max(0, 1 - dt * 5); e.crx *= Math.max(0, 1 - dt * 6); e.cry *= Math.max(0, 1 - dt * 6); e.crz *= Math.max(0, 1 - dt * 6); }
+                  }
+                  if (e.crashAge > 20.0 && dSq > 1600.0) e.crashed = false;
+                }
+
                 const slot = visCounts[e.typeIdx]++;
-                _TMP_POS.set(e.x, e.y, e.z);
-                _TMP_EULER.set(0, e.yaw, 0, 'YXZ');
+                _TMP_POS.set(e.crashed ? e.cx : e.x, e.crashed ? e.cy : e.y, e.crashed ? e.cz : e.z);
+                _TMP_EULER.set(e.crashed ? e.rx : 0, e.crashed ? e.ry : e.yaw, e.crashed ? e.rz : 0, 'YXZ');
                 _TMP_QUAT.setFromEuler(_TMP_EULER);
                 _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
                 for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M1);
@@ -984,9 +1306,15 @@ export class DublinCrowdManager {
         }
       }
     };
-    tickVehicles(this._busGrid, this.busPools, isTitleMenu ? 290.0 : 480.0, 0.08, false);
-    tickVehicles(this._carGrid, this.carPools, isTitleMenu ? 245.0 : 365.0, 0.08, false, this._parkedGrid);
-    tickVehicles(this._cyclistGrid, this.cyclistPools, isTitleMenu ? 185.0 : 265.0, 0.06, true);
+    tickVehicles(this._busGrid, this.busPools, isTitleMenu ? 290.0 : 480.0, 0.08, false, null, true, true);
+    tickVehicles(this._carGrid, this.carPools, isTitleMenu ? 245.0 : 365.0, 0.08, false, this._parkedGrid, true, false);
+    tickVehicles(this._cyclistGrid, this.cyclistPools, isTitleMenu ? 185.0 : 265.0, 0.06, true, null, false, false);
+    if (this._sprayDirty && this._sprayAttrs) {
+      this._sprayAttrs.posAttr.needsUpdate = true;
+      this._sprayAttrs.velAttr.needsUpdate = true;
+      this._sprayAttrs.metaAttr.needsUpdate = true;
+      this._sprayDirty = false;
+    }
 
     // 3. 3 Rare EXACT henrystreetdash Horse & Carriages (distance-culled when far!)
     for (let i = 0; i < this.carriages.length; i++) {

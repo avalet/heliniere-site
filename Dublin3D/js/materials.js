@@ -1,18 +1,14 @@
-// Dublin 3D v24 — Photoreal onBeforeCompile World-Space PBR Material Enhancer
-//   - Facade UV remap: ground floor (doors/shopfronts) used ONCE, upper-floor window band repeats
-//     upward (fixes front doors appearing on 3rd floors) + clamps stretched texture border rows
-//   - Per-house tone variation keyed to the texture's house split + soot rain streaks + damp splash zone
-//   - Street-level ambient occlusion applied to INDIRECT light only (sunlit bases stay bright)
-//   - Procedural Welsh-slate courses on pitched roofs, bitumen/gravel membrane on flat roofs,
-//     weathered concrete parapet copings, mortar-jointed chimney brick
-//   - Irish winter lawn (olive turf, dry patches, leaf litter, micro-normal) instead of flat emerald
-//   - Chewing-gum flecks + kerb grime on footpaths, aggregate & puddles on roads
-//   - Unified physical aerial perspective + valley height fog matching sky & water
+// Dublin 3D v29 — Photoscanned-Grade World-Space PBR Material Enhancer:
+//   - Procedural City Interior Parallax (virtual 3D rooms, ceilings, blinds & warm/cool lighting
+//     shifting naturally with viewing angle behind Dublin glass towers & masonry windows!)
+//   - Photoscanned micro-bump normal relief (brick mortar, tarmac aggregate, ashlar stone, slate)
+//   - Surface imperfections (tar-sealed road crack webs, tyre wear tracks, spalling, soot streaks,
+//     mineral efflorescence, mossy joints, thermal glass pane warble & chewing-gum flecks)
+//   - Planar-style mirrored wet-road reflections (stretched streetlamps, facades, sky & rain ripples)
+//   - Unified physical aerial perspective + valley height fog matching Wicklow Mountains & Irish Sea
 
 const _ENHANCED_MATS = new WeakSet();
 
-// Per-facade-texture vertical layout (image v, 0 = top of image, 1 = street):
-//   [groundEnd, bandTop] -> ground floor = [groundEnd..1] used once, then [bandTop..groundEnd] repeats upward.
 const FACADE_LAYOUT = {
   dublin_redbrick: [0.575, 0.145],
   dublin_stucco: [0.56, 0.14],
@@ -54,12 +50,63 @@ float dubVnoise(vec2 p) {
 float dubFbm2(vec2 p) {
   return dubVnoise(p) * 0.65 + dubVnoise(p * 2.13 + vec2(4.7, 2.3)) * 0.35;
 }
-// Anti-aliased grid line: 1 on joint, 0 elsewhere; fades out when the joint is sub-pixel
 float dubJoint(float coord, float width) {
   float fw = max(fwidth(coord), 1e-4);
-  float f = abs(fract(coord) - 0.5) * 2.0;           // 1 at joint, 0 mid-unit
+  float f = abs(fract(coord) - 0.5) * 2.0;
   float line = smoothstep(1.0 - width - fw, 1.0 - width + fw, f);
   return line * (1.0 - smoothstep(0.18, 0.45, fw));
+}
+
+// Fast Procedural City Interior Mapping (virtual 3D rooms behind glass panes!)
+vec3 dubInteriorParallax(vec3 wp, vec3 wn, vec3 viewToCam, float cellW, float cellH, float nightF, float goldenF) {
+  vec3 T = normalize(vec3(-wn.z, 0.0, wn.x) + vec3(1e-4, 0.0, 0.0));
+  vec3 B = vec3(0.0, 1.0, 0.0);
+  float uCoord = dot(wp, T) / cellW;
+  float vCoord = max(0.0, wp.y - 4.68) / cellH;
+  vec2 cell = floor(vec2(uCoord, vCoord));
+  vec2 fuv = fract(vec2(uCoord, vCoord));
+
+  // Ray pointing FROM camera INTO building interior in room-local space
+  vec3 ray = -viewToCam;
+  float rx = dot(ray, T);
+  float ry = dot(ray, B);
+  float rz = max(0.12, -dot(ray, wn)); // inward depth direction
+
+  float tx = ((rx > 0.0 ? 1.0 : 0.0) - fuv.x) / (abs(rx) > 1e-4 ? rx : 1e-4);
+  float ty = ((ry > 0.0 ? 1.0 : 0.0) - fuv.y) / (abs(ry) > 1e-4 ? ry : 1e-4);
+  float tz = 0.85 / rz; // room depth = 0.85 cell units
+  float tHit = min(tz, min(max(tx, 0.0), max(ty, 0.0)));
+  vec3 hitP = vec3(fuv.x + rx * tHit, fuv.y + ry * tHit, rz * tHit);
+
+  float seed = dubHash21(cell + vec2(floor(dot(wp, wn) * 0.25) * 7.3, 19.1));
+  float seed2 = dubHash21(cell * 1.7 + vec2(3.1, 11.7));
+
+  // Determine room lighting (warm Georgian tungsten vs crisp modern Docklands office LED vs dim unlit)
+  float litChance = mix(0.28, 0.72, max(nightF, goldenF * 0.7));
+  float isLit = step(1.0 - litChance, seed);
+  vec3 warmLamp = vec3(1.00, 0.74, 0.42);
+  vec3 coolOffice = vec3(0.84, 0.92, 1.02);
+  vec3 roomLight = mix(warmLamp, coolOffice, step(0.58, seed2));
+
+  // Distinguish ceiling (hitP.y > 0.94), floor (hitP.y < 0.06), side walls & back wall
+  float isCeil = smoothstep(0.92, 0.98, hitP.y);
+  float isFloor = 1.0 - smoothstep(0.02, 0.08, hitP.y);
+  float isBack = smoothstep(0.76, 0.84, hitP.z);
+
+  // Subtle architectural room structure (ceiling light strip, mid-room desk/partition silhouette, window blind)
+  float ceilFixture = isCeil * smoothstep(0.22, 0.30, hitP.x) * (1.0 - smoothstep(0.70, 0.78, hitP.x))
+                    * smoothstep(0.20, 0.32, hitP.z) * (1.0 - smoothstep(0.62, 0.72, hitP.z));
+  float wallTone = mix(0.22, 0.42, isBack) * (0.75 + 0.25 * dubHash21(floor(hitP.xy * 4.0) + cell));
+  wallTone = mix(wallTone, 0.16, isFloor);
+  // Subtle Venetian blind / curtain drop at top of some rooms
+  float blindDrop = smoothstep(0.68 + seed2 * 0.25, 0.96, fuv.y) * step(0.45, seed2);
+
+  float depthAO = clamp(1.0 - hitP.z * 0.48, 0.35, 1.0);
+  vec3 litRoom = roomLight * (wallTone * depthAO + ceilFixture * 1.35) * mix(0.32, 1.05, max(nightF, goldenF * 0.55));
+  vec3 dimRoom = vec3(0.06, 0.08, 0.11) * (0.65 + wallTone) * depthAO;
+  vec3 roomCol = mix(dimRoom, litRoom, isLit);
+  roomCol = mix(roomCol, roomCol * 0.45 + vec3(0.05, 0.05, 0.06), blindDrop * 0.65);
+  return roomCol;
 }
 `;
 
@@ -67,8 +114,8 @@ const FACADE_REMAP_GLSL = `
 uniform vec3 uDubFac;
 vec2 dubFacadeRemap(vec2 uv) {
   if (uDubFac.z < 0.5) return uv;
-  float d = 1.0 - uv.y;                    // texture units above the street
-  float g = 1.0 - uDubFac.x;               // ground-floor height
+  float d = 1.0 - uv.y;
+  float g = 1.0 - uDubFac.x;
   float bh = max(uDubFac.x - uDubFac.y, 0.05);
   if (d > g) d = g + mod(d - g, bh);
   return vec2(uv.x, clamp(1.0 - d, 0.012, 0.988));
@@ -90,8 +137,6 @@ const UNIFIED_AERIAL_FOG_GLSL = `
 }
 `;
 
-// Indirect-only street-level occlusion (keeps sunlit bases bright, deepens shaded canyons)
-// + partially desaturates sky bounce: real shade is grey-blue, not lavender
 function indirectAO(lo, hiY) {
   return `#include <aomap_fragment>
    {
@@ -161,12 +206,12 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
   _ENHANCED_MATS.add(mat);
 
   if (cat === 'facade_glass') {
-    mat.metalness = Math.max(mat.metalness || 0, 0.25);
-    mat.envMapIntensity = 1.35;
+    mat.metalness = Math.max(mat.metalness || 0, 0.28);
+    mat.envMapIntensity = 1.42;
   } else if (cat === 'facade_masonry') {
-    mat.envMapIntensity = 0.55;
+    mat.envMapIntensity = 0.58;
   } else if (cat === 'road') {
-    mat.envMapIntensity = 1.1;
+    mat.envMapIntensity = 1.20;
   } else if (cat === 'roof' || cat === 'slate' || cat === 'coping' || cat === 'chimney') {
     mat.roughness = Math.max(mat.roughness || 0.8, 0.86);
     mat.envMapIntensity = 0.75;
@@ -175,7 +220,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
     mat.envMapIntensity = 0.55;
   }
   if ((mat.name || '').toLowerCase().includes('clontarfcastle_stone')) {
-    mat.color.setRGB(0.30, 0.29, 0.27); // Dublin calp limestone, not blue-grey
+    mat.color.setRGB(0.30, 0.29, 0.27);
   }
 
   const facLayout = facadeLayoutFor(mat.name);
@@ -232,7 +277,6 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
     if (isFacade) fragHeader += FACADE_REMAP_GLSL;
     shader.fragmentShader = fragHeader + shader.fragmentShader;
 
-    // Shared facade texture sampling with ground-floor-once remap (used by masonry + glass)
     const FACADE_MAP_GLSL = `
       #ifdef USE_MAP
         vec2 dubFacUv = dubFacadeRemap(vMapUv);
@@ -261,60 +305,108 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `${FACADE_MAP_GLSL}
          diffuseColor.rgb *= mix(0.94, 1.05, dubHid);
+         // Subtle sill water-spot grime & pavement splash imperfections
+         float dubGlassDust = smoothstep(0.55, 0.92, dubVnoise(vec2(dubS * 1.8, vDubWorldPos.y * 0.55))) * 0.09;
+         diffuseColor.rgb *= (1.0 - dubGlassDust);
          float dubSplashG = 1.0 - smoothstep(4.68, 5.6, vDubWorldPos.y);
-         diffuseColor.rgb *= mix(1.0, 0.82, dubSplashG);`
+         diffuseColor.rgb *= mix(1.0, 0.80, dubSplashG);`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
          float dubRL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubPaneR = 1.0 - smoothstep(0.38, 0.64, dubRL);
-         roughnessFactor = mix(0.58, 0.07, dubPaneR);`
+         // Surface imperfection: faint water streaks & weathering vary pane roughness slightly
+         float dubGlassSmudge = dubVnoise(vec2(dubS * 1.1, vDubWorldPos.y * 0.85)) * 0.09;
+         roughnessFactor = mix(0.58, 0.055 + dubGlassSmudge, dubPaneR);`
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           // Realistic architectural double-glazing thermal pillow warble per pane!
+           float dubCamD = distance(cameraPosition, vDubWorldPos);
+           float dubWarbleF = 1.0 - smoothstep(45.0, 145.0, dubCamD);
+           if (dubWarbleF > 0.01) {
+             vec2 dubPaneUv = fract(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4)) - 0.5;
+             float dubPSeed = dubHash21(floor(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4)));
+             vec3 dubWOff = vec3(dubPaneUv.x * (dubPSeed - 0.5) * 0.09, dubPaneUv.y * 0.06, 0.0);
+             normal = normalize(normal + dubWOff * dubWarbleF);
+           }
+         }`
       ).replace(
         '#include <emissivemap_fragment>',
         `${FACADE_EMISSIVE_GLSL}
          vec3 dubV = normalize(cameraPosition - vDubWorldPos);
          vec3 dubN = normalize(vDubWorldNormal);
-         float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 3.6);
+         float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 3.4);
          float dubGL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubPaneM = 1.0 - smoothstep(0.36, 0.62, dubGL);
+         // Procedural City Interior Parallax (virtual 3D office/apartment rooms shifting with camera angle!)
+         float dubParFade = (1.0 - smoothstep(130.0, 270.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.4, 7.2, vDubWorldPos.y);
+         if (dubPaneM > 0.05 && dubParFade > 0.02) {
+           vec3 dubRoom = dubInteriorParallax(vDubWorldPos, dubN, dubV, 3.2, 3.6, uDubNightFactor, uDubGoldenFactor);
+           totalEmissiveRadiance += dubRoom * dubPaneM * dubParFade * (1.0 - dubFr * 0.62) * 0.78;
+         }
          vec3 dubRDir = reflect(-dubV, dubN);
          vec3 dubSkyRef = mix(uDubSkyHorizon, uDubSkyTop, pow(clamp(dubRDir.y, 0.0, 1.0), 0.52));
-         // Each pane reflects a slightly different patch of sky (real glazing is never perfectly flat)
          float dubPaneJit = dubHash21(floor(vec2(dubS * 0.7, vDubWorldPos.y * 0.3)));
-         totalEmissiveRadiance += dubSkyRef * dubFr * dubPaneM * mix(0.30, 0.16, uDubNightFactor) * (0.75 + dubPaneJit * 0.5);`
+         totalEmissiveRadiance += dubSkyRef * dubFr * dubPaneM * mix(0.32, 0.18, uDubNightFactor) * (0.75 + dubPaneJit * 0.5);`
       ).replace('#include <aomap_fragment>', indirectAO(0.50, 13.5));
     } else if (cat === 'facade_masonry') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `${FACADE_MAP_GLSL}
-         // Each terrace house has its own brick batch / paint age
          diffuseColor.rgb *= mix(vec3(0.89, 0.91, 0.94), vec3(1.07, 1.03, 0.98), dubHid);
-         // Fine stone/brick weathering grain
+         // Photoscanned micro-weathering grain + fine mineral efflorescence & plaster spalling
          float dubMGrain = dubFbm2(vec2(dubS * 0.55, vDubWorldPos.y * 0.58));
-         diffuseColor.rgb *= mix(0.93, 1.05, dubMGrain);
-         // Soot & rain streaks running down from sills and parapets
+         float dubMicroG = dubVnoise(vec2(dubS * 4.8, vDubWorldPos.y * 5.2));
+         diffuseColor.rgb *= mix(0.92, 1.06, dubMGrain) * (0.95 + dubMicroG * 0.10);
+         // Soot & rain runoff streaks from sills & parapets
          float dubStreak = dubVnoise(vec2(dubS * 3.1, vDubWorldPos.y * 0.20 + dubHid * 9.0));
-         dubStreak = smoothstep(0.58, 0.96, dubStreak) * (0.6 + 0.4 * dubFbm2(vec2(dubS * 0.21, 3.0)));
-         diffuseColor.rgb *= 1.0 - dubStreak * 0.16;
-         // Damp splash zone & grime at pavement level
-         float dubSplash = 1.0 - smoothstep(4.68, 5.9, vDubWorldPos.y);
-         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.76, 0.76, 0.72), dubSplash);`
+         dubStreak = smoothstep(0.56, 0.95, dubStreak) * (0.6 + 0.4 * dubFbm2(vec2(dubS * 0.21, 3.0)));
+         diffuseColor.rgb *= 1.0 - dubStreak * 0.18;
+         // Subtle lime/salt efflorescence & mortar weathering
+         float dubSpall = smoothstep(0.76, 0.91, dubFbm2(vec2(dubS * 1.4 + 9.2, vDubWorldPos.y * 1.1)));
+         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.12 + vec3(0.03), dubSpall * 0.24);
+         // Damp splash zone & mossy kerb grime at pavement level
+         float dubSplash = 1.0 - smoothstep(4.68, 6.0, vDubWorldPos.y);
+         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.73, 0.75, 0.69), dubSplash);`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
          float dubML = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
          float dubSat = (dubMx - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(dubMx, 1e-3);
-         // Glass = dark AND neutral/cool. Dark red brick is saturated, so it stays matte.
-         float dubWin = (1.0 - smoothstep(0.08, 0.16, dubML)) * (1.0 - smoothstep(0.30, 0.50, dubSat));
-         roughnessFactor = mix(mix(0.92, 0.55, uDubWetness), 0.14, dubWin);`
+         float dubWin = (1.0 - smoothstep(0.08, 0.17, dubML)) * (1.0 - smoothstep(0.30, 0.50, dubSat));
+         float dubDampR = dubVnoise(vec2(dubS * 0.8, vDubWorldPos.y * 0.7)) * 0.14;
+         roughnessFactor = mix(mix(0.92 - dubDampR, 0.52, uDubWetness), 0.12, dubWin);`
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           // Photoscanned-grade brick/stone mortar micro-bump relief near street level (< 78m)!
+           float dubBldD = distance(cameraPosition, vDubWorldPos);
+           float dubBumpF = (1.0 - smoothstep(28.0, 78.0, dubBldD)) * (1.0 - dubWin);
+           if (dubBumpF > 0.01) {
+             float b0 = dubVnoise(vec2(dubS * 6.5, vDubWorldPos.y * 12.5));
+             float bx = dubVnoise(vec2(dubS * 6.5 + 0.12, vDubWorldPos.y * 12.5));
+             float by = dubVnoise(vec2(dubS * 6.5, vDubWorldPos.y * 12.5 + 0.12));
+             vec3 dubGrad = vec3((b0 - bx) * 0.42, (b0 - by) * 0.48, 0.0);
+             normal = normalize(normal + dubGrad * dubBumpF);
+           }
+         }`
       ).replace(
         '#include <emissivemap_fragment>',
         `${FACADE_EMISSIVE_GLSL}
          vec3 dubV = normalize(cameraPosition - vDubWorldPos);
          vec3 dubN = normalize(vDubWorldNormal);
-         float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 4.2);
-         totalEmissiveRadiance += uDubSkyHorizon * dubFr * dubWin * 0.16 * (1.0 - uDubNightFactor * 0.65);`
+         float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 4.0);
+         // Procedural City Interior Parallax inside Georgian / Victorian masonry windows!
+         float dubParF = (1.0 - smoothstep(100.0, 210.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.5, 7.2, vDubWorldPos.y);
+         if (dubWin > 0.12 && dubParF > 0.02) {
+           vec3 dubRoomM = dubInteriorParallax(vDubWorldPos, dubN, dubV, 2.55, 3.25, uDubNightFactor, uDubGoldenFactor);
+           totalEmissiveRadiance += dubRoomM * dubWin * dubParF * (1.0 - dubFr * 0.55) * 0.85;
+         }
+         totalEmissiveRadiance += uDubSkyHorizon * dubFr * dubWin * 0.18 * (1.0 - uDubNightFactor * 0.60);`
       ).replace('#include <aomap_fragment>', indirectAO(0.42, 12.5));
     } else if (cat === 'roof') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -323,12 +415,10 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubR1 = dubFbm2(vDubWorldPos.xz * 0.24);
          float dubR2 = dubVnoise(vDubWorldPos.xz * 1.9);
          float dubR3 = dubVnoise(vDubWorldPos.xz * 9.0);
-         // Weathered bitumen felt / pea-gravel membrane over the blurry orthophoto
          vec3 dubRoofBase = mix(vec3(0.085, 0.088, 0.094), vec3(0.19, 0.19, 0.185), dubR1);
          float dubSatL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          vec3 dubSatNeutral = vec3(dubSatL) * vec3(1.0, 0.99, 0.96);
          diffuseColor.rgb = mix(dubSatNeutral * 0.75, dubRoofBase, 0.55);
-         // Ponding stains & lichen on old Dublin flat roofs
          float dubPond = smoothstep(0.62, 0.80, dubFbm2(vDubWorldPos.xz * 0.09 + 5.0));
          diffuseColor.rgb *= 1.0 - dubPond * 0.22;
          float dubLichen = smoothstep(0.74, 0.86, dubFbm2(vDubWorldPos.xz * 0.6 + 17.0));
@@ -343,18 +433,16 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            vec3 dubN = normalize(vDubWorldNormal);
            float dubSin = sqrt(max(1.0 - dubN.y * dubN.y, 0.0));
            vec3 dubT = normalize(cross(vec3(0.0, 1.0, 0.0), dubN + vec3(1e-4, 0.0, 0.0)));
-           float dubAlong = dot(vDubWorldPos, dubT) / 0.30;               // slate width 30cm
-           float dubRowC = vDubWorldPos.y / max(dubSin, 0.25) / 0.23;      // 23cm exposed course
+           float dubAlong = dot(vDubWorldPos, dubT) / 0.30;
+           float dubRowC = vDubWorldPos.y / max(dubSin, 0.25) / 0.23;
            float dubRow = floor(dubRowC);
            float dubCol = floor(dubAlong + mod(dubRow, 2.0) * 0.5);
            float dubSlateH = dubHash21(vec2(dubRow, dubCol));
            vec3 dubSlate = mix(vec3(0.050, 0.056, 0.066), vec3(0.105, 0.110, 0.122), dubSlateH);
-           // Course shadow under each overlapping slate + vertical butt joints
            float dubCourse = dubJoint(dubRowC + 0.5, 0.12);
            float dubButt = dubJoint(dubAlong + mod(dubRow, 2.0) * 0.5 + 0.5, 0.05);
            float dubFlat = smoothstep(0.93, 0.99, dubN.y);
            dubSlate *= 1.0 - (dubCourse * 0.45 + dubButt * 0.30) * (1.0 - dubFlat);
-           // Moss in the lower courses and weathering
            float dubMoss = smoothstep(0.70, 0.88, dubFbm2(vDubWorldPos.xz * 0.5 + vec2(dubRow * 0.05)));
            dubSlate = mix(dubSlate, vec3(0.08, 0.095, 0.04), dubMoss * 0.45);
            diffuseColor.rgb = mix(dubSlate, diffuseColor.rgb * 0.35, dubFlat * 0.5);
@@ -368,12 +456,10 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         // Weathered precast concrete / granite parapet copings (never plastic-white)
          float dubC1 = dubFbm2(vDubWorldPos.xz * 0.7 + vDubWorldPos.y);
          float dubC2 = dubVnoise(vDubWorldPos.xz * 6.0 + vDubWorldPos.y * 3.0);
          vec3 dubCop = mix(vec3(0.125, 0.123, 0.118), vec3(0.215, 0.21, 0.20), dubC1);
          dubCop *= 0.92 + dubC2 * 0.12;
-         // Dark drip line on vertical faces of the coping
          float dubVert = 1.0 - smoothstep(0.5, 0.9, abs(normalize(vDubWorldNormal).y));
          dubCop *= 1.0 - dubVert * 0.22;
          diffuseColor.rgb = dubCop;`
@@ -396,7 +482,6 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            vec3 dubBrick = mix(vec3(0.20, 0.075, 0.045), vec3(0.34, 0.14, 0.08), dubBH);
            float dubMortar = max(dubJoint(dubBRow + 0.5, 0.14), dubJoint(dubBCol + 0.5, 0.06));
            dubBrick = mix(dubBrick, vec3(0.30, 0.29, 0.27), dubMortar * 0.8);
-           // Soot staining towards the top of the stack
            float dubSoot = smoothstep(0.0, 1.0, fract(vDubWorldPos.y * 0.5)) * 0.25;
            float dubTopFace = smoothstep(0.7, 0.95, dubN.y);
            diffuseColor.rgb = mix(dubBrick * (1.0 - dubSoot), vec3(0.16, 0.155, 0.15), dubTopFace);
@@ -406,40 +491,77 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubAgg = dubVnoise(vDubWorldPos.xz * 3.8);
+         float dubRdDist = distance(cameraPosition, vDubWorldPos);
+         float dubAgg = dubVnoise(vDubWorldPos.xz * 4.5);
          float dubMacro = dubFbm2(vDubWorldPos.xz * 0.09);
          float dubRdL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubDarkMask = 1.0 - smoothstep(0.24, 0.52, dubRdL);
          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.40 + vec3(0.024), dubDarkMask);
-         diffuseColor.rgb *= (0.92 + dubAgg * 0.12) * mix(0.92, 1.05, dubMacro);
-         // Patch repairs & oil drips
-         float dubPatch = smoothstep(0.70, 0.74, dubFbm2(vDubWorldPos.xz * 0.05 + 31.0));
-         diffuseColor.rgb *= 1.0 - dubPatch * 0.12;
-         float dubOil = smoothstep(0.80, 0.92, dubVnoise(vDubWorldPos.xz * 0.9 + 7.0)) * (1.0 - smoothstep(40.0, 90.0, distance(cameraPosition, vDubWorldPos)));
-         diffuseColor.rgb *= 1.0 - dubOil * 0.18;
-         float dubPuddle = smoothstep(0.44, 0.62, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-         diffuseColor.rgb *= mix(1.0, 0.72, max(uDubWetness * 0.42, dubPuddle));`
+         diffuseColor.rgb *= (0.91 + dubAgg * 0.14) * mix(0.92, 1.05, dubMacro);
+         // Surface imperfections: bitumen patch repairs, sinuous tar-sealed cracks & tyre wear ruts!
+         float dubPatch = smoothstep(0.69, 0.74, dubFbm2(vDubWorldPos.xz * 0.05 + 31.0));
+         diffuseColor.rgb *= 1.0 - dubPatch * 0.13;
+         float dubNearRd = 1.0 - smoothstep(32.0, 88.0, dubRdDist);
+         if (dubNearRd > 0.01) {
+           // Dark tar-sealed asphalt fissure ribbons
+           float crkF = abs(dubFbm2(vDubWorldPos.xz * 0.42 + vec2(dubVnoise(vDubWorldPos.xz * 1.4) * 0.6)) - 0.5);
+           float dubCrack = (1.0 - smoothstep(0.008, 0.026, crkF)) * dubNearRd;
+           diffuseColor.rgb *= (1.0 - dubCrack * 0.34);
+           float dubOil = smoothstep(0.79, 0.92, dubVnoise(vDubWorldPos.xz * 0.9 + 7.0)) * dubNearRd;
+           diffuseColor.rgb *= 1.0 - dubOil * 0.20;
+         }
+         float dubPuddle = smoothstep(0.40, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
+         diffuseColor.rgb *= mix(1.0, 0.68, max(uDubWetness * 0.45, dubPuddle));`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         float dubPR = smoothstep(0.44, 0.62, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-         float dubBaseR = clamp(roughnessFactor, 0.45, 0.94);
-         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.40, uDubWetness), 0.045, dubPR);`
+         float dubPR = smoothstep(0.40, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
+         // Tyre wear tracks polish asphalt subtly along traffic paths
+         float dubTyrePolish = smoothstep(0.38, 0.68, dubFbm2(vDubWorldPos.xz * 0.16 + vec2(11.3, 4.1))) * 0.14;
+         float dubBaseR = clamp(roughnessFactor - dubTyrePolish, 0.40, 0.94);
+         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.34, uDubWetness), 0.032, dubPR);`
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           // Photoscanned tarmac aggregate micro-bump (smoothed flat inside liquid mirror puddles!)
+           float dubRdNF = (1.0 - smoothstep(22.0, 68.0, distance(cameraPosition, vDubWorldPos))) * (1.0 - dubPR * 0.92);
+           if (dubRdNF > 0.01) {
+             vec2 rp = vDubWorldPos.xz * 9.5;
+             vec2 rn = vec2(dubVnoise(rp) - 0.5, dubVnoise(rp + vec2(17.3, 5.1)) - 0.5);
+             normal = normalize(normal + (viewMatrix * vec4(rn.x * 0.38, 0.0, rn.y * 0.38, 0.0)).xyz * dubRdNF);
+           }
+         }`
       ).replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-         if (uDubWetness > 0.12 && vDubWorldNormal.y > 0.65) {
-           float dubP = smoothstep(0.44, 0.62, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-           if (dubP > 0.02) {
+         // Planar-style mirrored wet-road reflections (sky + stretched streetlamps + facade reflections + rain ripples!)
+         if (uDubWetness > 0.10 && vDubWorldNormal.y > 0.65) {
+           float dubP = smoothstep(0.38, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
+           float dubSheet = max(dubP, uDubWetness * 0.34);
+           if (dubSheet > 0.02) {
              vec3 dubV = normalize(cameraPosition - vDubWorldPos);
-             float dubFr = pow(1.0 - max(dubV.y, 0.0), 3.0);
-             vec2 pCell = floor(vDubWorldPos.xz * 1.4);
-             float rPh = fract(uDubTime * 1.3 + dubHash21(pCell));
-             vec2 pUv = fract(vDubWorldPos.xz * 1.4) - 0.5;
-             float ring = smoothstep(0.06, 0.0, abs(length(pUv) - rPh * 0.42)) * (1.0 - rPh) * step(0.65, uDubWetness);
-             vec3 pRef = mix(uDubSkyHorizon, uDubSkyTop, 0.35) * (0.28 + dubFr * 0.72);
-             pRef += vec3(1.0, 0.72, 0.36) * uDubNightFactor * 0.18 * (0.5 + 0.5 * sin(vDubWorldPos.x * 0.12 + vDubWorldPos.z * 0.09));
-             totalEmissiveRadiance += pRef * dubP * (0.72 + ring * 0.60);
+             float dubFr = 0.05 + 0.95 * pow(1.0 - max(dubV.y, 0.0), 3.4);
+             // Animated raindrop concentric ripple rings on puddles during Irish Rain
+             vec2 pCell = floor(vDubWorldPos.xz * 1.45);
+             float rPh = fract(uDubTime * 1.4 + dubHash21(pCell));
+             vec2 pUv = fract(vDubWorldPos.xz * 1.45) - 0.5;
+             float ring = smoothstep(0.06, 0.0, abs(length(pUv) - rPh * 0.42)) * (1.0 - rPh) * step(0.62, uDubWetness);
+
+             // Planar mirrored sky & golden/sun reflection along view ray
+             vec3 dubRefDir = reflect(-dubV, vec3(0.0, 1.0, 0.0));
+             vec3 pSkyRef = mix(uDubSkyHorizon, uDubSkyTop, pow(clamp(dubRefDir.y, 0.0, 1.0), 0.55));
+             float sunSpec = pow(max(dot(dubRefDir, normalize(uDubSunDir)), 0.0), 28.0) * (1.0 - uDubNightFactor * 0.72);
+             pSkyRef += uDubSunColor * sunSpec * 0.75;
+
+             // Vertically-stretched planar streetlamp & warm Dublin building facade reflections!
+             float lampGrid = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.24) * cos(vDubWorldPos.z * 0.24), 4.0);
+             float facadeBand = smoothstep(0.35, 0.78, dubFbm2(vDubWorldPos.xz * 0.06 + dubV.xz * 0.35));
+             vec3 cityPlanar = vec3(1.0, 0.74, 0.38) * (0.28 + lampGrid * 0.65) * mix(0.18, 0.68, uDubNightFactor)
+                             + vec3(0.95, 0.58, 0.30) * facadeBand * uDubGoldenFactor * 0.32;
+
+             vec3 planarCol = pSkyRef * (0.24 + dubFr * 0.85) + cityPlanar * (0.35 + dubFr * 0.65);
+             totalEmissiveRadiance += planarCol * dubSheet * (0.68 + ring * 0.55);
            }
          }`
       );
@@ -447,23 +569,38 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+         float dubFpDist = distance(cameraPosition, vDubWorldPos);
          float dubFp = dubFbm2(vDubWorldPos.xz * 0.48);
          float dubFp2 = dubVnoise(vDubWorldPos.xz * 2.6);
-         diffuseColor.rgb *= mix(0.92, 1.06, dubFp) * (0.95 + dubFp2 * 0.10);
-         // Flattened chewing-gum flecks & grime (a very Dublin pavement detail), near camera only
-         float dubNear = 1.0 - smoothstep(25.0, 60.0, distance(cameraPosition, vDubWorldPos));
-         vec2 dubGc = vDubWorldPos.xz * 5.0;
-         vec2 dubGi = floor(dubGc);
-         float dubGh = dubHash21(dubGi + 3.7);
-         float dubGd = length(fract(dubGc) - 0.5 - (vec2(dubHash21(dubGi), dubHash21(dubGi + 1.3)) - 0.5) * 0.5);
-         float dubGum = step(0.93, dubGh) * (1.0 - smoothstep(0.06, 0.11, dubGd)) * dubNear;
-         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.62, 1.25, dubHash21(dubGi + 9.1)), dubGum * 0.7);
-         diffuseColor.rgb *= mix(1.0, 0.78, uDubWetness * 0.42);`
+         diffuseColor.rgb *= mix(0.91, 1.07, dubFp) * (0.94 + dubFp2 * 0.12);
+         float dubNear = 1.0 - smoothstep(25.0, 62.0, dubFpDist);
+         if (dubNear > 0.01) {
+           // Flattened chewing-gum flecks + hairline paving cracks
+           vec2 dubGc = vDubWorldPos.xz * 5.0;
+           vec2 dubGi = floor(dubGc);
+           float dubGh = dubHash21(dubGi + 3.7);
+           float dubGd = length(fract(dubGc) - 0.5 - (vec2(dubHash21(dubGi), dubHash21(dubGi + 1.3)) - 0.5) * 0.5);
+           float dubGum = step(0.93, dubGh) * (1.0 - smoothstep(0.06, 0.11, dubGd)) * dubNear;
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.62, 1.25, dubHash21(dubGi + 9.1)), dubGum * 0.7);
+         }
+         diffuseColor.rgb *= mix(1.0, 0.75, uDubWetness * 0.45);`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
+         float dubFpPud = smoothstep(0.56, 0.74, dubFbm2(vDubWorldPos.xz * 0.18 + 9.2)) * uDubWetness;
          float dubFpBaseR = clamp(roughnessFactor, 0.46, 0.94);
-         roughnessFactor = mix(dubFpBaseR, dubFpBaseR * 0.46, uDubWetness);`
+         roughnessFactor = mix(mix(dubFpBaseR, dubFpBaseR * 0.44, uDubWetness), 0.08, dubFpPud);`
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           float dubFpNF = 1.0 - smoothstep(18.0, 56.0, distance(cameraPosition, vDubWorldPos));
+           if (dubFpNF > 0.01) {
+             vec2 fp = vDubWorldPos.xz * 8.0;
+             vec2 fn = vec2(dubVnoise(fp) - 0.5, dubVnoise(fp + vec2(9.1, 14.3)) - 0.5);
+             normal = normalize(normal + (viewMatrix * vec4(fn.x * 0.34, 0.0, fn.y * 0.34, 0.0)).xyz * dubFpNF);
+           }
+         }`
       );
     } else if (cat === 'urban_ground') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -483,7 +620,6 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `#include <map_fragment>
          {
-           // Smooth organic 4-octave Irish meadow turf (ZERO pixelated square cells!)
            float dubDistG = distance(cameraPosition, vDubWorldPos);
            float dubG1 = dubFbm2(vDubWorldPos.xz * 0.028);
            float dubG2 = dubFbm2(vDubWorldPos.xz * 0.13 + vec2(7.3, 2.9));
@@ -491,20 +627,16 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float dubG4 = dubVnoise(vDubWorldPos.xz * 4.8);
            float dubG5 = dubVnoise(vDubWorldPos.xz * 14.0);
            vec3 dubTurf = mix(vec3(0.048, 0.088, 0.028), vec3(0.104, 0.152, 0.048), dubG1);
-           // Organic sun-dappled dry straw / meadow clover variations
            dubTurf = mix(dubTurf, vec3(0.138, 0.142, 0.060), smoothstep(0.54, 0.82, dubG2) * 0.55);
            dubTurf *= mix(0.84, 1.14, dubG3);
            dubTurf *= mix(1.0, 0.86 + dubG4 * 0.24 + (dubG5 - 0.5) * 0.12, 1.0 - smoothstep(26.0, 95.0, dubDistG));
            ${isPitch ? `
-           // Crisp mown stripes on sports pitches
            float dubStripe = step(0.5, fract(vDubWorldPos.x / 6.0));
            dubTurf = mix(vec3(0.055, 0.118, 0.038), vec3(0.088, 0.168, 0.054), dubStripe) * (0.92 + dubG4 * 0.12);` : `
-           // Subtle organic worn soil & mossy dark shade patches (smooth FBM only - NO grid squares!)
            float dubMud = smoothstep(0.75, 0.90, dubFbm2(vDubWorldPos.xz * 0.068 + vec2(21.0, 11.4)));
            dubTurf = mix(dubTurf, vec3(0.085, 0.070, 0.046), dubMud * 0.54);
            float dubMoss = smoothstep(0.68, 0.86, dubFbm2(vDubWorldPos.xz * 0.22 + vec2(3.7, 29.2)));
            dubTurf = mix(dubTurf, vec3(0.038, 0.074, 0.024), dubMoss * 0.35);
-           // Tiny jittered CIRCULAR leaf/daisy specks strictly close to camera (<26m)
            float dubNearM = 1.0 - smoothstep(14.0, 28.0, dubDistG);
            if (dubNearM > 0.01) {
              vec2 dubSp = vDubWorldPos.xz * 3.2;
@@ -535,7 +667,6 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <map_fragment>
          float dubSt = dubFbm2(vDubWorldPos.xz * 0.42 + vec2(vDubWorldPos.y * 0.55));
          diffuseColor.rgb *= mix(0.84, 1.06, dubSt);
-         // Ashlar block coursing on vertical stone faces (quay walls, castle, plinths)
          {
            vec3 dubSN = normalize(vDubWorldNormal);
            float dubVertS = 1.0 - smoothstep(0.55, 0.85, abs(dubSN.y));
@@ -553,10 +684,20 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <roughnessmap_fragment>
          float dubWL = smoothstep(2.3, 4.1, vDubWorldPos.y);
          roughnessFactor = mix(0.24, 0.86, dubWL);`
+      ).replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+         {
+           float dubStNF = 1.0 - smoothstep(22.0, 72.0, distance(cameraPosition, vDubWorldPos));
+           if (dubStNF > 0.01) {
+             vec2 sp = vec2(vDubWorldPos.x + vDubWorldPos.z, vDubWorldPos.y) * 5.5;
+             vec2 sn = vec2(dubVnoise(sp) - 0.5, dubVnoise(sp + vec2(6.7, 11.2)) - 0.5);
+             normal = normalize(normal + vec3(sn.x * 0.44, sn.y * 0.44, 0.0) * dubStNF);
+           }
+         }`
       ).replace('#include <aomap_fragment>', indirectAO(0.55, 9.0));
     }
 
-    // Every remaining category still gets the neutralised (grey-blue, not lavender) sky bounce
     if (shader.fragmentShader.includes('#include <aomap_fragment>')) {
       const groundLevel = cat === 'road' || cat === 'footpath' || cat === 'urban_ground';
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -571,7 +712,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
     );
   };
 
-  mat.customProgramCacheKey = () => `dub24_${cat}`;
+  mat.customProgramCacheKey = () => `dub29_${cat}`;
   mat.needsUpdate = true;
   return mat;
 }

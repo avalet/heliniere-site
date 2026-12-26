@@ -262,10 +262,11 @@ export class DublinRoadDetails {
     if (m2) { this.group.add(m2); this._hardwareMeshes.push(m2); }
   }
 
-  /** Fog-horizon spatial culling for all 40 road/footpath/marking/void chunks (~7 Hz). */
-  update(actorPos, cameraY = 20.0, isTitleMenu = false) {
+  /** Fog-horizon + Frustum + Hi-Z Occlusion culling for all 40 road/footpath/marking/void chunks. */
+  update(actorPos, cameraY = 20.0, isTitleMenu = false, occluder = null) {
     const now = performance.now();
-    if (this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 140) return;
+    if (!occluder && this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 140) return;
+    if (occluder && this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 45) return;
     this._lastCullTs = now;
     this._lastMenuMode = isTitleMenu;
 
@@ -286,7 +287,11 @@ export class DublinRoadDetails {
       else if (ch.tier === 'lane') lim = laneD;
       else if (ch.tier === 'ped') lim = pedD;
       else if (ch.tier === 'void') lim = voidD;
-      ch.mesh.visible = d <= lim;
+      let vis = d <= lim;
+      if (vis && occluder && d > 35.0) {
+        vis = occluder.isSphereVisible(ch.cx, 5.2, ch.cz, ch.rad);
+      }
+      ch.mesh.visible = vis;
     }
   }
 }
