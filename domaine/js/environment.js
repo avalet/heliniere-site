@@ -26,9 +26,9 @@ const LIGHT_CONFIG = {
     hemiSky: "#c9d4e4", hemiGround: "#7c674a", hemiInt: 0.78, exposure: 1.05,
   },
   night: {
-    sky: "#142033", fog: "#162336", fogDensity: 0.0055,
-    sunColor: "#9ab7e8", sunInt: 0.65, sunPos: [-34, 48, -28],
-    hemiSky: "#2c4166", hemiGround: "#1c2420", hemiInt: 0.55, exposure: 1.08,
+    sky: "#1d2f4d", fog: "#1e304d", fogDensity: 0.0048,
+    sunColor: "#b8d0f5", sunInt: 1.15, sunPos: [-34, 48, 32],
+    hemiSky: "#4d6fa6", hemiGround: "#2e3c34", hemiInt: 0.95, exposure: 1.2,
   },
 };
 

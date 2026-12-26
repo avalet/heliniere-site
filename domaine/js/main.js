@@ -289,6 +289,7 @@ function rebuildGhost() {
     }
   });
   ghostObj.rotation.y = app.rotation;
+  ghostObj.visible = false;
   scene.add(ghostObj);
 }
 

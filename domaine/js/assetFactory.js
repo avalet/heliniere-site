@@ -487,15 +487,16 @@ export function createAssetObject(item, envState = null) {
         tagFoliage(top, leafHex, autHex, isEG);
         g.add(top);
       } else if (shape === "willow") {
-        const main = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), leafMat);
-        main.scale.set(1, 0.85, 1);
-        main.position.y = h * 0.65;
+        const main = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.9, 1), leafMat);
+        main.scale.set(1.05, 0.85, 1.05);
+        main.position.y = h * 0.64;
         tagFoliage(main, leafHex, autHex, false);
         g.add(main);
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * Math.PI * 2;
-          const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, h * 0.52, 6), leafMat);
-          drape.position.set(Math.cos(a) * r * 0.72, h * 0.36, Math.sin(a) * r * 0.72);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const drape = new THREE.Mesh(new THREE.ConeGeometry(0.32, h * 0.44, 6), leafMat);
+          drape.rotation.x = Math.PI;
+          drape.position.set(Math.cos(a) * r * 0.66, h * 0.38, Math.sin(a) * r * 0.66);
           tagFoliage(drape, leafHex, autHex, false);
           g.add(drape);
         }
@@ -768,10 +769,17 @@ export function createAssetObject(item, envState = null) {
         beam.position.set(i, 3.12, 0);
         g.add(beam);
       }
-      const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.45, 3.8), new THREE.MeshStandardMaterial({ color: p.wisteria ? "#9c87cf" : "#e592a9", roughness: 0.85 }));
-      canopy.position.y = 3.35;
-      tagFoliage(canopy, "#4e7a3d", "#c79e34", false, p.wisteria ? "#9c87cf" : "#e592a9");
-      g.add(canopy);
+      const vineMat = new THREE.MeshStandardMaterial({ color: "#4e7a3d", roughness: 0.88 });
+      const bloomMat = new THREE.MeshStandardMaterial({ color: p.wisteria ? "#9c87cf" : "#e592a9", roughness: 0.85 });
+      for (let i = -2.0; i <= 2.0; i += 1.0) {
+        for (const sz of [-1.2, 0, 1.2]) {
+          const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), (i + sz) % 2 === 0 ? vineMat : bloomMat);
+          tuft.scale.set(1.2, 0.45, 1.2);
+          tuft.position.set(i, 3.32, sz);
+          tagFoliage(tuft, "#4e7a3d", "#c79e34", false, p.wisteria ? "#9c87cf" : "#e592a9");
+          g.add(tuft);
+        }
+      }
       break;
     }
 
