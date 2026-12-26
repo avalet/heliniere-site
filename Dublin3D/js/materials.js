@@ -68,14 +68,23 @@ function classifyMaterial(mat, hintName = '') {
     return 'facade_masonry';
   }
   if (
-    mn.includes('ssot_asphalt') || mn.includes('ssot_sidewalk') ||
-    mn.includes('ssot_cobble') || mn.includes('ssot_buslane') ||
-    mn.includes('ssot_cyclelane') || mn.includes('mat_asphalt') ||
-    mn.includes('sidewalk_granite') || mn.includes('park_gravel')
+    mn.includes('ssot_road_') || mn.includes('ssot_asphalt') ||
+    mn.includes('ssot_buslane') || mn.includes('ssot_cyclelane') ||
+    mn.includes('mat_asphalt') || mn.includes('buslane') || mn.includes('cyclelane')
   ) {
     return 'road';
   }
-  if (mn.includes('park_emeraldlawn') || mn.includes('void_grass') || mn.includes('aviva_rugbypitch') || mn.includes('satellite_ground')) {
+  if (
+    mn.includes('ssot_ped_') || mn.includes('ssot_sidewalk') ||
+    mn.includes('ssot_cobble') || mn.includes('sidewalk_granite') ||
+    mn.includes('park_gravel') || mn.includes('void_urbanslab')
+  ) {
+    return 'footpath';
+  }
+  if (mn.includes('satellite_ground')) {
+    return 'urban_ground';
+  }
+  if (mn.includes('park_emeraldlawn') || mn.includes('void_grass') || mn.includes('aviva_rugbypitch')) {
     return 'grass';
   }
   if (
@@ -229,9 +238,11 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <map_fragment>
          float dubAgg = dubVnoise(vDubWorldPos.xz * 3.8);
          float dubMacro = dubFbm2(vDubWorldPos.xz * 0.09);
-         // Lift dry asphalt slightly so roads read as charcoal macadam rather than black voids under ACES!
-         diffuseColor.rgb = diffuseColor.rgb * 1.62 + vec3(0.036);
-         diffuseColor.rgb *= (0.90 + dubAgg * 0.14) * mix(0.92, 1.05, dubMacro);
+         // Lift dark asphalt carefully while keeping pale concrete slabs (R14 Clontarf, R20 Port) natural!
+         float dubRdL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+         float dubDarkMask = 1.0 - smoothstep(0.24, 0.52, dubRdL);
+         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.48 + vec3(0.028), dubDarkMask);
+         diffuseColor.rgb *= (0.92 + dubAgg * 0.12) * mix(0.93, 1.05, dubMacro);
          // Wet darkening when damp or raining!
          float dubPuddle = smoothstep(0.44, 0.62, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
          diffuseColor.rgb *= mix(1.0, 0.72, max(uDubWetness * 0.42, dubPuddle));`
@@ -259,6 +270,32 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
              totalEmissiveRadiance += pRef * dubP * (0.72 + ring * 0.60);
            }
          }`
+      );
+    } else if (cat === 'footpath') {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         float dubFp = dubFbm2(vDubWorldPos.xz * 0.48);
+         float dubFp2 = dubVnoise(vDubWorldPos.xz * 2.6);
+         diffuseColor.rgb *= mix(0.92, 1.06, dubFp) * (0.95 + dubFp2 * 0.10);
+         diffuseColor.rgb *= mix(1.0, 0.78, uDubWetness * 0.42);`
+      ).replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor = mix(0.84, 0.40, uDubWetness);`
+      );
+    } else if (cat === 'urban_ground') {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+         // Fix overly green satellite base ground between roads & buildings -> neutral Dublin granite/macadam!
+         float dubUG = dubFbm2(vDubWorldPos.xz * 0.18);
+         float dubUGL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+         float isSatGreen = smoothstep(0.02, 0.14, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
+         vec3 neutralStone = vec3(dubUGL * 0.96, dubUGL * 0.97, dubUGL * 0.99);
+         neutralStone = mix(neutralStone, vec3(0.22, 0.23, 0.245), 0.36) * (0.90 + dubUG * 0.20);
+         diffuseColor.rgb = mix(diffuseColor.rgb * 0.92, neutralStone, isSatGreen * 0.88);
+         diffuseColor.rgb *= mix(1.0, 0.78, uDubWetness * 0.35);`
       );
     } else if (cat === 'grass') {
       shader.fragmentShader = shader.fragmentShader.replace(

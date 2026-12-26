@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=21';
-import { GoogleTRex } from './trex.js?v=21';
-import { SantaSleigh } from './santa.js?v=22';
-import { SantaDeliveryGame } from './santa_game.js?v=21';
-import { DublinCrowdManager } from './npcs.js?v=21';
-import { CityStreamingManager } from './streaming.js?v=21';
-import { DublinPhysicsWorld } from './physics.js?v=21';
-import { BreakableTreeManager } from './trees.js?v=21';
-import { DublinCityDetails } from './details.js?v=21';
-import { DublinRoadDetails } from './roads.js?v=21';
-import { DublinWaterManager } from './water.js?v=21';
-import { DublinCloudManager } from './clouds.js?v=21';
-import { DublinAtmosphere } from './atmosphere.js?v=21';
-import { DublinPostFX } from './postfx.js?v=21';
-import { enhanceCityMaterial } from './materials.js?v=21';
+import { DinoAudio } from './audio.js?v=23';
+import { GoogleTRex } from './trex.js?v=23';
+import { SantaSleigh } from './santa.js?v=23';
+import { SantaDeliveryGame } from './santa_game.js?v=23';
+import { DublinCrowdManager } from './npcs.js?v=23';
+import { CityStreamingManager } from './streaming.js?v=23';
+import { DublinPhysicsWorld } from './physics.js?v=23';
+import { BreakableTreeManager } from './trees.js?v=23';
+import { DublinCityDetails } from './details.js?v=23';
+import { DublinRoadDetails } from './roads.js?v=23';
+import { DublinWaterManager } from './water.js?v=23';
+import { DublinCloudManager } from './clouds.js?v=23';
+import { DublinAtmosphere } from './atmosphere.js?v=23';
+import { DublinPostFX } from './postfx.js?v=23';
+import { enhanceCityMaterial } from './materials.js?v=23';
+import { DublinSemanticMap } from './semantic_map.js?v=23';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -27,9 +28,13 @@ const loadBar = document.getElementById('load-bar');
 const loadStatus = document.getElementById('load-status');
 const titleScreen = document.getElementById('title-screen');
 const btnPlay = document.getElementById('btn-play');
+const titleSubtitle = document.getElementById('title-subtitle');
+const titleHeroWrap = document.getElementById('title-hero-wrap');
+const titleHeroImg = document.getElementById('title-hero-img');
 const btnStartPlayer = document.getElementById('btn-start-player');
 const startPlayerLabel = document.getElementById('start-player-label');
 const btnStartPlaces = document.getElementById('btn-start-places');
+const btnPlacesList = document.getElementById('btn-places-list');
 const startPlaceLabel = document.getElementById('start-place-label');
 const btnStartTime = document.getElementById('btn-start-time');
 const startTimeLabel = document.getElementById('start-time-label');
@@ -38,6 +43,7 @@ const startWeatherLabel = document.getElementById('start-weather-label');
 const btnStartSfx = document.getElementById('btn-start-sfx');
 const startSfxLabel = document.getElementById('start-sfx-label');
 const btnTitleEnter = document.getElementById('btn-title-enter');
+const btnTitleList = document.getElementById('btn-title-list');
 const btnTitleScene = document.getElementById('btn-title-scene');
 const btnTitleSynth = document.getElementById('btn-title-synth');
 const btnLoadSynth = document.getElementById('btn-load-synth');
@@ -349,12 +355,120 @@ function toggleViceSynthUI() {
   syncSynthButtons();
 }
 
+const MENU_LOCATIONS = [
+  'barrow_skybridge', 'bolands_twin_bridges', 'temple_bar_pub', 'grafton_street',
+  'spire_gpo', 'merrion_square', 'samuel_beckett', 'aviva_stadium',
+  'croke_park_stadium', 'grand_canal_square', 'clontarf_castle', 'poolbeg_lighthouse',
+];
+let menuLocIdx = 0;
+
+const SHORT_MENU_NAMES = {
+  barrow_skybridge: 'Barrow St / Google HQ',
+  bolands_twin_bridges: 'Bolands Twin Bridges',
+  temple_bar_pub: "Temple Bar & Ha'penny",
+  grafton_street: 'Grafton St Lights',
+  spire_gpo: "O'Connell St & Spire",
+  merrion_square: 'Merrion Square',
+  samuel_beckett: 'Samuel Beckett Bridge',
+  aviva_stadium: 'Aviva Stadium (D4)',
+  croke_park_stadium: 'Croke Park Stadium',
+  grand_canal_square: 'Grand Canal Square',
+  clontarf_castle: 'Clontarf Castle',
+  poolbeg_lighthouse: 'Poolbeg Lighthouse',
+};
+
+function getShortMenuName(lm) {
+  if (!lm) return '';
+  if (SHORT_MENU_NAMES[lm.id]) return SHORT_MENU_NAMES[lm.id];
+  const base = lm.title.split('&')[0].split('(')[0].trim();
+  return base.length > 24 ? base.slice(0, 22).trim() + '…' : base;
+}
+
+function positionActorsAtLandmark(lm) {
+  if (!lm || !walkData) return;
+  const x = lm.pos[0], z = lm.pos[2];
+  const groundY = physics ? physics.getSurfaceY(x, z, true) : ((walkData.ground_y || 4.68) + 0.14);
+  santaPos.set(x, 46.0, z + 22.0);
+  santa.root.position.copy(santaPos);
+  rexPos.set(x, groundY, z);
+  if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
+  trex.root.position.copy(rexPos);
+  const baseA = (lm.yaw || 0) + 0.55;
+  let bestA = baseA;
+  if (physics) {
+    _titleFocus.set(rexPos.x, rexPos.y + 7.5, rexPos.z);
+    let bestT = -1;
+    for (let k = 0; k < 12; k++) {
+      const a = baseA + k * ((Math.PI * 2) / 12);
+      _desiredCam.set(
+        _titleFocus.x + Math.cos(a) * 34,
+        _titleFocus.y + 14.0,
+        _titleFocus.z + Math.sin(a) * 34
+      );
+      const t = physics.resolveCameraPosition(_titleFocus, _desiredCam, _safeCam);
+      if (t > bestT) { bestT = t; bestA = a; }
+      if (t >= 0.92) break;
+    }
+  }
+  titleAngle = bestA;
+  rexYaw = Math.atan2(
+    -(Math.cos(titleAngle) * 0.85 - Math.sin(titleAngle) * 0.5),
+    -(Math.sin(titleAngle) * 0.85 + Math.cos(titleAngle) * 0.5)
+  );
+  trex.root.rotation.y = rexYaw;
+  if (streaming) streaming.prioritizePos(x, z);
+  renderer.shadowMap.needsUpdate = true;
+}
+
+function cycleMenuLocation(dir = 1) {
+  if (!walkData || !walkData.landmarks || !walkData.landmarks.length) return;
+  const list = MENU_LOCATIONS
+    .map((id) => walkData.landmarks.find((l) => l.id === id))
+    .filter(Boolean);
+  if (!list.length) return;
+  if (selectedSpawnLm) {
+    const cur = list.findIndex((l) => l.id === selectedSpawnLm.id);
+    if (cur >= 0) menuLocIdx = cur;
+  }
+  menuLocIdx = (menuLocIdx + dir + list.length) % list.length;
+  const lm = list[menuLocIdx];
+  selectedSpawnLm = lm;
+  if (startPlaceLabel) startPlaceLabel.textContent = getShortMenuName(lm);
+  positionActorsAtLandmark(lm);
+  renderPlacesList();
+  audio.playUiTick();
+}
+
 function setPlayerSelection(who) {
   selectedPlayer = who === 'trex' ? 'trex' : 'santa';
+  const isTrex = selectedPlayer === 'trex';
   if (startPlayerLabel) {
-    startPlayerLabel.textContent = selectedPlayer === 'trex' ? 'Google T-Rex' : "Santa's Sleigh";
-    startPlayerLabel.classList.toggle('v-aqua', selectedPlayer === 'santa');
-    startPlayerLabel.classList.toggle('v-peach', selectedPlayer === 'trex');
+    startPlayerLabel.textContent = isTrex ? 'Google T-Rex' : "Santa's Sleigh";
+    startPlayerLabel.classList.toggle('v-aqua', !isTrex);
+    startPlayerLabel.classList.toggle('v-peach', isTrex);
+  }
+  if (titleSubtitle) {
+    titleSubtitle.textContent = isTrex
+      ? 'Google T-Rex in Dublin • City Rampage'
+      : 'Santa in Dublin • Christmas Eve';
+  }
+  if (titleHeroImg) {
+    titleHeroImg.src = isTrex ? './assets/opening/fg_trex.webp' : './assets/opening/fg_santa.webp';
+  }
+  if (titleHeroWrap) {
+    titleHeroWrap.classList.toggle('is-trex', isTrex);
+  }
+  if (state === 'title') {
+    santa.root.visible = !isTrex;
+    trex.root.visible = isTrex;
+    if (santaGame) santaGame.setVisible(!isTrex);
+    if (isTrex && walkData) {
+      const sy = physics ? physics.getSurfaceY(rexPos.x, rexPos.z, true) : ((walkData.ground_y || 4.68) + 0.14);
+      rexPos.y = sy;
+      if (physics) physics.resolveBuildingCollision(rexPos, 2.5, rexPos.y, rexPos.y + 14.5);
+      trex.root.position.copy(rexPos);
+    }
+    renderer.shadowMap.needsUpdate = true;
   }
 }
 
@@ -475,6 +589,7 @@ trex.root.visible = false;
 let santaGame = null;
 let crowd = null;
 let physics = null;
+const semanticMap = new DublinSemanticMap();
 let treeMgr = null;
 let cityDetails = null;
 let roadDetails = null;
@@ -533,6 +648,7 @@ const _tourCp = new THREE.Vector3();
 const _tourLp = new THREE.Vector3();
 const _titleFocus = new THREE.Vector3();
 const _cheerPos = new THREE.Vector3();
+const _camFwd = new THREE.Vector3();
 
 // Input
 const keys = {};
@@ -778,17 +894,14 @@ function renderPlacesList() {
     `;
     btn.addEventListener('click', () => {
       selectedSpawnLm = lm;
-      if (startPlaceLabel) startPlaceLabel.textContent = lm.title;
+      if (startPlaceLabel) startPlaceLabel.textContent = getShortMenuName(lm);
       audio.playUiTick();
       placesDrawer.classList.add('hidden');
       renderPlacesList();
       if (state === 'playing') {
         teleportTo(lm);
       } else if (state === 'title') {
-        santaPos.set(lm.pos[0], 46.0, lm.pos[2] + 22.0);
-        santa.root.position.copy(santaPos);
-        if (streaming) streaming.prioritizePos(lm.pos[0], lm.pos[2]);
-        renderer.shadowMap.needsUpdate = true;
+        positionActorsAtLandmark(lm);
       }
     });
     placesList.appendChild(btn);
@@ -977,7 +1090,28 @@ function drawBigMap(hoverPx = null) {
     }
   }
 
-  // Key landmark pins + crisp labels
+  // Key landmark pins + crisp de-overlapped labels
+  const BIGMAP_SHORT_LABELS = {
+    barrow_skybridge: 'Barrow St',
+    bolands_mills: 'Bolands Mills',
+    grand_canal_square: 'Grand Canal Sq',
+    temple_bar_pub: 'Temple Bar',
+    spire_gpo: 'The Spire',
+    grafton_street: 'Grafton St',
+    st_stephens_green: "Stephen's Green",
+    merrion_square: 'Merrion Sq',
+    aviva_stadium: 'Aviva Stadium',
+    crokepark: 'Croke Park',
+    croke_park_stadium: 'Croke Park',
+    clontarf_castle: 'Clontarf Castle',
+    poolbeg_lighthouse: 'Poolbeg Light',
+    poolbeg_chimneys: 'Poolbeg',
+    portobello_harbour: 'Portobello',
+    pearse_station: 'Pearse Stn',
+    '3arena': '3Arena',
+    custom_house: 'Custom House',
+    wooden_bridge_bull: 'Wooden Bridge',
+  };
   ctx.font = 'bold 11px Outfit, sans-serif';
   ctx.textBaseline = 'middle';
   for (const lm of walkData.landmarks) {
@@ -990,14 +1124,20 @@ function drawBigMap(hoverPx = null) {
     ctx.fill();
     if (featured) {
       ctx.lineWidth = 1.2; ctx.strokeStyle = '#12061e'; ctx.stroke();
-      const short = lm.title.split('&')[0].split('(')[0].trim();
+      const short = BIGMAP_SHORT_LABELS[lm.id] || lm.title.split('&')[0].split('(')[0].trim();
       const tw = ctx.measureText(short).width;
-      // Flip near right canvas edge (e.g. Poolbeg Lighthouse) and de-overlap Grafton St / Merrion Sq
+      // Flip near right edge and place tight city-centre labels on distinct quadrants so zero overlap!
       let bx = lx + 6, by = ly;
       if (lx + tw + 18 > cw) bx = lx - tw - 14;
-      if (lm.id === 'grafton_street') { bx = lx - tw - 14; by = ly + 10; }
-      else if (lm.id === 'merrion_square') { by = ly + 6; }
-      ctx.fillStyle = 'rgba(12, 6, 22, 0.80)';
+      if (lm.id === 'grafton_street') { bx = lx - tw - 10; by = ly + 2; }
+      else if (lm.id === 'merrion_square') { bx = lx - tw - 10; by = ly + 17; }
+      else if (lm.id === 'pearse_station') { bx = lx - tw - 10; by = ly - 10; }
+      else if (lm.id === 'grand_canal_square') { bx = lx + 7; by = ly - 8; }
+      else if (lm.id === 'bolands_mills') { bx = lx + 8; by = ly + 2; }
+      else if (lm.id === 'barrow_skybridge') { bx = lx + 9; by = ly + 14; }
+      else if (lm.id === 'poolbeg_chimneys') { bx = lx + 7; by = ly + 12; }
+      bx = Math.max(8, Math.min(cw - tw - 16, bx));
+      ctx.fillStyle = 'rgba(12, 6, 22, 0.86)';
       ctx.fillRect(bx, by - 8, tw + 8, 16);
       ctx.fillStyle = '#fff8fc';
       ctx.fillText(short, bx + 4, by);
@@ -1060,9 +1200,14 @@ window.addEventListener('keydown', (e) => {
       const dir = code === 'ArrowRight' ? 1 : -1;
       const curId = menuItems[curIdx].id;
       if (curId === 'btn-start-player') { setPlayerSelection(selectedPlayer === 'santa' ? 'trex' : 'santa'); audio.playUiTick(); }
+      else if (curId === 'btn-start-places') { cycleMenuLocation(dir); }
       else if (curId === 'btn-start-time') { applyTimePreset(timeIdx + dir); audio.playUiTick(); }
       else if (curId === 'btn-start-weather') { applyWeatherPreset(weatherIdx + dir); audio.playUiTick(); }
       else if (curId === 'btn-start-sfx') { toggleSfxSetting(); }
+    } else if (code === 'KeyL') {
+      e.preventDefault();
+      audio.playUiTick();
+      placesDrawer.classList.remove('hidden');
     } else if (code === 'Space' || code === 'Enter') {
       e.preventDefault();
       menuItems[curIdx].click();
@@ -1145,9 +1290,9 @@ function returnToMainMenu() {
   stopViceSlideTimer();
   if (viceBgDeck) viceBgDeck.classList.add('hidden');
   if (viceLoadPips) viceLoadPips.classList.remove('on-title');
-  if (santa) santa.root.visible = (playMode === 'santa');
   titleScreen.classList.remove('hidden');
   state = 'title';
+  setPlayerSelection(playMode);
 }
 
 if (btnPlay) btnPlay.addEventListener('click', () => { audio.playUiConfirm(); startGame(selectedPlayer); });
@@ -1159,6 +1304,17 @@ if (btnStartPlayer) {
 }
 if (btnStartPlaces) {
   btnStartPlaces.addEventListener('click', () => {
+    cycleMenuLocation(1);
+  });
+}
+if (btnPlacesList) {
+  btnPlacesList.addEventListener('click', () => {
+    audio.playUiTick();
+    placesDrawer.classList.remove('hidden');
+  });
+}
+if (btnTitleList) {
+  btnTitleList.addEventListener('click', () => {
     audio.playUiTick();
     placesDrawer.classList.remove('hidden');
   });
@@ -1254,11 +1410,14 @@ async function init() {
   try {
     const [resp, rnResp] = await Promise.all([
       fetch('./data/walk_data.json'),
-      fetch('./data/road_network_ssot.json?v=20').catch(() => null),
+      fetch('./data/road_network_ssot.json?v=23').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
     const roadNet = (rnResp && rnResp.ok) ? await rnResp.json() : null;
+    if (roadNet && roadNet.semantic_meta) {
+      await semanticMap.load(roadNet.semantic_meta).catch((err) => console.warn('semanticMap load skipped:', err));
+    }
     if (roadNet && roadNet.void_colliders) walkData.void_colliders = roadNet.void_colliders;
     if (roadNet && roadNet.extra_bridges && roadNet.extra_bridges.length) {
       walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
@@ -1396,7 +1555,7 @@ async function init() {
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
-    crowd = new DublinCrowdManager(scene, walkData, physics, roadNet);
+    crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
     treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
@@ -1408,11 +1567,11 @@ async function init() {
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
-    santaPos.set(startLm.pos[0], 46.0, startLm.pos[2] + 22.0);
-    santa.root.position.copy(santaPos);
+    selectedSpawnLm = startLm;
+    if (startPlaceLabel) startPlaceLabel.textContent = getShortMenuName(startLm);
+    renderPlacesList();
+    positionActorsAtLandmark(startLm);
     santa.root.rotation.y = santaYaw;
-    rexPos.set(startLm.pos[0], walkData.ground_y + 0.14, startLm.pos[2]);
-    trex.root.position.copy(rexPos);
     treeMgr.update(0.016, santaPos);
 
     applyTimePreset(0); // Magical Christmas Eve Night by default!
@@ -1497,6 +1656,7 @@ async function init() {
         if (viceBgDeck) viceBgDeck.classList.add('hidden');
         titleScreen.classList.remove('hidden');
         state = 'title';
+        setPlayerSelection(selectedPlayer);
       }
     }, 260);
   } catch (err) {
@@ -1615,7 +1775,10 @@ function updateSanta(dt) {
     );
   }
 
-  if (crowd) crowd.update(dt, santaPos, false, true);
+  if (crowd) {
+    camera.getWorldDirection(_camFwd);
+    crowd.update(dt, santaPos, false, true, _camFwd);
+  }
   if (cityDetails) cityDetails.update(dt, santaPos);
 
   // Smooth third-person sleigh camera with building & ground anti-clipping!
@@ -1731,7 +1894,10 @@ function updateTrex(dt) {
   }
   trex.root.position.copy(rexPos); trex.root.rotation.y = rexYaw;
 
-  if (crowd) crowd.update(dt, rexPos, trex.roarTimer > 0, false);
+  if (crowd) {
+    camera.getWorldDirection(_camFwd);
+    crowd.update(dt, rexPos, trex.roarTimer > 0, false, _camFwd);
+  }
   if (cityDetails) cityDetails.update(dt, rexPos);
 
   // Anti-clipping spring-arm camera for Giant T-Rex!
@@ -1777,11 +1943,40 @@ function animate() {
   lighthouseBeamGroup.rotation.y = elapsed * 0.95;
   lhBeamMat.opacity = TIME_PRESETS[timeIdx].id === 'night' ? 0.24 : (TIME_PRESETS[timeIdx].id === 'golden' ? 0.14 : 0.04);
   if (state === 'title' && walkData) {
-    const focusP = santaPos;
+    const isTrexTitle = selectedPlayer === 'trex';
+    const focusP = isTrexTitle ? rexPos : santaPos;
     titleAngle += dt * 0.20;
-    santa.update(dt, 24, 0.12, 0);
+    if (isTrexTitle) {
+      trex.root.visible = true;
+      santa.root.visible = false;
+      trex.update(dt, 0, false, true);
+      _titleFocus.set(focusP.x, focusP.y + 7.5, focusP.z);
+      _desiredCam.set(
+        _titleFocus.x + Math.cos(titleAngle) * 34,
+        _titleFocus.y + 14.0,
+        _titleFocus.z + Math.sin(titleAngle) * 34
+      );
+    } else {
+      santa.root.visible = true;
+      trex.root.visible = false;
+      santa.update(dt, 24, 0.12, 0);
+      _titleFocus.set(focusP.x, focusP.y + 2.2, focusP.z);
+      _desiredCam.set(
+        _titleFocus.x + Math.cos(titleAngle) * 28,
+        _titleFocus.y + 9.5,
+        _titleFocus.z + Math.sin(titleAngle) * 28
+      );
+    }
+    if (physics) {
+      physics.resolveCameraPosition(_titleFocus, _desiredCam, _safeCam);
+      camera.position.copy(_safeCam);
+    } else {
+      camera.position.copy(_desiredCam);
+    }
+    camera.lookAt(_titleFocus);
+    camera.getWorldDirection(_camFwd);
     if (santaGame) santaGame.updateSnow(dt, focusP);
-    if (crowd) crowd.update(dt, focusP, false, true);
+    if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd);
     if (cityDetails) cityDetails.update(dt, focusP);
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
@@ -1794,14 +1989,12 @@ function animate() {
       scene.fog.color.copy(_baseFogColor).lerp(_cloudMistCol, _cloudImm * 0.75);
       if (cloudVeil) cloudVeil.style.opacity = '0';
     }
-    _titleFocus.set(focusP.x, focusP.y + 2.2, focusP.z);
-    camera.position.set(
-      _titleFocus.x + Math.cos(titleAngle) * 28,
-      _titleFocus.y + 9.5,
-      _titleFocus.z + Math.sin(titleAngle) * 28
-    );
-    camera.lookAt(_titleFocus);
     if (streaming) streaming.update(dt, focusP, _zeroVel, 28.0, camera.position.y, renderer);
+    localCityLight.position.set(
+      _titleFocus.x + Math.cos(titleAngle) * 14,
+      _titleFocus.y + 9.0,
+      _titleFocus.z + Math.sin(titleAngle) * 14
+    );
     updateShadowFollow(focusP.x, focusP.z);
     atmosphere.update(elapsed, camera.position);
     if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
@@ -1812,7 +2005,10 @@ function animate() {
     if (qaMode && qaCamPos && qaCamLook) {
       camera.position.set(qaCamPos[0], qaCamPos[1], qaCamPos[2]);
       camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
-      if (crowd) crowd.update(dt, focusP, false, true);
+      if (crowd) {
+        camera.getWorldDirection(_camFwd);
+        crowd.update(dt, focusP, false, true, _camFwd);
+      }
       if (cityDetails) cityDetails.update(dt, focusP);
       if (santaGame && WEATHER_PRESETS[weatherIdx].snow) santaGame.updateSnow(dt, focusP);
       if (streaming) streaming.update(dt, focusP, _zeroVel, 28, camera.position.y, renderer);

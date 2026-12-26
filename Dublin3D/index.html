@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&family=Outfit:wght@500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=21" />
+  <link rel="stylesheet" href="./style.css?v=23" />
   <script type="importmap">
   {
     "imports": {
@@ -64,11 +64,16 @@
   <div id="title-screen" class="vice-title-screen hidden" aria-label="Dublin 3D Main Menu">
     <div class="vice-title-scrim" aria-hidden="true"></div>
 
+    <!-- Restored Right-Side Hero Cutout (Swaps Santa ↔ Google T-Rex) -->
+    <div id="title-hero-wrap" class="vice-hero-wrap" aria-hidden="true">
+      <img id="title-hero-img" src="./assets/opening/fg_santa.webp" alt="" />
+    </div>
+
     <!-- Upper-left iconic split lockup (NO card, NO box!) -->
     <header class="vice-lockup">
       <h1 class="vice-word">DUBLIN</h1>
       <div class="vice-3d">3D</div>
-      <div class="vice-sub">Santa in Dublin &bull; Christmas Eve</div>
+      <div id="title-subtitle" class="vice-sub">Santa in Dublin &bull; Christmas Eve</div>
     </header>
 
     <!-- Lower-left naked bare-text console menu (ZERO boxes!) -->
@@ -81,10 +86,13 @@
         <i class="vice-tick" aria-hidden="true"></i>
         <span>Player: <em id="start-player-label" class="v-aqua">Santa's Sleigh</em> &#9666;&#9656;</span>
       </button>
-      <button type="button" id="btn-start-places" class="vice-item" data-keep="true">
-        <i class="vice-tick" aria-hidden="true"></i>
-        <span>Places: <em id="start-place-label" class="v-peach">Barrow St / Google HQ</em> &#9656;</span>
-      </button>
+      <div class="vice-places-row">
+        <button type="button" id="btn-start-places" class="vice-item" data-keep="true" title="Click to cycle location [← →]">
+          <i class="vice-tick" aria-hidden="true"></i>
+          <span>Places: <em id="start-place-label" class="v-peach">Barrow St / Google HQ</em> &#9666;&#9656;</span>
+        </button>
+        <button type="button" id="btn-places-list" class="vice-list-pill" title="Open Full Landmark List [L]">List &#9776;</button>
+      </div>
       <button type="button" id="btn-start-time" class="vice-item" data-keep="true">
         <i class="vice-tick" aria-hidden="true"></i>
         <span>Sky: <em id="start-time-label" class="v-aqua">Night</em> &#9666;&#9656;</span>
@@ -102,6 +110,7 @@
     <!-- Bottom-right bare console prompts -->
     <div class="vice-prompts">
       <button type="button" id="btn-title-enter" class="vp-btn"><span>[Enter]</span> Start</button>
+      <button type="button" id="btn-title-list" class="vp-btn" title="Open Full Landmark List [L]"><span>[L]</span> List</button>
       <button type="button" id="btn-title-scene" class="vp-btn" title="Use arrows to change option"><span>[← →]</span> Option</button>
       <button type="button" id="btn-title-synth" class="vp-btn"><span>[M]</span> Synth</button>
     </div>
@@ -206,6 +215,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=22"></script>
+  <script type="module" src="./js/main.js?v=23"></script>
 </body>
 </html>

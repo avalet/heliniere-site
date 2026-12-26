@@ -203,11 +203,12 @@ function createLiffeyBoat() {
 }
 
 export class DublinCrowdManager {
-  constructor(scene, walkData, physics = null, roadNet = null) {
+  constructor(scene, walkData, physics = null, roadNet = null, semanticMap = null) {
     this.scene = scene;
     this.walkData = walkData;
     this.physics = physics;
     this.roadNet = roadNet;
+    this.sem = semanticMap;
     this.groundY = walkData.ground_y || 4.68;
     this.waterY = walkData.water_y || 2.40;
     this.walkTimeUniform = { value: 0 };
@@ -215,11 +216,13 @@ export class DublinCrowdManager {
     this.npcs = [];
     this.buses = [];
     this.cars = [];
+    this.parkedCars = [];
     this.cyclists = [];
     this.carriages = [];
     this.luasTrams = [];
     this.seagulls = [];
     this.bayBoats = [];
+    this._nudgeOut = { x: 0, z: 0 };
 
     this.peoplePools = [];   // [{ meshes, animArr, animAttr, cap }]
     this.carPools = [];      // [{ meshes, cap }]
@@ -277,8 +280,8 @@ export class DublinCrowdManager {
       return npcPaths[idx % npcPaths.length];
     };
 
-    // 2,400 Bustling Dubliners (3.3x denser!): 52% CORE (1,248), 30% MID (720), 18% OUTER (432)!
-    const TOTAL_PEOPLE = 2400;
+    // 7,200 Bustling Dubliners (3× denser!) strictly on semantic-verified footpaths, plazas & parks!
+    const TOTAL_PEOPLE = 7200;
     const typeCounts = new Array(10).fill(0);
     for (let i = 0; i < TOTAL_PEOPLE; i++) {
       const frac = i / TOTAL_PEOPLE;
@@ -287,7 +290,8 @@ export class DublinCrowdManager {
       if (!pts) continue;
       let t = Math.random();
       samplePolyline(pts, t, s);
-      let offSide = (Math.random() - 0.5) * 3.4;
+      // Keep tight within sidewalk width (±0.55m) — NEVER spill into car/bus lanes!
+      let offSide = (Math.random() - 0.5) * 1.1;
       let sx = s.x + s.tz * offSide, sz = s.z - s.tx * offSide;
       if (this.physics && this.physics.isOnWaterNotBridge(sx, sz)) {
         offSide = 0; sx = s.x; sz = s.z;
@@ -315,8 +319,8 @@ export class DublinCrowdManager {
     }
     this._peopleTypeCounts = typeCounts;
 
-    // 2. 135 Dublin Double-Decker Buses (3.1x denser! 70% TFI Green / 30% Classic Yellow/Blue!)
-    const TOTAL_BUSES = 135;
+    // 2. 405 Dublin Double-Decker Buses (3× denser! 70% TFI Green / 30% Classic Yellow/Blue!)
+    const TOTAL_BUSES = 405;
     const busCounts = [0, 0];
     if (busPaths.length > 0) {
       for (let i = 0; i < TOTAL_BUSES; i++) {
@@ -339,8 +343,8 @@ export class DublinCrowdManager {
     }
     this._busTypeCounts = busCounts;
 
-    // 3. 560 Cars, Taxis, Vans, Garda & An Post (3.5x denser! 3.5x heavier on Google Maps Traffic Layer arterials!)
-    const TOTAL_CARS = 560;
+    // 3. 1,680 Moving Cars, Taxis, Vans, Garda & An Post (3× denser!) + ~300 Parked Cars in Class 6 lots!
+    const TOTAL_CARS = 1680;
     const carCounts = new Array(20).fill(0);
     const arterialCars = carObjs.filter((c) => c.tier === 'arterial' && c.pts && c.pts.length >= 2);
     const localCars = carObjs.filter((c) => c.tier !== 'arterial' && c.pts && c.pts.length >= 2);
@@ -353,9 +357,9 @@ export class DublinCrowdManager {
         if (!pts || pts.length < 2) continue;
         const typeIdx = weightedPick(CAR_WEIGHTS, Math.random());
         const slot = carCounts[typeIdx]++;
-        const t0 = ((i * 0.137) + Math.random() * 0.11) % 0.92 + 0.04;
+        const t0 = ((i * 0.097) + Math.random() * 0.13) % 0.92 + 0.04;
         const dir = co.oneway ? 1 : (i % 2 === 0 ? 1 : -1);
-        const laneOff = co.oneway ? ((i % 2 === 0 ? -1.4 : 1.4)) : (-2.0 * dir);
+        const laneOff = co.oneway ? (i % 2 === 0 ? -1.4 : 1.4) : (-2.0 * dir);
         samplePolyline(pts, t0, s);
         const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
         const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.08 : this.groundY, z: cz };
@@ -366,10 +370,17 @@ export class DublinCrowdManager {
         });
       }
     }
+    const rawParked = (this.roadNet && this.roadNet.parked_cars) ? this.roadNet.parked_cars : [];
+    for (let i = 0; i < rawParked.length; i++) {
+      const [px, pz, pyaw] = rawParked[i];
+      const typeIdx = weightedPick(CAR_WEIGHTS, Math.random());
+      carCounts[typeIdx]++;
+      this.parkedCars.push({ x: px, y: (this.physics ? this.physics.getSurfaceY(px, pz, false) : this.groundY) + 0.08, z: pz, yaw: pyaw, typeIdx });
+    }
     this._carTypeCounts = carCounts;
 
-    // 4. 240 Frequent Dublin Cyclists strictly along Google Maps Cycling Layer green corridors!
-    const TOTAL_CYCLISTS = 240;
+    // 4. 480 Frequent Dublin Cyclists (2× denser!) strictly along bike-only & greenway corridors!
+    const TOTAL_CYCLISTS = 480;
     const cycCounts = [0, 0, 0];
     if (cyclePaths.length > 0) {
       for (let i = 0; i < TOTAL_CYCLISTS; i++) {
@@ -645,7 +656,7 @@ export class DublinCrowdManager {
     }
   }
 
-  update(dt, actorPos, roarActive, isSantaMode = false) {
+  update(dt, actorPos, roarActive, isSantaMode = false, camFwd = null) {
     this.frameCount = (this.frameCount + 1) | 0;
     this.walkTimeUniform.value += dt;
     const fMod10 = this.frameCount % 10;
@@ -653,8 +664,12 @@ export class DublinCrowdManager {
     let reactedCount = 0;
     const s = this._sampleOut;
     const bnd = this.walkData.bounds;
+    const cfx = camFwd ? camFwd.x : 0;
+    const cfz = camFwd ? camFwd.z : 0;
+    const hasCone = !!camFwd;
+    const sem = this.sem && this.sem.ready ? this.sem : null;
 
-    // 1. 2,400 Photorealistic MPFB2 Dubliners — tightly packed active instances + distance-tiered cadence!
+    // 1. 7,200 Photorealistic MPFB2 Dubliners — strictly on PEDESTRIAN/PARK semantic zones + cone-culled!
     const peopleCounts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     const fBit = this.frameCount & 1;
     const fastGY = (x, z) => (this.physics ? (this.physics.getFastGroundY ? this.physics.getFastGroundY(x, z) : this.physics.getSurfaceY(x, z, false)) : this.groundY);
@@ -663,20 +678,23 @@ export class DublinCrowdManager {
       const pool = this.peoplePools[n.typeIdx];
       const dx = n.pos.x - actorPos.x, dz = n.pos.z - actorPos.z;
       const dSq = dx * dx + dz * dz;
-      if (dSq > 265.0 * 265.0) {
+      const behind = hasCone && dSq > 3600.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq);
+      if (dSq > 225.0 * 225.0 || behind) {
         n.wasVisible = false;
         if ((i % 10) === fMod10) {
           n.t += (n.baseSpeed / n.pathLen) * n.dir * (dt * 10.0);
           if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
           samplePolyline(n.pathPts, n.t, s);
-          n.pos.x = s.x + s.tz * n.sideOff; n.pos.z = s.z - s.tx * n.sideOff;
+          const tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
+          if (!sem || sem.isPedestrianAllowed(tx, tz)) { n.pos.x = tx; n.pos.z = tz; }
+          else { n.pos.x = s.x; n.pos.z = s.z; }
         }
         continue;
       }
 
       let wAmp = n._lastAmp || 1.0;
-      const needTick = dSq <= 160.0 * 160.0 || (i & 1) === fBit;
-      const stepDt = dSq <= 160.0 * 160.0 ? dt : dt * 2.0;
+      const needTick = dSq <= 150.0 * 150.0 || (i & 1) === fBit;
+      const stepDt = dSq <= 150.0 * 150.0 ? dt : dt * 2.0;
       if (needTick) {
         const d = Math.sqrt(dSq);
         wAmp = 1.0;
@@ -690,10 +708,17 @@ export class DublinCrowdManager {
             if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
             samplePolyline(n.pathPts, n.t, s);
             let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
+            if (sem && !sem.isPedestrianAllowed(tx, tz)) {
+              sem.nudgeToPedestrian(tx, tz, s.tx, s.tz, this._nudgeOut);
+              tx = this._nudgeOut.x; tz = this._nudgeOut.z;
+            }
             if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
-            const k = Math.min(1, stepDt * 2.2);
+            const k = Math.min(1, stepDt * 2.4);
             const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
-            if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
+            const okWater = !this.physics || !this.physics.isOnWaterNotBridge(nx, nz);
+            const okSem = !sem || sem.isPedestrianAllowed(nx, nz);
+            if (okWater && okSem) { n.pos.x = nx; n.pos.z = nz; }
+            else if (okWater) { n.pos.x = s.x; n.pos.z = s.z; }
             n.pos.y = fastGY(n.pos.x, n.pos.z);
             n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
           }
@@ -707,7 +732,7 @@ export class DublinCrowdManager {
             const spd = 6.2;
             const cx = Math.max(bnd.x_min + 6, Math.min(bnd.x_max - 6, n.pos.x + n.fleeX * spd * stepDt));
             const cz = Math.max(bnd.z_min + 6, Math.min(bnd.z_max - 6, n.pos.z + n.fleeZ * spd * stepDt));
-            const blocked = this.physics && (this.physics.isOnWaterNotBridge(cx, cz) || this.physics.isPointInsideBuilding(cx, this.groundY + 1.0, cz, 0.45));
+            const blocked = (this.physics && (this.physics.isOnWaterNotBridge(cx, cz) || this.physics.isPointInsideBuilding(cx, this.groundY + 1.0, cz, 0.45))) || (sem && !sem.isPedestrianAllowed(cx, cz));
             if (!blocked) { n.pos.x = cx; n.pos.z = cz; } else { n.fleeX = -n.fleeZ; n.fleeZ = n.fleeX; }
             n.pos.y = fastGY(n.pos.x, n.pos.z);
             n.yaw = Math.atan2(-n.fleeX, -n.fleeZ); n.phase += stepDt * 15.0;
@@ -716,17 +741,24 @@ export class DublinCrowdManager {
             if (n.t > 1) { n.t = 1; n.dir = -1; } else if (n.t < 0) { n.t = 0; n.dir = 1; }
             samplePolyline(n.pathPts, n.t, s);
             let tx = s.x + s.tz * n.sideOff, tz = s.z - s.tx * n.sideOff;
+            if (sem && !sem.isPedestrianAllowed(tx, tz)) {
+              sem.nudgeToPedestrian(tx, tz, s.tx, s.tz, this._nudgeOut);
+              tx = this._nudgeOut.x; tz = this._nudgeOut.z;
+            }
             if (this.physics && this.physics.isOnWaterNotBridge(tx, tz)) { tx = s.x; tz = s.z; }
-            const k = Math.min(1, stepDt * 2.2);
+            const k = Math.min(1, stepDt * 2.4);
             const nx = n.pos.x + (tx - n.pos.x) * k, nz = n.pos.z + (tz - n.pos.z) * k;
-            if (!this.physics || !this.physics.isOnWaterNotBridge(nx, nz)) { n.pos.x = nx; n.pos.z = nz; }
+            const okWater = !this.physics || !this.physics.isOnWaterNotBridge(nx, nz);
+            const okSem = !sem || sem.isPedestrianAllowed(nx, nz);
+            if (okWater && okSem) { n.pos.x = nx; n.pos.z = nz; }
+            else if (okWater) { n.pos.x = s.x; n.pos.z = s.z; }
             n.pos.y = fastGY(n.pos.x, n.pos.z);
             n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
           }
         }
         n._lastAmp = wAmp;
       }
-      if (pool) {
+      if (pool && peopleCounts[n.typeIdx] < pool.cap) {
         const slot = peopleCounts[n.typeIdx]++;
         _TMP_POS.set(n.pos.x, n.pos.y, n.pos.z);
         _TMP_EULER.set(0, n.yaw, 0, 'YXZ');
@@ -749,14 +781,17 @@ export class DublinCrowdManager {
       }
     }
 
-    // 2. Helper for Tightly Packed Instanced Vehicles (Buses, Cars & Cyclists)
-    const tickVehicles = (list, pools, maxDist, yOff, bobFn) => {
+    // 2. Helper for Tightly Packed Cone-Culled Instanced Vehicles (Buses, Cars + Parked Cars & Cyclists)
+    const tickVehicles = (list, pools, maxDist, yOff, bobFn, extras = null) => {
       const visCounts = new Array(pools.length).fill(0);
+      const maxD2 = maxDist * maxDist;
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
         const pool = pools[v.typeIdx];
-        const dSq = (v.pos.x - actorPos.x) ** 2 + (v.pos.z - actorPos.z) ** 2;
-        if (dSq > maxDist * maxDist) {
+        const dx = v.pos.x - actorPos.x, dz = v.pos.z - actorPos.z;
+        const dSq = dx * dx + dz * dz;
+        const behind = hasCone && dSq > 4200.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq);
+        if (dSq > maxD2 || behind) {
           v.wasVisible = false;
           if ((i % 6) === fMod6) {
             v.t += (v.speed / v.len) * v.dir * (dt * 6.0);
@@ -784,7 +819,7 @@ export class DublinCrowdManager {
           v._lastYaw = Math.atan2(-s.tx * v.dir, -s.tz * v.dir);
           if (bobFn) { v.bobPhase += stepDt * 9.0; v._lastRoll = Math.sin(v.bobPhase) * 0.045; }
         }
-        if (pool) {
+        if (pool && visCounts[v.typeIdx] < pool.cap) {
           const slot = visCounts[v.typeIdx]++;
           _TMP_POS.set(v.pos.x, v.pos.y, v.pos.z);
           _TMP_EULER.set(0, v._lastYaw || 0, v._lastRoll || 0, 'YXZ');
@@ -792,6 +827,22 @@ export class DublinCrowdManager {
           _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
           for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M1);
           v.wasVisible = true;
+        }
+      }
+      if (extras) {
+        for (let i = 0; i < extras.length; i++) {
+          const e = extras[i];
+          const pool = pools[e.typeIdx];
+          if (!pool || visCounts[e.typeIdx] >= pool.cap) continue;
+          const dx = e.x - actorPos.x, dz = e.z - actorPos.z;
+          const dSq = dx * dx + dz * dz;
+          if (dSq > maxD2) continue;
+          const slot = visCounts[e.typeIdx]++;
+          _TMP_POS.set(e.x, e.y, e.z);
+          _TMP_EULER.set(0, e.yaw, 0, 'YXZ');
+          _TMP_QUAT.setFromEuler(_TMP_EULER);
+          _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
+          for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M1);
         }
       }
       for (let ti = 0; ti < pools.length; ti++) {
@@ -805,9 +856,9 @@ export class DublinCrowdManager {
         }
       }
     };
-    tickVehicles(this.buses, this.busPools, 590.0, 0.08, false);
-    tickVehicles(this.cars, this.carPools, 420.0, 0.08, false);
-    tickVehicles(this.cyclists, this.cyclistPools, 310.0, 0.06, true);
+    tickVehicles(this.buses, this.busPools, 520.0, 0.08, false);
+    tickVehicles(this.cars, this.carPools, 380.0, 0.08, false, this.parkedCars);
+    tickVehicles(this.cyclists, this.cyclistPools, 285.0, 0.06, true);
 
     // 3. 3 Rare EXACT henrystreetdash Horse & Carriages!
     for (let i = 0; i < this.carriages.length; i++) {

@@ -90,11 +90,22 @@ export class SantaDeliveryGame {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const sc = document.createElement('canvas');
+    sc.width = 64; sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createRadialGradient(32, 32, 2, 32, 32, 28);
+    sg.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+    sg.addColorStop(0.45, 'rgba(238, 245, 255, 0.55)');
+    sg.addColorStop(1.0, 'rgba(235, 244, 255, 0.0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
     const mat = new THREE.PointsMaterial({
       color: 0xffffff,
-      size: 0.95,
+      map: new THREE.CanvasTexture(sc),
+      size: 1.45,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.88,
+      alphaTest: 0.02,
       depthWrite: false,
     });
     this.snow = new THREE.Points(geo, mat);

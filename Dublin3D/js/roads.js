@@ -87,8 +87,8 @@ export class DublinRoadDetails {
       loader.load(url, (g) => res(g), undefined, (err) => { console.warn('SSOT GLB warn:', url, err); res(null); });
     });
     return Promise.all([
-      loadGLB('./assets/models/dublin_roads_ssot.glb?v=21'),
-      loadGLB('./assets/models/dublin_void_fill.glb?v=21'),
+      loadGLB('./assets/models/dublin_roads_ssot.glb?v=23'),
+      loadGLB('./assets/models/dublin_void_fill.glb?v=23'),
     ]).then(([roadsG, voidsG]) => {
 
     const prepMesh = (root, castShadow) => {
@@ -107,15 +107,15 @@ export class DublinRoadDetails {
             }
           }
           const mn = (m.name || '').toLowerCase();
-          if (mn.includes('yellow') || mn.includes('white') || mn.includes('buslane') || mn.includes('cycle')) {
+          if (mn.includes('yellow') || mn.includes('white') || mn.includes('buslane') || mn.includes('cycle') || mn.includes('r08') || mn.includes('r15')) {
             m.polygonOffset = true;
             m.polygonOffsetFactor = -2;
             m.polygonOffsetUnits = -2;
-          } else if (mn.includes('sidewalk') || mn.includes('cobble')) {
+          } else if (mn.includes('ssot_ped_') || mn.includes('sidewalk') || mn.includes('cobble')) {
             m.polygonOffset = true;
             m.polygonOffsetFactor = -1;
             m.polygonOffsetUnits = -1;
-          } else if (mn.includes('docklands')) {
+          } else if (mn.includes('docklands') && !mn.includes('road') && !mn.includes('ped')) {
             m.roughness = 0.20;
             m.metalness = 0.55;
           }
