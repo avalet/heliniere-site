@@ -115,8 +115,24 @@ export class DublinRoadDetails {
             m.depthWrite = false;
             m.envMapIntensity = 1.65;
             m.side = THREE.DoubleSide;
-          } else if (mn.includes('bridge_aludeck') || mn.includes('bridge_brushedalu')) {
+          } else if (mn.includes('bridge_aludeck')) {
+            m.metalness = 0.16;
+            m.roughness = 0.42;
+            m.color.setHex(0xeef2f6);
             m.envMapIntensity = 1.25;
+            m.side = THREE.FrontSide;
+          } else if (mn.includes('bridge_brushedalu')) {
+            m.metalness = 0.24;
+            m.roughness = 0.34;
+            m.color.setHex(0xe6ecf0);
+            m.envMapIntensity = 1.35;
+            m.side = THREE.FrontSide;
+          } else if (mn.includes('bridge_mural')) {
+            m.roughness = 0.84;
+            m.metalness = 0.0;
+            m.emissive.setHex(0x202020);
+            m.emissiveMap = m.map || null;
+            m.emissiveIntensity = 0.28;
             m.side = THREE.FrontSide;
           } else if (mn.includes('yellow') || mn.includes('white') || mn.includes('buslane') || mn.includes('cycle') || mn.includes('r08') || mn.includes('r15')) {
             m.polygonOffset = true;
