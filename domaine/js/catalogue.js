@@ -63,8 +63,8 @@
   async function init() {
     try {
       const [estRes, catRes] = await Promise.all([
-        fetch("./data/estates-200.json"),
-        fetch("./data/catalogue-data.json"),
+        fetch("./data/estates-200.json?v=2"),
+        fetch("./data/catalogue-data.json?v=2"),
       ]);
       state.estates = await estRes.json();
       state.catalogue = await catRes.json();

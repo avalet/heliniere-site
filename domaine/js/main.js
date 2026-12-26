@@ -2,12 +2,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "./controls.js";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js";
+import { createAssetObject } from "./assetFactory.js?v=2";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
   SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS,
-} from "./environment.js";
+} from "./environment.js?v=2";
 import { ESTATE_PRESETS } from "./presets.js";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js";
