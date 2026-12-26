@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <script type="importmap">
   {
     "imports": {
@@ -224,12 +224,12 @@
     <!-- Floating Selected-Object Action Bar -->
     <div id="select-action-bar" class="action-bar hidden" role="toolbar" aria-label="Actions sur l'objet">
       <div class="ab-title" id="sab-name">Élément</div>
-      <div class="ab-buttons">
-        <button type="button" id="sab-rotate" class="ab-btn" title="Pivoter">↻ Pivoter</button>
-        <button type="button" id="sab-move" class="ab-btn" title="Déplacer">↔ Déplacer</button>
-        <button type="button" id="sab-clone" class="ab-btn" title="Dupliquer">⧉ Cloner</button>
-        <button type="button" id="sab-delete" class="ab-btn ab-danger" title="Supprimer">🗑</button>
-        <button type="button" id="sab-close" class="ab-btn" title="Fermer">✕</button>
+      <div class="ab-buttons ab-stacked">
+        <button type="button" id="sab-rotate" class="ab-btn" title="Pivoter"><span class="ab-ico">↻</span><span class="ab-lbl">Pivoter</span></button>
+        <button type="button" id="sab-move" class="ab-btn" title="Déplacer"><span class="ab-ico">↔</span><span class="ab-lbl">Déplacer</span></button>
+        <button type="button" id="sab-clone" class="ab-btn" title="Dupliquer"><span class="ab-ico">⧉</span><span class="ab-lbl">Cloner</span></button>
+        <button type="button" id="sab-delete" class="ab-btn ab-danger" title="Supprimer"><span class="ab-ico">🗑</span><span class="ab-lbl">Effacer</span></button>
+        <button type="button" id="sab-close" class="ab-btn" title="Fermer"><span class="ab-ico">✕</span><span class="ab-lbl">Fermer</span></button>
       </div>
     </div>
 
