@@ -3476,6 +3476,36 @@ function cloneThreeYupBros(scale = 1.0, key = 'three_yup_bros') {
   return { root: g, mixer, isSkinned: (gltf.animations || []).length > 0 };
 }
 
+function cloneDeliveryBike(scale = 1.12) {
+  const g = new THREE.Group();
+  const src = assets.deliveryBikeMesh;
+  if (!src) {
+    g.add(makeLiteHuman('delivery_ebike', 1.0));
+    attachContactShadow(g, 0.42, 0.85, 0.42);
+    return g;
+  }
+  const m = src.clone(true);
+  m.position.set(0, 0, 0);
+  m.rotation.set(0, Math.PI, 0); // Native GLB faces -Z; rotate to face +Z toward player
+  m.scale.setScalar(scale);
+  m.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if (o.material) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          if (mat.envMapIntensity !== undefined) mat.envMapIntensity = 0.45;
+          if (typeof mat.roughness === 'number') mat.roughness = Math.max(0.55, mat.roughness);
+        }
+      }
+    }
+  });
+  g.add(m);
+  attachContactShadow(g, 0.46 * scale, 1.02 * scale, 0.48);
+  return g;
+}
+
 function buildObstacleGroup(typeId) {
   const mixers = [];
   let g;
@@ -3536,6 +3566,9 @@ function buildObstacleGroup(typeId) {
         if (m.mixer) mixers.push(m.mixer);
       }
     }
+  } else if (typeId === 'delivery_ebike') {
+    g = cloneDeliveryBike(1.12);
+    isSkinned = false;
   } else if (HUMAN_OBSTACLE_CLIPS[typeId]) {
     const clip = HUMAN_OBSTACLE_CLIPS[typeId];
     const h = cloneHuman(typeId, clip, 1.0, typeId === 'delivery_ebike' ? 1.3 : 1.0);
@@ -4238,6 +4271,9 @@ function update(dt) {
       ob.group.rotation.z = Math.sin(time * 3 + ob.phase) * 0.14;
     } else if (ob.type.id === 'seagull_eating') {
       ob.group.rotation.x = Math.max(0, Math.sin(time * 8 + ob.phase)) * 0.16;
+    } else if (ob.type.id === 'delivery_ebike') {
+      ob.group.position.y = Math.abs(Math.sin(time * 18 + ob.phase)) * 0.018;
+      ob.group.rotation.z = Math.sin(time * 9 + ob.phase) * 0.048;
     } else if (ob.type.id === 'street_sweeper') {
       ob.group.position.y = Math.abs(Math.sin(time * 24 + ob.phase)) * 0.015;
     } else if (ob.type.id === 'horse_carriage') {
@@ -4893,7 +4929,6 @@ const INITIAL_HUMAN_KEYS = [
 const LAZY_HUMAN_KEYS = [
   'busker_musician',
   'gaa_pub_fan',
-  'delivery_ebike',
   'nightout_crew',
   'santa_claus',
   'three_yup_bros_xmas'
@@ -4918,6 +4953,19 @@ async function preloadRemainingHumans() {
   if (sweeperGltf) assets.streetSweeper = sweeperGltf;
   const carriageGltf = await loadGLTF('assets/cast/horse_carriage.glb?v=jarvey1');
   if (carriageGltf) assets.horseCarriage = carriageGltf;
+  const cyclistsGltf = await loadGLTF('assets/cast/dublin_cyclists_3types.glb?v=cyc1');
+  if (cyclistsGltf && cyclistsGltf.scene) {
+    let bikeNode = null;
+    cyclistsGltf.scene.traverse((o) => {
+      if (!bikeNode && o.name === 'cy01_delivery_ebike') bikeNode = o;
+    });
+    if (!bikeNode) {
+      cyclistsGltf.scene.traverse((o) => {
+        if (!bikeNode && o.isMesh) bikeNode = o;
+      });
+    }
+    if (bikeNode) assets.deliveryBikeMesh = bikeNode;
+  }
 }
 
 async function boot() {
