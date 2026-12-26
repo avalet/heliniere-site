@@ -83,7 +83,6 @@ const ctrlMobileBtn = document.getElementById('ctrlMobileBtn');
 const ctrlPcBtn = document.getElementById('ctrlPcBtn');
 const gfxLiteBtn = document.getElementById('gfxLiteBtn');
 const gfxNormalBtn = document.getElementById('gfxNormalBtn');
-const styleNormalBtn = document.getElementById('styleNormalBtn');
 const styleCalibratedBtn = document.getElementById('styleCalibratedBtn');
 const styleRetro95Btn = document.getElementById('styleRetro95Btn');
 const styleComicBtn = document.getElementById('styleComicBtn');
@@ -134,22 +133,20 @@ function applyControlMode(mode) {
 }
 
 // ---------------------------------------------------------------------------
-// Visual Style Unification Toggle (Original / Unified / Retro '95 / Comic Ink)
+// Visual Style Unification Toggle (Retro '95 Default / Unified / Comic Ink)
 // + Custom Cast Only toggle (retire generic filler pedestrians)
 // ---------------------------------------------------------------------------
-const VISUAL_STYLES = ['normal', 'calibrated', 'retro95', 'comic'];
+const VISUAL_STYLES = ['retro95', 'calibrated', 'comic'];
 const VISUAL_STYLE_INFO = {
-  normal: 'Original — untouched 3D models, textures & 60fps animation.',
+  retro95: "Retro '95 (Default) — crisp playable PS1/Dreamcast aesthetic, retro skins & subtle scanlines.",
   calibrated: 'Unified — de-lit model textures, PBR balance, ground AO & street rim lighting.',
-  retro95: "Retro '95 — PS1 vertex jitter, flat-shaded low-poly facets, 96px dithered skins & chunky proportions.",
-  comic: 'Comic Ink — 3D black ink outline shells, inked cel textures, cross-hatch shading & 14fps comic animation.'
+  comic: 'Comic Ink — 3D black ink outline shells, inked cel textures, cross-hatch shading & 14fps animation.'
 };
 const rawStyleParam = params.get('style');
+const savedStyle = localStorage.getItem('hsd_visual_style');
 let visualStyle = VISUAL_STYLES.includes(rawStyleParam)
   ? rawStyleParam
-  : (VISUAL_STYLES.includes(localStorage.getItem('hsd_visual_style'))
-    ? localStorage.getItem('hsd_visual_style')
-    : 'normal');
+  : (VISUAL_STYLES.includes(savedStyle) ? savedStyle : 'retro95');
 let customCastOnly = params.get('cast') === 'custom' || localStorage.getItem('hsd_custom_cast') === '1';
 const GENERIC_FILLER_TYPES = new Set(['pedestrian_elder', 'pedestrian_diverse', 'dublin_shopper']);
 
@@ -235,7 +232,7 @@ function getStyleTexture(origTex, style, role) {
   if (iw <= 0 || ih <= 0) return origTex;
 
   const maxDim = style === 'retro95'
-    ? (role === 'actor' ? 96 : 128)
+    ? (role === 'actor' ? 160 : 224)
     : style === 'comic'
       ? (ULTRA_LITE || LOW ? 144 : 240)
       : (ULTRA_LITE || LOW ? 160 : 320);
@@ -258,10 +255,10 @@ function getStyleTexture(origTex, style, role) {
       for (let y = 0; y < h; y++) {
         for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4;
-          const bias = (BAYER4[(y & 3) * 4 + (x & 3)] / 15 - 0.5) * 10;
+          const bias = (BAYER4[(y & 3) * 4 + (x & 3)] / 15 - 0.5) * 5;
           for (let ch = 0; ch < 3; ch++) {
             const v = d[i + ch] + bias;
-            d[i + ch] = Math.max(0, Math.min(255, Math.round(v / 8) * 8));
+            d[i + ch] = Math.max(0, Math.min(255, Math.round(v / 5) * 5));
           }
         }
       }
@@ -445,22 +442,25 @@ function getOrCreateRetroMat(m, orig, role) {
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: m.emissiveMap || null,
     emissiveIntensity: m.userData._isNightout ? 0 : Math.min(orig.emissiveIntensity || 0, 0.5),
-    flatShading: isActor
+    flatShading: false
   });
-  rMat.customProgramCacheKey = () => (isActor ? 'hsd_retro95_actor_v2' : 'hsd_retro95_env_v2');
+  rMat.customProgramCacheKey = () => (isActor ? 'hsd_retro95_actor_v3' : 'hsd_retro95_env_v3');
   rMat.onBeforeCompile = (shader) => {
     if (isActor) {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         if (gl_Position.w > 0.25) {
-          vec2 _ps1Grid = vec2(220.0, 160.0);
+          vec2 _ps1Grid = vec2(320.0, 240.0);
           vec2 _ndc = gl_Position.xy / gl_Position.w;
           gl_Position.xy = (floor(_ndc * _ps1Grid + 0.5) / _ps1Grid) * gl_Position.w;
         }`
       );
     }
-    const quantSnippet = 'outgoingLight = floor(outgoingLight * 28.0 + 0.5) / 28.0;';
+    const quantSnippet = `
+      outgoingLight = outgoingLight * 1.18 + vec3(0.035);
+      outgoingLight = floor(outgoingLight * 42.0 + 0.5) / 42.0;
+    `;
     if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${quantSnippet}\n#include <opaque_fragment>`);
     } else if (shader.fragmentShader.includes('#include <output_fragment>')) {
@@ -664,14 +664,14 @@ function applyVisualStyleToObject(root, forcedRole = null) {
 }
 
 function applyVisualStyle(styleId) {
-  visualStyle = VISUAL_STYLES.includes(styleId) ? styleId : 'normal';
+  visualStyle = VISUAL_STYLES.includes(styleId) ? styleId : 'retro95';
   try { localStorage.setItem('hsd_visual_style', visualStyle); } catch {}
+  document.body.classList.remove('style-normal');
   for (const s of VISUAL_STYLES) {
     document.body.classList.toggle(`style-${s}`, visualStyle === s);
   }
   resize();
   applyStreetTheme(activeThemeId);
-  if (visualStyle === 'normal') applyVisualStyleToObject(scene);
   syncMenuUI();
 }
 
@@ -806,7 +806,7 @@ function resize() {
   const w = Math.max(300, Math.floor(rect.width));
   const h = Math.max(180, Math.floor(rect.height));
   if (visualStyle === 'retro95') {
-    renderer.setPixelRatio(Math.max(0.50, Math.min(window.devicePixelRatio || 1, 1.0) * 0.62));
+    renderer.setPixelRatio(Math.max(0.68, Math.min(window.devicePixelRatio || 1, 1.0) * 0.78));
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA_LITE ? 0.85 : 1.0));
   }
@@ -1205,7 +1205,7 @@ function applyStreetTheme(themeId) {
   skyLight.intensity = th.keyInt;
   rimLight.color.setHex(th.rimColor);
   rimLight.intensity = th.rimInt;
-  const styleExpMult = visualStyle === 'retro95' ? 1.05 : (visualStyle === 'comic' ? 1.04 : 1.0);
+  const styleExpMult = visualStyle === 'retro95' ? 1.12 : (visualStyle === 'comic' ? 1.04 : 1.0);
   renderer.toneMappingExposure = th.exposure * styleExpMult;
   lampLights.forEach((l) => {
     l.color.setHex(th.lampColor);
@@ -4584,10 +4584,47 @@ if (nextLevelBtn) {
     resetGame();
   });
 }
+// Secret Easter egg: tap "Infinite" 10 times to unlock all 20 levels!
+let infinityTapCount = 0;
+let infinityTapResetTimer = null;
+function registerInfinityTap() {
+  infinityTapCount++;
+  clearTimeout(infinityTapResetTimer);
+  infinityTapResetTimer = setTimeout(() => { infinityTapCount = 0; }, 5000);
+  if (infinityTapCount >= 10) {
+    infinityTapCount = 0;
+    clearTimeout(infinityTapResetTimer);
+    unlockedLevel = LEVELS.length;
+    try { localStorage.setItem('hsd_unlocked_level', String(unlockedLevel)); } catch {}
+    triggerHaptic('celebrate');
+    if (Audio && typeof Audio.sfxLevelClear === 'function') Audio.sfxLevelClear();
+    else if (Audio && typeof Audio.sfxSuper === 'function') Audio.sfxSuper();
+    renderLevelGrid();
+    syncMenuUI();
+    if (levelPreviewText) levelPreviewText.textContent = `🔓 ALL ${LEVELS.length} LEVELS UNLOCKED!`;
+    if (menuShareStatus) {
+      menuShareStatus.textContent = `🔓 Secret unlocked: all ${LEVELS.length} levels open!`;
+      menuShareStatus.classList.remove('error');
+      menuShareStatus.classList.add('visible');
+    }
+    if (menuModePill && gameMode === 'endless') {
+      menuModePill.textContent = `🔓 All ${LEVELS.length} Levels Unlocked!`;
+      setTimeout(() => updateHUD(), 2600);
+    }
+  }
+}
+
 if (modeEndlessBtn) {
   modeEndlessBtn.addEventListener('click', () => {
     pressFeedback(modeEndlessBtn, 'tap', true);
     setGameMode('endless');
+    registerInfinityTap();
+  });
+}
+if (menuModePill) {
+  menuModePill.addEventListener('click', () => {
+    pressFeedback(menuModePill, 'tap', true);
+    registerInfinityTap();
   });
 }
 if (modeLevelsBtn) {
@@ -4618,11 +4655,10 @@ function syncMenuUI() {
   if (ctrlPcBtn) ctrlPcBtn.classList.toggle('active', controlMode === 'pc');
   if (gfxLiteBtn) gfxLiteBtn.classList.toggle('active', ULTRA_LITE);
   if (gfxNormalBtn) gfxNormalBtn.classList.toggle('active', !ULTRA_LITE);
-  if (styleNormalBtn) styleNormalBtn.classList.toggle('active', visualStyle === 'normal');
   if (styleCalibratedBtn) styleCalibratedBtn.classList.toggle('active', visualStyle === 'calibrated');
   if (styleRetro95Btn) styleRetro95Btn.classList.toggle('active', visualStyle === 'retro95');
   if (styleComicBtn) styleComicBtn.classList.toggle('active', visualStyle === 'comic');
-  if (styleDescText) styleDescText.textContent = VISUAL_STYLE_INFO[visualStyle] || VISUAL_STYLE_INFO.normal;
+  if (styleDescText) styleDescText.textContent = VISUAL_STYLE_INFO[visualStyle] || VISUAL_STYLE_INFO.retro95;
   if (customCastToggle) customCastToggle.checked = customCastOnly;
   if (modeEndlessBtn) modeEndlessBtn.classList.toggle('active', gameMode === 'endless');
   if (modeLevelsBtn) modeLevelsBtn.classList.toggle('active', gameMode === 'levels');
@@ -4731,9 +4767,8 @@ if (gfxNormalBtn) {
   });
 }
 [
-  [styleNormalBtn, 'normal'],
-  [styleCalibratedBtn, 'calibrated'],
   [styleRetro95Btn, 'retro95'],
+  [styleCalibratedBtn, 'calibrated'],
   [styleComicBtn, 'comic']
 ].forEach(([btn, sid]) => {
   if (!btn) return;
@@ -4767,6 +4802,7 @@ const OPENING_CAPTIONS = [
   'Seagulls eyeing your spice bag…'
 ];
 let openingSlideIdx = 0;
+let openingFirstTimeout = null;
 let openingSlideTimer = null;
 let lastLoadPct = 0;
 
@@ -4788,14 +4824,22 @@ function setOpeningSlide(idx) {
 }
 
 function startOpeningSlideshow() {
-  if (openingSlideTimer || openingSlides.length < 2) return;
+  if (openingFirstTimeout || openingSlideTimer || openingSlides.length < 2) return;
   setOpeningSlide(openingSlideIdx);
-  openingSlideTimer = setInterval(() => {
+  openingFirstTimeout = setTimeout(() => {
+    openingFirstTimeout = null;
     if (state === 'menu') setOpeningSlide(openingSlideIdx + 1);
-  }, 4400);
+    openingSlideTimer = setInterval(() => {
+      if (state === 'menu') setOpeningSlide(openingSlideIdx + 1);
+    }, 2800);
+  }, 2000);
 }
 
 function stopOpeningSlideshow() {
+  if (openingFirstTimeout) {
+    clearTimeout(openingFirstTimeout);
+    openingFirstTimeout = null;
+  }
   if (openingSlideTimer) {
     clearInterval(openingSlideTimer);
     openingSlideTimer = null;
