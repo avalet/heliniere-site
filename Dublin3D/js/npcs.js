@@ -176,10 +176,11 @@ function createLiffeyBoat() {
 }
 
 export class DublinCrowdManager {
-  constructor(scene, walkData, physics = null) {
+  constructor(scene, walkData, physics = null, roadNet = null) {
     this.scene = scene;
     this.walkData = walkData;
     this.physics = physics;
+    this.roadNet = roadNet;
     this.groundY = walkData.ground_y || 4.68;
     this.waterY = walkData.water_y || 2.40;
     this.walkTimeUniform = { value: 0 };
@@ -222,9 +223,18 @@ export class DublinCrowdManager {
   }
 
   _initLogicalPopulation() {
-    const npcPaths = this.walkData.npc_paths || [];
-    const busPaths = this.walkData.bus_paths || [];
-    const carPaths = this.walkData.car_paths || busPaths;
+    const npcPaths = (this.roadNet && this.roadNet.npc_paths && this.roadNet.npc_paths.length)
+      ? this.roadNet.npc_paths
+      : (this.walkData.npc_paths || []);
+    const busPaths = (this.roadNet && this.roadNet.bus_paths && this.roadNet.bus_paths.length)
+      ? this.roadNet.bus_paths
+      : (this.walkData.bus_paths || []);
+    const carObjs = (this.roadNet && this.roadNet.car_paths && this.roadNet.car_paths.length)
+      ? this.roadNet.car_paths
+      : (this.walkData.car_paths || busPaths).map((pts) => ({ pts, oneway: false, tier: 'arterial' }));
+    const cyclePaths = (this.roadNet && this.roadNet.cycle_paths && this.roadNet.cycle_paths.length)
+      ? this.roadNet.cycle_paths
+      : carObjs.map((c) => c.pts);
     const s = this._sampleOut;
 
     // 1. Classify walkable paths by Dublin density district!
@@ -240,17 +250,17 @@ export class DublinCrowdManager {
       return npcPaths[idx % npcPaths.length];
     };
 
-    // 720 Dubliners: 46% CORE (331), 34% MID (245), 20% OUTER (144) — matches real Dublin footfall!
-    const TOTAL_PEOPLE = 720;
+    // 2,400 Bustling Dubliners (3.3x denser!): 52% CORE (1,248), 30% MID (720), 18% OUTER (432)!
+    const TOTAL_PEOPLE = 2400;
     const typeCounts = new Array(10).fill(0);
     for (let i = 0; i < TOTAL_PEOPLE; i++) {
       const frac = i / TOTAL_PEOPLE;
-      const zone = frac < 0.46 ? 'CORE' : (frac < 0.80 ? 'MID' : 'OUTER');
+      const zone = frac < 0.52 ? 'CORE' : (frac < 0.82 ? 'MID' : 'OUTER');
       const pts = pickZonePath(zone, i);
       if (!pts) continue;
       let t = Math.random();
       samplePolyline(pts, t, s);
-      let offSide = (Math.random() - 0.5) * 3.0;
+      let offSide = (Math.random() - 0.5) * 3.4;
       let sx = s.x + s.tz * offSide, sz = s.z - s.tx * offSide;
       if (this.physics && this.physics.isOnWaterNotBridge(sx, sz)) {
         offSide = 0; sx = s.x; sz = s.z;
@@ -258,12 +268,12 @@ export class DublinCrowdManager {
           t = (t + 0.12) % 1.0; samplePolyline(pts, t, s); sx = s.x; sz = s.z;
         }
       }
-      // District-matched archetype weights (GAA near Croke Park, Joggers near Clontarf/Canals, Hi-Vis near Docks/Port!)
+      // District-matched archetype weights
       let w = [1.0, 1.0, 1.0, 0.5, 1.2, 0.8, 0.8, 0.7, 0.6, 0.8];
       if (zone === 'CORE') w = [1.1, 1.1, 1.5, 0.7, 1.9, 0.7, 0.4, 0.7, 0.3, 1.8];
       else if (sz < -1950 && sx < -450) w = [0.6, 0.6, 0.8, 3.8, 0.7, 0.9, 0.9, 0.8, 0.5, 0.9]; // Croke Park GAA!
-      else if (sx > 1100 || sz < -1950) w = [0.7, 0.6, 0.8, 0.5, 0.6, 1.2, 3.6, 1.2, 1.4, 0.5]; // Clontarf joggers & coast!
-      else if (sx > -300 && sx < 950 && sz < -250) w = [1.4, 1.3, 0.9, 0.4, 0.7, 0.5, 0.9, 0.4, 3.2, 0.6]; // Docklands & Port hi-vis!
+      else if (sx > 1100 || sz < -1950) w = [0.7, 0.6, 0.8, 0.5, 0.6, 1.2, 3.6, 1.2, 1.4, 0.5]; // Clontarf joggers!
+      else if (sx > -300 && sx < 950 && sz < -250) w = [1.4, 1.3, 0.9, 0.4, 0.7, 0.5, 0.9, 0.4, 3.2, 0.6]; // Docklands/Port!
       const typeIdx = weightedPick(w, Math.random());
       const slot = typeCounts[typeIdx]++;
       const sy = this.physics ? this.physics.getSurfaceY(sx, sz, false) : this.groundY;
@@ -278,8 +288,8 @@ export class DublinCrowdManager {
     }
     this._peopleTypeCounts = typeCounts;
 
-    // 2. 44 Dublin Double-Decker Buses (70% TFI Green / 30% Classic Yellow/Blue!)
-    const TOTAL_BUSES = 44;
+    // 2. 135 Dublin Double-Decker Buses (3.1x denser! 70% TFI Green / 30% Classic Yellow/Blue!)
+    const TOTAL_BUSES = 135;
     const busCounts = [0, 0];
     if (busPaths.length > 0) {
       for (let i = 0; i < TOTAL_BUSES; i++) {
@@ -287,68 +297,71 @@ export class DublinCrowdManager {
         if (!pts || pts.length < 2) continue;
         const typeIdx = (i % 10 < 7) ? 0 : 1;
         const slot = busCounts[typeIdx]++;
-        const t0 = ((i * 0.31) + Math.floor(i / busPaths.length) * 0.43) % 0.92 + 0.04;
+        const t0 = ((i * 0.23) + Math.floor(i / busPaths.length) * 0.31) % 0.92 + 0.04;
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneOff = -1.75 * dir;
+        const laneOff = -2.0 * dir;
         samplePolyline(pts, t0, s);
         const bx = s.x + s.tz * laneOff, bz = s.z - s.tx * laneOff;
-        const posObj = { x: bx, y: this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.04 : this.groundY, z: bz };
+        const posObj = { x: bx, y: this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.08 : this.groundY, z: bz };
         this.buses.push({
           idx: i, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
-          speed: 8.6 + (i % 6) * 1.1, isGreen: typeIdx === 0, wasVisible: false,
+          speed: 8.6 + (i % 6) * 1.1, isGreen: typeIdx === 0, wasVisible: false, oneway: false,
         });
       }
     }
     this._busTypeCounts = busCounts;
 
-    // 3. 160 Cars, Taxis, Vans, Garda & An Post (exact Irish market probabilities!)
-    const TOTAL_CARS = 160;
+    // 3. 560 Cars, Taxis, Vans, Garda & An Post (3.5x denser! 3.5x heavier on Google Maps Traffic Layer arterials!)
+    const TOTAL_CARS = 560;
     const carCounts = new Array(20).fill(0);
-    if (carPaths.length > 0) {
+    const arterialCars = carObjs.filter((c) => c.tier === 'arterial' && c.pts && c.pts.length >= 2);
+    const localCars = carObjs.filter((c) => c.tier !== 'arterial' && c.pts && c.pts.length >= 2);
+    if (carObjs.length > 0) {
       for (let i = 0; i < TOTAL_CARS; i++) {
-        const pts = carPaths[i % carPaths.length];
+        const useArt = arterialCars.length > 0 && (localCars.length === 0 || (i % 5 !== 0));
+        const pool = useArt ? arterialCars : (localCars.length > 0 ? localCars : carObjs);
+        const co = pool[i % pool.length];
+        const pts = co.pts;
         if (!pts || pts.length < 2) continue;
         const typeIdx = weightedPick(CAR_WEIGHTS, Math.random());
         const slot = carCounts[typeIdx]++;
-        const t0 = ((i * 0.173) + Math.random() * 0.09) % 0.92 + 0.04;
-        const dir = i % 2 === 0 ? 1 : -1;
-        const laneOff = -1.85 * dir;
+        const t0 = ((i * 0.137) + Math.random() * 0.11) % 0.92 + 0.04;
+        const dir = co.oneway ? 1 : (i % 2 === 0 ? 1 : -1);
+        const laneOff = co.oneway ? ((i % 2 === 0 ? -1.4 : 1.4)) : (-2.0 * dir);
         samplePolyline(pts, t0, s);
         const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
-        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.04 : this.groundY, z: cz };
+        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.08 : this.groundY, z: cz };
         this.cars.push({
           idx: i, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
-          speed: 10.2 + (i % 7) * 1.3, isTaxi: typeIdx >= 9 && typeIdx <= 11, wasVisible: false,
+          speed: 10.2 + (i % 7) * 1.3, isTaxi: typeIdx >= 9 && typeIdx <= 11, wasVisible: false, oneway: !!co.oneway,
         });
       }
     }
     this._carTypeCounts = carCounts;
 
-    // 4. 96 Frequent Dublin Cyclists: 42% hi-vis commuter (2), 35% dublinbikes (0), 23% delivery e-bike (1)!
-    const TOTAL_CYCLISTS = 96;
+    // 4. 240 Frequent Dublin Cyclists strictly along Google Maps Cycling Layer green corridors!
+    const TOTAL_CYCLISTS = 240;
     const cycCounts = [0, 0, 0];
-    if (carPaths.length > 0) {
+    if (cyclePaths.length > 0) {
       for (let i = 0; i < TOTAL_CYCLISTS; i++) {
         const r = Math.random();
         const typeIdx = r < 0.35 ? 0 : (r < 0.58 ? 1 : 2);
-        const pts = (typeIdx === 0 && pathsByZone.CORE.length > 0 && Math.random() < 0.65)
-          ? pathsByZone.CORE[i % pathsByZone.CORE.length]
-          : carPaths[i % carPaths.length];
+        const pts = cyclePaths[i % cyclePaths.length];
         if (!pts || pts.length < 2) continue;
         const slot = cycCounts[typeIdx]++;
         const t0 = Math.random() * 0.9 + 0.05;
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneOff = -3.05 * dir; // Ride Dublin kerbside cycle lane!
+        const laneOff = -3.35 * dir;
         samplePolyline(pts, t0, s);
         const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
-        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.02 : this.groundY, z: cz };
+        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.06 : this.groundY, z: cz };
         this.cyclists.push({
           idx: i, typeIdx, slot, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
           speed: typeIdx === 1 ? (10.5 + Math.random() * 2.5) : (6.8 + Math.random() * 2.4),
-          bobPhase: Math.random() * Math.PI * 2, wasVisible: false,
+          bobPhase: Math.random() * Math.PI * 2, wasVisible: false, oneway: false,
         });
       }
     }
@@ -621,7 +634,7 @@ export class DublinCrowdManager {
       const pool = this.peoplePools[n.typeIdx];
       const dx = n.pos.x - actorPos.x, dz = n.pos.z - actorPos.z;
       const dSq = dx * dx + dz * dz;
-      if (dSq > 245.0 * 245.0) {
+      if (dSq > 265.0 * 265.0) {
         if (n.wasVisible && pool) {
           n.wasVisible = false;
           for (const m of pool.meshes) m.im.setMatrixAt(n.slot, _ZERO_MAT);
@@ -715,7 +728,9 @@ export class DublinCrowdManager {
           }
           if ((i % 6) === fMod6) {
             v.t += (v.speed / v.len) * v.dir * (dt * 6.0);
-            if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
+            if (v.oneway) {
+              if (v.t > 1) v.t -= 1;
+            } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
             else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
             samplePolyline(v.pts, v.t, s);
             v.pos.x = s.x + s.tz * v.laneOff; v.pos.z = s.z - s.tx * v.laneOff;
@@ -723,7 +738,9 @@ export class DublinCrowdManager {
           continue;
         }
         v.t += (v.speed / v.len) * v.dir * dt;
-        if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
+        if (v.oneway) {
+          if (v.t > 1) v.t -= 1;
+        } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
         else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
         samplePolyline(v.pts, v.t, s);
         let vx = s.x + s.tz * v.laneOff, vz = s.z - s.tx * v.laneOff;
@@ -747,9 +764,9 @@ export class DublinCrowdManager {
         if (dirty[ti] && pools[ti]) { for (const im of pools[ti].meshes) im.instanceMatrix.needsUpdate = true; }
       }
     };
-    tickVehicles(this.buses, this.busPools, 560.0, 0.04, false);
-    tickVehicles(this.cars, this.carPools, 390.0, 0.04, false);
-    tickVehicles(this.cyclists, this.cyclistPools, 285.0, 0.02, true);
+    tickVehicles(this.buses, this.busPools, 590.0, 0.08, false);
+    tickVehicles(this.cars, this.carPools, 420.0, 0.08, false);
+    tickVehicles(this.cyclists, this.cyclistPools, 310.0, 0.06, true);
 
     // 3. 3 Rare EXACT henrystreetdash Horse & Carriages!
     for (let i = 0; i < this.carriages.length; i++) {

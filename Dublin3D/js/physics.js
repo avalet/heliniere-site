@@ -100,7 +100,7 @@ export class DublinPhysicsWorld {
     this.grid = new Map();
     this._queryStamp = 1;
 
-    const rawB = walkData.buildings || [];
+    const rawB = [...(walkData.buildings || []), ...((walkData.void_colliders) || [])];
     for (let i = 0; i < rawB.length; i++) {
       const r = rawB[i];
       const flat = r[5];

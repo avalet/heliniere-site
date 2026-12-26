@@ -233,8 +233,16 @@ export class CityStreamingManager {
     root.traverse((child) => {
       if (!child.isMesh || !child.geometry) return;
       const nm = (child.name || '').toLowerCase();
-      // Static GLB street trees are replaced by our 3-draw-call instanced Breakable Physics Trees!
-      if (nm.includes('street_tree')) {
+      // Static GLB street trees & legacy per-segment spaghetti road/sidewalk/marking layers
+      // are replaced by our 20-species instanced trees & Google-Maps-SSOT unified road network!
+      if (
+        nm.includes('street_tree') ||
+        nm.includes('dublin_roads_asphalt') ||
+        nm.includes('dublin_sidewalks_plazas') ||
+        nm.includes('dublin_road_markings') ||
+        nm.includes('dublin_yellow_lines') ||
+        nm.includes('dublin_cycle_lanes')
+      ) {
         child.geometry.dispose();
         return;
       }
@@ -293,6 +301,13 @@ export class CityStreamingManager {
       m.castShadow = false; // Enabled dynamically within tight local shadow radius!
       m.receiveShadow = true;
       m.frustumCulled = true;
+      // Prevent z-fighting between overlapping tile terrain ground planes!
+      const pnm = (m.name || '').toLowerCase();
+      if (pnm.includes('terrain_ground')) {
+        const tIdx = Math.max(0, this.tiles.findIndex((t) => t.id === tileInfo.id));
+        m.position.y -= 0.008 * (tIdx + 1);
+        m.updateMatrix();
+      }
       this.chunks.push({
         mesh: m,
         layer: pt.layer,

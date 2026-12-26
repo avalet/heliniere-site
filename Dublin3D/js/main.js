@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js';
-import { GoogleTRex } from './trex.js';
-import { SantaSleigh } from './santa.js';
-import { SantaDeliveryGame } from './santa_game.js';
-import { DublinCrowdManager } from './npcs.js';
-import { CityStreamingManager } from './streaming.js';
-import { DublinPhysicsWorld } from './physics.js';
-import { BreakableTreeManager } from './trees.js';
-import { DublinCityDetails } from './details.js';
-import { DublinRoadDetails } from './roads.js';
-import { DublinWaterManager } from './water.js';
+import { DinoAudio } from './audio.js?v=19';
+import { GoogleTRex } from './trex.js?v=19';
+import { SantaSleigh } from './santa.js?v=19';
+import { SantaDeliveryGame } from './santa_game.js?v=19';
+import { DublinCrowdManager } from './npcs.js?v=19';
+import { CityStreamingManager } from './streaming.js?v=19';
+import { DublinPhysicsWorld } from './physics.js?v=19';
+import { BreakableTreeManager } from './trees.js?v=19';
+import { DublinCityDetails } from './details.js?v=19';
+import { DublinRoadDetails } from './roads.js?v=19';
+import { DublinWaterManager } from './water.js?v=19';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -1233,9 +1233,14 @@ function startGame(chosenMode = 'santa') {
 // ---------------------------------------------------------------------------
 async function init() {
   try {
-    const resp = await fetch('./data/walk_data.json');
+    const [resp, rnResp] = await Promise.all([
+      fetch('./data/walk_data.json'),
+      fetch('./data/road_network_ssot.json?v=19').catch(() => null),
+    ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
+    const roadNet = (rnResp && rnResp.ok) ? await rnResp.json() : null;
+    if (roadNet && roadNet.void_colliders) walkData.void_colliders = roadNet.void_colliders;
     renderPlacesList();
     minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';
     minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
@@ -1349,14 +1354,15 @@ async function init() {
     physics = new DublinPhysicsWorld(walkData);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
-    crowd = new DublinCrowdManager(scene, walkData, physics);
+    crowd = new DublinCrowdManager(scene, walkData, physics, roadNet);
+    roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
     treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
     const treesLoad = treeMgr.loadSpecies(loader, maxAniso);
     const castLoad = crowd.loadModels(loader, maxAniso);
-    await Promise.all([santaLoad, treesLoad, castLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
+    const ssotRoadLoad = roadDetails.loadSSOT(loader, maxAniso);
+    await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
-    roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];

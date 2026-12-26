@@ -967,3 +967,11 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
     transition: none !important;
   }
 }
+@media (max-width: 780px) {
+  .zone-pill { padding: 5px 10px; font-size: 10px; max-width: 58vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mode-chip { font-size: 9px; padding: 3px 8px; max-width: 52vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-pill { font-size: 10px; padding: 4px 9px; }
+  .hud-btn { padding: 5px 8px; font-size: 10px; }
+  .hud-top-right { top: max(14px, env(safe-area-inset-top)); max-width: 96vw; }
+  .hud-btn-row { gap: 4px; margin-top: 28px; max-width: calc(100vw - 24px); }
+}
