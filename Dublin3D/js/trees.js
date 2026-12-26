@@ -14,7 +14,7 @@ import * as THREE from 'three';
 const TREE_CELL = 45.0;
 const NEAR_LOD_RADIUS = 260.0;
 const FAR_LOD_RADIUS = 1850.0;
-const MAX_NEAR_PER_SPECIES = 180;
+const MAX_NEAR_PER_SPECIES = 260;
 
 // Species ID prefix -> { baseH, baseR, atlasIdx (0=A, 1=B), col, row, tints }
 const SPECIES_META = [
@@ -401,7 +401,7 @@ export class BreakableTreeManager {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     });
-    this.nearAoMesh = new THREE.InstancedMesh(aoGeo, aoMat, Math.min(this.trees.length, 1600));
+    this.nearAoMesh = new THREE.InstancedMesh(aoGeo, aoMat, Math.min(this.trees.length, 2600));
     this.nearAoMesh.frustumCulled = false;
     this.nearAoMesh.count = 0;
     this.group.add(this.nearAoMesh);

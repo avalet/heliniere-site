@@ -1,22 +1,23 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=24';
-import { GoogleTRex } from './trex.js?v=24';
-import { SantaSleigh } from './santa.js?v=24';
-import { SantaDeliveryGame } from './santa_game.js?v=24';
-import { DublinCrowdManager } from './npcs.js?v=24';
-import { CityStreamingManager } from './streaming.js?v=24';
-import { DublinPhysicsWorld } from './physics.js?v=24';
-import { BreakableTreeManager } from './trees.js?v=24';
-import { DublinCityDetails } from './details.js?v=24';
-import { DublinRoadDetails } from './roads.js?v=24';
-import { DublinWaterManager } from './water.js?v=24';
-import { DublinCloudManager } from './clouds.js?v=24';
-import { DublinAtmosphere } from './atmosphere.js?v=24';
-import { DublinPostFX } from './postfx.js?v=24';
-import { enhanceCityMaterial } from './materials.js?v=24';
-import { DublinSemanticMap } from './semantic_map.js?v=24';
-import { DublinGrassField } from './grass.js?v=24';
+import { DinoAudio } from './audio.js?v=25';
+import { GoogleTRex } from './trex.js?v=25';
+import { SantaSleigh } from './santa.js?v=25';
+import { SantaDeliveryGame } from './santa_game.js?v=25';
+import { DublinCrowdManager } from './npcs.js?v=25';
+import { CityStreamingManager } from './streaming.js?v=25';
+import { DublinPhysicsWorld } from './physics.js?v=25';
+import { BreakableTreeManager } from './trees.js?v=25';
+import { DublinCityDetails } from './details.js?v=25';
+import { DublinRoadDetails } from './roads.js?v=25';
+import { DublinWaterManager } from './water.js?v=25';
+import { DublinCloudManager } from './clouds.js?v=25';
+import { DublinAtmosphere } from './atmosphere.js?v=25';
+import { DublinPostFX } from './postfx.js?v=25';
+import { enhanceCityMaterial } from './materials.js?v=25';
+import { DublinSemanticMap } from './semantic_map.js?v=25';
+import { DublinGrassField } from './grass.js?v=25';
+import { DublinParksManager } from './parks.js?v=25';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -594,6 +595,7 @@ const semanticMap = new DublinSemanticMap();
 let treeMgr = null;
 let cityDetails = null;
 let grassField = null;
+let parksMgr = null;
 let roadDetails = null;
 let waterMgr = null;
 let cloudMgr = null;
@@ -1410,13 +1412,15 @@ function startGame(chosenMode = 'santa') {
 // ---------------------------------------------------------------------------
 async function init() {
   try {
-    const [resp, rnResp] = await Promise.all([
+    const [resp, rnResp, pkResp] = await Promise.all([
       fetch('./data/walk_data.json'),
       fetch('./data/road_network_ssot.json?v=23').catch(() => null),
+      fetch('./data/parks_living.json?v=25').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
     const roadNet = (rnResp && rnResp.ok) ? await rnResp.json() : null;
+    const parksData = (pkResp && pkResp.ok) ? await pkResp.json() : null;
     if (roadNet && roadNet.semantic_meta) {
       await semanticMap.load(roadNet.semantic_meta).catch((err) => console.warn('semanticMap load skipped:', err));
     }
@@ -1557,16 +1561,20 @@ async function init() {
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
-    crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap);
+    crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap, parksData);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
-    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
+    const allTrees = [...(walkData.trees || []), ...((parksData && parksData.extra_trees) || [])];
+    treeMgr = new BreakableTreeManager(scene, allTrees, walkData.ground_y || 4.68);
     const treesLoad = treeMgr.loadSpecies(loader, maxAniso, atmosphere.sharedUniforms);
     const castLoad = crowd.loadModels(loader, maxAniso);
     const ssotRoadLoad = roadDetails.loadSSOT(loader, maxAniso, (m, nm) => enhanceCityMaterial(m, atmosphere.sharedUniforms, nm));
-    await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
-    cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
     grassField = new DublinGrassField(scene, semanticMap, walkData.ground_y || 4.68, isTouchDevice);
+    const grassLoad = grassField.init(parksData && parksData.grass_mask_meta);
+    parksMgr = new DublinParksManager(scene, parksData, physics, walkData.ground_y || 4.68, walkData.water_y || 2.4);
+    const parksLoad = parksMgr.loadAssets(loader, maxAniso, atmosphere.sharedUniforms);
+    await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, grassLoad, parksLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
+    cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
@@ -1982,7 +1990,8 @@ function animate() {
     if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd);
     if (cityDetails) cityDetails.update(dt, focusP);
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
-    if (grassField) grassField.update(elapsed, focusP, camera.position.y);
+    if (grassField) grassField.update(elapsed, focusP, camera.position);
+    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
@@ -2023,7 +2032,8 @@ function animate() {
       updateTrex(dt);
     }
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
-    if (grassField) grassField.update(elapsed, focusP, camera.position.y);
+    if (grassField) grassField.update(elapsed, focusP, camera.position);
+    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {

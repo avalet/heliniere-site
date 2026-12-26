@@ -480,25 +480,38 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `#include <map_fragment>
          {
-           // Irish winter turf: olive greens, drier straw patches, worn mud, leaf litter
+           // Smooth organic 4-octave Irish meadow turf (ZERO pixelated square cells!)
            float dubDistG = distance(cameraPosition, vDubWorldPos);
-           float dubG1 = dubFbm2(vDubWorldPos.xz * 0.035);
-           float dubG2 = dubFbm2(vDubWorldPos.xz * 0.19 + 7.0);
-           float dubG3 = dubVnoise(vDubWorldPos.xz * 2.7);
-           float dubG4 = dubVnoise(vDubWorldPos.xz * 11.0);
-           vec3 dubTurf = mix(vec3(0.045, 0.080, 0.026), vec3(0.095, 0.140, 0.045), dubG1);
-           dubTurf = mix(dubTurf, vec3(0.135, 0.13, 0.062), smoothstep(0.60, 0.84, dubG2) * 0.55);
-           dubTurf *= 0.84 + dubG3 * 0.22;
-           dubTurf *= mix(1.0, 0.88 + dubG4 * 0.24, 1.0 - smoothstep(20.0, 60.0, dubDistG));
+           float dubG1 = dubFbm2(vDubWorldPos.xz * 0.028);
+           float dubG2 = dubFbm2(vDubWorldPos.xz * 0.13 + vec2(7.3, 2.9));
+           float dubG3 = dubFbm2(vDubWorldPos.xz * 0.75 + vec2(19.1, 4.7));
+           float dubG4 = dubVnoise(vDubWorldPos.xz * 4.8);
+           float dubG5 = dubVnoise(vDubWorldPos.xz * 14.0);
+           vec3 dubTurf = mix(vec3(0.048, 0.088, 0.028), vec3(0.104, 0.152, 0.048), dubG1);
+           // Organic sun-dappled dry straw / meadow clover variations
+           dubTurf = mix(dubTurf, vec3(0.138, 0.142, 0.060), smoothstep(0.54, 0.82, dubG2) * 0.55);
+           dubTurf *= mix(0.84, 1.14, dubG3);
+           dubTurf *= mix(1.0, 0.86 + dubG4 * 0.24 + (dubG5 - 0.5) * 0.12, 1.0 - smoothstep(26.0, 95.0, dubDistG));
            ${isPitch ? `
-           // Mown stripes on a stadium pitch
+           // Crisp mown stripes on sports pitches
            float dubStripe = step(0.5, fract(vDubWorldPos.x / 6.0));
-           dubTurf = mix(vec3(0.05, 0.11, 0.035), vec3(0.08, 0.16, 0.05), dubStripe) * (0.92 + dubG3 * 0.12);` : `
-           vec2 dubLc = floor(vDubWorldPos.xz * 3.0);
-           float dubLeaf = step(0.955, dubHash21(dubLc)) * (1.0 - smoothstep(35.0, 90.0, dubDistG));
-           dubTurf = mix(dubTurf, mix(vec3(0.20, 0.085, 0.025), vec3(0.28, 0.17, 0.05), dubHash21(dubLc + 2.0)), dubLeaf * 0.75);
-           float dubMud = smoothstep(0.80, 0.92, dubFbm2(vDubWorldPos.xz * 0.08 + 21.0));
-           dubTurf = mix(dubTurf, vec3(0.075, 0.06, 0.04), dubMud * 0.55);`}
+           dubTurf = mix(vec3(0.055, 0.118, 0.038), vec3(0.088, 0.168, 0.054), dubStripe) * (0.92 + dubG4 * 0.12);` : `
+           // Subtle organic worn soil & mossy dark shade patches (smooth FBM only - NO grid squares!)
+           float dubMud = smoothstep(0.75, 0.90, dubFbm2(vDubWorldPos.xz * 0.068 + vec2(21.0, 11.4)));
+           dubTurf = mix(dubTurf, vec3(0.085, 0.070, 0.046), dubMud * 0.54);
+           float dubMoss = smoothstep(0.68, 0.86, dubFbm2(vDubWorldPos.xz * 0.22 + vec2(3.7, 29.2)));
+           dubTurf = mix(dubTurf, vec3(0.038, 0.074, 0.024), dubMoss * 0.35);
+           // Tiny jittered CIRCULAR leaf/daisy specks strictly close to camera (<26m)
+           float dubNearM = 1.0 - smoothstep(14.0, 28.0, dubDistG);
+           if (dubNearM > 0.01) {
+             vec2 dubSp = vDubWorldPos.xz * 3.2;
+             vec2 dubSi = floor(dubSp);
+             vec2 dubSf = fract(dubSp) - 0.5 - (vec2(dubHash21(dubSi), dubHash21(dubSi + 7.1)) - 0.5) * 0.65;
+             float dubDot = 1.0 - smoothstep(0.05, 0.11, length(dubSf));
+             float dubPick = dubHash21(dubSi + 13.7);
+             vec3 dubSpeckCol = dubPick > 0.5 ? vec3(0.24, 0.12, 0.035) : vec3(0.52, 0.50, 0.40);
+             dubTurf = mix(dubTurf, dubSpeckCol, dubDot * step(0.78, dubPick) * dubNearM * 0.55);
+           }`}
            diffuseColor.rgb = dubTurf;
          }`
       ).replace(

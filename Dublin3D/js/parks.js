@@ -1,0 +1,662 @@
+// Dublin 3D v25 — Living Dublin Parks Ecosystem Manager:
+//   - 8 Photorealistic Botanical Bush, Hedge, Flowerbed & Fern Species (~4,850 GPU-instanced + wind sway + SSS!)
+//   - Authentic Dublin Georgian Cast-Iron Spearhead Railings, Granite Gate Piers & Coastal Timber Fences (~1,900!)
+//   - 4 Sculpted Animated Dog Breeds (Golden Retriever, Black Lab, Border Collie, Irish Setter) with GPU trot & tail wag!
+//   - 3 Sculpted Animated Park Birds (Dublin Pigeon w/ interactive scatter-flight, Irish Hooded Crow, Mallard Duck!)
+//   - 3 Animated Outdoor Park Exercise Groups (Jumping Jacks, Yoga Warrior, Push-Ups on mats)
+//   - DCC Outdoor Calisthenics Gym Frames, Checkered Picnic Blankets, Heritage Park Benches & Bouncing Footballs!
+import * as THREE from 'three';
+
+const BUSH_NAMES = [
+  'bush00_rhododendron', 'bush01_hydrangea', 'bush02_boxwood_hedge', 'bush03_holly_laurel',
+  'bush04_gorse_coastal', 'bush05_woodland_fern', 'bush06_flowerbed', 'bush07_sedge_tuft',
+];
+const DOG_NAMES = [
+  'dog00_golden_retriever', 'dog01_black_labrador', 'dog02_border_collie', 'dog03_irish_setter',
+];
+const BIRD_NAMES = ['bird00_pigeon', 'bird01_hooded_crow', 'bird02_mallard_duck'];
+const EX_NAMES = ['ex00_jumping_jacks', 'ex01_yoga_warrior', 'ex02_pushup_athlete'];
+
+const _DUMMY = new THREE.Object3D();
+const _TMP_POS = new THREE.Vector3();
+const _TMP_QUAT = new THREE.Quaternion();
+const _TMP_SCALE = new THREE.Vector3(1, 1, 1);
+const _TMP_EULER = new THREE.Euler(0, 0, 0, 'YXZ');
+const _TMP_M = new THREE.Matrix4();
+
+function extractSubMeshes(root, prefix) {
+  const hits = [];
+  root.traverse((ch) => {
+    if (!ch.isMesh || !ch.geometry) return;
+    const nm = ch.name || '';
+    const pn = ch.parent ? (ch.parent.name || '') : '';
+    if (nm === prefix || nm.startsWith(prefix + '_') || pn === prefix) {
+      const geo = ch.geometry.clone();
+      geo.applyMatrix4(ch.matrixWorld);
+      const mat = Array.isArray(ch.material) ? ch.material[0] : ch.material;
+      hits.push({ geo, mat });
+    }
+  });
+  return hits;
+}
+
+function injectShrubShader(mat, windUniform, sharedUniforms, key) {
+  mat.side = THREE.DoubleSide;
+  mat.alphaTest = 0.40;
+  mat.transparent = false;
+  mat.depthWrite = true;
+  mat.roughness = 0.80;
+  mat.metalness = 0.0;
+  if ('envMapIntensity' in mat) mat.envMapIntensity = 0.65;
+
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWindTime = windUniform;
+    if (sharedUniforms) {
+      shader.uniforms.uDubSunDir = sharedUniforms.uSunDir;
+      shader.uniforms.uDubSunColor = sharedUniforms.uSunColor;
+      shader.uniforms.uDubFogColor = sharedUniforms.uFogColor;
+      shader.uniforms.uDubFogDensity = sharedUniforms.uFogDensity;
+      shader.uniforms.uDubHeightFogDensity = sharedUniforms.uHeightFogDensity;
+      shader.uniforms.uDubHeightFogFalloff = sharedUniforms.uHeightFogFalloff;
+      shader.uniforms.uDubNightFactor = sharedUniforms.uNightFactor;
+      shader.uniforms.uDubGoldenFactor = sharedUniforms.uGoldenFactor;
+    }
+    shader.vertexShader =
+      'uniform float uWindTime;\nvarying vec3 vParkWPos;\n' +
+      shader.vertexShader
+        .replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          float swMask = smoothstep(0.18, 1.25, transformed.y);
+          #ifdef USE_INSTANCING
+            vec2 swSeed = vec2(instanceMatrix[3][0], instanceMatrix[3][2]) * 0.25;
+          #else
+            vec2 swSeed = vec2(0.0);
+          #endif
+          float swP = uWindTime * 1.85 + swSeed.x + swSeed.y + transformed.x * 0.9;
+          transformed.x += sin(swP) * 0.055 * swMask;
+          transformed.z += cos(swP * 0.85) * 0.040 * swMask;
+        `)
+        .replace('#include <worldpos_vertex>', `
+          #include <worldpos_vertex>
+          vec4 pwp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            pwp = instanceMatrix * pwp;
+          #endif
+          vParkWPos = (modelMatrix * pwp).xyz;
+        `);
+    if (sharedUniforms) {
+      shader.fragmentShader = `
+        uniform vec3 uDubSunDir;
+        uniform vec3 uDubSunColor;
+        uniform vec3 uDubFogColor;
+        uniform float uDubFogDensity;
+        uniform float uDubHeightFogDensity;
+        uniform float uDubHeightFogFalloff;
+        uniform float uDubNightFactor;
+        uniform float uDubGoldenFactor;
+        varying vec3 vParkWPos;\n` +
+        shader.fragmentShader
+          .replace('#include <emissivemap_fragment>', `
+            #include <emissivemap_fragment>
+            vec3 pV = normalize(cameraPosition - vParkWPos);
+            float pSSS = pow(max(dot(pV, -normalize(uDubSunDir)), 0.0), 3.0) * (1.0 - uDubNightFactor * 0.88);
+            totalEmissiveRadiance += diffuseColor.rgb * uDubSunColor * pSSS * (0.42 + 0.30 * uDubGoldenFactor);
+          `)
+          .replace('#include <fog_fragment>', `
+            {
+              vec3 dtp = vParkWPos - cameraPosition;
+              float dd = length(dtp);
+              float df = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dd * dd);
+              float hm = (1.0 - exp(-dd * uDubHeightFogDensity)) * exp(-max(0.0, vParkWPos.y - 2.4) * uDubHeightFogFalloff);
+              gl_FragColor.rgb = mix(gl_FragColor.rgb, uDubFogColor, clamp(max(df, hm * 0.72), 0.0, 0.96));
+            }
+          `);
+    }
+  };
+  mat.customProgramCacheKey = () => `dub25_shrub_${key}`;
+  mat.needsUpdate = true;
+}
+
+function makeAnimatedVColMat(baseMat, mode, key, sharedUniforms) {
+  const mat = baseMat.clone();
+  mat.vertexColors = true;
+  mat.roughness = 0.72;
+  mat.metalness = 0.04;
+  if ('envMapIntensity' in mat) mat.envMapIntensity = 0.72;
+
+  let animGLSL = '';
+  if (mode === 'dog') {
+    // Blender +Y -> Three.js -Z (front); Blender -Y -> Three.js +Z (hind & tail)
+    animGLSL = `
+      float ph = aAnim.x;
+      float amp = aAnim.y;
+      float frontLeg = step(transformed.z, -0.08) * (1.0 - smoothstep(0.30, 0.42, transformed.y));
+      float hindLeg  = step(0.08, transformed.z)  * (1.0 - smoothstep(0.30, 0.42, transformed.y));
+      float legSwing = sin(ph) * max(0.0, 0.38 - transformed.y) * 0.55 * amp;
+      transformed.z += (frontLeg - hindLeg) * legSwing;
+      transformed.y += abs(sin(ph)) * 0.045 * amp;
+      // Happy wagging tail behind +Z > 0.32!
+      float tailM = smoothstep(0.32, 0.58, transformed.z) * smoothstep(0.30, 0.46, transformed.y);
+      transformed.x += sin(ph * 2.5) * 0.16 * tailM;
+    `;
+  } else if (mode === 'bird') {
+    // aAnim.x = phase, aAnim.y = flightAmt (0=pecking on ground, 1=flapping in flight!)
+    animGLSL = `
+      float ph = aAnim.x;
+      float fl = aAnim.y;
+      float wingM = smoothstep(0.065, 0.14, abs(transformed.x));
+      transformed.y += sin(ph * 3.8) * (abs(transformed.x) - 0.055) * 2.6 * wingM * fl;
+      // Gentle ground pecking / walking bob when fl < 0.2
+      float peck = max(0.0, sin(ph * 0.75)) * (1.0 - fl);
+      float headM = smoothstep(-0.04, -0.14, transformed.z) * smoothstep(0.14, 0.26, transformed.y);
+      transformed.y -= peck * 0.085 * headM;
+    `;
+  } else if (mode === 'ex_jacks') {
+    animGLSL = `
+      float ph = aAnim.x;
+      float bodyM = smoothstep(0.025, 0.06, transformed.y);
+      float armM = smoothstep(0.18, 0.32, abs(transformed.x)) * smoothstep(1.20, 1.38, transformed.y);
+      float wave = sin(ph);
+      transformed.y += wave * (abs(transformed.x) - 0.16) * 0.65 * armM;
+      transformed.y += abs(wave) * 0.09 * bodyM;
+    `;
+  } else if (mode === 'ex_yoga') {
+    animGLSL = `
+      float ph = aAnim.x;
+      float upM = smoothstep(0.75, 1.35, transformed.y);
+      transformed.z += sin(ph) * 0.09 * upM;
+      transformed.y += sin(ph * 2.0) * 0.035 * upM;
+    `;
+  } else if (mode === 'ex_pushup') {
+    animGLSL = `
+      float ph = aAnim.x;
+      float bodyM = smoothstep(0.03, 0.09, transformed.y);
+      float torsoM = smoothstep(-0.70, 0.35, -transformed.z);
+      float dip = (0.5 + 0.5 * sin(ph)) * 0.16;
+      transformed.y -= dip * bodyM * torsoM;
+    `;
+  }
+
+  mat.onBeforeCompile = (shader) => {
+    if (sharedUniforms) {
+      shader.uniforms.uDubFogColor = sharedUniforms.uFogColor;
+      shader.uniforms.uDubFogDensity = sharedUniforms.uFogDensity;
+      shader.uniforms.uDubHeightFogDensity = sharedUniforms.uHeightFogDensity;
+      shader.uniforms.uDubHeightFogFalloff = sharedUniforms.uHeightFogFalloff;
+    }
+    shader.vertexShader =
+      'attribute vec2 aAnim;\nvarying vec3 vPAnimWPos;\n' +
+      shader.vertexShader
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${animGLSL}`)
+        .replace('#include <worldpos_vertex>', `
+          #include <worldpos_vertex>
+          vec4 pawp = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            pawp = instanceMatrix * pawp;
+          #endif
+          vPAnimWPos = (modelMatrix * pawp).xyz;
+        `);
+    if (sharedUniforms) {
+      shader.fragmentShader = `
+        uniform vec3 uDubFogColor;
+        uniform float uDubFogDensity;
+        uniform float uDubHeightFogDensity;
+        uniform float uDubHeightFogFalloff;
+        varying vec3 vPAnimWPos;\n` +
+        shader.fragmentShader.replace('#include <fog_fragment>', `
+          {
+            float dd = length(vPAnimWPos - cameraPosition);
+            float df = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dd * dd);
+            float hm = (1.0 - exp(-dd * uDubHeightFogDensity)) * exp(-max(0.0, vPAnimWPos.y - 2.4) * uDubHeightFogFalloff);
+            gl_FragColor.rgb = mix(gl_FragColor.rgb, uDubFogColor, clamp(max(df, hm * 0.72), 0.0, 0.96));
+          }
+        `);
+    }
+  };
+  mat.customProgramCacheKey = () => `dub25_anim_${key}`;
+  mat.needsUpdate = true;
+  return mat;
+}
+
+function makePool(parts, cap, castShadow = false, withAnim = false) {
+  const meshes = [];
+  let animArr = null;
+  let animAttr = null;
+  if (withAnim) {
+    animArr = new Float32Array(cap * 2);
+    animAttr = new THREE.InstancedBufferAttribute(animArr, 2);
+    animAttr.setUsage(THREE.DynamicDrawUsage);
+  }
+  for (const p of parts) {
+    const geo = p.geo.clone();
+    if (withAnim) geo.setAttribute('aAnim', animAttr);
+    const im = new THREE.InstancedMesh(geo, p.mat, cap);
+    im.frustumCulled = false;
+    im.castShadow = castShadow;
+    im.receiveShadow = true;
+    im.count = 0;
+    meshes.push(im);
+  }
+  return { meshes, cap, animArr, animAttr };
+}
+
+export class DublinParksManager {
+  constructor(scene, parksData, physics, groundY = 4.68, waterY = 2.4) {
+    this.scene = scene;
+    this.data = parksData || {};
+    this.physics = physics;
+    this.groundY = groundY;
+    this.waterY = waterY;
+    this.ready = false;
+
+    this.group = new THREE.Group();
+    this.group.name = 'DublinLivingParks';
+    this.scene.add(this.group);
+
+    this.windUniform = { value: 0 };
+    this._lastStaticPos = new THREE.Vector3(1e9, 0, 1e9);
+    this._staticDirty = true;
+
+    // Data arrays
+    this.bushes = this.data.bushes || [];
+    this.fences = this.data.fences || [];
+    this.gatePiers = this.data.gate_piers || [];
+    this.benches = this.data.benches || [];
+    this.gyms = this.data.gyms || [];
+    this.picnics = this.data.picnics || [];
+
+    this.exercisers = (this.data.exercisers || []).map((e) => ({
+      x: e[0], z: e[1], yaw: e[2], pose: e[3], phase: e[4],
+    }));
+
+    this.dogs = (this.data.dogs || []).map((d) => ({
+      cx: d.cx, cz: d.cz, rx: d.rx, rz: d.rz,
+      breed: d.breed, speed: d.speed, angle: d.phase,
+      stride: d.phase * 3.0, mode: d.mode,
+      x: d.cx, z: d.cz, yaw: 0,
+    }));
+
+    this.birds = (this.data.birds || []).map((b) => ({
+      hx: b.x, hz: b.z, x: b.x, y: b.isWater ? (b.z > 900 ? 3.98 : (b.x < -1300 && b.z < 260 ? 4.20 : waterY)) : groundY,
+      z: b.z, yaw: b.yaw, sp: b.sp, phase: b.phase, isWater: !!b.isWater,
+      flight: 0, flyTimer: 0, flyYaw: b.yaw, flyH: 0,
+    }));
+
+    this.kickabouts = (this.data.kickabouts || []).map((k, i) => ({
+      ...k, phase: i * 1.1, ballT: 0, fromIdx: 0, toIdx: 1,
+    }));
+
+    // Pools
+    this.bushPools = [];
+    this.fenceIronPool = null;
+    this.fencePierPool = null;
+    this.fenceTimberPool = null;
+    this.gymPool = null;
+    this.picnicPool = null;
+    this.benchPool = null;
+    this.ballPool = null;
+    this.dogPools = [];
+    this.birdPools = [];
+    this.exPools = [];
+  }
+
+  async loadAssets(loader, maxAniso = 8, sharedUniforms = null) {
+    const gltf = await new Promise((resolve) => {
+      loader.load(
+        './assets/models/dublin_park_assets.glb?v=25',
+        (g) => resolve(g),
+        undefined,
+        (err) => { console.warn('dublin_park_assets load warning:', err); resolve(null); }
+      );
+    });
+    if (!gltf) return;
+
+    gltf.scene.updateMatrixWorld(true);
+    const seenShrubs = new Set();
+    let vcolMat = null;
+
+    gltf.scene.traverse((ch) => {
+      if (!ch.isMesh) return;
+      const m = Array.isArray(ch.material) ? ch.material[0] : ch.material;
+      if (!m) return;
+      for (const tk of ['map', 'normalMap', 'roughnessMap']) {
+        if (m[tk]) m[tk].anisotropy = maxAniso;
+      }
+      const mn = (m.name || '').toLowerCase();
+      if (mn.includes('park_shrubs') && !seenShrubs.has(m.uuid)) {
+        seenShrubs.add(m.uuid);
+        injectShrubShader(m, this.windUniform, sharedUniforms, mn);
+      } else if (mn.includes('park_vcol')) {
+        m.vertexColors = true;
+        m.roughness = 0.72;
+        m.metalness = 0.04;
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.72;
+        vcolMat = m;
+      }
+    });
+
+    const addPool = (pool) => {
+      for (const im of pool.meshes) this.group.add(im);
+      return pool;
+    };
+
+    // 1. 8 Botanical Bush/Hedge/Flowerbed/Fern Pools
+    for (let i = 0; i < BUSH_NAMES.length; i++) {
+      const parts = extractSubMeshes(gltf.scene, BUSH_NAMES[i]);
+      this.bushPools.push(parts.length ? addPool(makePool(parts, 780, false, false)) : null);
+    }
+
+    // 2. Fences, Gate Piers, Gyms, Picnics, Benches & Footballs
+    const fIron = extractSubMeshes(gltf.scene, 'fence00_georgian_iron');
+    const fPier = extractSubMeshes(gltf.scene, 'fence01_gate_pier');
+    const fTimb = extractSubMeshes(gltf.scene, 'fence02_timber_post');
+    const gFrm  = extractSubMeshes(gltf.scene, 'prop00_gym_frame');
+    const pBlk  = extractSubMeshes(gltf.scene, 'prop01_picnic_blanket');
+    const pBnc  = extractSubMeshes(gltf.scene, 'prop02_park_bench');
+    const pBal  = extractSubMeshes(gltf.scene, 'prop03_football');
+
+    if (fIron.length) this.fenceIronPool = addPool(makePool(fIron, 750, false, false));
+    if (fPier.length) this.fencePierPool = addPool(makePool(fPier, 140, false, false));
+    if (fTimb.length) this.fenceTimberPool = addPool(makePool(fTimb, 420, false, false));
+    if (gFrm.length)  this.gymPool = addPool(makePool(gFrm, 18, true, false));
+    if (pBlk.length)  this.picnicPool = addPool(makePool(pBlk, 48, false, false));
+    if (pBnc.length)  this.benchPool = addPool(makePool(pBnc, 180, false, false));
+    if (pBal.length)  this.ballPool = addPool(makePool(pBal, 24, false, false));
+
+    // 3. 4 Animated Dog Breeds
+    const dogMat = vcolMat ? makeAnimatedVColMat(vcolMat, 'dog', 'dog', sharedUniforms) : null;
+    for (let i = 0; i < DOG_NAMES.length; i++) {
+      const parts = extractSubMeshes(gltf.scene, DOG_NAMES[i]).map((p) => ({ geo: p.geo, mat: dogMat || p.mat }));
+      this.dogPools.push(parts.length ? addPool(makePool(parts, 64, true, true)) : null);
+    }
+
+    // 4. 3 Animated Park Birds
+    const birdMat = vcolMat ? makeAnimatedVColMat(vcolMat, 'bird', 'bird', sharedUniforms) : null;
+    for (let i = 0; i < BIRD_NAMES.length; i++) {
+      const parts = extractSubMeshes(gltf.scene, BIRD_NAMES[i]).map((p) => ({ geo: p.geo, mat: birdMat || p.mat }));
+      this.birdPools.push(parts.length ? addPool(makePool(parts, 220, false, true)) : null);
+    }
+
+    // 5. 3 Animated Park Exercisers
+    const exModes = ['ex_jacks', 'ex_yoga', 'ex_pushup'];
+    for (let i = 0; i < EX_NAMES.length; i++) {
+      const exMat = vcolMat ? makeAnimatedVColMat(vcolMat, exModes[i], exModes[i], sharedUniforms) : null;
+      const parts = extractSubMeshes(gltf.scene, EX_NAMES[i]).map((p) => ({ geo: p.geo, mat: exMat || p.mat }));
+      this.exPools.push(parts.length ? addPool(makePool(parts, 72, true, true)) : null);
+    }
+
+    this.ready = true;
+    this._staticDirty = true;
+  }
+
+  _refreshStatic(actorPos) {
+    const ax = actorPos.x, az = actorPos.z;
+    const gy = this.groundY;
+
+    // 1. Bushes & Flowerbeds (radius 340m)
+    const bMax2 = 340.0 * 340.0;
+    const bCounts = new Array(8).fill(0);
+    for (let i = 0; i < this.bushes.length; i++) {
+      const b = this.bushes[i];
+      const dx = b[0] - ax, dz = b[1] - az;
+      if (dx * dx + dz * dz > bMax2) continue;
+      const ti = b[4];
+      const pool = this.bushPools[ti];
+      if (!pool || bCounts[ti] >= pool.cap) continue;
+      const slot = bCounts[ti]++;
+      _DUMMY.position.set(b[0], gy, b[1]);
+      _DUMMY.rotation.set(0, b[2], 0);
+      _DUMMY.scale.setScalar(b[3]);
+      _DUMMY.updateMatrix();
+      for (const im of pool.meshes) im.setMatrixAt(slot, _DUMMY.matrix);
+    }
+    for (let ti = 0; ti < this.bushPools.length; ti++) {
+      const pool = this.bushPools[ti];
+      if (!pool) continue;
+      for (const im of pool.meshes) {
+        im.count = bCounts[ti];
+        im.visible = bCounts[ti] > 0;
+        if (bCounts[ti] > 0) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // 2. Georgian Iron Railings & Coastal Timber Fences (radius 380m)
+    const fMax2 = 380.0 * 380.0;
+    let ironC = 0, timbC = 0;
+    for (let i = 0; i < this.fences.length; i++) {
+      const f = this.fences[i];
+      const dx = f[0] - ax, dz = f[1] - az;
+      if (dx * dx + dz * dz > fMax2) continue;
+      const pool = f[3] === 2 ? this.fenceTimberPool : this.fenceIronPool;
+      if (!pool) continue;
+      const slot = f[3] === 2 ? timbC : ironC;
+      if (slot >= pool.cap) continue;
+      if (f[3] === 2) timbC++; else ironC++;
+      _DUMMY.position.set(f[0], gy, f[1]);
+      _DUMMY.rotation.set(0, f[2], 0);
+      _DUMMY.scale.set(1, 1, 1);
+      _DUMMY.updateMatrix();
+      for (const im of pool.meshes) im.setMatrixAt(slot, _DUMMY.matrix);
+    }
+    const flushPool = (pool, cnt) => {
+      if (!pool) return;
+      for (const im of pool.meshes) {
+        im.count = cnt;
+        im.visible = cnt > 0;
+        if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+      }
+    };
+    flushPool(this.fenceIronPool, ironC);
+    flushPool(this.fenceTimberPool, timbC);
+
+    // 3. Granite Gate Piers, Benches, Gyms & Picnic Blankets
+    const placeSimple = (list, pool, maxR) => {
+      if (!pool) return;
+      const m2 = maxR * maxR;
+      let cnt = 0;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const dx = p[0] - ax, dz = p[1] - az;
+        if (dx * dx + dz * dz > m2 || cnt >= pool.cap) continue;
+        _DUMMY.position.set(p[0], gy, p[1]);
+        _DUMMY.rotation.set(0, p[2], 0);
+        _DUMMY.scale.set(1, 1, 1);
+        _DUMMY.updateMatrix();
+        for (const im of pool.meshes) im.setMatrixAt(cnt, _DUMMY.matrix);
+        cnt++;
+      }
+      flushPool(pool, cnt);
+    };
+    placeSimple(this.gatePiers, this.fencePierPool, 380.0);
+    placeSimple(this.benches, this.benchPool, 310.0);
+    placeSimple(this.gyms, this.gymPool, 360.0);
+    placeSimple(this.picnics, this.picnicPool, 280.0);
+
+    this._lastStaticPos.set(ax, 0, az);
+    this._staticDirty = false;
+  }
+
+  update(dt, elapsed, actorPos, camY = 20.0) {
+    if (!this.ready || !actorPos) return;
+    this.windUniform.value = elapsed;
+
+    const ax = actorPos.x, az = actorPos.z;
+    if (this._staticDirty || (ax - this._lastStaticPos.x) ** 2 + (az - this._lastStaticPos.z) ** 2 > 324.0) {
+      this._refreshStatic(actorPos);
+    }
+
+    // 1. Animated Dogs running & trotting across park lawns!
+    const dogMax2 = 230.0 * 230.0;
+    const dogCounts = [0, 0, 0, 0];
+    for (let i = 0; i < this.dogs.length; i++) {
+      const d = this.dogs[i];
+      const dx0 = d.cx - ax, dz0 = d.cz - az;
+      if (dx0 * dx0 + dz0 * dz0 > dogMax2) continue;
+      const pool = this.dogPools[d.breed];
+      if (!pool || dogCounts[d.breed] >= pool.cap) continue;
+      d.angle += d.speed * dt;
+      d.stride += dt * (d.mode === 0 ? 11.5 : 8.0);
+      // Figure-8 or smooth oval play path
+      const nx = d.cx + Math.cos(d.angle) * d.rx;
+      const nz = d.cz + (d.mode === 0 ? Math.sin(d.angle * 2.0) * 0.5 : Math.sin(d.angle)) * d.rz;
+      const vx = nx - d.x, vz = nz - d.z;
+      if (Math.hypot(vx, vz) > 1e-4) d.yaw = Math.atan2(-vx, -vz);
+      d.x = nx; d.z = nz;
+
+      const slot = dogCounts[d.breed]++;
+      _TMP_POS.set(d.x, this.groundY, d.z);
+      _TMP_EULER.set(0, d.yaw, 0, 'YXZ');
+      _TMP_QUAT.setFromEuler(_TMP_EULER);
+      _TMP_M.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
+      for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M);
+      pool.animArr[slot * 2] = d.stride;
+      pool.animArr[slot * 2 + 1] = d.mode === 0 ? 1.15 : 0.78;
+    }
+    for (let bi = 0; bi < this.dogPools.length; bi++) {
+      const pool = this.dogPools[bi];
+      if (!pool) continue;
+      const cnt = dogCounts[bi];
+      for (const im of pool.meshes) {
+        im.count = cnt;
+        im.visible = cnt > 0;
+        if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+      }
+      if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+    }
+
+    // 2. Animated Park Birds (Pigeons w/ interactive scatter-flight, Irish Hooded Crows, Mallard Ducks!)
+    const birdMax2 = 185.0 * 185.0;
+    const birdCounts = [0, 0, 0];
+    const actorLow = actorPos.y < this.groundY + 20.0;
+    for (let i = 0; i < this.birds.length; i++) {
+      const b = this.birds[i];
+      const dx = b.x - ax, dz = b.z - az;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > birdMax2) continue;
+      const pool = this.birdPools[b.sp];
+      if (!pool || birdCounts[b.sp] >= pool.cap) continue;
+
+      b.phase += dt * (b.flight > 0.1 ? 6.5 : 3.2);
+      if (b.isWater) {
+        // Gentle paddling loop on St Stephen's Green lake / Grand Canal / Dodder!
+        const ang = b.phase * 0.12;
+        const nx = b.hx + Math.cos(ang) * 4.2;
+        const nz = b.hz + Math.sin(ang * 0.8) * 3.0;
+        b.yaw = Math.atan2(-(nx - b.x), -(nz - b.z));
+        b.x = nx; b.z = nz;
+        b.y = (b.hz > 900 ? 3.98 : (b.hx < -1300 && b.hz < 260 ? 4.20 : this.waterY)) + Math.sin(b.phase) * 0.03;
+      } else {
+        // Trigger startled flock scatter when Santa skims low or T-Rex stomps nearby!
+        if (actorLow && dSq < 22.0 * 22.0 && b.flyTimer <= 0 && b.sp < 2) {
+          b.flyTimer = 5.5 + (i % 5) * 0.6;
+          b.flyYaw = Math.atan2(-dx, -dz) + ((i % 7) - 3) * 0.25;
+        }
+        if (b.flyTimer > 0) {
+          b.flyTimer -= dt;
+          const fFrac = Math.sin(Math.min(1.0, b.flyTimer / 5.5) * Math.PI);
+          b.flight = Math.min(1.0, b.flight + dt * 5.0);
+          b.flyYaw += dt * (i % 2 === 0 ? 0.55 : -0.55);
+          b.x += -Math.sin(b.flyYaw) * 7.5 * dt;
+          b.z += -Math.cos(b.flyYaw) * 7.5 * dt;
+          b.y = this.groundY + fFrac * (7.5 + (i % 4) * 1.8);
+          b.yaw = b.flyYaw;
+          if (b.flyTimer <= 0) {
+            b.x = b.hx; b.z = b.hz; b.y = this.groundY; b.flight = 0;
+          }
+        } else {
+          // Gentle pecking & short struts around home patch
+          b.flight = Math.max(0, b.flight - dt * 3.0);
+          const ang = b.phase * 0.18;
+          const nx = b.hx + Math.cos(ang) * 1.4;
+          const nz = b.hz + Math.sin(ang * 1.3) * 1.4;
+          if (Math.hypot(nx - b.x, nz - b.z) > 1e-4) b.yaw = Math.atan2(-(nx - b.x), -(nz - b.z));
+          b.x = nx; b.z = nz; b.y = this.groundY;
+        }
+      }
+
+      const slot = birdCounts[b.sp]++;
+      _TMP_POS.set(b.x, b.y, b.z);
+      _TMP_EULER.set(0, b.yaw, 0, 'YXZ');
+      _TMP_QUAT.setFromEuler(_TMP_EULER);
+      _TMP_M.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
+      for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M);
+      pool.animArr[slot * 2] = b.phase;
+      pool.animArr[slot * 2 + 1] = b.flight;
+    }
+    for (let si = 0; si < this.birdPools.length; si++) {
+      const pool = this.birdPools[si];
+      if (!pool) continue;
+      const cnt = birdCounts[si];
+      for (const im of pool.meshes) {
+        im.count = cnt;
+        im.visible = cnt > 0;
+        if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+      }
+      if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+    }
+
+    // 3. Animated Outdoor Park Exercisers (Jumping Jacks, Yoga Warrior, Push-Ups!)
+    const exMax2 = 220.0 * 220.0;
+    const exCounts = [0, 0, 0];
+    const exSpeeds = [5.2, 1.45, 2.8];
+    for (let i = 0; i < this.exercisers.length; i++) {
+      const e = this.exercisers[i];
+      const dx = e.x - ax, dz = e.z - az;
+      if (dx * dx + dz * dz > exMax2) continue;
+      const pool = this.exPools[e.pose];
+      if (!pool || exCounts[e.pose] >= pool.cap) continue;
+      e.phase += dt * exSpeeds[e.pose];
+      const slot = exCounts[e.pose]++;
+      _TMP_POS.set(e.x, this.groundY, e.z);
+      _TMP_EULER.set(0, e.yaw, 0, 'YXZ');
+      _TMP_QUAT.setFromEuler(_TMP_EULER);
+      _TMP_M.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE);
+      for (const im of pool.meshes) im.setMatrixAt(slot, _TMP_M);
+      pool.animArr[slot * 2] = e.phase;
+      pool.animArr[slot * 2 + 1] = 1.0;
+    }
+    for (let pi = 0; pi < this.exPools.length; pi++) {
+      const pool = this.exPools[pi];
+      if (!pool) continue;
+      const cnt = exCounts[pi];
+      for (const im of pool.meshes) {
+        im.count = cnt;
+        im.visible = cnt > 0;
+        if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+      }
+      if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+    }
+
+    // 4. Live Bouncing Footballs in Park Kickabouts!
+    if (this.ballPool && this.kickabouts.length) {
+      let bCnt = 0;
+      const kMax2 = 250.0 * 250.0;
+      for (let i = 0; i < this.kickabouts.length; i++) {
+        const k = this.kickabouts[i];
+        if ((k.cx - ax) ** 2 + (k.cz - az) ** 2 > kMax2 || bCnt >= this.ballPool.cap) continue;
+        k.ballT += dt * 0.65;
+        if (k.ballT >= 1.0) {
+          k.ballT -= 1.0;
+          k.fromIdx = k.toIdx;
+          k.toIdx = (k.toIdx + 1 + (i % 2)) % k.players.length;
+        }
+        const p0 = k.players[k.fromIdx];
+        const p1 = k.players[k.toIdx];
+        const bx = k.cx + p0[0] + (p1[0] - p0[0]) * k.ballT;
+        const bz = k.cz + p0[1] + (p1[1] - p0[1]) * k.ballT;
+        const arcY = Math.sin(k.ballT * Math.PI) * 2.1;
+        _DUMMY.position.set(bx, this.groundY + arcY, bz);
+        _DUMMY.rotation.set(elapsed * 4.0, elapsed * 3.0, 0);
+        _DUMMY.scale.set(1.25, 1.25, 1.25);
+        _DUMMY.updateMatrix();
+        for (const im of this.ballPool.meshes) im.setMatrixAt(bCnt, _DUMMY.matrix);
+        bCnt++;
+      }
+      for (const im of this.ballPool.meshes) {
+        im.count = bCnt;
+        im.visible = bCnt > 0;
+        if (bCnt > 0) im.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+}

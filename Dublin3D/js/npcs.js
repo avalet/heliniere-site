@@ -203,12 +203,13 @@ function createLiffeyBoat() {
 }
 
 export class DublinCrowdManager {
-  constructor(scene, walkData, physics = null, roadNet = null, semanticMap = null) {
+  constructor(scene, walkData, physics = null, roadNet = null, semanticMap = null, parksData = null) {
     this.scene = scene;
     this.walkData = walkData;
     this.physics = physics;
     this.roadNet = roadNet;
     this.sem = semanticMap;
+    this.parksData = parksData;
     this.groundY = walkData.ground_y || 4.68;
     this.waterY = walkData.water_y || 2.40;
     this.walkTimeUniform = { value: 0 };
@@ -316,6 +317,46 @@ export class DublinCrowdManager {
         sideOff: offSide, baseSpeed: (typeIdx === 6 ? 2.65 : 1.32) + Math.random() * 0.75,
         phase: Math.random() * Math.PI * 2, panicTimer: 0, cheerTimer: 0, fleeX: 0, fleeZ: 0, wasVisible: false,
       });
+    }
+    // 1b. Dedicated Park Runners / Joggers + Pitch Football Kickabout Players (real MPFB2 athletes!)
+    if (this.parksData && this.parksData.joggers) {
+      for (const jg of this.parksData.joggers) {
+        if (!jg.pts || jg.pts.length < 2) continue;
+        const typeIdx = Math.random() < 0.72 ? 6 : 3; // p06_canal_jogger & p03_gaa_fan
+        const slot = typeCounts[typeIdx]++;
+        samplePolyline(jg.pts, jg.phase || 0.2, s);
+        const sy = this.physics ? this.physics.getSurfaceY(s.x, s.z, false) : this.groundY;
+        const posObj = { x: s.x, y: sy, z: s.z };
+        this.npcs.push({
+          idx: this.npcs.length, typeIdx, slot, isJogger: true,
+          group: { position: posObj }, pos: posObj, yaw: 0,
+          pathPts: jg.pts, pathLen: polylineLength(jg.pts), t: jg.phase || 0.2, dir: Math.random() > 0.5 ? 1 : -1,
+          sideOff: (Math.random() - 0.5) * 0.7, baseSpeed: jg.speed || 3.6,
+          phase: Math.random() * Math.PI * 2, panicTimer: 0, cheerTimer: 0, fleeX: 0, fleeZ: 0, wasVisible: false,
+        });
+      }
+    }
+    if (this.parksData && this.parksData.kickabouts) {
+      for (const kb of this.parksData.kickabouts) {
+        for (let pi = 0; pi < (kb.players || []).length; pi++) {
+          const [ox, oz] = kb.players[pi];
+          const px0 = kb.cx + ox, pz0 = kb.cz + oz;
+          const px1 = kb.cx + ox * 0.6 + (pi % 2 === 0 ? 3.2 : -3.2);
+          const pz1 = kb.cz + oz * 0.6 + (pi % 2 === 0 ? -2.8 : 2.8);
+          const pts = [[px0, pz0], [px1, pz1]];
+          const typeIdx = pi % 2 === 0 ? 3 : 6; // GAA fan & athletic runner playing kickabout!
+          const slot = typeCounts[typeIdx]++;
+          const sy = this.physics ? this.physics.getSurfaceY(px0, pz0, false) : this.groundY;
+          const posObj = { x: px0, y: sy, z: pz0 };
+          this.npcs.push({
+            idx: this.npcs.length, typeIdx, slot, isJogger: true,
+            group: { position: posObj }, pos: posObj, yaw: 0,
+            pathPts: pts, pathLen: polylineLength(pts), t: Math.random(), dir: 1,
+            sideOff: 0, baseSpeed: 2.3 + Math.random() * 1.1,
+            phase: Math.random() * Math.PI * 2, panicTimer: 0, cheerTimer: 0, fleeX: 0, fleeZ: 0, wasVisible: false,
+          });
+        }
+      }
     }
     this._peopleTypeCounts = typeCounts;
 
@@ -720,7 +761,8 @@ export class DublinCrowdManager {
             if (okWater && okSem) { n.pos.x = nx; n.pos.z = nz; }
             else if (okWater) { n.pos.x = s.x; n.pos.z = s.z; }
             n.pos.y = fastGY(n.pos.x, n.pos.z);
-            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
+            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * (n.isJogger ? 12.2 : 7.2);
+            if (n.isJogger) wAmp = 1.48;
           }
         } else {
           if (d < (roarActive ? 62 : 28)) {
@@ -753,7 +795,8 @@ export class DublinCrowdManager {
             if (okWater && okSem) { n.pos.x = nx; n.pos.z = nz; }
             else if (okWater) { n.pos.x = s.x; n.pos.z = s.z; }
             n.pos.y = fastGY(n.pos.x, n.pos.z);
-            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * 7.2;
+            n.yaw = Math.atan2(-s.tx * n.dir, -s.tz * n.dir); n.phase += stepDt * (n.isJogger ? 12.2 : 7.2);
+            if (n.isJogger) wAmp = 1.48;
           }
         }
         n._lastAmp = wAmp;
