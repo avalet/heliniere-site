@@ -223,7 +223,8 @@ export class DublinPostFX {
     this._curW = 0;
     this._curH = 0;
     this._curDpr = 0;
-    this.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+    this._curMsaa = -1;
+    this.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio(), 4);
   }
 
   _makeRT(w, h, opts = {}) {
@@ -238,17 +239,17 @@ export class DublinPostFX {
     });
   }
 
-  resize(cssW, cssH, dpr) {
+  resize(cssW, cssH, dpr, targetMsaa = 4) {
     const w = Math.max(2, Math.floor(cssW * dpr));
     const h = Math.max(2, Math.floor(cssH * dpr));
-    if (w === this._curW && h === this._curH && dpr === this._curDpr) return;
-    this._curW = w; this._curH = h; this._curDpr = dpr;
+    const useMsaa = (this.isWebGL2 && dpr <= 1.75) ? targetMsaa : 0;
+    if (w === this._curW && h === this._curH && dpr === this._curDpr && useMsaa === this._curMsaa) return;
+    this._curW = w; this._curH = h; this._curDpr = dpr; this._curMsaa = useMsaa;
 
     for (const rt of [this.sceneRT, this.bRT0, this.bRT1, this.bRT2, this.bRT3]) {
       if (rt) rt.dispose();
     }
 
-    const useMsaa = this.isWebGL2 && dpr <= 1.75 ? 4 : 0;
     this.sceneRT = this._makeRT(w, h, { depth: true, samples: useMsaa });
     this.bRT0 = this._makeRT(Math.floor(w / 2), Math.floor(h / 2));
     this.bRT1 = this._makeRT(Math.floor(w / 4), Math.floor(h / 4));
@@ -256,11 +257,12 @@ export class DublinPostFX {
     this.bRT3 = this._makeRT(Math.floor(w / 4), Math.floor(h / 4));
   }
 
-  render(sharedUniforms, bloomStrength, exposure, cloudImmersion = 0, cloudMistColor = null) {
-    // Track adaptive DPR changes seamlessly
+  render(sharedUniforms, bloomStrength, exposure, cloudImmersion = 0, cloudMistColor = null, targetMsaa = 4) {
+    // Track adaptive DPR & MSAA changes seamlessly
     const dpr = this.renderer.getPixelRatio();
-    if (Math.abs(dpr - this._curDpr) > 0.01) {
-      this.resize(window.innerWidth, window.innerHeight, dpr);
+    const useMsaa = (this.isWebGL2 && dpr <= 1.75) ? targetMsaa : 0;
+    if (Math.abs(dpr - this._curDpr) > 0.01 || useMsaa !== this._curMsaa) {
+      this.resize(window.innerWidth, window.innerHeight, dpr, targetMsaa);
     }
 
     if (!this.enabled || !this.sceneRT) {

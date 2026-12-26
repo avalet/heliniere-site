@@ -391,6 +391,7 @@ export class DublinWaterManager {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(3550, this.waterY + 0.06, -550);
     mesh.renderOrder = 1;
+    this.oceanMesh = mesh;
     this.group.add(mesh);
   }
 
@@ -544,8 +545,9 @@ export class DublinWaterManager {
     }
     this.uniforms.uHasRipples.value = hasRip ? 1.0 : 0.0;
 
-    // 1. Update gravity-arcing splash droplets
+    // 1. Update gravity-arcing splash droplets (hide mesh completely when 0 active!)
     let dDirty = false;
+    let dActive = 0;
     for (let i = 0; i < MAX_DROPLETS; i++) {
       const d = this.droplets[i];
       if (!d.active) continue;
@@ -556,6 +558,7 @@ export class DublinWaterManager {
         dDirty = true;
         continue;
       }
+      dActive++;
       d.vy -= 21.0 * dt;
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       const sc = d.s * (1.0 - (d.life / d.maxLife) * 0.65);
@@ -567,9 +570,11 @@ export class DublinWaterManager {
       dDirty = true;
     }
     if (dDirty) this.dropMesh.instanceMatrix.needsUpdate = true;
+    this.dropMesh.visible = dActive > 0;
 
-    // 2. Update expanding 3D splash crown rings
+    // 2. Update expanding 3D splash crown rings (hide mesh completely when 0 active!)
     let cDirty = false;
+    let cActive = 0;
     for (let i = 0; i < MAX_CROWNS; i++) {
       const c = this.crowns[i];
       if (!c.active) continue;
@@ -581,6 +586,7 @@ export class DublinWaterManager {
         cDirty = true;
         continue;
       }
+      cActive++;
       const sc = 0.7 + f * c.maxS;
       _DUMMY.position.set(c.x, c.y, c.z);
       _DUMMY.rotation.set(0, 0, 0);
@@ -590,6 +596,11 @@ export class DublinWaterManager {
       cDirty = true;
     }
     if (cDirty) this.crownMesh.instanceMatrix.needsUpdate = true;
+    this.crownMesh.visible = cActive > 0;
+
+    if (this.oceanMesh && actorPos) {
+      this.oceanMesh.visible = actorPos.x > -200 || actorPos.z < -1100;
+    }
 
     // 3. Emit live wakes behind the Liffey Tour Boat & Bay Sailboats!
     this._wakeCooldown -= dt;
@@ -625,9 +636,15 @@ export class DublinWaterManager {
       this.fountainMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 5. Bob & blink 10 Dublin Port channel buoys!
+    // 5. Bob & blink 10 Dublin Port channel buoys (distance-culled when inland!)
+    const nearBay = !actorPos || actorPos.x > 400;
     for (let i = 0; i < this.buoys.length; i++) {
       const b = this.buoys[i];
+      if (!nearBay) {
+        b.group.visible = false;
+        continue;
+      }
+      b.group.visible = true;
       const w = Math.sin(elapsed * 1.45 + b.phase);
       b.group.position.y = this.waterY + w * 0.24;
       b.group.rotation.z = Math.sin(elapsed * 1.1 + b.phase) * 0.14;

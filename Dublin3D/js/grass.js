@@ -1,12 +1,38 @@
-// Dublin 3D v25 — Photorealistic 2-Tier Multi-Blade GPU Park Grass & Wildflowers!
-//   - Tier A (Near): 52,000 5-blade diverging clumps (= 260,000 slender curved blades!) within 42m (18k / 90k mobile)
-//   - Tier B (Mid):  28,000 3-blade slender meadow tufts (= 84,000 blades!) + Irish daisies/buttercups within 108m
-//   - Fixed upward world-space fragment normal -> BOTH sides of DoubleSide blades receive soft sunlit sky shading
-//     (ZERO pitch-black backface triangles/spikes!)
-//   - Masked cleanly by park_grass_mask.png (0 = paths/roads/water/bldg, 128 = short pitch, 255 = lush park meadow)
+// Dublin 3D v26 — Photorealistic 2-Tier Multi-Blade GPU Park Grass & Wildflowers
+//   with Zero-Cost Coarse Park-Proximity Skip (0 GPU tris when no park is nearby!)
+//   - Tier A (Near): up to 52,000 5-blade diverging clumps (= 260,000 slender curved blades!) within 42m
+//   - Tier B (Mid):  up to 28,000 3-blade slender meadow tufts (= 84,000 blades!) + wildflowers within 108m
+//   - O(1) 32m coarse park-presence grid skips BOTH meshes completely in urban streets/water/Main Menu
+//   - Altitude-adaptive blade count preserves 100% eye-level lushness while halving high-altitude overdraw
 import * as THREE from 'three';
 
 const PARK_CLASS = 5;
+const COARSE_CELL_M = 32.0;
+
+function buildCoarseParkGrid(rawMask, mw, mh, minX, minZ, sizeX, sizeZ) {
+  const cw = Math.max(1, Math.ceil(sizeX / COARSE_CELL_M));
+  const ch = Math.max(1, Math.ceil(sizeZ / COARSE_CELL_M));
+  const grid = new Uint8Array(cw * ch);
+  const pxPerCellX = mw / cw;
+  const pxPerCellY = mh / ch;
+  for (let cy = 0; cy < ch; cy++) {
+    const y0 = Math.floor(cy * pxPerCellY);
+    const y1 = Math.min(mh, Math.ceil((cy + 1) * pxPerCellY));
+    for (let cx = 0; cx < cw; cx++) {
+      const x0 = Math.floor(cx * pxPerCellX);
+      const x1 = Math.min(mw, Math.ceil((cx + 1) * pxPerCellX));
+      let hasPark = 0;
+      for (let y = y0; y < y1 && !hasPark; y++) {
+        const rowOff = y * mw;
+        for (let x = x0; x < x1; x++) {
+          if (rawMask[rowOff + x] > 80) { hasPark = 1; break; }
+        }
+      }
+      grid[cy * cw + cx] = hasPark;
+    }
+  }
+  return { grid, cw, ch, minX, minZ, cellM: COARSE_CELL_M };
+}
 
 function buildMaskFromSemantic(semanticMap) {
   const sw = semanticMap.w, sh = semanticMap.h;
@@ -33,12 +59,15 @@ function buildMaskFromSemantic(semanticMap) {
   tex.generateMipmaps = false;
   tex.flipY = false;
   tex.needsUpdate = true;
+  const sizeX = sw * semanticMap.res;
+  const sizeZ = sh * semanticMap.res;
   return {
     tex,
     minX: semanticMap.xMin,
     minZ: semanticMap.zMin,
-    sizeX: sw * semanticMap.res,
-    sizeZ: sh * semanticMap.res,
+    sizeX,
+    sizeZ,
+    coarse: buildCoarseParkGrid(mask, mw, mh, semanticMap.xMin, semanticMap.zMin, sizeX, sizeZ),
   };
 }
 
@@ -84,12 +113,17 @@ async function loadDedicatedParkMask(meta) {
     tex.flipY = false;
     tex.needsUpdate = true;
     const res = meta.res || 2.0;
+    const minX = meta.x_min ?? -2260;
+    const minZ = meta.z_min ?? -3040;
+    const sizeX = sw * res;
+    const sizeZ = sh * res;
     return {
       tex,
-      minX: meta.x_min ?? -2260,
-      minZ: meta.z_min ?? -3040,
-      sizeX: sw * res,
-      sizeZ: sh * res,
+      minX,
+      minZ,
+      sizeX,
+      sizeZ,
+      coarse: buildCoarseParkGrid(out, mw, mh, minX, minZ, sizeX, sizeZ),
     };
   } catch (err) {
     console.warn('park_grass_mask load fallback:', err);
@@ -113,7 +147,6 @@ function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut) {
     const baseV = b * 5;
     const ang = (b / numBlades) * Math.PI * 2 + (b % 2) * 0.37;
     const ca = Math.cos(ang), sa = Math.sin(ang);
-    // Blade tangent (width axis) perpendicular to lean direction
     const tx = -sa, tz = ca;
     const ox = ca * spreadR * (0.45 + 0.55 * ((b * 0.618) % 1));
     const oz = sa * spreadR * (0.45 + 0.55 * ((b * 0.618) % 1));
@@ -122,7 +155,6 @@ function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut) {
     const w0 = halfWidth;
     const w1 = halfWidth * 0.58;
 
-    // 5 vertices per blade: 2 base, 2 mid (slightly arched), 1 slender tip (arched outward)
     positions.push(
       ox - tx * w0, 0.0, oz - tz * w0,
       ox + tx * w0, 0.0, oz + tz * w0,
@@ -161,7 +193,10 @@ export class DublinGrassField {
     this.ready = false;
     this.nearMesh = null;
     this.midMesh = null;
+    this.nearMaxCount = 0;
+    this.midMaxCount = 0;
     this.maskTex = null;
+    this._coarse = null;
     this._semanticMap = semanticMap;
   }
 
@@ -172,6 +207,7 @@ export class DublinGrassField {
     }
     if (!info) return;
     this.maskTex = info.tex;
+    this._coarse = info.coarse;
 
     this._shared = {
       uGrassFocus: { value: new THREE.Vector3() },
@@ -187,10 +223,30 @@ export class DublinGrassField {
     this.ready = true;
   }
 
+  _hasParkWithin(wx, wz, radiusM) {
+    const cg = this._coarse;
+    if (!cg) return true;
+    const c0x = Math.max(0, Math.floor((wx - radiusM - cg.minX) / cg.cellM));
+    const c1x = Math.min(cg.cw - 1, Math.floor((wx + radiusM - cg.minX) / cg.cellM));
+    const c0z = Math.max(0, Math.floor((wz - radiusM - cg.minZ) / cg.cellM));
+    const c1z = Math.min(cg.ch - 1, Math.floor((wz + radiusM - cg.minZ) / cg.cellM));
+    if (c0x > c1x || c0z > c1z) return false;
+    const g = cg.grid;
+    const cw = cg.cw;
+    for (let z = c0z; z <= c1z; z++) {
+      const off = z * cw;
+      for (let x = c0x; x <= c1x; x++) {
+        if (g[off + x]) return true;
+      }
+    }
+    return false;
+  }
+
   _buildNearBlades() {
     // 52,000 5-blade clumps (= 260,000 slender curved blades!) right around viewer!
     const radius = this.lowEnd ? 24.0 : 42.0;
     const count = this.lowEnd ? 16000 : 52000;
+    this.nearMaxCount = count;
     const tile = radius * 2.0;
 
     const base = makeClumpGeometry(5, 0.022, 0.14, 0.16);
@@ -263,14 +319,16 @@ export class DublinGrassField {
     this.nearMesh.frustumCulled = false;
     this.nearMesh.receiveShadow = true;
     this.nearMesh.castShadow = false;
+    this.nearMesh.visible = false;
     this.nearMesh.renderOrder = 1;
     this.scene.add(this.nearMesh);
   }
 
   _buildMidTuftsAndWildflowers() {
-    // 28,000 slender 3-blade mid-meadow tufts (= 84,000 blades!) spanning 108m (ZERO blocky pyramids!)
+    // 28,000 slender 3-blade mid-meadow tufts (= 84,000 blades!) spanning 108m
     const radius = this.lowEnd ? 64.0 : 108.0;
     const count = this.lowEnd ? 10000 : 28000;
+    this.midMaxCount = count;
     const tile = radius * 2.0;
 
     const base = makeClumpGeometry(3, 0.045, 0.22, 0.22);
@@ -317,7 +375,6 @@ export class DublinGrassField {
         .replace('#include <begin_vertex>', `
           float tLush = smoothstep(0.66, 0.90, tPark);
           float tDist = length(tWxz - uGrassFocus.xz);
-          // Fade IN smoothly past near-tier inner core & fade OUT smoothly at horizon!
           float tInner = smoothstep(14.0, 28.0, tDist);
           float tOuter = 1.0 - smoothstep(uTuftR * 0.55, uTuftR * 0.98, tDist);
           float tH = mix(0.22, 0.44, aTuft.z) * tLush * tInner * tOuter;
@@ -340,6 +397,7 @@ export class DublinGrassField {
     this.midMesh.frustumCulled = false;
     this.midMesh.receiveShadow = true;
     this.midMesh.castShadow = false;
+    this.midMesh.visible = false;
     this.midMesh.renderOrder = 1;
     this.scene.add(this.midMesh);
   }
@@ -348,18 +406,35 @@ export class DublinGrassField {
     if (!this.ready) return;
     this._shared.uGrassTime.value = elapsed;
     const camY = camPos ? camPos.y : 20.0;
+    let fx = focus ? focus.x : 0;
+    let fz = focus ? focus.z : 0;
     // Center dense near grass cleanly between camera & focus (within 18m of camera XZ!) so foreground lawns are ALWAYS lush!
     if (camPos && focus) {
       const dx = focus.x - camPos.x, dz = focus.z - camPos.z;
       const d = Math.hypot(dx, dz);
       const step = Math.min(18.0, d * 0.55);
-      const fx = d > 0.1 ? camPos.x + (dx / d) * step : camPos.x;
-      const fz = d > 0.1 ? camPos.z + (dz / d) * step : camPos.z;
-      this._shared.uGrassFocus.value.set(fx, 0, fz);
-    } else if (focus) {
-      this._shared.uGrassFocus.value.set(focus.x, 0, focus.z);
+      fx = d > 0.1 ? camPos.x + (dx / d) * step : camPos.x;
+      fz = d > 0.1 ? camPos.z + (dz / d) * step : camPos.z;
     }
-    if (this.nearMesh) this.nearMesh.visible = camY < 90.0;
-    if (this.midMesh) this.midMesh.visible = camY < 160.0;
+    this._shared.uGrassFocus.value.set(fx, 0, fz);
+
+    // Zero-cost skip: 0 GPU triangles whenever NO park lawn is within 48m / 114m!
+    const nearVis = camY < 85.0 && this._hasParkWithin(fx, fz, 48.0);
+    const midVis = camY < 145.0 && this._hasParkWithin(fx, fz, 114.0);
+    if (this.nearMesh) {
+      this.nearMesh.visible = nearVis;
+      if (nearVis) {
+        // Full 100% density at street/eye level; smooth sub-pixel density taper above 26m altitude
+        const frac = camY <= 26.0 ? 1.0 : Math.max(0.45, 1.0 - (camY - 26.0) / 95.0);
+        this.nearMesh.geometry.instanceCount = Math.round(this.nearMaxCount * frac);
+      }
+    }
+    if (this.midMesh) {
+      this.midMesh.visible = midVis;
+      if (midVis) {
+        const frac = camY <= 40.0 ? 1.0 : Math.max(0.50, 1.0 - (camY - 40.0) / 170.0);
+        this.midMesh.geometry.instanceCount = Math.round(this.midMaxCount * frac);
+      }
+    }
   }
 }

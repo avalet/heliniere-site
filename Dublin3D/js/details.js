@@ -20,6 +20,7 @@ import * as THREE from 'three';
 const _DUMMY = new THREE.Object3D();
 const _ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _COL = new THREE.Color();
+const DETAIL_CELL = 160.0;
 
 function mergeParts(parts) {
   const pos = [];
@@ -199,12 +200,86 @@ export class DublinCityDetails {
     this.shelterAdMat = null;
     this.lanternMat = null;
     this.elapsed = 0;
+    this._culledLayers = [];
+    this._lastDetailPos = new THREE.Vector3(1e9, 0, 1e9);
+    this._lastDetailCamY = -1;
+    this._lastDetailMenu = null;
+    this._detailDirty = true;
 
     this._buildStreetFurniture();
     this._buildAtmosphericHalos();
     this._buildPoolbegPlumes();
     this._buildDublinSwans();
     this._buildWavingFlags();
+  }
+
+  _registerCulledLayer(items, meshes, maxRadius, maxCamY = 180.0, colorSpec = null) {
+    if (!items || items.length === 0) return;
+    const grid = new Map();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const k = `${Math.floor(it.x / DETAIL_CELL)},${Math.floor(it.z / DETAIL_CELL)}`;
+      let arr = grid.get(k);
+      if (!arr) { arr = []; grid.set(k, arr); }
+      arr.push(it);
+    }
+    for (const m of meshes) {
+      m.count = 0;
+      m.visible = false;
+      this.group.add(m);
+    }
+    this._culledLayers.push({ items, grid, meshes, cap: items.length, maxRadius, maxCamY, colorSpec });
+  }
+
+  _refreshStreetFurniture(actorPos, cameraY, isTitleMenu) {
+    const ax = actorPos.x, az = actorPos.z;
+    const menuMul = isTitleMenu ? 0.72 : 1.0;
+    for (let li = 0; li < this._culledLayers.length; li++) {
+      const layer = this._culledLayers[li];
+      if (cameraY > layer.maxCamY) {
+        for (const m of layer.meshes) { m.count = 0; m.visible = false; }
+        continue;
+      }
+      const r = layer.maxRadius * menuMul;
+      const r2 = r * r;
+      const gx0 = Math.floor((ax - r) / DETAIL_CELL);
+      const gx1 = Math.floor((ax + r) / DETAIL_CELL);
+      const gz0 = Math.floor((az - r) / DETAIL_CELL);
+      const gz1 = Math.floor((az + r) / DETAIL_CELL);
+      let cnt = 0;
+      const cs = layer.colorSpec;
+      for (let gx = gx0; gx <= gx1 && cnt < layer.cap; gx++) {
+        for (let gz = gz0; gz <= gz1 && cnt < layer.cap; gz++) {
+          const arr = layer.grid.get(`${gx},${gz}`);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length && cnt < layer.cap; i++) {
+            const p = arr[i];
+            const dx = p.x - ax, dz = p.z - az;
+            if (dx * dx + dz * dz > r2) continue;
+            _DUMMY.position.set(p.x, p.y, p.z);
+            _DUMMY.rotation.set(0, p.yaw || 0, 0);
+            _DUMMY.scale.set(1, 1, 1);
+            _DUMMY.updateMatrix();
+            for (const m of layer.meshes) m.setMatrixAt(cnt, _DUMMY.matrix);
+            if (cs) {
+              _COL.setHex(cs.palette[(p[cs.prop] || 0) % cs.palette.length]);
+              cs.mesh.setColorAt(cnt, _COL);
+            }
+            cnt++;
+          }
+        }
+      }
+      for (const m of layer.meshes) {
+        m.count = cnt;
+        m.visible = cnt > 0;
+        if (cnt > 0) m.instanceMatrix.needsUpdate = true;
+      }
+      if (cs && cnt > 0 && cs.mesh.instanceColor) cs.mesh.instanceColor.needsUpdate = true;
+    }
+    this._lastDetailPos.set(ax, 0, az);
+    this._lastDetailCamY = cameraY;
+    this._lastDetailMenu = isTitleMenu;
+    this._detailDirty = false;
   }
 
   _isSafeSidewalk(x, z, bldgPad = 1.35) {
@@ -496,12 +571,7 @@ export class DublinCityDetails {
       if (list.length === 0) continue;
       const mP = makeInst(lampDefs[st].pole, lampDefs[st].mat, list.length, true);
       const mB = makeInst(lampDefs[st].bulb, lampDefs[st].bulbMat, list.length, false);
-      list.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mP.setMatrixAt(idx, _DUMMY.matrix); mB.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mP.instanceMatrix.needsUpdate = true; mB.instanceMatrix.needsUpdate = true;
-      this.group.add(mP, mB);
+      this._registerCulledLayer(list, [mP, mB], 440.0, 185.0);
     }
 
     // -----------------------------------------------------------------------
@@ -529,22 +599,12 @@ export class DublinCityDetails {
       const [shape, w, h, yOff] = SIGN_SHAPES[si];
       const fGeo = makeSignFaceGeo(shape, si, w, h, yOff, 0.04);
       const mFace = makeInst(fGeo, signFaceMat, list.length, false);
-      list.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mFace.setMatrixAt(idx, _DUMMY.matrix);
-        allSignPos.push(p);
-      });
-      mFace.instanceMatrix.needsUpdate = true;
-      this.group.add(mFace);
+      this._registerCulledLayer(list, [mFace], 235.0, 82.0);
+      for (let k = 0; k < list.length; k++) allSignPos.push(list[k]);
     }
     if (allSignPos.length > 0) {
       const mPost = makeInst(postGeo, galvSteelMat, allSignPos.length, true);
-      allSignPos.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mPost.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mPost.instanceMatrix.needsUpdate = true;
-      this.group.add(mPost);
+      this._registerCulledLayer(allSignPos, [mPost], 235.0, 82.0);
     }
 
     // -----------------------------------------------------------------------
@@ -571,12 +631,7 @@ export class DublinCityDetails {
       const mF = makeInst(frameGeo, castIronMat, shelters.length);
       const mG = makeInst(shGlassGeo, glassMat, shelters.length, false);
       const mA = makeInst(adGeo, this.shelterAdMat, shelters.length, false);
-      shelters.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mF.setMatrixAt(idx, _DUMMY.matrix); mG.setMatrixAt(idx, _DUMMY.matrix); mA.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mF.instanceMatrix.needsUpdate = true; mG.instanceMatrix.needsUpdate = true; mA.instanceMatrix.needsUpdate = true;
-      this.group.add(mF, mG, mA);
+      this._registerCulledLayer(shelters, [mF, mG, mA], 360.0, 140.0);
     }
 
     // -----------------------------------------------------------------------
@@ -599,12 +654,7 @@ export class DublinCityDetails {
       ]);
       const mBI = makeInst(bIron, castIronMat, benches.length);
       const mBW = makeInst(bWood, teakWoodMat, benches.length);
-      benches.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mBI.setMatrixAt(idx, _DUMMY.matrix); mBW.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mBI.instanceMatrix.needsUpdate = true; mBW.instanceMatrix.needsUpdate = true;
-      this.group.add(mBI, mBW);
+      this._registerCulledLayer(benches, [mBI, mBW], 240.0, 82.0);
     }
 
     // -----------------------------------------------------------------------
@@ -633,12 +683,7 @@ export class DublinCityDetails {
       const mR = makeInst(bikeRubberGeo, rubberMat, bikeSlots.length);
       const mF = makeInst(bikeFrameGeo, galvSteelMat, bikeSlots.length);
       const mB = makeInst(bikeBlueGeo, skyBlueMat, bikeSlots.length);
-      bikeSlots.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mR.setMatrixAt(idx, _DUMMY.matrix); mF.setMatrixAt(idx, _DUMMY.matrix); mB.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mR.instanceMatrix.needsUpdate = true; mF.instanceMatrix.needsUpdate = true; mB.instanceMatrix.needsUpdate = true;
-      this.group.add(mR, mF, mB);
+      this._registerCulledLayer(bikeSlots, [mR, mF, mB], 240.0, 82.0);
     }
     if (bikeTotems.length > 0) {
       const totemBody = mergeParts([
@@ -648,12 +693,7 @@ export class DublinCityDetails {
       const totemScreen = new THREE.BoxGeometry(0.32, 0.42, 0.34); totemScreen.translate(0, 1.38, 0);
       const mTB = makeInst(totemBody, galvSteelMat, bikeTotems.length);
       const mTS = makeInst(totemScreen, skyBlueMat, bikeTotems.length);
-      bikeTotems.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mTB.setMatrixAt(idx, _DUMMY.matrix); mTS.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mTB.instanceMatrix.needsUpdate = true; mTS.instanceMatrix.needsUpdate = true;
-      this.group.add(mTB, mTS);
+      this._registerCulledLayer(bikeTotems, [mTB, mTS], 250.0, 90.0);
     }
 
     // -----------------------------------------------------------------------
@@ -679,14 +719,8 @@ export class DublinCityDetails {
       const mCB = makeInst(cafeBaseGeo, castIronMat, cafes.length);
       const mPa = makeInst(parasolGeo, parasolMat, cafes.length);
       const mSh = makeInst(shrubGeo, shrubMat, cafes.length);
-      cafes.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mCB.setMatrixAt(idx, _DUMMY.matrix); mPa.setMatrixAt(idx, _DUMMY.matrix); mSh.setMatrixAt(idx, _DUMMY.matrix);
-        _COL.setHex(PCOLS[p.colorIdx % 4]); mPa.setColorAt(idx, _COL);
-      });
-      mCB.instanceMatrix.needsUpdate = true; mPa.instanceMatrix.needsUpdate = true; mSh.instanceMatrix.needsUpdate = true;
-      if (mPa.instanceColor) mPa.instanceColor.needsUpdate = true;
-      this.group.add(mCB, mPa, mSh);
+      for (let k = 0; k < cafes.length; k++) { _COL.setHex(0xffffff); mPa.setColorAt(k, _COL); }
+      this._registerCulledLayer(cafes, [mCB, mPa, mSh], 290.0, 120.0, { mesh: mPa, palette: PCOLS, prop: 'colorIdx' });
     }
 
     // -----------------------------------------------------------------------
@@ -694,12 +728,10 @@ export class DublinCityDetails {
     // -----------------------------------------------------------------------
     if (postboxes.length > 0) {
       const pbBodyGeo = mergeParts([
-        // Round Victorian fluted pillar box
         { geo: new THREE.CylinderGeometry(0.28, 0.30, 0.14, 12), y: 0.07 },
         { geo: new THREE.CylinderGeometry(0.24, 0.25, 1.18, 12), y: 0.72 },
         { geo: new THREE.SphereGeometry(0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), y: 1.36 },
         { geo: new THREE.BoxGeometry(0.26, 0.09, 0.12), y: 1.16, z: 0.24 },
-        // Companion rectangular An Post pouch drop box right beside it!
         { geo: new THREE.BoxGeometry(0.46, 1.12, 0.38), x: 0.62, y: 0.56 },
         { geo: new THREE.BoxGeometry(0.50, 0.10, 0.42), x: 0.62, y: 1.14 },
       ]);
@@ -708,12 +740,7 @@ export class DublinCityDetails {
       const pbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
       const mB = makeInst(pbBodyGeo, pbGreenMat, postboxes.length);
       const mP = makeInst(pbPlateGeo, pbWhiteMat, postboxes.length);
-      postboxes.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mB.setMatrixAt(idx, _DUMMY.matrix); mP.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mB.instanceMatrix.needsUpdate = true; mP.instanceMatrix.needsUpdate = true;
-      this.group.add(mB, mP);
+      this._registerCulledLayer(postboxes, [mB, mP], 235.0, 82.0);
     }
 
     // -----------------------------------------------------------------------
@@ -728,12 +755,7 @@ export class DublinCityDetails {
       const binTrim = new THREE.TorusGeometry(0.275, 0.022, 6, 12); binTrim.rotateX(Math.PI * 0.5); binTrim.translate(0, 0.76, 0);
       const mB = makeInst(binBody, castIronMat, binsCast.length);
       const mT = makeInst(binTrim, goldTrimMat, binsCast.length);
-      binsCast.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mB.setMatrixAt(idx, _DUMMY.matrix); mT.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mB.instanceMatrix.needsUpdate = true; mT.instanceMatrix.needsUpdate = true;
-      this.group.add(mB, mT);
+      this._registerCulledLayer(binsCast, [mB, mT], 195.0, 68.0);
     }
     if (binsSteel.length > 0) {
       const sBin = mergeParts([
@@ -741,12 +763,7 @@ export class DublinCityDetails {
         { geo: new THREE.CylinderGeometry(0.30, 0.30, 0.12, 12), y: 0.94 },
       ]);
       const mS = makeInst(sBin, galvSteelMat, binsSteel.length);
-      binsSteel.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mS.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mS.instanceMatrix.needsUpdate = true;
-      this.group.add(mS);
+      this._registerCulledLayer(binsSteel, [mS], 195.0, 68.0);
     }
     if (payMachines.length > 0) {
       const pmGeo = mergeParts([
@@ -755,22 +772,12 @@ export class DublinCityDetails {
       ]);
       const pmMat = new THREE.MeshStandardMaterial({ color: 0x0b3c70, roughness: 0.38, metalness: 0.35 });
       const mPM = makeInst(pmGeo, pmMat, payMachines.length);
-      payMachines.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mPM.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mPM.instanceMatrix.needsUpdate = true;
-      this.group.add(mPM);
+      this._registerCulledLayer(payMachines, [mPM], 195.0, 68.0);
     }
     if (esbCabinets.length > 0) {
       const cabGeo = new THREE.BoxGeometry(1.12, 1.24, 0.56); cabGeo.translate(0, 0.62, 0);
       const mEsb = makeInst(cabGeo, heritageGreenMat, esbCabinets.length);
-      esbCabinets.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mEsb.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mEsb.instanceMatrix.needsUpdate = true;
-      this.group.add(mEsb);
+      this._registerCulledLayer(esbCabinets, [mEsb], 205.0, 72.0);
     }
     if (pubABoards.length > 0) {
       const abGeo = mergeParts([
@@ -779,12 +786,7 @@ export class DublinCityDetails {
       ]);
       const chalkMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.92 });
       const mAB = makeInst(abGeo, chalkMat, pubABoards.length);
-      pubABoards.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mAB.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mAB.instanceMatrix.needsUpdate = true;
-      this.group.add(mAB);
+      this._registerCulledLayer(pubABoards, [mAB], 195.0, 68.0);
     }
 
     // Traffic Lights, Bollards & Pub Lanterns
@@ -803,14 +805,8 @@ export class DublinCityDetails {
       const SCOLS = [0x22c55e, 0xf59e0b, 0xef4444];
       const mP = makeInst(tlPoleGeo, castIronMat, trafficLights.length);
       const mL = makeInst(tlLensGeo, tlLensMat, trafficLights.length, false);
-      trafficLights.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mP.setMatrixAt(idx, _DUMMY.matrix); mL.setMatrixAt(idx, _DUMMY.matrix);
-        _COL.setHex(SCOLS[p.phase % 3]); mL.setColorAt(idx, _COL);
-      });
-      mP.instanceMatrix.needsUpdate = true; mL.instanceMatrix.needsUpdate = true;
-      if (mL.instanceColor) mL.instanceColor.needsUpdate = true;
-      this.group.add(mP, mL);
+      for (let k = 0; k < trafficLights.length; k++) { _COL.setHex(0xffffff); mL.setColorAt(k, _COL); }
+      this._registerCulledLayer(trafficLights, [mP, mL], 350.0, 145.0, { mesh: mL, palette: SCOLS, prop: 'phase' });
     }
 
     if (bollards.length > 0) {
@@ -821,12 +817,7 @@ export class DublinCityDetails {
       const bolRing = new THREE.TorusGeometry(0.094, 0.015, 5, 10); bolRing.rotateX(Math.PI * 0.5); bolRing.translate(0, 0.76, 0);
       const mBol = makeInst(bolGeo, castIronMat, bollards.length);
       const mR = makeInst(bolRing, galvSteelMat, bollards.length);
-      bollards.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, 0, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mBol.setMatrixAt(idx, _DUMMY.matrix); mR.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mBol.instanceMatrix.needsUpdate = true; mR.instanceMatrix.needsUpdate = true;
-      this.group.add(mBol, mR);
+      this._registerCulledLayer(bollards, [mBol, mR], 185.0, 62.0);
     }
 
     if (lanterns.length > 0) {
@@ -838,12 +829,7 @@ export class DublinCityDetails {
       this.lanternMat = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
       const mBr = makeInst(bracketGeo, castIronMat, lanterns.length);
       const mLn = makeInst(lanGeo, this.lanternMat, lanterns.length, false);
-      lanterns.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-        mBr.setMatrixAt(idx, _DUMMY.matrix); mLn.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mBr.instanceMatrix.needsUpdate = true; mLn.instanceMatrix.needsUpdate = true;
-      this.group.add(mBr, mLn);
+      this._registerCulledLayer(lanterns, [mBr, mLn], 240.0, 95.0);
     }
   }
 
@@ -951,8 +937,13 @@ export class DublinCityDetails {
     }
   }
 
-  update(dt, actorPos) {
+  update(dt, actorPos, cameraY = 20.0, isTitleMenu = false) {
     this.elapsed += dt;
+    const dMovedSq = (actorPos.x - this._lastDetailPos.x) ** 2 + (actorPos.z - this._lastDetailPos.z) ** 2;
+    const altChanged = Math.abs(cameraY - this._lastDetailCamY) > 12.0;
+    if (this._detailDirty || dMovedSq > 441.0 || altChanged || this._lastDetailMenu !== isTitleMenu) {
+      this._refreshStreetFurniture(actorPos, cameraY, isTitleMenu);
+    }
     if (this.plumeMesh) {
       this.plumeMesh.visible = Math.hypot(actorPos.x - 3115, actorPos.z + 4) < 3400.0;
       if (this.plumeMesh.visible) {

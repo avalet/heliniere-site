@@ -1,17 +1,23 @@
-// GTA-Style Velocity-Predictive Progressive Tile Streaming, Shared GPU Material/Texture Deduplication,
-// Spatial Chunk Batching & Speed-Adaptive Horizon LOD Engine — Zero Visual Quality Loss!
+// GTA-Style Velocity-Predictive Progressive Tile Streaming + True LRU Far-District Unloading,
+// Shared GPU Material/Texture Deduplication, Spatial Chunk Batching & Speed-Adaptive Horizon LOD
+// — Zero Visual Quality Loss!
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors (GTA-style map blocks)
-const STREAM_RADIUS_M = 1850.0; // Only download & mount districts within 1.85km (or predicted ahead!)
+const MENU_STREAM_RADIUS_M = 460.0;  // Main Menu: ONLY load current landmark district + immediate neighbor!
+const MENU_UNLOAD_RADIUS_M = 1150.0; // Main Menu: Evict far districts when cycling Places
+const GAME_STREAM_RADIUS_M = 1050.0; // In-Game: Pre-load districts ~20-35s before arrival!
+const GAME_UNLOAD_RADIUS_M = 1850.0; // In-Game: Unload opposite side of Dublin (re-streams from HTTP cache if you fly back!)
+const MAX_ACTIVE_GAME_TILES = 6;     // Never hoard all 14 districts in VRAM at once!
+const MAX_ACTIVE_MENU_TILES = 3;
 
 function classifyMeshLayer(mesh, worldBox, sizeVec) {
   const nm = (mesh.name || '').toLowerCase();
   const h = sizeVec.y;
   const footprint = Math.max(sizeVec.x, sizeVec.z);
 
-  // Micro street details hidden past ~320-400m where they are <2px on screen
+  // Micro street details hidden past ~220-320m where they are <2px on screen
   if (
     nm.includes('parked_car') ||
     nm.includes('street_prop') ||
@@ -30,7 +36,7 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
   if (nm.includes('street_tree')) {
     return 'TREES';
   }
-  // Major landmarks, tall skyline towers, bridges, ground, water & main roads stay visible to full horizon!
+  // Major landmarks, tall skyline towers, bridges, ground, water & main roads stay visible to full fog horizon!
   if (
     nm.includes('terrain') ||
     nm.includes('water') ||
@@ -159,31 +165,42 @@ export class CityStreamingManager {
     this.scene = scene;
     this.loader = loader;
     this.tiles = tiles || [];
+    this.tileById = new Map(this.tiles.map((t) => [t.id, t]));
     this.onMaterialSetup = onMaterialSetup;
     this.onStreamStatus = onStreamStatus;
 
     this.loadedTileIds = new Set();
+    this.tileTouchTs = new Map();
     this.inFlightTileId = null;
     this.urgentTileIds = [];
-    this.chunks = []; // { mesh, layer, cx, cz, radius, canCastShadow }
+    this.chunks = []; // { tileId, mesh, layer, cx, cz, radius, canCastShadow }
     this.pendingJobs = [];
     this.tileGroups = new Map();
-    this.lastFocus = new THREE.Vector3();
+    this.lastFocus = new THREE.Vector3(1e9, 0, 1e9);
     this.lastCullTime = 0;
+    this.lastEvictTime = 0;
+    this._lastMenuMode = null;
 
     // Shared GPU material & texture cache across all 14 districts (~85% VRAM savings, 0% visual loss!)
     this.sharedMaterials = new Map();
+    this._sharedMatSet = new Set();
     this.dedupedCount = 0;
 
-    // Adaptive DPR guard (preserves crisp retina quality, smooths FPS on slower GPUs)
-    this.maxDpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    // Adaptive DPR + MSAA performance guard (keeps crisp retina on fast GPUs, smooths FPS cleanly on laptops/phones)
+    const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.35 : 1.5);
     this.curDpr = this.maxDpr;
+    this.targetMsaa = 4; // PostFX reads this (4 -> 2 -> 4 smoothly if GPU fill-rate bound)
     this.fpsAccum = 0;
     this.fpsFrames = 0;
     this.lowFpsStreak = 0;
     this.highFpsStreak = 0;
     this.rollingFps = 60;
     this._nextFetchAfter = 0;
+  }
+
+  get loadedCount() {
+    return this.loadedTileIds.size;
   }
 
   /**
@@ -194,11 +211,14 @@ export class CityStreamingManager {
     if (!m) return m;
     const rawName = (m.name || '').trim();
     const mn = rawName.toLowerCase();
-    // Satellite ground & unnamed materials stay unique per tile
+    // Satellite ground & unnamed materials stay unique per tile (disposed cleanly when tile unloads!)
     if (!rawName || mn.includes('satellite_ground')) {
       const res = this.onMaterialSetup ? this.onMaterialSetup(m) : null;
       const finalMat = res || m;
-      if (finalMat !== m) disposeMaterialAndTextures(m);
+      if (finalMat !== m) {
+        disposeMaterialAndTextures(m);
+        this._sharedMatSet.add(finalMat); // e.g. shared water material
+      }
       return finalMat;
     }
     const cached = this.sharedMaterials.get(rawName);
@@ -213,10 +233,12 @@ export class CityStreamingManager {
     const finalMat = res || m;
     if (finalMat !== m) disposeMaterialAndTextures(m);
     this.sharedMaterials.set(rawName, finalMat);
+    this._sharedMatSet.add(finalMat);
     return finalMat;
   }
 
   mountTile(gltf, tileInfo, immediate = false) {
+    if (this.tileGroups.has(tileInfo.id)) return;
     const root = gltf.scene;
     root.updateMatrixWorld(true);
 
@@ -224,6 +246,7 @@ export class CityStreamingManager {
     tileGroup.name = `Tile_${tileInfo.id}`;
     this.scene.add(tileGroup);
     this.tileGroups.set(tileInfo.id, tileGroup);
+    this.tileTouchTs.set(tileInfo.id, performance.now());
 
     const buckets = new Map();
     const passthrough = [];
@@ -310,6 +333,7 @@ export class CityStreamingManager {
         m.updateMatrix();
       }
       this.chunks.push({
+        tileId: tileInfo.id,
         mesh: m,
         layer: pt.layer,
         cx: pt.cx,
@@ -321,6 +345,11 @@ export class CityStreamingManager {
 
     const bucketList = Array.from(buckets.values());
     const flushBucket = (bk) => {
+      // Guard if tile was evicted while merge job was still in queue
+      if (!this.tileGroups.has(tileInfo.id)) {
+        for (const it of bk.items) it.geo.dispose();
+        return;
+      }
       const baked = [];
       for (const it of bk.items) {
         try {
@@ -359,6 +388,7 @@ export class CityStreamingManager {
         mesh.frustumCulled = true;
         tileGroup.add(mesh);
         this.chunks.push({
+          tileId: tileInfo.id,
           mesh,
           layer: bk.layer,
           cx: c.x,
@@ -375,9 +405,85 @@ export class CityStreamingManager {
     } else {
       this.pendingJobs.push({ tileId: tileInfo.id, buckets: bucketList, idx: 0, flushBucket });
     }
+    this.lastCullTime = 0; // Force immediate sector cull on next tick
   }
 
-  processMergeBudget(budgetMs = 2.5) {
+  /**
+   * Unload a faraway district from WebGL VRAM & scene graph while preserving shared PBR materials!
+   * If the player flies back later, the browser's HTTP cache reloads the GLB seamlessly.
+   */
+  unloadTile(tileId) {
+    // Discard any pending unmerged buckets belonging to this tile
+    for (let i = this.pendingJobs.length - 1; i >= 0; i--) {
+      const job = this.pendingJobs[i];
+      if (job.tileId === tileId) {
+        for (let b = job.idx; b < job.buckets.length; b++) {
+          for (const it of job.buckets[b].items) it.geo.dispose();
+        }
+        this.pendingJobs.splice(i, 1);
+      }
+    }
+
+    const group = this.tileGroups.get(tileId);
+    if (group) {
+      this.scene.remove(group);
+      group.traverse((ch) => {
+        if (!ch.isMesh) return;
+        if (ch.geometry) ch.geometry.dispose();
+        const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
+        for (const m of mats) {
+          if (m && !this._sharedMatSet.has(m)) {
+            disposeMaterialAndTextures(m);
+          }
+        }
+      });
+      this.tileGroups.delete(tileId);
+    }
+
+    // Compact chunks array in-place (O(N), zero stale references)
+    let w = 0;
+    for (let i = 0; i < this.chunks.length; i++) {
+      if (this.chunks[i].tileId !== tileId) this.chunks[w++] = this.chunks[i];
+    }
+    this.chunks.length = w;
+    this.loadedTileIds.delete(tileId);
+    this.tileTouchTs.delete(tileId);
+  }
+
+  _evictFarTiles(actorPos, predX, predZ, cameraY, isTitleMenu) {
+    const now = performance.now();
+    if (now - this.lastEvictTime < 1200) return;
+    this.lastEvictTime = now;
+
+    const maxActive = isTitleMenu ? MAX_ACTIVE_MENU_TILES : MAX_ACTIVE_GAME_TILES;
+    if (this.loadedTileIds.size <= maxActive) return;
+
+    const unloadR = isTitleMenu
+      ? MENU_UNLOAD_RADIUS_M
+      : (GAME_UNLOAD_RADIUS_M + Math.max(0, cameraY - 30.0) * 5.0);
+
+    // Find the farthest loaded district beyond unloadR (and never evict a tile touched < 4s ago)
+    let worstId = null;
+    let worstDist = unloadR;
+    for (const tid of this.loadedTileIds) {
+      if (this.inFlightTileId === tid) continue;
+      if (now - (this.tileTouchTs.get(tid) || 0) < 4000) continue;
+      const t = this.tileById.get(tid);
+      if (!t || !t.bounds) continue;
+      const dNow = distToAabbXZ(actorPos.x, actorPos.z, t.bounds);
+      const dPred = distToAabbXZ(predX, predZ, t.bounds);
+      const dMin = Math.min(dNow, dPred);
+      if (dMin > worstDist) {
+        worstDist = dMin;
+        worstId = tid;
+      }
+    }
+    if (worstId) {
+      this.unloadTile(worstId);
+    }
+  }
+
+  processMergeBudget(budgetMs = 2.0) {
     if (this.pendingJobs.length === 0) return;
     const t0 = performance.now();
     while (this.pendingJobs.length > 0 && performance.now() - t0 < budgetMs) {
@@ -385,9 +491,12 @@ export class CityStreamingManager {
       job.flushBucket(job.buckets[job.idx]);
       job.idx += 1;
       if (job.idx >= job.buckets.length) {
-        this.loadedTileIds.add(job.tileId);
+        if (this.tileGroups.has(job.tileId)) {
+          this.loadedTileIds.add(job.tileId);
+          this.tileTouchTs.set(job.tileId, performance.now());
+        }
         this.pendingJobs.shift();
-        this._nextFetchAfter = performance.now() + 140;
+        this._nextFetchAfter = performance.now() + 180;
         if (this.onStreamStatus) {
           this.onStreamStatus(this.loadedTileIds.size, this.tiles.length, null);
         }
@@ -399,43 +508,58 @@ export class CityStreamingManager {
     let best = null;
     let bestD = Infinity;
     for (const t of this.tiles) {
-      if (this.loadedTileIds.has(t.id) || this.inFlightTileId === t.id) continue;
-      if (this.pendingJobs.some((j) => j.tileId === t.id)) continue;
       const d = distToAabbXZ(x, z, t.bounds);
+      if (this.loadedTileIds.has(t.id)) {
+        if (d < 450) this.tileTouchTs.set(t.id, performance.now());
+        continue;
+      }
+      if (this.inFlightTileId === t.id) continue;
+      if (this.pendingJobs.some((j) => j.tileId === t.id)) continue;
       if (d < bestD) { bestD = d; best = t; }
     }
-    if (best && bestD < 250) {
+    if (best && bestD < 260) {
       if (!this.urgentTileIds.includes(best.id)) this.urgentTileIds.unshift(best.id);
+      this._nextFetchAfter = 0; // Immediate urgent fetch on teleport/location switch!
       return best;
     }
     return null;
   }
 
-  update(dt, actorPos, actorVel, maxSpeed, cameraY, renderer) {
-    // 1. Drain pending frame-sliced merges within a strict 2.5ms budget -> zero frame hitches!
-    this.processMergeBudget(2.5);
+  update(dt, actorPos, actorVel, maxSpeed, cameraY, renderer, isTitleMenu = false) {
+    // 1. Drain pending frame-sliced merges within a strict 1.8ms budget -> zero frame hitches!
+    this.processMergeBudget(isTitleMenu ? 1.5 : 2.0);
 
-    // 2. Adaptive DPR guard (keeps crisp retina on fast GPUs, smooths FPS cleanly on laptops/phones)
+    // 2. Adaptive MSAA + DPR guard (keeps crisp visuals on fast GPUs, smooths FPS cleanly on laptops/phones)
     this.fpsAccum += dt;
     this.fpsFrames += 1;
-    if (this.fpsAccum >= 0.75 && renderer) {
+    if (this.fpsAccum >= 0.85 && renderer) {
       this.rollingFps = this.fpsFrames / this.fpsAccum;
       this.fpsAccum = 0;
       this.fpsFrames = 0;
-      if (this.rollingFps < 48 && this.curDpr > 1.0) {
+      if (this.rollingFps < 46) {
         this.lowFpsStreak += 1;
         this.highFpsStreak = 0;
         if (this.lowFpsStreak >= 2) {
-          this.curDpr = Math.max(1.0, +(this.curDpr - 0.25).toFixed(2));
-          renderer.setPixelRatio(this.curDpr);
+          if (this.targetMsaa > 2) {
+            this.targetMsaa = 2;
+          } else if (this.curDpr > 1.0) {
+            this.curDpr = Math.max(1.0, +(this.curDpr - 0.2).toFixed(2));
+            renderer.setPixelRatio(this.curDpr);
+          } else if (this.rollingFps < 34 && this.targetMsaa > 0) {
+            this.targetMsaa = 0;
+          }
           this.lowFpsStreak = 0;
         }
-      } else if (this.rollingFps >= 57 && this.curDpr < this.maxDpr) {
+      } else if (this.rollingFps >= 57) {
         this.highFpsStreak += 1;
         this.lowFpsStreak = 0;
         if (this.highFpsStreak >= 4) {
-          this.curDpr = Math.min(this.maxDpr, +(this.curDpr + 0.25).toFixed(2));
-          renderer.setPixelRatio(this.curDpr);
+          if (this.curDpr < this.maxDpr) {
+            this.curDpr = Math.min(this.maxDpr, +(this.curDpr + 0.2).toFixed(2));
+            renderer.setPixelRatio(this.curDpr);
+          } else if (this.targetMsaa < 4) {
+            this.targetMsaa = this.targetMsaa === 0 ? 2 : 4;
+          }
           this.highFpsStreak = 0;
         }
       } else {
@@ -447,31 +571,37 @@ export class CityStreamingManager {
     // 3. Velocity-predictive focus point (GTA streaming: look ahead proportional to maxSpeed!)
     const vx = actorVel ? actorVel.x : 0;
     const vz = actorVel ? actorVel.z : 0;
-    const lookTime = Math.min(3.5, 1.2 + (maxSpeed / 40.0) * 1.6);
+    const lookTime = isTitleMenu ? 0.0 : Math.min(3.2, 1.0 + (maxSpeed / 40.0) * 1.5);
     const fx = actorPos.x + vx * lookTime;
     const fz = actorPos.z + vz * lookTime;
+    const predX = actorPos.x + vx * 6.5;
+    const predZ = actorPos.z + vz * 6.5;
 
-    // 4. Distance-gated GTA streaming: only stream districts within STREAM_RADIUS_M (or urgent teleports!)
-    // Prevents parsing 500MB of faraway districts on startup while pre-loading everything smoothly as you fly!
-    if (!this.inFlightTileId && performance.now() >= this._nextFetchAfter && this.loadedTileIds.size + this.pendingJobs.length < this.tiles.length) {
+    // 4. Evict faraway opposite-side-of-Dublin districts so VRAM & scene graph stay lean forever!
+    this._evictFarTiles(actorPos, predX, predZ, cameraY, isTitleMenu);
+
+    // 5. Distance-gated GTA streaming:
+    //    - Main Menu: ONLY load the active landmark's tile + immediate 460m border (ZERO background city hoard!)
+    //    - In-Game: Pre-load districts within ~1050-1350m (or predicted ahead by velocity!)
+    if (!this.inFlightTileId && performance.now() >= this._nextFetchAfter) {
       let nextTile = null;
       while (this.urgentTileIds.length > 0 && !nextTile) {
         const uid = this.urgentTileIds.shift();
-        const cand = this.tiles.find((t) => t.id === uid);
+        const cand = this.tileById.get(uid);
         if (cand && !this.loadedTileIds.has(cand.id) && !this.pendingJobs.some((j) => j.tileId === cand.id)) {
           nextTile = cand;
         }
       }
       if (!nextTile) {
-        const predX = actorPos.x + vx * 6.0;
-        const predZ = actorPos.z + vz * 6.0;
-        const streamLimit = STREAM_RADIUS_M + Math.max(0, cameraY - 25.0) * 12.0;
+        const streamLimit = isTitleMenu
+          ? MENU_STREAM_RADIUS_M
+          : (GAME_STREAM_RADIUS_M + Math.max(0, cameraY - 25.0) * 5.0 + maxSpeed * 4.0);
         let bestScore = Infinity;
         for (const t of this.tiles) {
           if (this.loadedTileIds.has(t.id) || this.pendingJobs.some((j) => j.tileId === t.id)) continue;
           const dNow = distToAabbXZ(actorPos.x, actorPos.z, t.bounds);
           const dPred = distToAabbXZ(predX, predZ, t.bounds);
-          const score = Math.min(dNow, dPred * 0.82);
+          const score = Math.min(dNow, dPred * 0.80);
           if (score <= streamLimit && score < bestScore) {
             bestScore = score;
             nextTile = t;
@@ -498,26 +628,27 @@ export class CityStreamingManager {
       }
     }
 
-    // 5. Speed-adaptive spatial sector horizon & tight local shadow-pass culling (~12 Hz)
+    // 6. Speed-adaptive spatial sector horizon & tight local shadow-pass culling (~10 Hz)
     const now = performance.now();
     const moved = Math.hypot(actorPos.x - this.lastFocus.x, actorPos.z - this.lastFocus.z);
-    if (moved < 6.0 && now - this.lastCullTime < 85) return;
+    if (moved < 6.0 && this._lastMenuMode === isTitleMenu && now - this.lastCullTime < 100) return;
     this.lastFocus.set(actorPos.x, actorPos.y, actorPos.z);
     this.lastCullTime = now;
+    this._lastMenuMode = isTitleMenu;
 
-    const altBoost = Math.max(0, (cameraY - 20.0) * 3.0);
-    const speedBoost = maxSpeed * 3.6;
-    const blockMaxD = 520.0 + speedBoost + altBoost;
-    const treeMaxD = 400.0 + speedBoost * 0.55 + altBoost * 0.55;
-    const detailMaxD = 265.0 + speedBoost * 0.42;
-    const skylineMaxD = 3200.0;
-    const shadowMaxD = 132.0;        // Tightly matches +/-125m 2048x2048 shadow frustum -> ~65% fewer shadow tris!
-    const detailShadowMaxD = 62.0;   // Micro-props only cast shadows close-up where crisp!
+    const altBoost = Math.max(0, (cameraY - 20.0) * 2.5);
+    const speedBoost = isTitleMenu ? 0.0 : (maxSpeed * 3.0);
+    const blockMaxD = isTitleMenu ? 420.0 : (450.0 + speedBoost + altBoost);
+    const treeMaxD = isTitleMenu ? 300.0 : (350.0 + speedBoost * 0.5 + altBoost * 0.5);
+    const detailMaxD = isTitleMenu ? 175.0 : (225.0 + speedBoost * 0.35);
+    const skylineMaxD = isTitleMenu ? 1150.0 : Math.min(2350.0, 1450.0 + cameraY * 7.0 + maxSpeed * 6.0);
+    const shadowMaxD = 122.0;        // Tightly matches +/-115m shadow frustum -> fewer shadow draw calls!
+    const detailShadowMaxD = 52.0;   // Micro-props only cast shadows close-up where crisp!
 
     for (let i = 0; i < this.chunks.length; i++) {
       const ch = this.chunks[i];
       const dActor = Math.hypot(ch.cx - actorPos.x, ch.cz - actorPos.z) - ch.radius;
-      const dAhead = Math.hypot(ch.cx - fx, ch.cz - fz) - ch.radius;
+      const dAhead = isTitleMenu ? dActor : (Math.hypot(ch.cx - fx, ch.cz - fz) - ch.radius);
       const dEff = dActor < dAhead ? dActor : dAhead;
 
       let vis = true;

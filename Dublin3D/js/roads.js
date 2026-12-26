@@ -128,27 +128,44 @@ export class DublinRoadDetails {
     if (roadsG) {
       prepMesh(roadsG.scene, false);
       roadsG.scene.updateMatrixWorld(true);
+      const tmpBox = new THREE.Box3();
+      const tmpC = new THREE.Vector3();
+      const tmpS = new THREE.Vector3();
       roadsG.scene.traverse((ch) => {
         if (!ch.isMesh) return;
         const nm = (ch.name || '').toLowerCase();
-        if (nm.includes('bridges3d')) ch.castShadow = true;
-        if (nm.includes('yellow') || nm.includes('white') || nm.includes('buslane') || nm.includes('cycle')) {
-          if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
-          const c = new THREE.Vector3();
-          ch.geometry.boundingBox.getCenter(c).applyMatrix4(ch.matrixWorld);
-          this._cullChunks.push({
-            mesh: ch,
-            cx: c.x, cz: c.z,
-            tier: (nm.includes('yellow') || nm.includes('white')) ? 'marking' : 'lane',
-          });
+        if (nm.includes('bridges3d')) {
+          ch.castShadow = true;
+          return;
         }
+        if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+        tmpBox.copy(ch.geometry.boundingBox).applyMatrix4(ch.matrixWorld);
+        tmpBox.getCenter(tmpC);
+        tmpBox.getSize(tmpS);
+        const rad = tmpS.length() * 0.5;
+        let tier = 'road';
+        if (nm.includes('yellow') || nm.includes('white')) tier = 'marking';
+        else if (nm.includes('buslane') || nm.includes('cycle')) tier = 'lane';
+        else if (nm.includes('ped_')) tier = 'ped';
+        this._cullChunks.push({ mesh: ch, cx: tmpC.x, cz: tmpC.z, rad, tier });
       });
       this.group.add(roadsG.scene);
     }
     if (voidsG) {
       prepMesh(voidsG.scene, false);
+      voidsG.scene.updateMatrixWorld(true);
+      const tmpBox = new THREE.Box3();
+      const tmpC = new THREE.Vector3();
+      const tmpS = new THREE.Vector3();
       voidsG.scene.traverse((ch) => {
-        if (ch.isMesh && (ch.name || '').toLowerCase().includes('buildings')) ch.castShadow = true;
+        if (!ch.isMesh) return;
+        const nm = (ch.name || '').toLowerCase();
+        if (nm.includes('buildings')) ch.castShadow = true;
+        if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+        tmpBox.copy(ch.geometry.boundingBox).applyMatrix4(ch.matrixWorld);
+        tmpBox.getCenter(tmpC);
+        tmpBox.getSize(tmpS);
+        this._cullChunks.push({ mesh: ch, cx: tmpC.x, cz: tmpC.z, rad: tmpS.length() * 0.5, tier: 'void' });
       });
       this.group.add(voidsG.scene);
     }
@@ -209,22 +226,31 @@ export class DublinRoadDetails {
     if (m2) { this.group.add(m2); this._hardwareMeshes.push(m2); }
   }
 
-  /** Sub-pixel culling for far road markings & high-altitude hardware (~6 Hz). */
-  update(actorPos, cameraY = 20.0) {
+  /** Fog-horizon spatial culling for all 40 road/footpath/marking/void chunks (~7 Hz). */
+  update(actorPos, cameraY = 20.0, isTitleMenu = false) {
     const now = performance.now();
-    if (now - this._lastCullTs < 165) return;
+    if (this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 140) return;
     this._lastCullTs = now;
+    this._lastMenuMode = isTitleMenu;
 
-    const showHw = cameraY <= 80.0;
+    const showHw = cameraY <= 68.0;
     for (let i = 0; i < this._hardwareMeshes.length; i++) this._hardwareMeshes[i].visible = showHw;
 
-    const markD2 = (950 + cameraY * 2.5) ** 2;
-    const laneD2 = (1450 + cameraY * 3.5) ** 2;
+    const markD = isTitleMenu ? 360.0 : (580.0 + cameraY * 2.2);
+    const laneD = isTitleMenu ? 450.0 : (820.0 + cameraY * 3.0);
+    const pedD  = isTitleMenu ? 480.0 : (760.0 + cameraY * 4.5);
+    const roadD = isTitleMenu ? 680.0 : (1150.0 + cameraY * 6.0);
+    const voidD = isTitleMenu ? 720.0 : (1250.0 + cameraY * 6.0);
     const ax = actorPos.x, az = actorPos.z;
     for (let i = 0; i < this._cullChunks.length; i++) {
       const ch = this._cullChunks[i];
-      const dx = ch.cx - ax, dz = ch.cz - az;
-      ch.mesh.visible = (dx * dx + dz * dz) <= (ch.tier === 'marking' ? markD2 : laneD2);
+      const d = Math.hypot(ch.cx - ax, ch.cz - az) - ch.rad;
+      let lim = roadD;
+      if (ch.tier === 'marking') lim = markD;
+      else if (ch.tier === 'lane') lim = laneD;
+      else if (ch.tier === 'ped') lim = pedD;
+      else if (ch.tier === 'void') lim = voidD;
+      ch.mesh.visible = d <= lim;
     }
   }
 }

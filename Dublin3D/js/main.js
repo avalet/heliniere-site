@@ -1,23 +1,23 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=25';
-import { GoogleTRex } from './trex.js?v=25';
-import { SantaSleigh } from './santa.js?v=25';
-import { SantaDeliveryGame } from './santa_game.js?v=25';
-import { DublinCrowdManager } from './npcs.js?v=25';
-import { CityStreamingManager } from './streaming.js?v=25';
-import { DublinPhysicsWorld } from './physics.js?v=25';
-import { BreakableTreeManager } from './trees.js?v=25';
-import { DublinCityDetails } from './details.js?v=25';
-import { DublinRoadDetails } from './roads.js?v=25';
-import { DublinWaterManager } from './water.js?v=25';
-import { DublinCloudManager } from './clouds.js?v=25';
-import { DublinAtmosphere } from './atmosphere.js?v=25';
-import { DublinPostFX } from './postfx.js?v=25';
-import { enhanceCityMaterial } from './materials.js?v=25';
-import { DublinSemanticMap } from './semantic_map.js?v=25';
-import { DublinGrassField } from './grass.js?v=25';
-import { DublinParksManager } from './parks.js?v=25';
+import { DinoAudio } from './audio.js?v=26';
+import { GoogleTRex } from './trex.js?v=26';
+import { SantaSleigh } from './santa.js?v=26';
+import { SantaDeliveryGame } from './santa_game.js?v=26';
+import { DublinCrowdManager } from './npcs.js?v=26';
+import { CityStreamingManager } from './streaming.js?v=26';
+import { DublinPhysicsWorld } from './physics.js?v=26';
+import { BreakableTreeManager } from './trees.js?v=26';
+import { DublinCityDetails } from './details.js?v=26';
+import { DublinRoadDetails } from './roads.js?v=26';
+import { DublinWaterManager } from './water.js?v=26';
+import { DublinCloudManager } from './clouds.js?v=26';
+import { DublinAtmosphere } from './atmosphere.js?v=26';
+import { DublinPostFX } from './postfx.js?v=26';
+import { enhanceCityMaterial } from './materials.js?v=26';
+import { DublinSemanticMap } from './semantic_map.js?v=26';
+import { DublinGrassField } from './grass.js?v=26';
+import { DublinParksManager } from './parks.js?v=26';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -419,6 +419,7 @@ function positionActorsAtLandmark(lm) {
   );
   trex.root.rotation.y = rexYaw;
   if (streaming) streaming.prioritizePos(x, z);
+  if (santaGame) santaGame.cullForTitle(selectedPlayer === 'trex' ? rexPos : santaPos);
   renderer.shadowMap.needsUpdate = true;
 }
 
@@ -463,7 +464,10 @@ function setPlayerSelection(who) {
   if (state === 'title') {
     santa.root.visible = !isTrex;
     trex.root.visible = isTrex;
-    if (santaGame) santaGame.setVisible(!isTrex);
+    if (santaGame) {
+      santaGame.setVisible(!isTrex);
+      if (!isTrex) santaGame.cullForTitle(santaPos);
+    }
     if (isTrex && walkData) {
       const sy = physics ? physics.getSurfaceY(rexPos.x, rexPos.z, true) : ((walkData.ground_y || 4.68) + 0.14);
       rexPos.y = sy;
@@ -483,7 +487,7 @@ restartViceSlideTimer();
 // ---------------------------------------------------------------------------
 const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.5 : 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -503,9 +507,9 @@ scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(0x99bef0, 1.05);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 480;
-const shadowHalf = 125;
+sunLight.shadow.mapSize.set(isTouchDevice ? 1024 : 2048, isTouchDevice ? 1024 : 2048);
+sunLight.shadow.camera.near = 10; sunLight.shadow.camera.far = 460;
+const shadowHalf = 115;
 sunLight.shadow.camera.left = -shadowHalf; sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf; sunLight.shadow.camera.bottom = -shadowHalf;
 sunLight.shadow.bias = -0.00065; sunLight.shadow.normalBias = 0.07;
@@ -1389,7 +1393,7 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  postfx.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
+  postfx.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio(), streaming ? streaming.targetMsaa : 4);
   if (bigmapModal && !bigmapModal.classList.contains('hidden')) drawBigMap(null);
 });
 
@@ -1521,17 +1525,11 @@ async function init() {
 
     let announcedAllReady = false;
     streaming = new CityStreamingManager(scene, loader, tiles, setupCityMaterial, (doneCount, totalCount, activeTile) => {
-      if (doneCount >= totalCount) {
-        if (streamChip) streamChip.classList.add('hidden');
-        if (!announcedAllReady && state === 'playing') {
-          announcedAllReady = true;
-          showToast(`ALL ${totalCount} DUBLIN DISTRICTS READY!`, 'Fly from Clontarf & Croke Park across Temple Bar, Google HQ & Aviva out to Poolbeg Lighthouse!');
-        }
-      } else if (streamChip) {
+      if (streamChip) {
         if (activeTile) {
           streamChip.classList.remove('hidden');
           const nm = activeTile.name.split(',')[0].toUpperCase();
-          streamChip.textContent = `📡 STREAMING ${nm} (${doneCount}/${totalCount})`;
+          streamChip.textContent = `📡 STREAMING ${nm}`;
         } else {
           streamChip.classList.add('hidden');
         }
@@ -1634,6 +1632,13 @@ async function init() {
           sky: TIME_PRESETS[timeIdx].id,
           weather: WEATHER_PRESETS[weatherIdx].id,
           loadedTiles: streaming ? streaming.loadedCount : 0,
+          activeChunks: streaming ? streaming.chunks.length : 0,
+          visibleChunks: streaming ? streaming.chunks.filter((c) => c.mesh.visible).length : 0,
+          fps: streaming ? Math.round(streaming.rollingFps) : 0,
+          dpr: renderer.getPixelRatio(),
+          msaa: streaming ? streaming.targetMsaa : 4,
+          grassNear: grassField && grassField.nearMesh ? grassField.nearMesh.visible : false,
+          grassMid: grassField && grassField.midMesh ? grassField.midMesh.visible : false,
         }),
         setPreset: (skyId, weatherId) => {
           const si = TIME_PRESETS.findIndex((x) => x.id === skyId);
@@ -1683,8 +1688,11 @@ const clock = new THREE.Clock();
 
 function updateShadowFollow(tx, tz) {
   const p = TIME_PRESETS[timeIdx];
-  sunLight.target.position.set(tx, 10, tz);
-  sunLight.position.set(tx + p.sunPos[0] * 0.85, p.sunPos[1], tz + p.sunPos[2] * 0.85);
+  // Snap shadow frustum center to 2.0m texel grid -> eliminates shadow edge shimmer!
+  const sx = Math.round(tx * 0.5) * 2.0;
+  const sz = Math.round(tz * 0.5) * 2.0;
+  sunLight.target.position.set(sx, 10, sz);
+  sunLight.position.set(sx + p.sunPos[0] * 0.85, p.sunPos[1], sz + p.sunPos[2] * 0.85);
 }
 
 function updateSanta(dt) {
@@ -1788,9 +1796,9 @@ function updateSanta(dt) {
 
   if (crowd) {
     camera.getWorldDirection(_camFwd);
-    crowd.update(dt, santaPos, false, true, _camFwd);
+    crowd.update(dt, santaPos, false, true, _camFwd, false);
   }
-  if (cityDetails) cityDetails.update(dt, santaPos);
+  if (cityDetails) cityDetails.update(dt, santaPos, camera.position.y, false);
 
   // Smooth third-person sleigh camera with building & ground anti-clipping!
   shakeAmount = Math.max(0, shakeAmount - dt * 2.4);
@@ -1816,7 +1824,7 @@ function updateSanta(dt) {
     camera.position.lerp(_safeCam, camLerp);
     camera.lookAt(_lookTarget);
   }
-  if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer);
+  if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer, false);
   localCityLight.position.set(santaPos.x - Math.sin(camYaw) * 14, Math.max(10.0, santaPos.y + 4.0), santaPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(santaPos.x, santaPos.z);
   drawMinimap();
@@ -1907,9 +1915,9 @@ function updateTrex(dt) {
 
   if (crowd) {
     camera.getWorldDirection(_camFwd);
-    crowd.update(dt, rexPos, trex.roarTimer > 0, false, _camFwd);
+    crowd.update(dt, rexPos, trex.roarTimer > 0, false, _camFwd, false);
   }
-  if (cityDetails) cityDetails.update(dt, rexPos);
+  if (cityDetails) cityDetails.update(dt, rexPos, camera.position.y, false);
 
   // Anti-clipping spring-arm camera for Giant T-Rex!
   _lookTarget.set(rexPos.x, rexPos.y + 10.5, rexPos.z);
@@ -1929,7 +1937,7 @@ function updateTrex(dt) {
   camera.lookAt(_lookTarget);
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
-  if (streaming) streaming.update(dt, rexPos, _tmpVel, maxSpd, camera.position.y, renderer);
+  if (streaming) streaming.update(dt, rexPos, _tmpVel, maxSpd, camera.position.y, renderer, false);
   localCityLight.position.set(rexPos.x - Math.sin(camYaw) * 14, rexPos.y + 11.0, rexPos.z - Math.cos(camYaw) * 14);
   updateShadowFollow(rexPos.x, rexPos.z);
   updateShockwaves(dt);
@@ -1986,13 +1994,16 @@ function animate() {
     }
     camera.lookAt(_titleFocus);
     camera.getWorldDirection(_camFwd);
-    if (santaGame) santaGame.updateSnow(dt, focusP);
-    if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd);
-    if (cityDetails) cityDetails.update(dt, focusP);
-    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (santaGame) {
+      santaGame.updateSnow(dt, focusP);
+      if ((shadowTick & 15) === 0) santaGame.cullForTitle(focusP);
+    }
+    if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd, true);
+    if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, true);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, true);
     if (grassField) grassField.update(elapsed, focusP, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
-    if (roadDetails) roadDetails.update(focusP, camera.position.y);
+    if (roadDetails) roadDetails.update(focusP, camera.position.y, true);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
       const cRes = cloudMgr.update(dt, camera.position, focusP);
@@ -2002,7 +2013,7 @@ function animate() {
       scene.fog.color.copy(_baseFogColor).lerp(_cloudMistCol, _cloudImm * 0.75);
       if (cloudVeil) cloudVeil.style.opacity = '0';
     }
-    if (streaming) streaming.update(dt, focusP, _zeroVel, 28.0, camera.position.y, renderer);
+    if (streaming) streaming.update(dt, focusP, _zeroVel, 0.0, camera.position.y, renderer, true);
     localCityLight.position.set(
       _titleFocus.x + Math.cos(titleAngle) * 14,
       _titleFocus.y + 9.0,
@@ -2010,8 +2021,9 @@ function animate() {
     );
     updateShadowFollow(focusP.x, focusP.z);
     atmosphere.update(elapsed, camera.position);
-    if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
-    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol);
+    // Main Menu: buildings & sun are stationary -> update 2048px shadow map at ~7.5 Hz instead of 30 Hz!
+    if ((shadowTick++ & 7) === 0) renderer.shadowMap.needsUpdate = true;
+    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol, streaming ? streaming.targetMsaa : 4);
     return;
   } else if (state === 'playing' && walkData) {
     const focusP = qaMode && qaCamLook ? new THREE.Vector3(qaCamLook[0], qaCamLook[1], qaCamLook[2]) : (playMode === 'santa' ? santaPos : rexPos);
@@ -2020,21 +2032,21 @@ function animate() {
       camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
       if (crowd) {
         camera.getWorldDirection(_camFwd);
-        crowd.update(dt, focusP, false, true, _camFwd);
+        crowd.update(dt, focusP, false, true, _camFwd, false);
       }
-      if (cityDetails) cityDetails.update(dt, focusP);
+      if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, false);
       if (santaGame && WEATHER_PRESETS[weatherIdx].snow) santaGame.updateSnow(dt, focusP);
-      if (streaming) streaming.update(dt, focusP, _zeroVel, 28, camera.position.y, renderer);
+      if (streaming) streaming.update(dt, focusP, _zeroVel, 28, camera.position.y, renderer, false);
       updateShadowFollow(focusP.x, focusP.z);
     } else if (playMode === 'santa') {
       updateSanta(dt);
     } else {
       updateTrex(dt);
     }
-    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, false);
     if (grassField) grassField.update(elapsed, focusP, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
-    if (roadDetails) roadDetails.update(focusP, camera.position.y);
+    if (roadDetails) roadDetails.update(focusP, camera.position.y, false);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
       const cRes = cloudMgr.update(dt, camera.position, focusP);
@@ -2045,8 +2057,12 @@ function animate() {
       if (cloudVeil) cloudVeil.style.opacity = '0';
     }
     atmosphere.update(elapsed, camera.position);
-    if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
-    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol);
+    const isMoving = playMode === 'santa'
+      ? (Math.hypot(santaVel.x, santaVel.y, santaVel.z) > 1.2)
+      : (rexSpeed > 0.8 || !grounded);
+    const shadowStep = isMoving ? 3 : 10;
+    if ((shadowTick++ % shadowStep) === 0) renderer.shadowMap.needsUpdate = true;
+    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol, streaming ? streaming.targetMsaa : 4);
     return;
   }
   atmosphere.update(elapsed, camera.position);

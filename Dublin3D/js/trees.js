@@ -12,9 +12,11 @@
 import * as THREE from 'three';
 
 const TREE_CELL = 45.0;
-const NEAR_LOD_RADIUS = 260.0;
-const FAR_LOD_RADIUS = 1850.0;
-const MAX_NEAR_PER_SPECIES = 260;
+const NEAR_LOD_RADIUS = 205.0;
+const FAR_LOD_RADIUS = 1350.0;
+const MENU_NEAR_LOD_RADIUS = 165.0;
+const MENU_FAR_LOD_RADIUS = 850.0;
+const MAX_NEAR_PER_SPECIES = 220;
 
 // Species ID prefix -> { baseH, baseR, atlasIdx (0=A, 1=B), col, row, tints }
 const SPECIES_META = [
@@ -441,11 +443,13 @@ export class BreakableTreeManager {
     this._lodForceDirty = true;
   }
 
-  _refreshLOD(actorPos) {
+  _refreshLOD(actorPos, isTitleMenu = false) {
     if (!this.farTrunkMesh) return;
     const ax = actorPos.x, az = actorPos.z;
-    const nearSq = NEAR_LOD_RADIUS * NEAR_LOD_RADIUS;
-    const farSq = FAR_LOD_RADIUS * FAR_LOD_RADIUS;
+    const nearR = isTitleMenu ? MENU_NEAR_LOD_RADIUS : NEAR_LOD_RADIUS;
+    const farR = isTitleMenu ? MENU_FAR_LOD_RADIUS : FAR_LOD_RADIUS;
+    const nearSq = nearR * nearR;
+    const farSq = farR * farR;
 
     const nearCounts = new Array(SPECIES_META.length).fill(0);
     const farCounts = new Array(8).fill(0);
@@ -505,25 +509,37 @@ export class BreakableTreeManager {
     for (let s = 0; s < this.nearMeshes.length; s++) {
       const nm = this.nearMeshes[s];
       if (!nm) continue;
-      nm.trunk.count = nearCounts[s];
-      nm.canopy.count = nearCounts[s];
-      nm.trunk.instanceMatrix.needsUpdate = true;
-      nm.canopy.instanceMatrix.needsUpdate = true;
-      if (nm.canopy.instanceColor) nm.canopy.instanceColor.needsUpdate = true;
+      const c = nearCounts[s];
+      nm.trunk.count = c;
+      nm.canopy.count = c;
+      nm.trunk.visible = c > 0;
+      nm.canopy.visible = c > 0;
+      if (c > 0) {
+        nm.trunk.instanceMatrix.needsUpdate = true;
+        nm.canopy.instanceMatrix.needsUpdate = true;
+        if (nm.canopy.instanceColor) nm.canopy.instanceColor.needsUpdate = true;
+      }
     }
     for (let g = 0; g < this.farCanopyMeshes.length; g++) {
       const fc = this.farCanopyMeshes[g];
-      fc.count = farCounts[g];
-      fc.instanceMatrix.needsUpdate = true;
-      if (fc.instanceColor) fc.instanceColor.needsUpdate = true;
+      const c = farCounts[g];
+      fc.count = c;
+      fc.visible = c > 0;
+      if (c > 0) {
+        fc.instanceMatrix.needsUpdate = true;
+        if (fc.instanceColor) fc.instanceColor.needsUpdate = true;
+      }
     }
     this.farTrunkMesh.count = farTrunkCount;
-    this.farTrunkMesh.instanceMatrix.needsUpdate = true;
+    this.farTrunkMesh.visible = farTrunkCount > 0;
+    if (farTrunkCount > 0) this.farTrunkMesh.instanceMatrix.needsUpdate = true;
     if (this.nearAoMesh) {
       this.nearAoMesh.count = aoCount;
-      this.nearAoMesh.instanceMatrix.needsUpdate = true;
+      this.nearAoMesh.visible = aoCount > 0;
+      if (aoCount > 0) this.nearAoMesh.instanceMatrix.needsUpdate = true;
     }
     this._lastLodPos.set(ax, 0, az);
+    this._lastLodMenu = isTitleMenu;
     this._lodForceDirty = false;
   }
 
@@ -622,13 +638,15 @@ export class BreakableTreeManager {
     return brokeNow;
   }
 
-  update(dt, actorPos = null, cameraY = 20.0) {
+  update(dt, actorPos = null, cameraY = 20.0, isTitleMenu = false) {
     this.windUniform.value += dt;
     if (actorPos && this.farTrunkMesh) {
       const movedSq = (actorPos.x - this._lastLodPos.x) ** 2 + (actorPos.z - this._lastLodPos.z) ** 2;
-      if (this._lodForceDirty || movedSq > 484.0) this._refreshLOD(actorPos);
+      if (this._lodForceDirty || this._lastLodMenu !== isTitleMenu || movedSq > 484.0) {
+        this._refreshLOD(actorPos, isTitleMenu);
+      }
     }
-    const castTreeShadows = cameraY <= 90.0;
+    const castTreeShadows = cameraY <= 68.0;
     if (this._lastCastShadows !== castTreeShadows) {
       this._lastCastShadows = castTreeShadows;
       for (let s = 0; s < this.nearMeshes.length; s++) {
