@@ -1,21 +1,22 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=23';
-import { GoogleTRex } from './trex.js?v=23';
-import { SantaSleigh } from './santa.js?v=23';
-import { SantaDeliveryGame } from './santa_game.js?v=23';
-import { DublinCrowdManager } from './npcs.js?v=23';
-import { CityStreamingManager } from './streaming.js?v=23';
-import { DublinPhysicsWorld } from './physics.js?v=23';
-import { BreakableTreeManager } from './trees.js?v=23';
-import { DublinCityDetails } from './details.js?v=23';
-import { DublinRoadDetails } from './roads.js?v=23';
-import { DublinWaterManager } from './water.js?v=23';
-import { DublinCloudManager } from './clouds.js?v=23';
-import { DublinAtmosphere } from './atmosphere.js?v=23';
-import { DublinPostFX } from './postfx.js?v=23';
-import { enhanceCityMaterial } from './materials.js?v=23';
-import { DublinSemanticMap } from './semantic_map.js?v=23';
+import { DinoAudio } from './audio.js?v=24';
+import { GoogleTRex } from './trex.js?v=24';
+import { SantaSleigh } from './santa.js?v=24';
+import { SantaDeliveryGame } from './santa_game.js?v=24';
+import { DublinCrowdManager } from './npcs.js?v=24';
+import { CityStreamingManager } from './streaming.js?v=24';
+import { DublinPhysicsWorld } from './physics.js?v=24';
+import { BreakableTreeManager } from './trees.js?v=24';
+import { DublinCityDetails } from './details.js?v=24';
+import { DublinRoadDetails } from './roads.js?v=24';
+import { DublinWaterManager } from './water.js?v=24';
+import { DublinCloudManager } from './clouds.js?v=24';
+import { DublinAtmosphere } from './atmosphere.js?v=24';
+import { DublinPostFX } from './postfx.js?v=24';
+import { enhanceCityMaterial } from './materials.js?v=24';
+import { DublinSemanticMap } from './semantic_map.js?v=24';
+import { DublinGrassField } from './grass.js?v=24';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -100,14 +101,14 @@ const TIME_PRESETS = [
     id: 'morning', label: '☀ MORNING',
     sky: 0x569ce0, fog: 0x8cb8dc, fogDensity: 0.00032,
     sunColor: 0xfff0d4, sunIntensity: 3.25, sunPos: [210, 140, -135],
-    hemiSky: 0x8abef8, hemiGround: 0x4b443b, hemiIntensity: 0.68,
+    hemiSky: 0xa3b8d0, hemiGround: 0x5e554a, hemiIntensity: 0.62,
     exposure: 0.98, emissiveBoost: 0.45, stalkBoost: 1.15, windowGlow: 0.02, nightSkyOpacity: 0.0, waterColor: 0x0a3246,
   },
   {
     id: 'golden', label: '🌇 GOLDEN',
     sky: 0xd98045, fog: 0xc27c54, fogDensity: 0.00042,
     sunColor: 0xff9b48, sunIntensity: 3.55, sunPos: [-260, 56, 130],
-    hemiSky: 0x7b7fa8, hemiGround: 0x2e211c, hemiIntensity: 0.55,
+    hemiSky: 0x8a86a0, hemiGround: 0x3a2c24, hemiIntensity: 0.52,
     exposure: 1.02, emissiveBoost: 1.25, stalkBoost: 1.40, windowGlow: 0.42, nightSkyOpacity: 0.0, waterColor: 0x0a1c26,
   },
   {
@@ -592,6 +593,7 @@ let physics = null;
 const semanticMap = new DublinSemanticMap();
 let treeMgr = null;
 let cityDetails = null;
+let grassField = null;
 let roadDetails = null;
 let waterMgr = null;
 let cloudMgr = null;
@@ -738,7 +740,7 @@ function applyTimePreset(idx) {
   hemiLight.intensity = p.hemiIntensity;
   renderer.toneMappingExposure = p.exposure;
   scene.environment = atmosphere.getEnvMap(p, w);
-  if ('environmentIntensity' in scene) scene.environmentIntensity = (p.id === 'night' ? 0.65 : (p.id === 'golden' ? 0.90 : 0.95));
+  if ('environmentIntensity' in scene) scene.environmentIntensity = (p.id === 'night' ? 0.65 : (p.id === 'golden' ? 0.82 : 0.80));
   localCityLight.intensity = p.id === 'night' ? 18 : (p.id === 'golden' ? 8 : 0);
   for (const m of loadedEmissives) m.emissiveIntensity = p.emissiveBoost;
   for (const m of facadeEmissives) m.emissiveIntensity = p.windowGlow;
@@ -1564,6 +1566,7 @@ async function init() {
     const ssotRoadLoad = roadDetails.loadSSOT(loader, maxAniso, (m, nm) => enhanceCityMaterial(m, atmosphere.sharedUniforms, nm));
     await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
+    grassField = new DublinGrassField(scene, semanticMap, walkData.ground_y || 4.68, isTouchDevice);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
@@ -1979,6 +1982,7 @@ function animate() {
     if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd);
     if (cityDetails) cityDetails.update(dt, focusP);
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (grassField) grassField.update(elapsed, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
@@ -2019,6 +2023,7 @@ function animate() {
       updateTrex(dt);
     }
     if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (grassField) grassField.update(elapsed, focusP, camera.position.y);
     if (roadDetails) roadDetails.update(focusP, camera.position.y);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {

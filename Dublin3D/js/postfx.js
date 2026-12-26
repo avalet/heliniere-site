@@ -131,10 +131,10 @@ void main() {
   col *= uExposure;
   col = toneMapACESFilmic(col);
 
-  // Subtle cinematic saturation & contrast polish in linear space
+  // Restrained photographic saturation & a gentle filmic toe (real cameras, not video-game neon)
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.98 : 1.12);
-  col = pow(max(col, vec3(0.0)), vec3(1.04));
+  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.96 : 1.03);
+  col = pow(max(col, vec3(0.0)), vec3(1.03));
 
   // Subtle mood color grade (cool night/shadow depth, warm amber highlights!)
   luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
