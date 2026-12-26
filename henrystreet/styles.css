@@ -78,11 +78,23 @@ body {
 body.style-retro95 .viewport-3d canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
-  filter: contrast(1.08) saturate(1.12);
 }
 
-body.style-comic .viewport-3d canvas {
-  filter: contrast(1.06) saturate(1.14);
+body.style-retro95 .viewport-3d::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 1px,
+      transparent 1px,
+      transparent 4px
+    ),
+    radial-gradient(circle at center, transparent 58%, rgba(10, 8, 20, 0.30) 100%);
 }
 
 #fxCanvas {

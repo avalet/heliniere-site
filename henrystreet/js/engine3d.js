@@ -164,19 +164,6 @@ function getToonGradientMap() {
   return tex;
 }
 
-let _scanlinePattern = null;
-function getScanlinePattern() {
-  if (_scanlinePattern !== null) return _scanlinePattern;
-  const c = document.createElement('canvas');
-  c.width = 2;
-  c.height = 4;
-  const g = c.getContext('2d');
-  g.fillStyle = 'rgba(0,0,0,0.16)';
-  g.fillRect(0, 0, 2, 1);
-  _scanlinePattern = fxCtx.createPattern(c, 'repeat') || false;
-  return _scanlinePattern;
-}
-
 const _styleHsl = { h: 0, s: 0, l: 0 };
 const _tintCol = new THREE.Color();
 const _fogTintCol = new THREE.Color();
@@ -242,7 +229,7 @@ function getStyleTexture(origTex, style, role) {
   if (iw <= 0 || ih <= 0) return origTex;
 
   const maxDim = style === 'retro95'
-    ? (role === 'actor' ? 96 : 80)
+    ? (role === 'actor' ? 96 : 128)
     : style === 'comic'
       ? (ULTRA_LITE || LOW ? 144 : 240)
       : (ULTRA_LITE || LOW ? 160 : 320);
@@ -335,8 +322,8 @@ function getStyleTexture(origTex, style, role) {
     tex.colorSpace = origTex.colorSpace;
     if (style === 'retro95') {
       tex.magFilter = THREE.NearestFilter;
-      tex.minFilter = THREE.NearestFilter;
-      tex.generateMipmaps = false;
+      tex.minFilter = THREE.NearestMipmapLinearFilter;
+      tex.generateMipmaps = true;
       tex.anisotropy = 1;
     } else {
       tex.magFilter = THREE.LinearFilter;
@@ -452,20 +439,21 @@ function getOrCreateRetroMat(m, orig, role) {
     emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
     emissiveMap: m.emissiveMap || null,
     emissiveIntensity: m.userData._isNightout ? 0 : Math.min(orig.emissiveIntensity || 0, 0.5),
-    flatShading: !m.userData._keepWet
+    flatShading: isActor
   });
-  const grid = isActor ? 'vec2(220.0, 160.0)' : 'vec2(170.0, 125.0)';
-  rMat.customProgramCacheKey = () => (isActor ? 'hsd_retro95_actor_v1' : 'hsd_retro95_env_v1');
+  rMat.customProgramCacheKey = () => (isActor ? 'hsd_retro95_actor_v2' : 'hsd_retro95_env_v2');
   rMat.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace(
-      '#include <project_vertex>',
-      `#include <project_vertex>
-      vec2 _ps1Grid = ${grid};
-      vec4 _snapped = gl_Position;
-      float _invW = 1.0 / max(0.0001, abs(gl_Position.w));
-      _snapped.xy = floor(gl_Position.xy * _invW * _ps1Grid + 0.5) / _ps1Grid * gl_Position.w;
-      gl_Position.xy = _snapped.xy;`
-    );
+    if (isActor) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        if (gl_Position.w > 0.25) {
+          vec2 _ps1Grid = vec2(220.0, 160.0);
+          vec2 _ndc = gl_Position.xy / gl_Position.w;
+          gl_Position.xy = (floor(_ndc * _ps1Grid + 0.5) / _ps1Grid) * gl_Position.w;
+        }`
+      );
+    }
     const quantSnippet = 'outgoingLight = floor(outgoingLight * 28.0 + 0.5) / 28.0;';
     if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${quantSnippet}\n#include <opaque_fragment>`);
@@ -677,7 +665,7 @@ function applyVisualStyle(styleId) {
   }
   resize();
   applyStreetTheme(activeThemeId);
-  applyVisualStyleToObject(scene);
+  if (visualStyle === 'normal') applyVisualStyleToObject(scene);
   syncMenuUI();
 }
 
@@ -812,7 +800,7 @@ function resize() {
   const w = Math.max(300, Math.floor(rect.width));
   const h = Math.max(180, Math.floor(rect.height));
   if (visualStyle === 'retro95') {
-    renderer.setPixelRatio(Math.max(0.42, Math.min(window.devicePixelRatio || 1, 1.0) * 0.50));
+    renderer.setPixelRatio(Math.max(0.50, Math.min(window.devicePixelRatio || 1, 1.0) * 0.62));
   } else {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, ULTRA_LITE ? 0.85 : 1.0));
   }
@@ -4430,24 +4418,6 @@ function drawFXOverlay() {
   const w = fxCanvas.width;
   const h = fxCanvas.height;
   fxCtx.clearRect(0, 0, w, h);
-
-  // Retro '95 CRT scanlines + soft corner vignette
-  if (visualStyle === 'retro95') {
-    const pat = getScanlinePattern();
-    if (pat) {
-      fxCtx.save();
-      fxCtx.fillStyle = pat;
-      fxCtx.fillRect(0, 0, w, h);
-      fxCtx.restore();
-    }
-    const vig = fxCtx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.34, w / 2, h / 2, Math.hypot(w, h) * 0.56);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(10,8,20,0.34)');
-    fxCtx.save();
-    fxCtx.fillStyle = vig;
-    fxCtx.fillRect(0, 0, w, h);
-    fxCtx.restore();
-  }
 
   // Comic Ink crisp outer panel border
   if (visualStyle === 'comic') {
