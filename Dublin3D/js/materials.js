@@ -108,7 +108,8 @@ function indirectAO(lo, hiY) {
 function classifyMaterial(mat, hintName = '') {
   const mn = ((mat.name || '') + ' ' + hintName).toLowerCase();
   if (mn.includes('water') && !mn.includes('waterways') && !mn.includes('poolwater')) return 'skip';
-  if (mn.includes('baths_poolwater')) return 'skip';
+  if (mn.includes('baths_poolwater') || mn.includes('bridge_glass')) return 'skip';
+  if (mn.includes('bridge_mural') || mn.includes('hero_guinnesssign') || mn.includes('hero_gravityglass') || mn.includes('hero_smithfieldflame')) return 'generic';
   if (mn.includes('parapet_coping')) return 'coping';
   if (mn.includes('slate_roof') || mn.includes('slateroof')) return 'slate';
   if (mn.includes('chimney_brick')) return 'chimney';
@@ -143,7 +144,7 @@ function classifyMaterial(mat, hintName = '') {
   if (mn.includes('park_emeraldlawn') || mn.includes('void_grass') || mn.includes('turf_green')) return 'grass';
   if (mn.includes('aviva_rugbypitch')) return 'pitch';
   if (
-    mn.includes('quay_granite') || mn.includes('bridge_granite') ||
+    mn.includes('quay_granite') || mn.includes('bridge_granite') || mn.includes('bridge_stonearch') ||
     mn.includes('viaduct_brickstone') || mn.includes('portland_limestone') ||
     mn.includes('plinth_darkgranite') || mn.includes('clontarfcastle_stone')
   ) {
@@ -422,7 +423,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
          float dubPR = smoothstep(0.44, 0.62, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-         roughnessFactor = mix(mix(0.86, 0.34, uDubWetness), 0.045, dubPR);`
+         float dubBaseR = clamp(roughnessFactor, 0.45, 0.94);
+         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.40, uDubWetness), 0.045, dubPR);`
       ).replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
@@ -460,7 +462,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         roughnessFactor = mix(0.86, 0.40, uDubWetness);`
+         float dubFpBaseR = clamp(roughnessFactor, 0.46, 0.94);
+         roughnessFactor = mix(dubFpBaseR, dubFpBaseR * 0.46, uDubWetness);`
       );
     } else if (cat === 'urban_ground') {
       shader.fragmentShader = shader.fragmentShader.replace(

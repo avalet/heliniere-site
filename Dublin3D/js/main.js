@@ -5,16 +5,16 @@ import { GoogleTRex } from './trex.js?v=27';
 import { SantaSleigh } from './santa.js?v=26';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
 import { DublinCrowdManager } from './npcs.js?v=26';
-import { CityStreamingManager } from './streaming.js?v=26c';
+import { CityStreamingManager } from './streaming.js?v=28';
 import { DublinPhysicsWorld } from './physics.js?v=26';
 import { BreakableTreeManager } from './trees.js?v=26';
 import { DublinCityDetails } from './details.js?v=26';
-import { DublinRoadDetails } from './roads.js?v=26';
+import { DublinRoadDetails } from './roads.js?v=28';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=26';
 import { DublinAtmosphere } from './atmosphere.js?v=26';
 import { DublinPostFX } from './postfx.js?v=26';
-import { enhanceCityMaterial } from './materials.js?v=26';
+import { enhanceCityMaterial } from './materials.js?v=28';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=26';
 import { DublinParksManager } from './parks.js?v=26';
@@ -357,9 +357,10 @@ function toggleViceSynthUI() {
 }
 
 const MENU_LOCATIONS = [
-  'barrow_skybridge', 'bolands_twin_bridges', 'temple_bar_pub', 'grafton_street',
-  'spire_gpo', 'merrion_square', 'samuel_beckett', 'aviva_stadium',
-  'croke_park_stadium', 'grand_canal_square', 'clontarf_castle', 'poolbeg_lighthouse',
+  'barrow_skybridge', 'bolands_twin_bridges', 'grand_canal_square', 'temple_bar_pub',
+  'four_courts', 'st_patricks_cathedral', 'guinness_storehouse', 'phoenix_park_wellington',
+  'grafton_street', 'spire_gpo', 'merrion_square', 'samuel_beckett',
+  'aviva_stadium', 'croke_park_stadium', 'clontarf_castle', 'poolbeg_lighthouse',
 ];
 let menuLocIdx = 0;
 
@@ -367,6 +368,10 @@ const SHORT_MENU_NAMES = {
   barrow_skybridge: 'Barrow St / Google HQ',
   bolands_twin_bridges: 'Bolands Twin Bridges',
   temple_bar_pub: "Temple Bar & Ha'penny",
+  four_courts: 'The Four Courts',
+  st_patricks_cathedral: "St. Patrick's Cathedral",
+  guinness_storehouse: 'Guinness Storehouse',
+  phoenix_park_wellington: 'Phoenix Park & Obelisk',
   grafton_street: 'Grafton St Lights',
   spire_gpo: "O'Connell St & Spire",
   merrion_square: 'Merrion Square',
@@ -1012,6 +1017,8 @@ const BIGMAP_FEATURED_IDS = new Set([
   'aviva_stadium', 'crokepark', 'croke_park_stadium', 'clontarf_castle',
   'poolbeg_lighthouse', 'poolbeg_chimneys', 'portobello_harbour', 'pearse_station',
   '3arena', 'custom_house', 'wooden_bridge_bull',
+  'four_courts', 'st_patricks_cathedral', 'guinness_storehouse', 'heuston_station',
+  'phoenix_park_wellington', 'imma_kilmainham',
 ]);
 
 function openBigMap() {
@@ -1117,6 +1124,12 @@ function drawBigMap(hoverPx = null) {
     '3arena': '3Arena',
     custom_house: 'Custom House',
     wooden_bridge_bull: 'Wooden Bridge',
+    four_courts: 'Four Courts',
+    st_patricks_cathedral: "St Patrick's",
+    guinness_storehouse: 'Guinness',
+    heuston_station: 'Heuston Stn',
+    phoenix_park_wellington: 'Phoenix Park',
+    imma_kilmainham: 'IMMA',
   };
   ctx.font = 'bold 11px Outfit, sans-serif';
   ctx.textBaseline = 'middle';
@@ -1410,9 +1423,9 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json'),
-      fetch('./data/road_network_ssot.json?v=23').catch(() => null),
-      fetch('./data/parks_living.json?v=25').catch(() => null),
+      fetch('./data/walk_data.json?v=28'),
+      fetch('./data/road_network_ssot.json?v=28').catch(() => null),
+      fetch('./data/parks_living.json?v=28').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
@@ -1426,8 +1439,8 @@ async function init() {
       walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
     }
     renderPlacesList();
-    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg';
-    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg';
+    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=28';
+    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=28';
 
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
@@ -1488,7 +1501,7 @@ async function init() {
         mn.includes('doheny_nesbitt_sign') || mn.includes('3arena_sign') || mn.includes('aviva_sign') ||
         mn.includes('crokepark_sign') || mn.includes('crokepark_screen') ||
         mn.includes('clontarfcastle_sign') || mn.includes('clontarfbaths_sign') ||
-        mn.includes('yachtclontarf_sign') ||
+        mn.includes('yachtclontarf_sign') || mn.includes('hero_guinnesssign') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -1505,6 +1518,8 @@ async function init() {
         mn.includes('spire_tip') || mn.includes('connolly_clockglow') ||
         mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
         mn.includes('lighthouse_lanternglow') || mn.includes('northbull_lanternglow') ||
+        mn.includes('hero_gravityglass') || mn.includes('hero_smithfieldflame') ||
+        mn.includes('bridge_lampglow') ||
         mn.includes('xmas_')
       ) {
         m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m);

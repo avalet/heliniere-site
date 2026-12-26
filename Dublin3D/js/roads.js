@@ -87,8 +87,8 @@ export class DublinRoadDetails {
       loader.load(url, (g) => res(g), undefined, (err) => { console.warn('SSOT GLB warn:', url, err); res(null); });
     });
     return Promise.all([
-      loadGLB('./assets/models/dublin_roads_ssot.glb?v=23'),
-      loadGLB('./assets/models/dublin_void_fill.glb?v=23'),
+      loadGLB('./assets/models/dublin_roads_ssot.glb?v=28'),
+      loadGLB('./assets/models/dublin_void_fill.glb?v=28'),
     ]).then(([roadsG, voidsG]) => {
 
     const prepMesh = (root, castShadow) => {
@@ -107,19 +107,34 @@ export class DublinRoadDetails {
             }
           }
           const mn = (m.name || '').toLowerCase();
-          if (mn.includes('yellow') || mn.includes('white') || mn.includes('buslane') || mn.includes('cycle') || mn.includes('r08') || mn.includes('r15')) {
+          if (mn.includes('bridge_glass')) {
+            m.transparent = true;
+            m.opacity = 0.34;
+            m.roughness = 0.06;
+            m.metalness = 0.16;
+            m.depthWrite = false;
+            m.envMapIntensity = 1.65;
+            m.side = THREE.DoubleSide;
+          } else if (mn.includes('bridge_aludeck') || mn.includes('bridge_brushedalu')) {
+            m.envMapIntensity = 1.25;
+            m.side = THREE.FrontSide;
+          } else if (mn.includes('yellow') || mn.includes('white') || mn.includes('buslane') || mn.includes('cycle') || mn.includes('r08') || mn.includes('r15')) {
             m.polygonOffset = true;
             m.polygonOffsetFactor = -2;
             m.polygonOffsetUnits = -2;
+            m.side = THREE.FrontSide;
           } else if (mn.includes('ssot_ped_') || mn.includes('sidewalk') || mn.includes('cobble')) {
             m.polygonOffset = true;
             m.polygonOffsetFactor = -1;
             m.polygonOffsetUnits = -1;
+            m.side = THREE.FrontSide;
           } else if (mn.includes('docklands') && !mn.includes('road') && !mn.includes('ped')) {
             m.roughness = 0.20;
             m.metalness = 0.55;
+            m.side = THREE.FrontSide;
+          } else {
+            m.side = THREE.FrontSide;
           }
-          m.side = THREE.FrontSide;
           if (enhanceFn) enhanceFn(m, ch.name || '');
         }
       });
@@ -134,6 +149,11 @@ export class DublinRoadDetails {
       roadsG.scene.traverse((ch) => {
         if (!ch.isMesh) return;
         const nm = (ch.name || '').toLowerCase();
+        if (nm.includes('bridges3d_glass')) {
+          ch.castShadow = false;
+          ch.renderOrder = 2;
+          return;
+        }
         if (nm.includes('bridges3d')) {
           ch.castShadow = true;
           return;

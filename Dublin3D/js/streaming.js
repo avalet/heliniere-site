@@ -84,6 +84,13 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('clontarf') ||
     nm.includes('woodenbridge') ||
     nm.includes('castle') ||
+    nm.includes('hero') ||
+    nm.includes('fourcourts') ||
+    nm.includes('cathedral') ||
+    nm.includes('guinness') ||
+    nm.includes('heuston') ||
+    nm.includes('wellington') ||
+    nm.includes('smithfield') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||
