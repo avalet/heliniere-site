@@ -133,10 +133,10 @@ function applyControlMode(mode) {
 // ---------------------------------------------------------------------------
 const VISUAL_STYLES = ['normal', 'calibrated', 'retro95', 'comic'];
 const VISUAL_STYLE_INFO = {
-  normal: 'Original look — standard lighting & materials.',
-  calibrated: 'Unified — calibrated materials, time-of-day tinting & muted buildings.',
-  retro95: "Retro '95 — crisp low-res PS1/Win95 pixels, nearest textures & scanlines.",
-  comic: 'Comic Ink — 3-step cel shading & dark ink outlines on characters & street.'
+  normal: 'Original — untouched 3D models, textures & 60fps animation.',
+  calibrated: 'Unified — de-lit model textures, PBR balance, ground AO & street rim lighting.',
+  retro95: "Retro '95 — PS1 vertex jitter, flat-shaded low-poly facets, 96px dithered skins & chunky proportions.",
+  comic: 'Comic Ink — 3D black ink outline shells, inked cel textures, cross-hatch shading & 14fps comic animation.'
 };
 const rawStyleParam = params.get('style');
 let visualStyle = VISUAL_STYLES.includes(rawStyleParam)
@@ -222,6 +222,262 @@ function snapshotOriginalMat(m) {
   return m.userData._orig;
 }
 
+const BAYER4 = [
+  0, 8, 2, 10,
+  12, 4, 14, 6,
+  3, 11, 1, 9,
+  15, 7, 13, 5
+];
+
+function getStyleTexture(origTex, style, role) {
+  if (!origTex || !origTex.image || origTex.isDataTexture) return origTex;
+  origTex.userData = origTex.userData || {};
+  origTex.userData._styleTex = origTex.userData._styleTex || {};
+  const cacheKey = `${style}_${role}`;
+  if (origTex.userData._styleTex[cacheKey]) return origTex.userData._styleTex[cacheKey];
+
+  const img = origTex.image;
+  const iw = img.naturalWidth || img.width || 0;
+  const ih = img.naturalHeight || img.height || 0;
+  if (iw <= 0 || ih <= 0) return origTex;
+
+  const maxDim = style === 'retro95'
+    ? (role === 'actor' ? 96 : 80)
+    : style === 'comic'
+      ? (ULTRA_LITE || LOW ? 144 : 240)
+      : (ULTRA_LITE || LOW ? 160 : 320);
+
+  const sc = Math.min(1, maxDim / Math.max(iw, ih));
+  const w = Math.max(16, Math.round(iw * sc));
+  const h = Math.max(16, Math.round(ih * sc));
+
+  let tex = origTex;
+  try {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0, w, h);
+    const imgData = g.getImageData(0, 0, w, h);
+    const d = imgData.data;
+
+    if (style === 'retro95') {
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const bias = (BAYER4[(y & 3) * 4 + (x & 3)] / 15 - 0.5) * 10;
+          for (let ch = 0; ch < 3; ch++) {
+            const v = d[i + ch] + bias;
+            d[i + ch] = Math.max(0, Math.min(255, Math.round(v / 8) * 8));
+          }
+        }
+      }
+    } else if (style === 'comic') {
+      const luma = new Float32Array(w * h);
+      for (let p = 0; p < w * h; p++) {
+        const i = p * 4;
+        luma[p] = d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114;
+      }
+      const satBoost = role === 'actor' ? 1.28 : 1.12;
+      const edgeThresh = role === 'actor' ? 46 : 58;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const p = y * w + x;
+          const i = p * 4;
+          const avg = (d[i] + d[i + 1] + d[i + 2]) / 3;
+          let r = (avg + (d[i] - avg) * satBoost - 128) * 1.18 + 128;
+          let gr = (avg + (d[i + 1] - avg) * satBoost - 128) * 1.18 + 128;
+          let b = (avg + (d[i + 2] - avg) * satBoost - 128) * 1.18 + 128;
+          r = Math.max(0, Math.min(255, (Math.round(r / 36) * 36) * 0.70 + r * 0.30));
+          gr = Math.max(0, Math.min(255, (Math.round(gr / 36) * 36) * 0.70 + gr * 0.30));
+          b = Math.max(0, Math.min(255, (Math.round(b / 36) * 36) * 0.70 + b * 0.30));
+          const rx = x + 1 < w ? p + 1 : p;
+          const dy = y + 1 < h ? p + w : p;
+          const grad = Math.abs(luma[p] - luma[rx]) + Math.abs(luma[p] - luma[dy]);
+          if (grad > edgeThresh) {
+            r = r * 0.22 + 18 * 0.78;
+            gr = gr * 0.22 + 14 * 0.78;
+            b = b * 0.22 + 28 * 0.78;
+          }
+          d[i] = r;
+          d[i + 1] = gr;
+          d[i + 2] = b;
+        }
+      }
+    } else if (style === 'calibrated') {
+      const satScale = role === 'actor' ? 0.94 : 0.78;
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i] / 255;
+        let gr = d[i + 1] / 255;
+        let b = d[i + 2] / 255;
+        r = 0.055 + r * 0.91;
+        gr = 0.055 + gr * 0.91;
+        b = 0.055 + b * 0.91;
+        if (r > 0.80) r = 0.80 + (r - 0.80) * 0.52;
+        if (gr > 0.80) gr = 0.80 + (gr - 0.80) * 0.52;
+        if (b > 0.80) b = 0.80 + (b - 0.80) * 0.52;
+        const avg = (r + gr + b) / 3;
+        d[i] = Math.max(0, Math.min(255, Math.round((avg + (r - avg) * satScale) * 255)));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round((avg + (gr - avg) * satScale) * 255)));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round((avg + (b - avg) * satScale) * 255)));
+      }
+    }
+
+    g.putImageData(imgData, 0, 0);
+    tex = new THREE.CanvasTexture(c);
+    tex.flipY = origTex.flipY;
+    tex.wrapS = origTex.wrapS;
+    tex.wrapT = origTex.wrapT;
+    tex.repeat.copy(origTex.repeat);
+    tex.offset.copy(origTex.offset);
+    tex.rotation = origTex.rotation;
+    tex.center.copy(origTex.center);
+    tex.colorSpace = origTex.colorSpace;
+    if (style === 'retro95') {
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.anisotropy = 1;
+    } else {
+      tex.magFilter = THREE.LinearFilter;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+    }
+    tex.needsUpdate = true;
+  } catch {
+    return origTex;
+  }
+
+  origTex.userData._styleTex[cacheKey] = tex;
+  return tex;
+}
+
+let _comicOutlineMat = null;
+function getComicOutlineMat() {
+  if (_comicOutlineMat) return _comicOutlineMat;
+  const mat = new THREE.MeshLambertMaterial({
+    color: 0x000000,
+    emissive: 0x0b0914,
+    emissiveIntensity: 1.0,
+    side: THREE.BackSide,
+    fog: true
+  });
+  mat.customProgramCacheKey = () => 'hsd_comic_outline_hull_v1';
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      float _nLen = length(transformedNormal);
+      if (_nLen > 0.0001) {
+        vec3 _viewN = transformedNormal / _nLen;
+        vec2 _clipN = (projectionMatrix * vec4(_viewN, 0.0)).xy;
+        float _cLen = length(_clipN);
+        if (_cLen > 0.0001) {
+          float _wScale = min(max(gl_Position.w, 1.5), 11.0);
+          gl_Position.xy += (_clipN / _cLen) * (0.0034 * _wScale);
+          gl_Position.z += 0.0006 * gl_Position.w;
+        }
+      }`
+    );
+  };
+  _comicOutlineMat = mat;
+  return mat;
+}
+
+function getOrCreateUnifiedMat(m, orig, role) {
+  if (m.userData._keepWet) return m;
+  m.userData._unifiedMatByRole = m.userData._unifiedMatByRole || {};
+  if (m.userData._unifiedMatByRole[role]) return m.userData._unifiedMatByRole[role];
+
+  const uMat = m.clone();
+  if (m.map) uMat.map = getStyleTexture(m.map, 'calibrated', role);
+
+  if (role === 'actor') {
+    if (m.userData._isNightout) {
+      if (orig.roughness !== null) uMat.roughness = Math.max(0.82, orig.roughness);
+      if (orig.metalness !== null) uMat.metalness = 0.0;
+      if (orig.envMapIntensity !== null) uMat.envMapIntensity = 0.18;
+      if (orig.emissiveIntensity !== null) uMat.emissiveIntensity = 0;
+    } else {
+      if (orig.roughness !== null) uMat.roughness = Math.min(0.88, Math.max(0.58, orig.roughness));
+      if (orig.metalness !== null) uMat.metalness = Math.min(orig.metalness, 0.18);
+      if (orig.envMapIntensity !== null) uMat.envMapIntensity = 0.36;
+    }
+    const isMatte = !!m.userData._isNightout;
+    uMat.customProgramCacheKey = () => (isMatte ? 'hsd_unified_actor_matte_v1' : 'hsd_unified_actor_v1');
+    uMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace(/void\s+main\s*\(\s*\)\s*\{/, 'varying float vUnifiedY;\nvoid main() {')
+        .replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+          vUnifiedY = (modelMatrix * vec4(transformed, 1.0)).y;`
+        );
+      const fragSnippet = isMatte
+        ? `float _gAO = mix(0.76, 1.0, smoothstep(0.0, 0.42, vUnifiedY));
+          outgoingLight *= _gAO;`
+        : `float _gAO = mix(0.76, 1.0, smoothstep(0.0, 0.42, vUnifiedY));
+          float _uRim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
+          outgoingLight = outgoingLight * _gAO + vec3(0.14, 0.16, 0.20) * _uRim * 0.28;`;
+      shader.fragmentShader = shader.fragmentShader.replace(/void\s+main\s*\(\s*\)\s*\{/, 'varying float vUnifiedY;\nvoid main() {');
+      if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${fragSnippet}\n#include <opaque_fragment>`);
+      } else if (shader.fragmentShader.includes('#include <output_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `${fragSnippet}\n#include <output_fragment>`);
+      }
+    };
+  } else {
+    if (orig.roughness !== null) uMat.roughness = Math.max(0.68, orig.roughness);
+    if (orig.metalness !== null) uMat.metalness = Math.min(orig.metalness, 0.12);
+    if (orig.envMapIntensity !== null) uMat.envMapIntensity = 0.32;
+  }
+
+  m.userData._unifiedMatByRole[role] = uMat;
+  return uMat;
+}
+
+function getOrCreateRetroMat(m, orig, role) {
+  m.userData._retroMatByRole = m.userData._retroMatByRole || {};
+  if (m.userData._retroMatByRole[role]) return m.userData._retroMatByRole[role];
+
+  const isActor = role === 'actor';
+  const rMat = new THREE.MeshLambertMaterial({
+    color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
+    map: m.map ? getStyleTexture(m.map, 'retro95', role) : null,
+    alphaMap: m.alphaMap || null,
+    transparent: !!m.transparent,
+    opacity: typeof m.opacity === 'number' ? m.opacity : 1,
+    alphaTest: m.alphaTest || 0,
+    side: m.side,
+    vertexColors: !!m.vertexColors,
+    emissive: m.emissive ? m.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: m.emissiveMap || null,
+    emissiveIntensity: m.userData._isNightout ? 0 : Math.min(orig.emissiveIntensity || 0, 0.5),
+    flatShading: !m.userData._keepWet
+  });
+  const grid = isActor ? 'vec2(220.0, 160.0)' : 'vec2(170.0, 125.0)';
+  rMat.customProgramCacheKey = () => (isActor ? 'hsd_retro95_actor_v1' : 'hsd_retro95_env_v1');
+  rMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+      vec2 _ps1Grid = ${grid};
+      vec4 _snapped = gl_Position;
+      float _invW = 1.0 / max(0.0001, abs(gl_Position.w));
+      _snapped.xy = floor(gl_Position.xy * _invW * _ps1Grid + 0.5) / _ps1Grid * gl_Position.w;
+      gl_Position.xy = _snapped.xy;`
+    );
+    const quantSnippet = 'outgoingLight = floor(outgoingLight * 28.0 + 0.5) / 28.0;';
+    if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${quantSnippet}\n#include <opaque_fragment>`);
+    } else if (shader.fragmentShader.includes('#include <output_fragment>')) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <output_fragment>', `${quantSnippet}\n#include <output_fragment>`);
+    }
+  };
+
+  m.userData._retroMatByRole[role] = rMat;
+  return rMat;
+}
+
 function getOrCreateToonMat(m, orig, role) {
   m.userData._toonMatByRole = m.userData._toonMatByRole || {};
   if (m.userData._toonMatByRole[role]) return m.userData._toonMatByRole[role];
@@ -229,7 +485,7 @@ function getOrCreateToonMat(m, orig, role) {
   const isActor = role === 'actor';
   const toonMat = new THREE.MeshToonMaterial({
     color: orig.color ? orig.color.clone() : new THREE.Color(0xffffff),
-    map: m.map || null,
+    map: m.map ? getStyleTexture(m.map, 'comic', role) : null,
     alphaMap: m.alphaMap || null,
     transparent: !!m.transparent,
     opacity: typeof m.opacity === 'number' ? m.opacity : 1,
@@ -241,16 +497,22 @@ function getOrCreateToonMat(m, orig, role) {
     emissiveIntensity: m.userData._isNightout ? 0 : Math.min(orig.emissiveIntensity || 0, 0.45),
     gradientMap: getToonGradientMap()
   });
-  toonMat.customProgramCacheKey = () => (isActor ? 'hsd_toon_actor_v1' : 'hsd_toon_env_v1');
+  toonMat.customProgramCacheKey = () => (isActor ? 'hsd_toon_actor_v2' : 'hsd_toon_env_v2');
   const edgeLow = isActor ? '0.22' : '0.10';
   const edgeHigh = isActor ? '0.38' : '0.22';
   const inkStr = isActor ? '0.94' : '0.42';
   const boost = isActor ? '1.08' : '0.96';
+  const hatchStr = isActor ? '0.55' : '0.32';
   toonMat.onBeforeCompile = (shader) => {
     const snippet = `
       float _inkN = abs(dot(normalize(normal), normalize(vViewPosition)));
       float _inkM = smoothstep(${edgeLow}, ${edgeHigh}, _inkN);
-      outgoingLight = mix(vec3(0.05, 0.04, 0.08), outgoingLight * ${boost}, mix(1.0, _inkM, ${inkStr}));
+      float _cLum = dot(outgoingLight, vec3(0.299, 0.587, 0.114));
+      float _hatch = step(0.72, fract((gl_FragCoord.x + gl_FragCoord.y) * 0.15));
+      float _hatchMask = (1.0 - smoothstep(0.12, 0.34, _cLum)) * _hatch * ${hatchStr};
+      vec3 _inkCol = vec3(0.05, 0.04, 0.08);
+      vec3 _shaded = mix(outgoingLight * ${boost}, _inkCol, _hatchMask);
+      outgoingLight = mix(_inkCol, _shaded, mix(1.0, _inkM, ${inkStr}));
     `;
     if (shader.fragmentShader.includes('#include <opaque_fragment>')) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `${snippet}\n#include <opaque_fragment>`);
@@ -262,14 +524,45 @@ function getOrCreateToonMat(m, orig, role) {
   return toonMat;
 }
 
+function updateMixerStyled(mixer, delta) {
+  if (!mixer) return;
+  if (visualStyle === 'comic') {
+    mixer._comicAcc = (mixer._comicAcc || 0) + delta;
+    const step = 1 / 14;
+    if (mixer._comicAcc >= step) {
+      const advance = Math.floor(mixer._comicAcc / step) * step;
+      mixer._comicAcc -= advance;
+      mixer.update(advance);
+    }
+    return;
+  }
+  if (mixer._comicAcc) {
+    mixer.update(delta + mixer._comicAcc);
+    mixer._comicAcc = 0;
+  } else {
+    mixer.update(delta);
+  }
+}
+
 function applyVisualStyleToObject(root, forcedRole = null) {
   if (!root) return;
   const th = STREET_THEMES[activeThemeId] || STREET_THEMES.default;
   const tint = getThemeActorTint(th);
   _fogTintCol.setHex(th.fogHex);
+  const outlineTargets = [];
 
   root.traverse((o) => {
-    if (!o.isMesh || !o.material) return;
+    if (o.userData && o.userData._proportionRoot) {
+      if (!o.userData._baseScale) o.userData._baseScale = o.scale.clone();
+      const bs = o.userData._baseScale;
+      if (visualStyle === 'retro95') {
+        o.scale.set(bs.x * 1.07, bs.y * 0.96, bs.z * 1.07);
+      } else {
+        o.scale.copy(bs);
+      }
+    }
+
+    if (!o.isMesh || !o.material || (o.userData && o.userData._isComicOutline)) return;
     const role = resolveStyleRole(o, forcedRole);
     if (role === 'skip') return;
 
@@ -292,25 +585,6 @@ function applyVisualStyleToObject(root, forcedRole = null) {
 
       const orig = snapshotOriginalMat(m);
 
-      // Texture filtering: crisp NearestFilter in Retro '95, original elsewhere
-      if (m.map) {
-        if (visualStyle === 'retro95') {
-          if (m.map.magFilter !== THREE.NearestFilter || m.map.minFilter !== THREE.NearestFilter) {
-            m.map.magFilter = THREE.NearestFilter;
-            m.map.minFilter = THREE.NearestFilter;
-            m.map.anisotropy = 1;
-            m.map.needsUpdate = true;
-          }
-        } else if (orig.mapMinFilter !== null) {
-          if (m.map.magFilter !== orig.mapMagFilter || m.map.minFilter !== orig.mapMinFilter) {
-            m.map.magFilter = orig.mapMagFilter;
-            m.map.minFilter = orig.mapMinFilter;
-            m.map.anisotropy = orig.mapAnisotropy;
-            m.map.needsUpdate = true;
-          }
-        }
-      }
-
       if (visualStyle === 'normal') {
         if (m.color && orig.color) m.color.copy(orig.color);
         if (orig.roughness !== null) m.roughness = orig.roughness;
@@ -321,47 +595,29 @@ function applyVisualStyleToObject(root, forcedRole = null) {
       }
 
       if (visualStyle === 'calibrated') {
-        if (role === 'actor') {
-          if (m.userData._isNightout) {
-            if (orig.roughness !== null) m.roughness = Math.max(0.82, orig.roughness);
-            if (orig.metalness !== null) m.metalness = 0.0;
-            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.18;
-            if (orig.emissiveIntensity !== null) m.emissiveIntensity = 0;
+        const uMat = getOrCreateUnifiedMat(m, orig, role);
+        if (!m.userData._keepWet && uMat.color && orig.color) {
+          if (role === 'actor') {
+            uMat.color.copy(orig.color).lerp(tint.color, tint.strength);
           } else {
-            if (orig.roughness !== null) m.roughness = Math.min(0.88, Math.max(0.58, orig.roughness));
-            if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.18);
-            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.36;
-          }
-          if (m.color && orig.color) m.color.copy(orig.color).lerp(tint.color, tint.strength);
-        } else {
-          if (!m.userData._keepWet) {
-            if (orig.roughness !== null) m.roughness = Math.max(0.68, orig.roughness);
-            if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.12);
-            if (orig.envMapIntensity !== null) m.envMapIntensity = 0.32;
-          }
-          if (m.color && orig.color) {
-            m.color.copy(orig.color).getHSL(_styleHsl);
-            m.color.setHSL(_styleHsl.h, _styleHsl.s * 0.72, _styleHsl.l * 0.86);
-            m.color.lerp(_fogTintCol, 0.12);
+            uMat.color.copy(orig.color).getHSL(_styleHsl);
+            uMat.color.setHSL(_styleHsl.h, _styleHsl.s * 0.72, _styleHsl.l * 0.86);
+            uMat.color.lerp(_fogTintCol, 0.12);
           }
         }
-        return m;
+        return uMat;
       }
 
       if (visualStyle === 'retro95') {
-        if (orig.roughness !== null) {
-          m.roughness = m.userData._keepWet ? Math.max(0.28, orig.roughness) : Math.max(0.74, orig.roughness);
+        const rMat = getOrCreateRetroMat(m, orig, role);
+        if (rMat.color && orig.color) {
+          rMat.color.copy(orig.color);
+          if (role === 'actor') rMat.color.lerp(tint.color, tint.strength * 0.4);
         }
-        if (orig.metalness !== null) m.metalness = Math.min(orig.metalness, 0.08);
-        if (orig.envMapIntensity !== null) m.envMapIntensity = 0.28;
-        if (m.color && orig.color) {
-          m.color.copy(orig.color);
-          if (role === 'actor') m.color.lerp(tint.color, tint.strength * 0.45);
-        }
-        return m;
+        return rMat;
       }
 
-      // 'comic' — 3-step toon ramp + Fresnel dark ink rim
+      // 'comic' — 3-step toon ramp + inked cel texture + cross-hatch shading
       const toonMat = getOrCreateToonMat(m, orig, role);
       if (toonMat.color && orig.color) {
         if (role === 'actor') {
@@ -375,7 +631,42 @@ function applyVisualStyleToObject(root, forcedRole = null) {
     });
 
     o.material = isArr ? nextMats : nextMats[0];
+
+    if (visualStyle === 'comic' && role === 'actor') {
+      outlineTargets.push(o);
+    } else if (o.userData._comicOutline) {
+      o.userData._comicOutline.visible = false;
+    }
   });
+
+  // Attach / toggle real 3D inverted-hull black ink outline shells on actor meshes
+  for (const o of outlineTargets) {
+    if (o.userData._comicOutline) {
+      o.userData._comicOutline.visible = true;
+      continue;
+    }
+    const g = o.geometry;
+    if (!g || !g.attributes || !g.attributes.normal) continue;
+    const gType = g.type || '';
+    if (gType === 'PlaneGeometry' || gType === 'RingGeometry' || gType === 'CircleGeometry') continue;
+    const firstMat = Array.isArray(o.userData._origMat) ? o.userData._origMat[0] : o.userData._origMat;
+    if (firstMat && firstMat.transparent && firstMat.opacity < 0.92) continue;
+
+    let outline;
+    if (o.isSkinnedMesh && o.skeleton) {
+      outline = new THREE.SkinnedMesh(g, getComicOutlineMat());
+      outline.bind(o.skeleton, o.bindMatrix);
+    } else {
+      outline = new THREE.Mesh(g, getComicOutlineMat());
+    }
+    outline.frustumCulled = false;
+    outline.castShadow = false;
+    outline.receiveShadow = false;
+    outline.userData._styleRole = 'skip';
+    outline.userData._isComicOutline = true;
+    o.add(outline);
+    o.userData._comicOutline = outline;
+  }
 }
 
 function applyVisualStyle(styleId) {
@@ -2071,6 +2362,7 @@ function addCrowdMember(key) {
   const side = Math.random() < 0.5 ? -1 : 1;
   const dir = Math.random() < 0.5 ? 1 : -1;
   h.root.userData._styleRole = 'actor';
+  h.root.userData._proportionRoot = true;
   h.root.position.set(side * (5.1 + Math.random() * 0.85), 0.08, -4 - Math.random() * 110);
   h.root.rotation.y = dir > 0 ? 0 : Math.PI;
   if (visualStyle !== 'normal') applyVisualStyleToObject(h.root, 'actor');
@@ -3289,6 +3581,7 @@ function addObstacleAt(typeId, laneVal, zPos, occupiedLanes = null, canShift = f
   const type = OBSTACLE_TYPES[typeId];
   const { group, mixers, isSkinned } = buildObstacleGroup(typeId);
   group.userData._styleRole = 'actor';
+  group.userData._proportionRoot = true;
   if (visualStyle !== 'normal') applyVisualStyleToObject(group, 'actor');
   group.position.set(laneVal * LANE_W, 0, zPos);
   scene.add(group);
@@ -3589,7 +3882,7 @@ function updateCrowd(dt, dz) {
   for (const c of crowd) {
     c.root.position.z += dz + c.dir * c.walk * dt;
     if (c.mixer) {
-      c.mixer.update(dt);
+      updateMixerStyled(c.mixer, dt);
     } else {
       c.root.position.y = Math.abs(Math.sin(t * 5 + c.phase)) * 0.045;
       c.root.rotation.z = Math.sin(t * 5 + c.phase) * 0.03;
@@ -3648,7 +3941,7 @@ function update(dt) {
   // --- DUBLIN LUAS RED LINE DROP-OFF INTRO CUTSCENE (Perpendicular Cross-Street!) ---
   if (state === 'intro') {
     introTime += dt;
-    for (const ob of obstacles) for (const m of ob.mixers) m.update(dt * 0.5);
+    for (const ob of obstacles) for (const m of ob.mixers) updateMixerStyled(m, dt * 0.5);
     updateCrowd(dt, 0);
     updateLightPools();
     const rig = getChaseCameraParams(false, worldSpeed);
@@ -3681,7 +3974,7 @@ function update(dt) {
         playerGroup.visible = true;
         if (playerRig && playerRig.mixer) {
           playerRig.play('Idle', 0.1, 1.0, false);
-          playerRig.mixer.update(dt);
+          updateMixerStyled(playerRig.mixer, dt);
         }
       }
       camera.position.set(1.4, 2.75, 11.8);
@@ -3708,7 +4001,7 @@ function update(dt) {
 
       if (playerRig && playerRig.mixer) {
         playerRig.play(t > 0.55 ? 'Walk' : 'Idle', 0.2, 1.15, false);
-        playerRig.mixer.update(dt);
+        updateMixerStyled(playerRig.mixer, dt);
       }
     } else {
       luasMesh.visible = false;
@@ -3731,7 +4024,7 @@ function update(dt) {
     updateCrowd(dt, 0);
     if (playerRig && playerRig.mixer) {
       playerRig.play('Idle', 0.2, 0.9, false);
-      playerRig.mixer.update(dt);
+      updateMixerStyled(playerRig.mixer, dt);
     }
     const rig = getChaseCameraParams(false, 3.4);
     camera.fov += (rig.fov - camera.fov) * Math.min(1, dt * 5);
@@ -3877,7 +4170,7 @@ function update(dt) {
       else if (jumping) playerRig.play('Jump', 0.08, 1.0, false);
       else if (rushTimer > 0) playerRig.play('Run', 0.12, 1.15, false);
       else playerRig.play('Walk', 0.14, 1.15 + Math.max(0, activeSpeed - 3.4) * 0.14, false);
-      playerRig.mixer.update(dt);
+      updateMixerStyled(playerRig.mixer, dt);
       playerGroup.position.set(player.x, player.y, 0);
       playerGroup.rotation.set(0, 0, lean);
       playerGroup.scale.set(1, 1, 1);
@@ -3922,7 +4215,7 @@ function update(dt) {
 
   // Obstacles
   for (const ob of obstacles) {
-    for (const m of ob.mixers) m.update(dt);
+    for (const m of ob.mixers) updateMixerStyled(m, dt);
 
     if (ob.knocked) {
       ob.group.position.x += ob.vx * dt;
@@ -4688,6 +4981,7 @@ async function boot() {
 
   // Player faces DOWN Henry Street (away from camera) with skeletal Run/Jump/Duck/Punch/Idle!
   playerRig = cloneHuman('player_dublin', 'Idle', 1.0, 1.0);
+  playerRig.root.userData._proportionRoot = true;
   playerRig.root.rotation.y = Math.PI;
   playerGroup.add(playerRig.root);
 
