@@ -9,6 +9,8 @@ import { CityStreamingManager } from './streaming.js';
 import { DublinPhysicsWorld } from './physics.js';
 import { BreakableTreeManager } from './trees.js';
 import { DublinCityDetails } from './details.js';
+import { DublinRoadDetails } from './roads.js';
+import { DublinWaterManager } from './water.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -302,6 +304,8 @@ let crowd = null;
 let physics = null;
 let treeMgr = null;
 let cityDetails = null;
+let roadDetails = null;
+let waterMgr = null;
 let walkData = null;
 let loadedEmissives = [];
 let facadeEmissives = [];
@@ -415,6 +419,7 @@ function applyTimePreset(idx) {
   starMat.opacity = p.nightSkyOpacity * 0.92;
   if (santaGame) santaGame.setSnowVisible(playMode === 'santa' || p.id === 'night');
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
+  if (waterMgr) waterMgr.setTimePreset(p);
 }
 
 function showToast(title, sub) {
@@ -626,6 +631,21 @@ function drawMinimap() {
       ctx.fillStyle = car.isTaxi ? '#fde047' : 'rgba(251, 146, 60, 0.85)';
       ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
     }
+    for (const cyc of (crowd.cyclists || [])) {
+      const [cx, cy] = toPx(cyc.pos.x, cyc.pos.z);
+      ctx.fillStyle = cyc.typeIdx === 1 ? '#2dd4bf' : (cyc.typeIdx === 0 ? '#38bdf8' : '#a3e635');
+      ctx.fillRect(cx - 1.0, cy - 1.0, 2.0, 2.0);
+    }
+    for (const hc of (crowd.carriages || [])) {
+      const [hx, hy] = toPx(hc.mesh.position.x, hc.mesh.position.z);
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.moveTo(hx, hy - 4.2); ctx.lineTo(hx + 3.6, hy); ctx.lineTo(hx, hy + 4.2); ctx.lineTo(hx - 3.6, hy); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.8; ctx.stroke();
+    }
+    if (crowd.luas3) {
+      const [l3x, l3y] = toPx(crowd.luas3.position.x, crowd.luas3.position.z);
+      ctx.fillStyle = '#8b5cf6'; ctx.beginPath(); ctx.arc(l3x, l3y, 3.8, 0, Math.PI * 2); ctx.fill();
+    }
     for (const bus of crowd.buses) {
       const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
       ctx.fillStyle = bus.isGreen ? '#22c55e' : '#facc15';
@@ -815,6 +835,7 @@ function updateTour(dt) {
   if (santaGame) santaGame.updateSnow(dt, camera.position);
   if (crowd) crowd.update(dt, _tourLp, false, playMode === 'santa');
   if (cityDetails) cityDetails.update(dt, _tourLp);
+  if (waterMgr) waterMgr.update(dt, clock.elapsedTime, _tourLp, crowd);
 }
 
 function updateCompass() {
@@ -887,8 +908,12 @@ async function init() {
     const primaryTiles = tiles.filter((t) => (t.priority || 1) === 1);
     const seenMatUuids = new Set();
 
+    // Initialize ultrarealistic multi-region GLSL water system BEFORE mounting tiles so Mat_Canal_Water swaps seamlessly!
+    waterMgr = new DublinWaterManager(scene, walkData);
+    waterMgr.setTimePreset(TIME_PRESETS[timeIdx]);
+
     function setupCityMaterial(m) {
-      if (!m || seenMatUuids.has(m.uuid)) return;
+      if (!m || seenMatUuids.has(m.uuid)) return null;
       seenMatUuids.add(m.uuid);
       // Apply 8x anisotropic filtering to every PBR texture for razor-sharp street-level brickwork & signage!
       for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
@@ -897,19 +922,14 @@ async function init() {
       const p = TIME_PRESETS[timeIdx];
       const mn = (m.name || '').toLowerCase();
       if (mn.includes('baths_poolwater')) {
-        m.metalness = 0.25; m.roughness = 0.06;
-        m.envMapIntensity = 1.5;
-        m.normalMap = waterNormalTex;
-        m.normalScale = new THREE.Vector2(0.14, 0.14);
-        m.emissive.setHex(0x094d54);
-        m.emissiveIntensity = 0.35;
-      } else if (mn.includes('water') && !mn.includes('waterways')) {
-        m.metalness = 0.35; m.roughness = 0.06;
+        m.metalness = 0.25; m.roughness = 0.05;
         m.envMapIntensity = 1.65;
         m.normalMap = waterNormalTex;
         m.normalScale = new THREE.Vector2(0.18, 0.18);
-        m.color.setHex(p.waterColor);
-        waterMaterials.push(m);
+        m.emissive.setHex(0x0ca4b4);
+        m.emissiveIntensity = 0.42;
+      } else if (mn.includes('water') && !mn.includes('waterways')) {
+        return waterMgr.getWaterMaterial();
       } else if (mn.includes('mat_facade_') && m.emissiveMap) {
         m.emissive.setHex(0xffffff);
         m.emissiveIntensity = p.windowGlow;
@@ -989,16 +1009,17 @@ async function init() {
         reject
       );
     });
-    const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
-    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
-    const treesLoad = treeMgr.loadSpecies(loader, maxAniso);
-    await Promise.all([santaLoad, treesLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
-
     physics = new DublinPhysicsWorld(walkData);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
     crowd = new DublinCrowdManager(scene, walkData, physics);
-    cityDetails = new DublinCityDetails(scene, walkData, physics);
+    const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
+    treeMgr = new BreakableTreeManager(scene, walkData.trees || [], walkData.ground_y || 4.68);
+    const treesLoad = treeMgr.loadSpecies(loader, maxAniso);
+    const castLoad = crowd.loadModels(loader, maxAniso);
+    await Promise.all([santaLoad, treesLoad, castLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
+    cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
+    roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
@@ -1084,6 +1105,16 @@ function updateSanta(dt) {
   }
 
   const hSpd = Math.hypot(santaVel.x, santaVel.z);
+  // Low-altitude Santa sleigh water-skim spray plumes + ripples + whoosh SFX!
+  const santaWater = physics && physics.getWaterInfo ? physics.getWaterInfo(santaPos.x, santaPos.z) : { inWater: false };
+  const isSkimmingWater = santaWater.inWater && (santaPos.y - santaWater.waterY) < 5.5 && hSpd > 5.0;
+  if (isSkimmingWater && waterMgr) {
+    waterMgr.spawnSkimSpray(santaPos.x, santaWater.waterY, santaPos.z, santaVel.x, santaVel.z);
+    audio.playWaterSkimWhoosh(Math.min(1.25, hSpd / 28.0));
+  }
+  if (physics && physics.getNearestWaterInfo) {
+    audio.updateWaterAmbience(physics.getNearestWaterInfo(santaPos.x, santaPos.z, 135), santaPos.y - (walkData.water_y || 2.4));
+  }
   let bank = 0;
   if (hSpd > 2.0) {
     const ty = Math.atan2(-santaVel.x, -santaVel.z);
@@ -1113,12 +1144,18 @@ function updateSanta(dt) {
         audio.playVictoryFanfare();
         victoryScore.textContent = `Final Score: ${finalScore} PTS — Nollaig Shona, Dublin!`;
         victoryModal.classList.remove('hidden');
-      }
+      },
+      waterMgr,
+      () => audio.playPresentSplash()
     );
     const agl = Math.max(1, Math.round(santaPos.y - (walkData.ground_y || 4.68)));
-    statusChip.textContent = santaGame.combo > 1
-      ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${agl}m`
-      : `🎅 SANTA SLEIGH • ALT ${agl}m`;
+    if (isSkimmingWater) {
+      statusChip.textContent = `🌊 SKIMMING ${santaWater.label} • ALT ${agl}m`;
+    } else {
+      statusChip.textContent = santaGame.combo > 1
+        ? `🎅 SANTA • STREAK ${santaGame.combo}× • ALT ${agl}m`
+        : `🎅 SANTA SLEIGH • ALT ${agl}m`;
+    }
   }
 
   if (crowd) crowd.update(dt, santaPos, false, true);
@@ -1175,8 +1212,13 @@ function updateTrex(dt) {
   const mLen = Math.hypot(inF, inR);
   if (mLen > 1) { inF /= mLen; inR /= mLen; }
   const sprinting = keys.ShiftLeft || keys.ShiftRight;
-  const maxSpd = sprinting ? 23.0 : 12.5;
+  const rexWater = physics && physics.getWaterInfo ? physics.getWaterInfo(rexPos.x, rexPos.z) : { inWater: false };
+  const inWat = rexWater.inWater;
+  const maxSpd = (sprinting ? 23.0 : 12.5) * (inWat ? 0.78 : 1.0); // Realistic water wading drag!
   rexSpeed = mLen * maxSpd;
+  if (physics && physics.getNearestWaterInfo) {
+    audio.updateWaterAmbience(physics.getNearestWaterInfo(rexPos.x, rexPos.z, 135), rexPos.y - (walkData.water_y || 2.4));
+  }
 
   const b = walkData.bounds;
   let vx = 0, vz = 0;
@@ -1202,9 +1244,8 @@ function updateTrex(dt) {
   }
 
   // True 3D arched bridge decks + water wading (never falls through bridges!)
-  const inWat = physics ? physics.isOnWaterNotBridge(rexPos.x, rexPos.z) : false;
   const targetGY = physics
-    ? (inWat ? physics.waterY - 0.35 : physics.getSurfaceY(rexPos.x, rexPos.z, false))
+    ? (inWat ? rexWater.waterY - 0.35 : physics.getSurfaceY(rexPos.x, rexPos.z, false))
     : (walkData.ground_y + 0.14);
   if (grounded && targetGY < rexPos.y && rexPos.y - targetGY < 0.85) {
     rexPos.y = targetGY; // Smooth descent down bridge arch slopes
@@ -1213,8 +1254,13 @@ function updateTrex(dt) {
   if (rexPos.y <= targetGY) {
     if (!grounded && rexVelY < -6.5) {
       trex.triggerSlam(); shakeAmount = Math.max(shakeAmount, 0.95);
-      if (inWat) { audio.playSplash(); spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 28.0, 0.85); }
-      else { audio.playSlam(); spawnRing(rexPos.x, targetGY, rexPos.z, 0xe8d9be, 26.0, 0.72); }
+      if (inWat) {
+        audio.playSplash(1.65);
+        if (waterMgr) waterMgr.spawnSplash(rexPos.x, rexWater.waterY, rexPos.z, 2.4, true);
+        spawnRing(rexPos.x, rexWater.waterY + 0.1, rexPos.z, 0x8ae0ff, 28.0, 0.85);
+      } else {
+        audio.playSlam(); spawnRing(rexPos.x, targetGY, rexPos.z, 0xe8d9be, 26.0, 0.72);
+      }
       if (crowd) crowd.scareRadius(rexPos, 56.0);
     }
     rexPos.y = targetGY; rexVelY = 0; grounded = true;
@@ -1223,8 +1269,13 @@ function updateTrex(dt) {
   const stepped = trex.update(dt, rexSpeed, sprinting, grounded);
   if (stepped) {
     shakeAmount = Math.max(shakeAmount, sprinting ? 0.42 : 0.22);
-    if (inWat) { audio.playSplash(); spawnRing(rexPos.x, walkData.water_y + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55); }
-    else { audio.playStep(sprinting ? 0.95 : 0.65); spawnRing(rexPos.x, targetGY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45); }
+    if (inWat) {
+      audio.playWaterWadeStep(sprinting);
+      if (waterMgr) waterMgr.spawnSplash(rexPos.x, rexWater.waterY, rexPos.z, sprinting ? 1.35 : 0.85, false);
+      spawnRing(rexPos.x, rexWater.waterY + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55);
+    } else {
+      audio.playStep(sprinting ? 0.95 : 0.65); spawnRing(rexPos.x, targetGY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45);
+    }
   }
   trex.root.position.copy(rexPos); trex.root.rotation.y = rexYaw;
 
@@ -1233,7 +1284,9 @@ function updateTrex(dt) {
   if (cityDetails) cityDetails.update(dt, rexPos);
   const skinLabel = trex.skinMode === 'google' ? 'GOOGLE T-REX' : 'CHROME DINO';
   const brokenTxt = treeMgr && treeMgr.brokenCount > 0 ? ` • 🌳 ${treeMgr.brokenCount}` : '';
-  statusChip.textContent = `🦖 ${skinLabel} • ${startled} STARTLED${brokenTxt}`;
+  statusChip.textContent = inWat
+    ? `🌊 WADING IN ${rexWater.label}${brokenTxt}`
+    : `🦖 ${skinLabel} • ${startled} STARTLED${brokenTxt}`;
 
   // Anti-clipping spring-arm camera for Giant T-Rex!
   _lookTarget.set(rexPos.x, rexPos.y + 10.5, rexPos.z);
@@ -1288,6 +1341,7 @@ function animate() {
     if (crowd) crowd.update(dt, santaPos, false, true);
     if (cityDetails) cityDetails.update(dt, santaPos);
     if (treeMgr) treeMgr.update(dt, santaPos);
+    if (waterMgr) waterMgr.update(dt, elapsed, santaPos, crowd);
     _titleFocus.set(santaPos.x, santaPos.y + 2.2, santaPos.z);
     camera.position.set(_titleFocus.x + Math.cos(titleAngle) * 28, _titleFocus.y + 9.5, _titleFocus.z + Math.sin(titleAngle) * 28);
     camera.lookAt(_titleFocus);
@@ -1298,10 +1352,12 @@ function animate() {
     if (tourActive && (keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || joyActive)) {
       toggleTour(false);
     }
+    const focusP = tourActive ? _tourLp : (playMode === 'santa' ? santaPos : rexPos);
     if (tourActive) updateTour(dt);
     else if (playMode === 'santa') updateSanta(dt);
     else updateTrex(dt);
-    if (treeMgr) treeMgr.update(dt, tourActive ? _tourLp : (playMode === 'santa' ? santaPos : rexPos));
+    if (treeMgr) treeMgr.update(dt, focusP);
+    if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
   }
   renderer.render(scene, camera);
 }

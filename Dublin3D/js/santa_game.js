@@ -237,7 +237,7 @@ export class SantaDeliveryGame {
     this.snow.geometry.attributes.position.needsUpdate = true;
   }
 
-  update(dt, santaPos, santaVel, physics, onDelivered, onVictory) {
+  update(dt, santaPos, santaVel, physics, onDelivered, onVictory, waterMgr = null, onWaterSplash = null) {
     if (!this.active) return;
 
     if (this.comboTimer > 0) {
@@ -349,23 +349,43 @@ export class SantaDeliveryGame {
         }
       }
 
-      // Bounce realistically off rooftops, bridges & sidewalks keeping forward momentum!
+      // Bounce realistically off rooftops, bridges & sidewalks — or SPLASH & FLOAT bobbing on Dublin water!
       if (!hit && physics) {
-        const surfY = physics.getLandingSurfaceY(p.mesh.position.x, p.mesh.position.z, 0.9, p.mesh.position.y + 1.2) + 1.1;
-        if (p.mesh.position.y <= surfY) {
-          p.mesh.position.y = surfY;
-          if (p.bounces < 2 && p.vy < -3.0) {
-            p.vy = -p.vy * 0.34;
-            p.vx *= 0.62;
-            p.vz *= 0.62;
-            p.rotSpeed.multiplyScalar(0.6);
-            p.bounces += 1;
-          } else {
+        const wInfo = physics.getWaterInfo ? physics.getWaterInfo(p.mesh.position.x, p.mesh.position.z) : { inWater: false };
+        if (wInfo.inWater && p.mesh.position.y <= wInfo.waterY + 1.0) {
+          if (!p.inWater) {
+            p.inWater = true;
+            p.waterY = wInfo.waterY;
+            p.flowX = wInfo.flowX || 0;
+            p.flowZ = wInfo.flowZ || 0;
+            p.life = Math.min(p.life, 3.6);
             p.vy = 0;
-            p.vx *= Math.exp(-5.0 * dt);
-            p.vz *= Math.exp(-5.0 * dt);
-            p.rotSpeed.multiplyScalar(Math.exp(-5.0 * dt));
-            p.life = Math.min(p.life, 1.8);
+            p.vx *= 0.22;
+            p.vz *= 0.22;
+            p.rotSpeed.multiplyScalar(0.18);
+            if (waterMgr) waterMgr.spawnSplash(p.mesh.position.x, wInfo.waterY, p.mesh.position.z, 0.95, false);
+            if (onWaterSplash) onWaterSplash(wInfo);
+          }
+          p.mesh.position.y = p.waterY + 0.55 + Math.sin(p.life * 4.5 + p.mesh.position.x * 0.2) * 0.22;
+          p.mesh.position.x += p.flowX * dt;
+          p.mesh.position.z += p.flowZ * dt;
+        } else {
+          const surfY = physics.getLandingSurfaceY(p.mesh.position.x, p.mesh.position.z, 0.9, p.mesh.position.y + 1.2) + 1.1;
+          if (p.mesh.position.y <= surfY) {
+            p.mesh.position.y = surfY;
+            if (p.bounces < 2 && p.vy < -3.0) {
+              p.vy = -p.vy * 0.34;
+              p.vx *= 0.62;
+              p.vz *= 0.62;
+              p.rotSpeed.multiplyScalar(0.6);
+              p.bounces += 1;
+            } else {
+              p.vy = 0;
+              p.vx *= Math.exp(-5.0 * dt);
+              p.vz *= Math.exp(-5.0 * dt);
+              p.rotSpeed.multiplyScalar(Math.exp(-5.0 * dt));
+              p.life = Math.min(p.life, 1.8);
+            }
           }
         }
       }

@@ -1,21 +1,26 @@
-// Ultra-Detailed GPU-Instanced Sculpted Dublin Streetscape & Atmospheric Details Layer (v17):
-// 1. 240 Sculpted Victorian Cast-Iron Dublin Streetlamps (fluted base, column, scroll arm, glazed lantern + glow!)
-// 2. 88 Backlit TFI Glass Bus Shelters (cantilevered glass roof, glowing Dublin poster lightbox, inner bench)
-// 3. 165 Heritage Cast-Iron & Slatted Teak Park/Canal Benches
-// 4. 140 Sculpted dublinbikes Docking Stations (step-through frames, 2 wheels, baskets, blue mudguards, chrome docks)
-// 5. 110 Outdoor Dublin Café & Pub Bistro Seating Clusters (tables, wrought-iron chairs, striped parasols, boxwood planters)
-// 6. 108 Cantilevered 3D Traffic Signal Poles (live glowing Red/Amber/Green LED lenses) + Zebra Crosswalk Stripes
-// 7. 160 Fluted Victorian Emerald-Green An Post Pillar Postboxes (domed cap, finial, mail hood, timetable plate)
-// 8. 170 Sculpted Dublin City Council Cast-Iron Litter Bins (ribbed body, domed cap, gold trim ring)
-// 9. 160 Detailed TFI Bus Stop Lollipop Poles, 260 Fluted Heritage Bollards & 120 Scrolled Pub Lanterns
-// 10. Warm Atmospheric Streetlamp & Bridge Halos, Poolbeg Plumes, 24 Animated Dublin Swans & 10 Rippling Tricolours!
+// Ultrarealistic Street-View-Grounded Dublin Streetscape & Atmospheric Details (v18):
+// 1. 5 Authentic District-Matched Dublin Streetlamp Styles (~420 lamps, GPU-instanced):
+//    - Bishop's Crook swan-neck (Camden, Portobello, Merrion, Baggot)
+//    - Grafton Black Victorian square lantern (Grafton, Temple Bar, College Green)
+//    - Clontarf Silver Coastal curved arm (Clontarf, Fairview, Bull Island, Poolbeg)
+//    - Docklands Modern cantilevered LED blade (Google HQ, Barrow St, Grand Canal Sq, IFSC, Ringsend)
+//    - O'Connell / Quay Twin-Globe Candelabra (O'Connell St, Liffey Quays, Custom House, St Stephen's Green)
+// 2. 20 Authentic True-3D Irish/Dublin Street Signs (~560 signs, UV-mapped to dublin_signs_atlas.jpg 5x4):
+//    - True Octagon (STOP), Inverted Triangle (YIELD), Diamonds (5 warnings), Circles (5 regulatory),
+//      Rectangular Irish Bus Lane, Pay & Display, One Way, Wayfinder, TFI Bus Stop & 3 bilingual enamel street plates!
+// 3. Complete Recurring Street-View Props:
+//    - An Post Twin Set (emerald fluted pillar + matching pouch box)
+//    - Complete dublinbikes Stations (4 bikes + silver/blue payment totem #24!)
+//    - BOTH Dublin Bin Types (stainless cylindrical + classic black/gold domed cast-iron)
+//    - Pay & Display ticket machines, ESB green utility cabinets & pub chalkboard A-boards
+//    - TFI Glass Bus Shelters, Heritage Benches, Outdoor Café Clusters, Traffic Signals, Bollards & Pub Lanterns
+// 4. Warm Streetlamp & Bridge Glow Halos, Twin Poolbeg Plumes, 24 Dublin Swans & 10 Rippling Tricolours!
 import * as THREE from 'three';
 
 const _DUMMY = new THREE.Object3D();
 const _ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const _COL = new THREE.Color();
 
-/** Combine positioned BufferGeometries into one lean non-indexed geometry for ultra-low draw calls! */
 function mergeParts(parts) {
   const pos = [];
   const nrm = [];
@@ -33,13 +38,8 @@ function mergeParts(parts) {
     const n = g.attributes.normal.array;
     const u = g.attributes.uv ? g.attributes.uv.array : null;
     if (!u) hasUv = false;
-    for (let i = 0; i < p.length; i++) {
-      pos.push(p[i]);
-      nrm.push(n[i]);
-    }
-    if (hasUv && u) {
-      for (let i = 0; i < u.length; i++) uvs.push(u[i]);
-    }
+    for (let i = 0; i < p.length; i++) { pos.push(p[i]); nrm.push(n[i]); }
+    if (hasUv && u) { for (let i = 0; i < u.length; i++) uvs.push(u[i]); }
     g.dispose();
   }
   const out = new THREE.BufferGeometry();
@@ -60,6 +60,48 @@ function makeInst(geo, mat, count, receiveShadow = true) {
   return m;
 }
 
+/** Build a planar UV-mapped sign face strictly inside atlas tile (idx 0..19 on 5x4 grid!). */
+function makeSignFaceGeo(shapeType, idx, w, h, yOff, zOff = 0.032) {
+  const col = idx % 5;
+  const row = Math.floor(idx / 5);
+  const pad = 0.004;
+  const u0 = col / 5 + pad;
+  const u1 = (col + 1) / 5 - pad;
+  // PIL row=0 is TOP (Three.js v=0.75..1.0); row=3 is BOTTOM (v=0.0..0.25)
+  const v1 = 1.0 - row / 4 - pad;
+  const v0 = 1.0 - (row + 1) / 4 + pad;
+
+  let geo;
+  if (shapeType === 'oct') {
+    geo = new THREE.CircleGeometry(w * 0.52, 8);
+    geo.rotateZ(Math.PI / 8);
+  } else if (shapeType === 'tri') {
+    // Inverted Irish Yield triangle
+    geo = new THREE.BufferGeometry();
+    const hw = w * 0.52, hh = h * 0.48;
+    geo.setAttribute('position', new THREE.Float32BufferAttribute([-hw, hh, 0, hw, hh, 0, 0, -hh, 0], 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute([0.08, 0.85, 0.92, 0.85, 0.5, 0.10], 2));
+    geo.computeVertexNormals();
+  } else if (shapeType === 'diamond') {
+    geo = new THREE.PlaneGeometry(w, h);
+    // Keep square UV bounding box — diamond artwork is drawn rotated inside the square tile!
+  } else if (shapeType === 'circle') {
+    geo = new THREE.CircleGeometry(w * 0.48, 16);
+  } else {
+    geo = new THREE.PlaneGeometry(w, h);
+  }
+
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) {
+    const ux = uv.getX(i);
+    const uy = uv.getY(i);
+    uv.setXY(i, u0 + ux * (u1 - u0), v0 + uy * (v1 - v0));
+  }
+  uv.needsUpdate = true;
+  geo.translate(0, yOff, zOff);
+  return geo;
+}
+
 function makeHaloTexture() {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 64;
@@ -69,8 +111,7 @@ function makeHaloTexture() {
   g.addColorStop(0.28, 'rgba(255, 198, 92, 0.45)');
   g.addColorStop(0.65, 'rgba(255, 165, 55, 0.10)');
   g.addColorStop(1.0, 'rgba(255, 140, 30, 0.0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 }
 
@@ -91,34 +132,17 @@ function makeShelterAdTexture() {
   c.width = 128; c.height = 192;
   const ctx = c.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, 192);
-  g.addColorStop(0.0, '#0f365c');
-  g.addColorStop(0.55, '#19547b');
-  g.addColorStop(1.0, '#0c243a');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 192);
-  // Crisp TFI header band
-  ctx.fillStyle = '#00a651';
-  ctx.fillRect(0, 0, 128, 28);
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(0, 28, 128, 6);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText('TFI DUBLIN', 18, 20);
-  // Stylized city map lines + warm Christmas message
-  ctx.strokeStyle = 'rgba(255, 224, 130, 0.55)';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(14, 96); ctx.bezierCurveTo(45, 82, 82, 114, 116, 92);
-  ctx.stroke();
-  ctx.fillStyle = '#fde68a';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('NOLLAIG', 30, 66);
-  ctx.fillText('SHONA!', 36, 84);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = '11px sans-serif';
-  ctx.fillText('BUS • DART • LUAS', 14, 148);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(18, 160, 92, 16);
+  g.addColorStop(0.0, '#0f365c'); g.addColorStop(0.55, '#19547b'); g.addColorStop(1.0, '#0c243a');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 192);
+  ctx.fillStyle = '#00a651'; ctx.fillRect(0, 0, 128, 28);
+  ctx.fillStyle = '#facc15'; ctx.fillRect(0, 28, 128, 6);
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('TFI DUBLIN', 18, 20);
+  ctx.strokeStyle = 'rgba(255, 224, 130, 0.55)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(14, 96); ctx.bezierCurveTo(45, 82, 82, 114, 116, 92); ctx.stroke();
+  ctx.fillStyle = '#fde68a'; ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('NOLLAIG', 30, 66); ctx.fillText('SHONA!', 36, 84);
+  ctx.fillStyle = '#e2e8f0'; ctx.font = '11px sans-serif'; ctx.fillText('BUS • DART • LUAS', 14, 148);
+  ctx.fillStyle = '#38bdf8'; ctx.fillRect(18, 160, 92, 16);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -127,14 +151,11 @@ function makeShelterAdTexture() {
 function samplePath(pts, t) {
   if (!pts || pts.length < 2) return { x: 0, z: 0, tx: 1, tz: 0 };
   let total = 0;
-  for (let i = 0; i < pts.length - 1; i++) {
-    total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
-  }
+  for (let i = 0; i < pts.length - 1; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
   const tgt = Math.max(0, Math.min(total, t * total));
   let acc = 0;
   for (let i = 0; i < pts.length - 1; i++) {
-    const dx = pts[i + 1][0] - pts[i][0];
-    const dz = pts[i + 1][1] - pts[i][1];
+    const dx = pts[i + 1][0] - pts[i][0], dz = pts[i + 1][1] - pts[i][1];
     const sl = Math.hypot(dx, dz);
     if (acc + sl >= tgt || i === pts.length - 2) {
       const f = sl > 1e-4 ? (tgt - acc) / sl : 0;
@@ -146,11 +167,21 @@ function samplePath(pts, t) {
   return { x: pts[0][0], z: pts[0][1], tx: 1, tz: 0 };
 }
 
+function pickLampStyle(x, z) {
+  // 0=Bishop's Crook, 1=Grafton Victorian, 2=Clontarf Silver Coastal, 3=Docklands Modern LED, 4=Twin-Globe Candelabra
+  if (x > 1100 || z < -1850) return 2; // Clontarf, Fairview, Bull Island, Poolbeg
+  if (Math.abs(z + 760) < 165 || (x > -1720 && x < -1480 && z < -850 && z > -1320)) return 4; // Liffey Quays & O'Connell St
+  if (x > -1960 && x < -1500 && z > -700 && z < 80) return 1; // Grafton, Temple Bar, College Green
+  if (x > -360 && x < 920 && z > -920 && z < 450) return 3; // Google HQ, Barrow St, Grand Canal Sq, IFSC, Ringsend
+  return 0; // Camden, Portobello, Merrion, Baggot Bishop's Crook!
+}
+
 export class DublinCityDetails {
-  constructor(scene, walkData, physics) {
+  constructor(scene, walkData, physics, maxAnisotropy = 8) {
     this.scene = scene;
     this.walkData = walkData;
     this.physics = physics;
+    this.maxAnisotropy = maxAnisotropy;
     this.groundY = walkData.ground_y || 4.68;
     this.waterY = walkData.water_y || 2.40;
     this.group = new THREE.Group();
@@ -164,6 +195,7 @@ export class DublinCityDetails {
     this.haloPoints = null;
     this.haloMat = null;
     this.lampBulbMat = null;
+    this.lampLedMat = null;
     this.shelterAdMat = null;
     this.lanternMat = null;
     this.elapsed = 0;
@@ -182,12 +214,12 @@ export class DublinCityDetails {
     return true;
   }
 
-  // -------------------------------------------------------------------------
-  // 1. Sculpted Authentic Dublin Streetscape (10 Distinct Prop Types, All GPU-Instanced!)
-  // -------------------------------------------------------------------------
   _buildStreetFurniture() {
     const npcPaths = this.walkData.npc_paths || [];
     const busPaths = this.walkData.bus_paths || [];
+    const carPaths = this.walkData.car_paths || [];
+    const luasPts = [...(this.walkData.luas_path || []), ...(this.walkData.luas_green_path || [])];
+
     const usedGrid = new Set();
     const claimSpot = (x, z, cell = 10, pad = 1.4) => {
       const k = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
@@ -197,114 +229,140 @@ export class DublinCityDetails {
       return true;
     };
 
-    const lamps = [];
+    const lampsByStyle = [[], [], [], [], []];
+    const signsByType = Array.from({ length: 20 }, () => []);
     const shelters = [];
     const benches = [];
     const bikeSlots = [];
+    const bikeTotems = [];
     const cafes = [];
     const trafficLights = [];
-    const crosswalks = [];
     const postboxes = [];
-    const busStops = [];
-    const bins = [];
+    const binsCast = [];
+    const binsSteel = [];
+    const payMachines = [];
+    const esbCabinets = [];
+    const pubABoards = [];
     const bollards = [];
     const lanterns = [];
 
-    // A. Bus corridors: Backlit TFI Glass Bus Shelters, TFI Bus Stop Poles, Traffic Signals & Crosswalks
+    // Helper: pick district-appropriate Irish street sign index!
+    const pickSignIdx = (x, z, k, nearLuas, isBusCorridor) => {
+      const nearWater = this.physics && this.physics.getNearestWaterInfo
+        ? (this.physics.getNearestWaterInfo(x, z, 32) !== null)
+        : false;
+      if (nearWater && k % 3 === 0) return 4; // DEEP WATER warning strictly near quays/canals/bay!
+      if (nearLuas && k % 3 === 1) return 3;  // TRAM/LUAS warning near Luas tracks!
+      if (isBusCorridor && k % 4 === 0) return 10; // LÁNA BUS / BUS LANE
+      if (isBusCorridor && k % 4 === 2) return 19; // TFI Bus Stop info plate
+      // Iconic bilingual Dublin street enamel plates matched to real districts!
+      if (x > -1760 && x < -1480 && z > -240 && z < 80 && k % 3 === 0) return 15; // GRAFTON ST D2
+      if (x > -180 && x < 180 && z > -280 && z < 260 && k % 3 === 0) return 16;   // BARROW ST D4
+      if (x > 1200 && z < -1800 && k % 3 === 0) return 17;                        // CLONTARF RD D3
+      // Balanced mix of all remaining Irish regulatory/warning/wayfinder signs
+      const pool = [0, 1, 2, 5, 6, 7, 8, 9, 11, 12, 13, 14, 18];
+      return pool[Math.abs(Math.floor(x * 0.13 + z * 0.29 + k * 7)) % pool.length];
+    };
+
+    const isNearLuas = (x, z) => {
+      for (let i = 0; i < luasPts.length; i += 2) {
+        if (Math.hypot(luasPts[i][0] - x, luasPts[i][1] - z) < 55) return true;
+      }
+      return false;
+    };
+
+    // A. Bus Corridors: Shelters, Traffic Lights, Bus Lane & TFI Signs
     for (let i = 0; i < busPaths.length; i++) {
       const pts = busPaths[i];
       if (!pts || pts.length < 2) continue;
-
-      // TFI Glass Shelters (every other stop along avenues!)
       for (const t of [0.22, 0.56, 0.82]) {
-        if (shelters.length >= 88) break;
+        if (shelters.length >= 96) break;
         const s = samplePath(pts, t);
-        const sgn = (i % 2 === 0 ? 1 : -1);
-        const x = s.x + s.tz * (sgn * 5.6);
-        const z = s.z - s.tx * (sgn * 5.6);
+        const sgn = i % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 5.6), z = s.z - s.tx * (sgn * 5.6);
         if (claimSpot(x, z, 36, 2.4)) {
-          const yaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI);
-          shelters.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+          shelters.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI) });
         }
       }
-
-      // TFI Bus Stop Lollipop Poles
-      for (const t of [0.14, 0.36, 0.64, 0.88]) {
-        if (busStops.length >= 160) break;
-        const s = samplePath(pts, t);
-        const sgn = ((i + 1) % 2 === 0 ? 1 : -1);
-        const x = s.x + s.tz * (sgn * 4.5);
-        const z = s.z - s.tx * (sgn * 4.5);
-        if (claimSpot(x, z, 26, 1.3)) {
-          busStops.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) });
-        }
-      }
-
-      // 3D Cantilevered Traffic Lights + Zebra Crosswalks near intersections!
       for (const t of [0.10, 0.45, 0.78]) {
-        if (trafficLights.length >= 108) break;
+        if (trafficLights.length >= 112) break;
         const s = samplePath(pts, t);
-        const sgn = (i % 2 === 0 ? 1 : -1);
-        const px = s.x + s.tz * (sgn * 4.9);
-        const pz = s.z - s.tx * (sgn * 4.9);
-        if (claimSpot(px, pz, 42, 1.6)) {
+        const sgn = i % 2 === 0 ? 1 : -1;
+        const px = s.x + s.tz * (sgn * 4.9), pz = s.z - s.tx * (sgn * 4.9);
+        if (claimSpot(px, pz, 40, 1.6)) {
           const roadYaw = Math.atan2(-s.tx, -s.tz);
-          const armYaw = roadYaw + (sgn > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-          trafficLights.push({ x: px, y: this.physics.getSurfaceY(px, pz, false), z: pz, yaw: armYaw, phase: (i + Math.round(t * 10)) % 3 });
-          // Matching road zebra crosswalk stripes right on the street centerline (off water!)
-          if (this._isSafeSidewalk(s.x, s.z, 0.5)) {
-            crosswalks.push({ x: s.x, y: this.physics.getSurfaceY(s.x, s.z, false) + 0.04, z: s.z, yaw: roadYaw });
-          }
+          trafficLights.push({ x: px, y: this.physics.getSurfaceY(px, pz, false), z: pz, yaw: roadYaw + (sgn > 0 ? Math.PI * 0.5 : -Math.PI * 0.5), phase: (i + Math.round(t * 10)) % 3 });
+        }
+      }
+      for (const [ki, t] of [[0, 0.14], [1, 0.36], [2, 0.62], [3, 0.86]]) {
+        const s = samplePath(pts, t);
+        const sgn = (i + ki) % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 4.5), z = s.z - s.tx * (sgn * 4.5);
+        if (claimSpot(x, z, 24, 1.3)) {
+          const si = pickSignIdx(x, z, i * 5 + ki, isNearLuas(x, z), true);
+          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI) });
         }
       }
     }
 
-    // B. Walkable Dublin Streets & Quays: Victorian Streetlamps, Park Benches, Dublinbikes, Cafés, Postboxes, Bins, Bollards & Lanterns!
+    // B. Car Paths: extra authentic Irish regulatory/warning signs (STOP, YIELD, 30, 50, NO ENTRY, CYCLE)
+    for (let i = 0; i < carPaths.length; i++) {
+      const pts = carPaths[i];
+      if (!pts || pts.length < 2) continue;
+      for (let k = 0; k < 4; k++) {
+        const s = samplePath(pts, 0.12 + k * 0.24);
+        const sgn = (i + k) % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 4.2), z = s.z - s.tx * (sgn * 4.2);
+        if (claimSpot(x, z, 28, 1.2)) {
+          const si = pickSignIdx(x, z, i * 7 + k + 1, isNearLuas(x, z), false);
+          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI) });
+        }
+      }
+    }
+
+    // C. Walkable Dublin Streets & Quays: 5 Lamp Styles, An Post Twin Set, dublinbikes + Totem, Both Bin Types, Pay&Display, ESB, A-Boards!
     for (let i = 0; i < npcPaths.length; i++) {
       const pts = npcPaths[i];
       if (!pts || pts.length < 2) continue;
 
-      // Sculpted Victorian Cast-Iron Dublin Streetlamps along EVERY sidewalk!
-      for (let k = 0; k < 5; k++) {
-        if (lamps.length >= 240) break;
-        const t = 0.08 + k * 0.21;
+      // 5 District-Matched Streetlamp Styles (~420 lamps total!)
+      for (let k = 0; k < 7; k++) {
+        const t = 0.06 + k * 0.145;
         const s = samplePath(pts, t);
-        const sgn = ((i + k) % 2 === 0 ? 1 : -1);
-        const x = s.x + s.tz * (sgn * 3.8);
-        const z = s.z - s.tx * (sgn * 3.8);
-        if (claimSpot(x, z, 22, 1.3)) {
+        const sgn = (i + k) % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 3.8), z = s.z - s.tx * (sgn * 3.8);
+        if (claimSpot(x, z, 18, 1.25)) {
           const y = this.physics.getSurfaceY(x, z, false);
           const yaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
-          lamps.push({ x, y, z, yaw });
-          this.lampHaloPts.push(x, y + 4.95, z);
+          const st = pickLampStyle(x, z);
+          lampsByStyle[st].push({ x, y, z, yaw });
+          this.lampHaloPts.push(x, y + (st === 2 || st === 3 ? 6.1 : 5.05), z);
         }
       }
 
-      // Heritage Cast-Iron & Teak Park/Promenade Benches
+      // Heritage Benches
       for (const t of [0.20, 0.52, 0.80]) {
-        if (benches.length >= 165) break;
+        if (benches.length >= 175) break;
         const s = samplePath(pts, t);
-        const sgn = (i % 2 === 0 ? 1 : -1);
-        const x = s.x + s.tz * (sgn * 4.2);
-        const z = s.z - s.tx * (sgn * 4.2);
+        const sgn = i % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 4.2), z = s.z - s.tx * (sgn * 4.2);
         if (claimSpot(x, z, 20, 1.6)) {
-          const yaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
-          benches.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+          benches.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5) });
         }
       }
 
-      // Iconic dublinbikes Docking Stations (clusters of 4 sculpted bikes along streets & canals!)
-      if (bikeSlots.length < 140 && i % 2 === 0) {
+      // Complete dublinbikes Stations: 4 bikes + silver/blue Payment Totem #24!
+      if (bikeTotems.length < 40 && i % 2 === 0) {
         const s = samplePath(pts, 0.34);
-        const sgn = (i % 4 === 0 ? 1 : -1);
-        const bx0 = s.x + s.tz * (sgn * 4.6);
-        const bz0 = s.z - s.tx * (sgn * 4.6);
+        const sgn = i % 4 === 0 ? 1 : -1;
+        const bx0 = s.x + s.tz * (sgn * 4.6), bz0 = s.z - s.tx * (sgn * 4.6);
         if (claimSpot(bx0, bz0, 48, 2.2)) {
           const bikeYaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
-          for (let bi = 0; bi < 4 && bikeSlots.length < 140; bi++) {
+          const ty = this.physics.getSurfaceY(bx0, bz0, false);
+          bikeTotems.push({ x: bx0 - s.tx * 2.2, y: ty, z: bz0 - s.tz * 2.2, yaw: bikeYaw });
+          for (let bi = 0; bi < 4 && bikeSlots.length < 160; bi++) {
             const off = (bi - 1.5) * 0.92;
-            const bx = bx0 + s.tx * off;
-            const bz = bz0 + s.tz * off;
+            const bx = bx0 + s.tx * off, bz = bz0 + s.tz * off;
             if (this._isSafeSidewalk(bx, bz, 1.1)) {
               bikeSlots.push({ x: bx, y: this.physics.getSurfaceY(bx, bz, false), z: bz, yaw: bikeYaw });
             }
@@ -312,44 +370,42 @@ export class DublinCityDetails {
         }
       }
 
-      // Charming Outdoor Dublin Café & Pub Bistro Clusters (tables, chairs, parasols & boxwood planters!)
+      // Outdoor Dublin Café & Pub Bistro Clusters
       for (const t of [0.28, 0.72]) {
-        if (cafes.length >= 110) break;
+        if (cafes.length >= 115) break;
         const s = samplePath(pts, t);
-        const sgn = ((i + 1) % 2 === 0 ? 1 : -1);
-        const x = s.x + s.tz * (sgn * 4.8);
-        const z = s.z - s.tx * (sgn * 4.8);
+        const sgn = (i + 1) % 2 === 0 ? 1 : -1;
+        const x = s.x + s.tz * (sgn * 4.8), z = s.z - s.tx * (sgn * 4.8);
         if (claimSpot(x, z, 26, 2.0)) {
-          cafes.push({
-            x,
-            y: this.physics.getSurfaceY(x, z, false),
-            z,
-            yaw: Math.atan2(-s.tx, -s.tz),
-            colorIdx: (i + Math.round(t * 10)) % 4,
-          });
+          cafes.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz), colorIdx: (i + Math.round(t * 10)) % 4 });
         }
       }
 
-      // Fluted An Post Boxes, Cast-Iron Dublin Street Bins, Heritage Bollards & Warm Hanging Lanterns
-      for (let k = 0; k < 5; k++) {
-        const t = 0.12 + k * 0.19;
-        const s = samplePath(pts, t);
+      // Recurring Props: An Post Twin Set, Both Bins, Pay & Display, ESB Cabinets, Pub A-Boards, Bollards & Lanterns!
+      for (let k = 0; k < 6; k++) {
+        const s = samplePath(pts, 0.10 + k * 0.16);
         const side = ((i + k) % 2 === 0 ? 1 : -1) * 3.7;
-        const x = s.x + s.tz * side;
-        const z = s.z - s.tx * side;
+        const x = s.x + s.tz * side, z = s.z - s.tx * side;
         const yaw = Math.atan2(-s.tx, -s.tz);
 
-        if (postboxes.length < 160 && (i + k) % 4 === 0 && claimSpot(x, z, 30, 1.3)) {
+        if (postboxes.length < 110 && (i + k) % 5 === 0 && claimSpot(x, z, 34, 1.4)) {
           postboxes.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (bins.length < 170 && (i + k) % 3 === 1 && claimSpot(x, z, 18, 1.2)) {
-          bins.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (bollards.length < 260 && claimSpot(x, z, 10, 1.0)) {
+        } else if (binsSteel.length < 110 && (i + k) % 5 === 1 && claimSpot(x, z, 20, 1.2)) {
+          binsSteel.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (binsCast.length < 110 && (i + k) % 5 === 2 && claimSpot(x, z, 20, 1.2)) {
+          binsCast.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (payMachines.length < 85 && (i + k) % 6 === 3 && claimSpot(x, z, 34, 1.2)) {
+          payMachines.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (esbCabinets.length < 70 && (i + k) % 7 === 4 && claimSpot(x, z, 38, 1.3)) {
+          esbCabinets.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (pubABoards.length < 80 && x > -2020 && x < -1020 && (i + k) % 3 === 0 && claimSpot(x, z, 24, 1.1)) {
+          pubABoards.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: yaw + 0.35 });
+        } else if (bollards.length < 280 && claimSpot(x, z, 10, 1.0)) {
           bollards.push({ x, y: this.physics.getSurfaceY(x, z, false), z });
         }
 
-        if (lanterns.length < 120 && k % 2 === 0) {
-          const lx = s.x + s.tz * (side * 1.18);
-          const lz = s.z - s.tx * (side * 1.18);
+        if (lanterns.length < 130 && k % 2 === 0) {
+          const lx = s.x + s.tz * (side * 1.18), lz = s.z - s.tx * (side * 1.18);
           if (this._isSafeSidewalk(lx, lz, 1.0)) {
             lanterns.push({ x: lx, y: this.physics.getSurfaceY(lx, lz, false) + 3.45, z: lz, yaw });
           }
@@ -357,68 +413,150 @@ export class DublinCityDetails {
       }
     }
 
-    // Shared crisp PBR metals/woods for street furniture
-    const castIronMat = new THREE.MeshStandardMaterial({ color: 0x181d24, roughness: 0.36, metalness: 0.78 });
-    const brushedSteelMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.28, metalness: 0.85 });
+    // Shared crisp PBR materials
+    const castIronMat = new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.36, metalness: 0.78 });
+    const galvSteelMat = new THREE.MeshStandardMaterial({ color: 0xb2bcc6, roughness: 0.30, metalness: 0.86 });
+    const heritageGreenMat = new THREE.MeshStandardMaterial({ color: 0x1a3e30, roughness: 0.42, metalness: 0.50 });
     const teakWoodMat = new THREE.MeshStandardMaterial({ color: 0x7a4b2a, roughness: 0.72, metalness: 0.05 });
     const goldTrimMat = new THREE.MeshStandardMaterial({ color: 0xd4a438, roughness: 0.32, metalness: 0.82 });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x8ec5e8, roughness: 0.08, metalness: 0.25, transparent: true, opacity: 0.42, depthWrite: false,
     });
+    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffc864, emissiveIntensity: 3.4, roughness: 0.22 });
+    this.lampLedMat = new THREE.MeshStandardMaterial({ color: 0xf4f9ff, emissive: 0xdbeeff, emissiveIntensity: 2.8, roughness: 0.20 });
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 1: 240 Sculpted Victorian Cast-Iron Streetlamps (2 draw calls!)
+    // 1. 5 DISTINCT DUBLIN STREET-VIEW LAMP STYLES (10 draw calls total!)
     // -----------------------------------------------------------------------
-    if (lamps.length > 0) {
-      const lampMetalGeo = mergeParts([
-        // Stepped Victorian hexagonal plinth & fluted base
-        { geo: new THREE.CylinderGeometry(0.22, 0.28, 0.32, 6), y: 0.16 },
-        { geo: new THREE.CylinderGeometry(0.14, 0.21, 0.95, 8), y: 0.78 },
-        { geo: new THREE.CylinderGeometry(0.18, 0.14, 0.12, 8), y: 1.28 },
-        // Tapered main cast-iron shaft + decorative mid collar
-        { geo: new THREE.CylinderGeometry(0.068, 0.115, 3.35, 8), y: 2.98 },
-        { geo: new THREE.CylinderGeometry(0.11, 0.11, 0.09, 8), y: 3.85 },
-        // Ladder rest crossbar & lantern crown cap + copper finial
-        { geo: new THREE.BoxGeometry(0.62, 0.05, 0.05), y: 4.18 },
-        { geo: new THREE.CylinderGeometry(0.24, 0.10, 0.14, 6), y: 4.62 },
-        { geo: new THREE.ConeGeometry(0.30, 0.32, 6), y: 5.26 },
-        { geo: new THREE.SphereGeometry(0.06, 6, 6), y: 5.45 },
-      ]);
-      const lampBulbGeo = new THREE.CylinderGeometry(0.20, 0.14, 0.42, 6);
-      lampBulbGeo.translate(0, 4.92, 0);
-      this.lampBulbMat = new THREE.MeshStandardMaterial({
-        color: 0xfff3c4, emissive: 0xffc864, emissiveIntensity: 3.4, roughness: 0.22,
+    const lampDefs = [
+      // Style 0: Bishop's Crook swan-neck (Camden, Portobello, Merrion, Baggot)
+      {
+        mat: castIronMat, bulbMat: this.lampBulbMat,
+        pole: mergeParts([
+          { geo: new THREE.CylinderGeometry(0.18, 0.24, 0.85, 8), y: 0.425 },
+          { geo: new THREE.CylinderGeometry(0.065, 0.11, 4.15, 8), y: 2.9 },
+          { geo: new THREE.BoxGeometry(0.06, 0.06, 1.05), y: 5.05, z: 0.52, rx: -0.25 },
+          { geo: new THREE.BoxGeometry(0.06, 0.52, 0.06), y: 4.92, z: 1.02 },
+          { geo: new THREE.ConeGeometry(0.28, 0.18, 8), y: 4.72, z: 1.02 },
+        ]),
+        bulb: mergeParts([{ geo: new THREE.SphereGeometry(0.16, 8, 6), y: 4.56, z: 1.02 }]),
+      },
+      // Style 1: Grafton Black Victorian square lantern (Grafton, Temple Bar)
+      {
+        mat: castIronMat, bulbMat: this.lampBulbMat,
+        pole: mergeParts([
+          { geo: new THREE.CylinderGeometry(0.22, 0.28, 0.34, 6), y: 0.17 },
+          { geo: new THREE.CylinderGeometry(0.14, 0.21, 0.95, 8), y: 0.78 },
+          { geo: new THREE.CylinderGeometry(0.068, 0.115, 3.35, 8), y: 2.98 },
+          { geo: new THREE.BoxGeometry(0.62, 0.05, 0.05), y: 4.18 },
+          { geo: new THREE.CylinderGeometry(0.26, 0.12, 0.14, 4), y: 4.62, ry: Math.PI * 0.25 },
+          { geo: new THREE.ConeGeometry(0.32, 0.34, 4), y: 5.26, ry: Math.PI * 0.25 },
+        ]),
+        bulb: mergeParts([{ geo: new THREE.CylinderGeometry(0.20, 0.15, 0.42, 4), y: 4.92, ry: Math.PI * 0.25 }]),
+      },
+      // Style 2: Clontarf Silver Coastal tall curved arm
+      {
+        mat: galvSteelMat, bulbMat: this.lampLedMat,
+        pole: mergeParts([
+          { geo: new THREE.CylinderGeometry(0.075, 0.13, 5.75, 8), y: 2.875 },
+          { geo: new THREE.BoxGeometry(0.07, 0.08, 1.48), y: 5.90, z: 0.72, rx: -0.22 },
+          { geo: new THREE.BoxGeometry(0.26, 0.09, 0.56), y: 6.04, z: 1.44 },
+        ]),
+        bulb: mergeParts([{ geo: new THREE.BoxGeometry(0.20, 0.06, 0.44), y: 5.98, z: 1.44 }]),
+      },
+      // Style 3: Docklands Modern cantilevered LED blade (Google HQ, Barrow St, Grand Canal Sq)
+      {
+        mat: castIronMat, bulbMat: this.lampLedMat,
+        pole: mergeParts([
+          { geo: new THREE.BoxGeometry(0.16, 6.0, 0.16), y: 3.0 },
+          { geo: new THREE.BoxGeometry(0.18, 0.12, 1.65), y: 6.0, z: 0.78 },
+        ]),
+        bulb: mergeParts([{ geo: new THREE.BoxGeometry(0.14, 0.05, 0.92), y: 5.92, z: 1.15 }]),
+      },
+      // Style 4: O'Connell / Quay Twin-Globe Candelabra
+      {
+        mat: castIronMat, bulbMat: this.lampBulbMat,
+        pole: mergeParts([
+          { geo: new THREE.CylinderGeometry(0.24, 0.30, 0.42, 8), y: 0.21 },
+          { geo: new THREE.CylinderGeometry(0.12, 0.22, 1.1, 8), y: 0.92 },
+          { geo: new THREE.CylinderGeometry(0.075, 0.12, 3.65, 8), y: 3.25 },
+          { geo: new THREE.BoxGeometry(1.32, 0.08, 0.08), y: 5.02 },
+          { geo: new THREE.CylinderGeometry(0.11, 0.06, 0.22, 8), x: -0.62, y: 5.14 },
+          { geo: new THREE.CylinderGeometry(0.11, 0.06, 0.22, 8), x: 0.62, y: 5.14 },
+          { geo: new THREE.SphereGeometry(0.09, 6, 6), y: 5.26 },
+        ]),
+        bulb: mergeParts([
+          { geo: new THREE.SphereGeometry(0.24, 10, 8), x: -0.62, y: 5.42 },
+          { geo: new THREE.SphereGeometry(0.24, 10, 8), x: 0.62, y: 5.42 },
+        ]),
+      },
+    ];
+    for (let st = 0; st < 5; st++) {
+      const list = lampsByStyle[st];
+      if (list.length === 0) continue;
+      const mP = makeInst(lampDefs[st].pole, lampDefs[st].mat, list.length, true);
+      const mB = makeInst(lampDefs[st].bulb, lampDefs[st].bulbMat, list.length, false);
+      list.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mP.setMatrixAt(idx, _DUMMY.matrix); mB.setMatrixAt(idx, _DUMMY.matrix);
       });
-
-      const mPole = makeInst(lampMetalGeo, castIronMat, lamps.length, true);
-      const mBulb = makeInst(lampBulbGeo, this.lampBulbMat, lamps.length, false);
-      lamps.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mPole.setMatrixAt(idx, _DUMMY.matrix);
-        mBulb.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mPole.instanceMatrix.needsUpdate = true;
-      mBulb.instanceMatrix.needsUpdate = true;
-      this.group.add(mPole, mBulb);
+      mP.instanceMatrix.needsUpdate = true; mB.instanceMatrix.needsUpdate = true;
+      this.group.add(mP, mB);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 2: 88 Backlit TFI Glass Bus Shelters (3 draw calls!)
+    // 2. 20 TRUE-3D IRISH/DUBLIN STREET SIGNS (dublin_signs_atlas.jpg 5x4!)
+    // -----------------------------------------------------------------------
+    const texLoader = new THREE.TextureLoader();
+    const signTex = texLoader.load('./assets/textures/street/dublin_signs_atlas.jpg');
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    signTex.anisotropy = this.maxAnisotropy;
+    const signFaceMat = new THREE.MeshStandardMaterial({
+      map: signTex, roughness: 0.36, metalness: 0.25, side: THREE.DoubleSide,
+    });
+    const postGeo = new THREE.CylinderGeometry(0.036, 0.042, 2.75, 6);
+    postGeo.translate(0, 1.375, 0);
+    const allSignPos = [];
+    const SIGN_SHAPES = [
+      ['diamond', 0.78, 0.78, 2.55], ['diamond', 0.78, 0.78, 2.55], ['diamond', 0.78, 0.78, 2.55], ['diamond', 0.78, 0.78, 2.55], ['diamond', 0.78, 0.78, 2.55],
+      ['oct', 0.78, 0.78, 2.52], ['tri', 0.86, 0.80, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52],
+      ['rect', 0.70, 0.88, 2.55], ['circle', 0.68, 0.68, 2.52], ['rect', 0.64, 0.82, 2.55], ['circle', 0.68, 0.68, 2.52], ['rect', 0.64, 0.72, 2.55],
+      ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 0.88, 0.96, 2.52], ['rect', 0.62, 0.86, 2.62],
+    ];
+    for (let si = 0; si < 20; si++) {
+      const list = signsByType[si];
+      if (list.length === 0) continue;
+      const [shape, w, h, yOff] = SIGN_SHAPES[si];
+      const fGeo = makeSignFaceGeo(shape, si, w, h, yOff, 0.04);
+      const mFace = makeInst(fGeo, signFaceMat, list.length, false);
+      list.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mFace.setMatrixAt(idx, _DUMMY.matrix);
+        allSignPos.push(p);
+      });
+      mFace.instanceMatrix.needsUpdate = true;
+      this.group.add(mFace);
+    }
+    if (allSignPos.length > 0) {
+      const mPost = makeInst(postGeo, galvSteelMat, allSignPos.length, true);
+      allSignPos.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mPost.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mPost.instanceMatrix.needsUpdate = true;
+      this.group.add(mPost);
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. TFI GLASS BUS SHELTERS
     // -----------------------------------------------------------------------
     if (shelters.length > 0) {
       const frameGeo = mergeParts([
-        // 3 dark steel uprights
         { geo: new THREE.BoxGeometry(0.12, 2.55, 0.12), x: -1.75, y: 1.275, z: -0.68 },
         { geo: new THREE.BoxGeometry(0.12, 2.55, 0.12), x: 0.0, y: 1.275, z: -0.68 },
         { geo: new THREE.BoxGeometry(0.12, 2.55, 0.12), x: 1.75, y: 1.275, z: -0.68 },
-        // Lightbox outer steel frame on right side
         { geo: new THREE.BoxGeometry(0.18, 2.45, 1.38), x: 1.75, y: 1.24, z: 0.04 },
-        // Cantilever roof fascia & crossbeams
         { geo: new THREE.BoxGeometry(3.85, 0.14, 1.72), x: 0, y: 2.56, z: 0.08 },
-        // Inner timber/steel seat rail
         { geo: new THREE.BoxGeometry(2.45, 0.08, 0.42), x: -0.45, y: 0.54, z: -0.34 },
         { geo: new THREE.BoxGeometry(0.08, 0.52, 0.36), x: -1.35, y: 0.26, z: -0.34 },
         { geo: new THREE.BoxGeometry(0.08, 0.52, 0.36), x: 0.45, y: 0.26, z: -0.34 },
@@ -427,311 +565,252 @@ export class DublinCityDetails {
         { geo: new THREE.BoxGeometry(3.45, 2.18, 0.05), x: 0, y: 1.32, z: -0.68 },
         { geo: new THREE.BoxGeometry(3.75, 0.05, 1.62), x: 0, y: 2.63, z: 0.08 },
       ]);
-      const adGeo = new THREE.BoxGeometry(0.21, 1.78, 1.18);
-      adGeo.translate(1.75, 1.32, 0.04);
-
+      const adGeo = new THREE.BoxGeometry(0.21, 1.78, 1.18); adGeo.translate(1.75, 1.32, 0.04);
       const adTex = makeShelterAdTexture();
-      this.shelterAdMat = new THREE.MeshStandardMaterial({
-        map: adTex, emissiveMap: adTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 1.15, roughness: 0.25,
-      });
-
-      const mFrame = makeInst(frameGeo, castIronMat, shelters.length);
-      const mGlass = makeInst(shGlassGeo, glassMat, shelters.length, false);
-      const mAd = makeInst(adGeo, this.shelterAdMat, shelters.length, false);
+      this.shelterAdMat = new THREE.MeshStandardMaterial({ map: adTex, emissiveMap: adTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 1.15, roughness: 0.25 });
+      const mF = makeInst(frameGeo, castIronMat, shelters.length);
+      const mG = makeInst(shGlassGeo, glassMat, shelters.length, false);
+      const mA = makeInst(adGeo, this.shelterAdMat, shelters.length, false);
       shelters.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mFrame.setMatrixAt(idx, _DUMMY.matrix);
-        mGlass.setMatrixAt(idx, _DUMMY.matrix);
-        mAd.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mF.setMatrixAt(idx, _DUMMY.matrix); mG.setMatrixAt(idx, _DUMMY.matrix); mA.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mFrame.instanceMatrix.needsUpdate = true;
-      mGlass.instanceMatrix.needsUpdate = true;
-      mAd.instanceMatrix.needsUpdate = true;
-      this.group.add(mFrame, mGlass, mAd);
+      mF.instanceMatrix.needsUpdate = true; mG.instanceMatrix.needsUpdate = true; mA.instanceMatrix.needsUpdate = true;
+      this.group.add(mF, mG, mA);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 3: 165 Sculpted Heritage Park & Canal Benches (2 draw calls!)
+    // 4. HERITAGE BENCHES
     // -----------------------------------------------------------------------
     if (benches.length > 0) {
-      const benchIronGeo = mergeParts([
-        // Left & right scrolled cast-iron legs & curved armrests
-        { geo: new THREE.BoxGeometry(0.08, 0.48, 0.56), x: -0.78, y: 0.24, z: 0 },
-        { geo: new THREE.BoxGeometry(0.08, 0.48, 0.56), x: 0.78, y: 0.24, z: 0 },
+      const bIron = mergeParts([
+        { geo: new THREE.BoxGeometry(0.08, 0.48, 0.56), x: -0.78, y: 0.24 },
+        { geo: new THREE.BoxGeometry(0.08, 0.48, 0.56), x: 0.78, y: 0.24 },
         { geo: new THREE.BoxGeometry(0.08, 0.56, 0.08), x: -0.78, y: 0.72, z: -0.24, rx: -0.18 },
         { geo: new THREE.BoxGeometry(0.08, 0.56, 0.08), x: 0.78, y: 0.72, z: -0.24, rx: -0.18 },
-        { geo: new THREE.BoxGeometry(0.07, 0.06, 0.52), x: -0.78, y: 0.65, z: 0.02 },
-        { geo: new THREE.BoxGeometry(0.07, 0.06, 0.52), x: 0.78, y: 0.65, z: 0.02 },
       ]);
-      const benchWoodGeo = mergeParts([
-        // 3 contoured teak seat slats + 3 angled backrest slats!
-        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), x: 0, y: 0.46, z: 0.16 },
-        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), x: 0, y: 0.45, z: 0.0 },
-        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), x: 0, y: 0.46, z: -0.16 },
-        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), x: 0, y: 0.66, z: -0.24, rx: -0.18 },
-        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), x: 0, y: 0.80, z: -0.27, rx: -0.18 },
-        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), x: 0, y: 0.94, z: -0.30, rx: -0.18 },
+      const bWood = mergeParts([
+        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), y: 0.46, z: 0.16 },
+        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), y: 0.45 },
+        { geo: new THREE.BoxGeometry(1.74, 0.05, 0.14), y: 0.46, z: -0.16 },
+        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), y: 0.66, z: -0.24, rx: -0.18 },
+        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), y: 0.80, z: -0.27, rx: -0.18 },
+        { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), y: 0.94, z: -0.30, rx: -0.18 },
       ]);
-      const mBI = makeInst(benchIronGeo, castIronMat, benches.length);
-      const mBW = makeInst(benchWoodGeo, teakWoodMat, benches.length);
+      const mBI = makeInst(bIron, castIronMat, benches.length);
+      const mBW = makeInst(bWood, teakWoodMat, benches.length);
       benches.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mBI.setMatrixAt(idx, _DUMMY.matrix);
-        mBW.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mBI.setMatrixAt(idx, _DUMMY.matrix); mBW.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mBI.instanceMatrix.needsUpdate = true;
-      mBW.instanceMatrix.needsUpdate = true;
+      mBI.instanceMatrix.needsUpdate = true; mBW.instanceMatrix.needsUpdate = true;
       this.group.add(mBI, mBW);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 4: 140 Sculpted dublinbikes Docking Stations (3 draw calls!)
+    // 5. COMPLETE DUBLINBIKES STATIONS (bikes + payment totem #24!)
     // -----------------------------------------------------------------------
+    const skyBlueMat = new THREE.MeshStandardMaterial({ color: 0x2d9cdb, roughness: 0.34, metalness: 0.25 });
     if (bikeSlots.length > 0) {
-      const wheelU = new THREE.TorusGeometry(0.31, 0.045, 6, 14);
-      wheelU.rotateY(Math.PI * 0.5);
+      const wheelU = new THREE.TorusGeometry(0.31, 0.045, 6, 14); wheelU.rotateY(Math.PI * 0.5);
       const bikeRubberGeo = mergeParts([
-        { geo: wheelU, x: 0, y: 0.34, z: -0.56 },
-        { geo: wheelU, x: 0, y: 0.34, z: 0.56 },
-        // Saddle + handlebar grips
-        { geo: new THREE.BoxGeometry(0.16, 0.08, 0.28), x: 0, y: 0.96, z: 0.22 },
-        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.56, 6), x: 0, y: 1.06, z: -0.44, rz: Math.PI * 0.5 },
+        { geo: wheelU, y: 0.34, z: -0.56 }, { geo: wheelU, y: 0.34, z: 0.56 },
+        { geo: new THREE.BoxGeometry(0.16, 0.08, 0.28), y: 0.96, z: 0.22 },
+        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.56, 6), y: 1.06, z: -0.44, rz: Math.PI * 0.5 },
       ]);
       const bikeFrameGeo = mergeParts([
-        // Iconic chrome dock bollard in front
-        { geo: new THREE.CylinderGeometry(0.065, 0.075, 0.86, 8), x: 0, y: 0.43, z: -0.96 },
-        // Step-through frame + fork + seatpost + front cargo basket
-        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), x: 0, y: 0.68, z: -0.48, rx: -0.22 },
-        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6), x: 0, y: 0.64, z: 0.20, rx: 0.16 },
-        { geo: new THREE.CylinderGeometry(0.028, 0.028, 0.82, 6), x: 0, y: 0.46, z: -0.14, rx: 1.25 },
-        { geo: new THREE.CylinderGeometry(0.02, 0.02, 0.56, 5), x: 0, y: 0.52, z: 0.38, rx: -0.78 },
-        { geo: new THREE.BoxGeometry(0.32, 0.22, 0.26), x: 0, y: 0.90, z: -0.64 },
+        { geo: new THREE.CylinderGeometry(0.065, 0.075, 0.86, 8), y: 0.43, z: -0.96 },
+        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), y: 0.68, z: -0.48, rx: -0.22 },
+        { geo: new THREE.CylinderGeometry(0.025, 0.025, 0.62, 6), y: 0.64, z: 0.20, rx: 0.16 },
+        { geo: new THREE.CylinderGeometry(0.028, 0.028, 0.82, 6), y: 0.46, z: -0.14, rx: 1.25 },
+        { geo: new THREE.BoxGeometry(0.32, 0.22, 0.26), y: 0.90, z: -0.64 },
       ]);
       const bikeBlueGeo = mergeParts([
-        // Iconic sky-blue dublinbikes rear skirt guard & chain guard!
-        { geo: new THREE.BoxGeometry(0.09, 0.30, 0.48), x: 0, y: 0.52, z: 0.54 },
-        { geo: new THREE.BoxGeometry(0.08, 0.14, 0.44), x: 0, y: 0.36, z: 0.26 },
+        { geo: new THREE.BoxGeometry(0.09, 0.30, 0.48), y: 0.52, z: 0.54 },
+        { geo: new THREE.BoxGeometry(0.08, 0.14, 0.44), y: 0.36, z: 0.26 },
       ]);
       const rubberMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.85 });
-      const skyBlueMat = new THREE.MeshStandardMaterial({ color: 0x2d9cdb, roughness: 0.34, metalness: 0.25 });
-
-      const mRubber = makeInst(bikeRubberGeo, rubberMat, bikeSlots.length);
-      const mFrame = makeInst(bikeFrameGeo, brushedSteelMat, bikeSlots.length);
-      const mBlue = makeInst(bikeBlueGeo, skyBlueMat, bikeSlots.length);
+      const mR = makeInst(bikeRubberGeo, rubberMat, bikeSlots.length);
+      const mF = makeInst(bikeFrameGeo, galvSteelMat, bikeSlots.length);
+      const mB = makeInst(bikeBlueGeo, skyBlueMat, bikeSlots.length);
       bikeSlots.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mRubber.setMatrixAt(idx, _DUMMY.matrix);
-        mFrame.setMatrixAt(idx, _DUMMY.matrix);
-        mBlue.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mR.setMatrixAt(idx, _DUMMY.matrix); mF.setMatrixAt(idx, _DUMMY.matrix); mB.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mRubber.instanceMatrix.needsUpdate = true;
-      mFrame.instanceMatrix.needsUpdate = true;
-      mBlue.instanceMatrix.needsUpdate = true;
-      this.group.add(mRubber, mFrame, mBlue);
+      mR.instanceMatrix.needsUpdate = true; mF.instanceMatrix.needsUpdate = true; mB.instanceMatrix.needsUpdate = true;
+      this.group.add(mR, mF, mB);
+    }
+    if (bikeTotems.length > 0) {
+      const totemBody = mergeParts([
+        { geo: new THREE.BoxGeometry(0.46, 2.05, 0.32), y: 1.025 },
+        { geo: new THREE.BoxGeometry(0.50, 0.10, 0.36), y: 2.06 },
+      ]);
+      const totemScreen = new THREE.BoxGeometry(0.32, 0.42, 0.34); totemScreen.translate(0, 1.38, 0);
+      const mTB = makeInst(totemBody, galvSteelMat, bikeTotems.length);
+      const mTS = makeInst(totemScreen, skyBlueMat, bikeTotems.length);
+      bikeTotems.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mTB.setMatrixAt(idx, _DUMMY.matrix); mTS.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mTB.instanceMatrix.needsUpdate = true; mTS.instanceMatrix.needsUpdate = true;
+      this.group.add(mTB, mTS);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 5: 110 Outdoor Dublin Café & Pub Bistro Clusters (3 draw calls!)
+    // 6. OUTDOOR DUBLIN CAFÉ & PUB BISTRO CLUSTERS
     // -----------------------------------------------------------------------
     if (cafes.length > 0) {
       const cafeBaseGeo = mergeParts([
-        // Bistro table pedestal + tabletop + 2 chairs + parasol mast
-        { geo: new THREE.CylinderGeometry(0.24, 0.28, 0.06, 8), x: 0, y: 0.03, z: 0 },
-        { geo: new THREE.CylinderGeometry(0.045, 0.045, 0.74, 6), x: 0, y: 0.39, z: 0 },
-        { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.05, 10), x: 0, y: 0.76, z: 0 },
-        { geo: new THREE.CylinderGeometry(0.03, 0.03, 2.38, 6), x: 0, y: 1.20, z: 0 },
-        // Left & right café chairs
+        { geo: new THREE.CylinderGeometry(0.24, 0.28, 0.06, 8), y: 0.03 },
+        { geo: new THREE.CylinderGeometry(0.045, 0.045, 0.74, 6), y: 0.39 },
+        { geo: new THREE.CylinderGeometry(0.46, 0.46, 0.05, 10), y: 0.76 },
+        { geo: new THREE.CylinderGeometry(0.03, 0.03, 2.38, 6), y: 1.20 },
         { geo: new THREE.CylinderGeometry(0.22, 0.22, 0.05, 8), x: -0.78, y: 0.46, z: 0.08 },
         { geo: new THREE.BoxGeometry(0.06, 0.86, 0.38), x: -0.96, y: 0.45, z: 0.08 },
         { geo: new THREE.CylinderGeometry(0.22, 0.22, 0.05, 8), x: 0.78, y: 0.46, z: -0.08 },
         { geo: new THREE.BoxGeometry(0.06, 0.86, 0.38), x: 0.96, y: 0.45, z: -0.08 },
-        // Terracotta corner planter box
         { geo: new THREE.BoxGeometry(0.58, 0.56, 0.58), x: 1.38, y: 0.28, z: 0.32 },
       ]);
-      const parasolGeo = new THREE.ConeGeometry(1.42, 0.54, 8);
-      parasolGeo.translate(0, 2.34, 0);
-      const shrubGeo = new THREE.DodecahedronGeometry(0.38, 1);
-      shrubGeo.scale(1.0, 1.15, 1.0);
-      shrubGeo.translate(1.38, 0.84, 0.32);
-
+      const parasolGeo = new THREE.ConeGeometry(1.42, 0.54, 8); parasolGeo.translate(0, 2.34, 0);
+      const shrubGeo = new THREE.DodecahedronGeometry(0.38, 1); shrubGeo.scale(1.0, 1.15, 1.0); shrubGeo.translate(1.38, 0.84, 0.32);
       const parasolMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide });
       const shrubMat = new THREE.MeshStandardMaterial({ color: 0x265c29, roughness: 0.85 });
-      const PARASOL_COLORS = [0x8b1e2b, 0x14533c, 0x1e3a5f, 0xe8dfd0];
-
-      const mCafeBase = makeInst(cafeBaseGeo, castIronMat, cafes.length);
-      const mParasol = makeInst(parasolGeo, parasolMat, cafes.length);
-      const mShrub = makeInst(shrubGeo, shrubMat, cafes.length);
+      const PCOLS = [0x8b1e2b, 0x14533c, 0x1e3a5f, 0xe8dfd0];
+      const mCB = makeInst(cafeBaseGeo, castIronMat, cafes.length);
+      const mPa = makeInst(parasolGeo, parasolMat, cafes.length);
+      const mSh = makeInst(shrubGeo, shrubMat, cafes.length);
       cafes.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mCafeBase.setMatrixAt(idx, _DUMMY.matrix);
-        mParasol.setMatrixAt(idx, _DUMMY.matrix);
-        mShrub.setMatrixAt(idx, _DUMMY.matrix);
-        _COL.setHex(PARASOL_COLORS[p.colorIdx % PARASOL_COLORS.length]);
-        mParasol.setColorAt(idx, _COL);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mCB.setMatrixAt(idx, _DUMMY.matrix); mPa.setMatrixAt(idx, _DUMMY.matrix); mSh.setMatrixAt(idx, _DUMMY.matrix);
+        _COL.setHex(PCOLS[p.colorIdx % 4]); mPa.setColorAt(idx, _COL);
       });
-      mCafeBase.instanceMatrix.needsUpdate = true;
-      mParasol.instanceMatrix.needsUpdate = true;
-      mShrub.instanceMatrix.needsUpdate = true;
-      if (mParasol.instanceColor) mParasol.instanceColor.needsUpdate = true;
-      this.group.add(mCafeBase, mParasol, mShrub);
+      mCB.instanceMatrix.needsUpdate = true; mPa.instanceMatrix.needsUpdate = true; mSh.instanceMatrix.needsUpdate = true;
+      if (mPa.instanceColor) mPa.instanceColor.needsUpdate = true;
+      this.group.add(mCB, mPa, mSh);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 6: 108 Sculpted 3D Traffic Lights + Zebra Crosswalks (3 draw calls!)
-    // -----------------------------------------------------------------------
-    if (trafficLights.length > 0) {
-      const tlPoleGeo = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.09, 0.12, 4.95, 8), x: 0, y: 2.475, z: 0 },
-        // Cantilevered signal arm reaching over traffic lane
-        { geo: new THREE.BoxGeometry(0.11, 0.11, 2.85), x: 0, y: 4.82, z: 1.42 },
-        // Primary signal box on pole + secondary overhead box
-        { geo: new THREE.BoxGeometry(0.32, 0.96, 0.28), x: 0, y: 3.55, z: 0.18 },
-        { geo: new THREE.BoxGeometry(0.32, 0.96, 0.28), x: 0, y: 4.34, z: 2.68 },
-      ]);
-      const tlLensGeo = mergeParts([
-        { geo: new THREE.SphereGeometry(0.095, 6, 6), x: 0, y: 3.84, z: 0.34 },
-        { geo: new THREE.SphereGeometry(0.095, 6, 6), x: 0, y: 4.62, z: 2.84 },
-      ]);
-      const tlLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-      const SIGNAL_COLS = [0x22c55e, 0xf59e0b, 0xef4444];
-
-      const mTlPole = makeInst(tlPoleGeo, castIronMat, trafficLights.length);
-      const mTlLens = makeInst(tlLensGeo, tlLensMat, trafficLights.length, false);
-      trafficLights.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mTlPole.setMatrixAt(idx, _DUMMY.matrix);
-        mTlLens.setMatrixAt(idx, _DUMMY.matrix);
-        _COL.setHex(SIGNAL_COLS[p.phase % 3]);
-        mTlLens.setColorAt(idx, _COL);
-      });
-      mTlPole.instanceMatrix.needsUpdate = true;
-      mTlLens.instanceMatrix.needsUpdate = true;
-      if (mTlLens.instanceColor) mTlLens.instanceColor.needsUpdate = true;
-      this.group.add(mTlPole, mTlLens);
-    }
-
-    if (crosswalks.length > 0) {
-      const zebraGeo = mergeParts([
-        { geo: new THREE.BoxGeometry(0.55, 0.02, 2.85), x: -2.4, y: 0, z: 0 },
-        { geo: new THREE.BoxGeometry(0.55, 0.02, 2.85), x: -1.2, y: 0, z: 0 },
-        { geo: new THREE.BoxGeometry(0.55, 0.02, 2.85), x: 0.0, y: 0, z: 0 },
-        { geo: new THREE.BoxGeometry(0.55, 0.02, 2.85), x: 1.2, y: 0, z: 0 },
-        { geo: new THREE.BoxGeometry(0.55, 0.02, 2.85), x: 2.4, y: 0, z: 0 },
-      ]);
-      const zebraMat = new THREE.MeshStandardMaterial({ color: 0xe6e9ee, roughness: 0.82 });
-      const mZebra = makeInst(zebraGeo, zebraMat, crosswalks.length);
-      crosswalks.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mZebra.setMatrixAt(idx, _DUMMY.matrix);
-      });
-      mZebra.instanceMatrix.needsUpdate = true;
-      this.group.add(mZebra);
-    }
-
-    // -----------------------------------------------------------------------
-    // INSTANCED BUILD 7: 160 Sculpted Fluted Emerald-Green An Post Pillar Boxes (2 draw calls!)
+    // 7. AN POST TWIN SET (Fluted Emerald Pillar + Rectangular Pouch Box!)
     // -----------------------------------------------------------------------
     if (postboxes.length > 0) {
       const pbBodyGeo = mergeParts([
+        // Round Victorian fluted pillar box
         { geo: new THREE.CylinderGeometry(0.28, 0.30, 0.14, 12), y: 0.07 },
         { geo: new THREE.CylinderGeometry(0.24, 0.25, 1.18, 12), y: 0.72 },
-        { geo: new THREE.CylinderGeometry(0.28, 0.27, 0.09, 12), y: 1.33 },
         { geo: new THREE.SphereGeometry(0.26, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), y: 1.36 },
-        { geo: new THREE.SphereGeometry(0.055, 6, 6), y: 1.64 },
-        // Projecting Victorian mail-slot hood
         { geo: new THREE.BoxGeometry(0.26, 0.09, 0.12), y: 1.16, z: 0.24 },
+        // Companion rectangular An Post pouch drop box right beside it!
+        { geo: new THREE.BoxGeometry(0.46, 1.12, 0.38), x: 0.62, y: 0.56 },
+        { geo: new THREE.BoxGeometry(0.50, 0.10, 0.42), x: 0.62, y: 1.14 },
       ]);
-      const pbPlateGeo = new THREE.BoxGeometry(0.24, 0.32, 0.05);
-      pbPlateGeo.translate(0, 0.88, 0.24);
+      const pbPlateGeo = new THREE.BoxGeometry(0.24, 0.32, 0.05); pbPlateGeo.translate(0, 0.88, 0.24);
       const pbGreenMat = new THREE.MeshStandardMaterial({ color: 0x097336, roughness: 0.30, metalness: 0.28 });
       const pbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
-
-      const mBody = makeInst(pbBodyGeo, pbGreenMat, postboxes.length);
-      const mPlate = makeInst(pbPlateGeo, pbWhiteMat, postboxes.length);
+      const mB = makeInst(pbBodyGeo, pbGreenMat, postboxes.length);
+      const mP = makeInst(pbPlateGeo, pbWhiteMat, postboxes.length);
       postboxes.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mBody.setMatrixAt(idx, _DUMMY.matrix);
-        mPlate.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mB.setMatrixAt(idx, _DUMMY.matrix); mP.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mBody.instanceMatrix.needsUpdate = true;
-      mPlate.instanceMatrix.needsUpdate = true;
-      this.group.add(mBody, mPlate);
+      mB.instanceMatrix.needsUpdate = true; mP.instanceMatrix.needsUpdate = true;
+      this.group.add(mB, mP);
     }
 
     // -----------------------------------------------------------------------
-    // INSTANCED BUILD 8: 170 Sculpted Dublin City Council Litter Bins (2 draw calls!)
+    // 8. BOTH DUBLIN BIN TYPES + PAY & DISPLAY + ESB CABINETS + PUB A-BOARDS
     // -----------------------------------------------------------------------
-    if (bins.length > 0) {
-      const binBodyGeo = mergeParts([
+    if (binsCast.length > 0) {
+      const binBody = mergeParts([
         { geo: new THREE.CylinderGeometry(0.27, 0.24, 0.78, 10), y: 0.39 },
         { geo: new THREE.CylinderGeometry(0.29, 0.28, 0.14, 10), y: 0.94 },
         { geo: new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), y: 0.98 },
       ]);
-      const binTrimGeo = new THREE.TorusGeometry(0.275, 0.022, 6, 12);
-      binTrimGeo.rotateX(Math.PI * 0.5);
-      binTrimGeo.translate(0, 0.76, 0);
-
-      const mBin = makeInst(binBodyGeo, castIronMat, bins.length);
-      const mBinTrim = makeInst(binTrimGeo, goldTrimMat, bins.length);
-      bins.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mBin.setMatrixAt(idx, _DUMMY.matrix);
-        mBinTrim.setMatrixAt(idx, _DUMMY.matrix);
+      const binTrim = new THREE.TorusGeometry(0.275, 0.022, 6, 12); binTrim.rotateX(Math.PI * 0.5); binTrim.translate(0, 0.76, 0);
+      const mB = makeInst(binBody, castIronMat, binsCast.length);
+      const mT = makeInst(binTrim, goldTrimMat, binsCast.length);
+      binsCast.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mB.setMatrixAt(idx, _DUMMY.matrix); mT.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mBin.instanceMatrix.needsUpdate = true;
-      mBinTrim.instanceMatrix.needsUpdate = true;
-      this.group.add(mBin, mBinTrim);
+      mB.instanceMatrix.needsUpdate = true; mT.instanceMatrix.needsUpdate = true;
+      this.group.add(mB, mT);
+    }
+    if (binsSteel.length > 0) {
+      const sBin = mergeParts([
+        { geo: new THREE.CylinderGeometry(0.28, 0.26, 0.88, 12), y: 0.44 },
+        { geo: new THREE.CylinderGeometry(0.30, 0.30, 0.12, 12), y: 0.94 },
+      ]);
+      const mS = makeInst(sBin, galvSteelMat, binsSteel.length);
+      binsSteel.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mS.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mS.instanceMatrix.needsUpdate = true;
+      this.group.add(mS);
+    }
+    if (payMachines.length > 0) {
+      const pmGeo = mergeParts([
+        { geo: new THREE.BoxGeometry(0.36, 1.52, 0.28), y: 0.76 },
+        { geo: new THREE.BoxGeometry(0.40, 0.24, 0.30), y: 1.56 },
+      ]);
+      const pmMat = new THREE.MeshStandardMaterial({ color: 0x0b3c70, roughness: 0.38, metalness: 0.35 });
+      const mPM = makeInst(pmGeo, pmMat, payMachines.length);
+      payMachines.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mPM.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mPM.instanceMatrix.needsUpdate = true;
+      this.group.add(mPM);
+    }
+    if (esbCabinets.length > 0) {
+      const cabGeo = new THREE.BoxGeometry(1.12, 1.24, 0.56); cabGeo.translate(0, 0.62, 0);
+      const mEsb = makeInst(cabGeo, heritageGreenMat, esbCabinets.length);
+      esbCabinets.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mEsb.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mEsb.instanceMatrix.needsUpdate = true;
+      this.group.add(mEsb);
+    }
+    if (pubABoards.length > 0) {
+      const abGeo = mergeParts([
+        { geo: new THREE.BoxGeometry(0.62, 0.94, 0.05), y: 0.45, z: -0.14, rx: 0.16 },
+        { geo: new THREE.BoxGeometry(0.62, 0.94, 0.05), y: 0.45, z: 0.14, rx: -0.16 },
+      ]);
+      const chalkMat = new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.92 });
+      const mAB = makeInst(abGeo, chalkMat, pubABoards.length);
+      pubABoards.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mAB.setMatrixAt(idx, _DUMMY.matrix);
+      });
+      mAB.instanceMatrix.needsUpdate = true;
+      this.group.add(mAB);
     }
 
-    // -----------------------------------------------------------------------
-    // INSTANCED BUILD 9: 160 TFI Bus Stop Poles, 260 Fluted Bollards & 120 Scrolled Pub Lanterns
-    // -----------------------------------------------------------------------
-    if (busStops.length > 0) {
-      const poleGeo = mergeParts([
-        { geo: new THREE.CylinderGeometry(0.05, 0.065, 2.85, 8), y: 1.425 },
-        { geo: new THREE.BoxGeometry(0.28, 0.46, 0.08), y: 1.55, z: 0.06 },
+    // Traffic Lights, Bollards & Pub Lanterns
+    if (trafficLights.length > 0) {
+      const tlPoleGeo = mergeParts([
+        { geo: new THREE.CylinderGeometry(0.09, 0.12, 4.95, 8), y: 2.475 },
+        { geo: new THREE.BoxGeometry(0.11, 0.11, 2.85), y: 4.82, z: 1.42 },
+        { geo: new THREE.BoxGeometry(0.32, 0.96, 0.28), y: 3.55, z: 0.18 },
+        { geo: new THREE.BoxGeometry(0.32, 0.96, 0.28), y: 4.34, z: 2.68 },
       ]);
-      const headGeo = new THREE.CylinderGeometry(0.29, 0.29, 0.08, 12);
-      headGeo.rotateX(Math.PI / 2);
-      headGeo.translate(0, 2.95, 0);
-      const headMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x5c4700, emissiveIntensity: 0.55, roughness: 0.30 });
-      const mPole = makeInst(poleGeo, castIronMat, busStops.length);
-      const mHead = makeInst(headGeo, headMat, busStops.length);
-      busStops.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mPole.setMatrixAt(idx, _DUMMY.matrix);
-        mHead.setMatrixAt(idx, _DUMMY.matrix);
+      const tlLensGeo = mergeParts([
+        { geo: new THREE.SphereGeometry(0.095, 6, 6), y: 3.84, z: 0.34 },
+        { geo: new THREE.SphereGeometry(0.095, 6, 6), y: 4.62, z: 2.84 },
+      ]);
+      const tlLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const SCOLS = [0x22c55e, 0xf59e0b, 0xef4444];
+      const mP = makeInst(tlPoleGeo, castIronMat, trafficLights.length);
+      const mL = makeInst(tlLensGeo, tlLensMat, trafficLights.length, false);
+      trafficLights.forEach((p, idx) => {
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mP.setMatrixAt(idx, _DUMMY.matrix); mL.setMatrixAt(idx, _DUMMY.matrix);
+        _COL.setHex(SCOLS[p.phase % 3]); mL.setColorAt(idx, _COL);
       });
-      mPole.instanceMatrix.needsUpdate = true;
-      mHead.instanceMatrix.needsUpdate = true;
-      this.group.add(mPole, mHead);
+      mP.instanceMatrix.needsUpdate = true; mL.instanceMatrix.needsUpdate = true;
+      if (mL.instanceColor) mL.instanceColor.needsUpdate = true;
+      this.group.add(mP, mL);
     }
 
     if (bollards.length > 0) {
@@ -739,50 +818,35 @@ export class DublinCityDetails {
         { geo: new THREE.CylinderGeometry(0.088, 0.125, 0.88, 8), y: 0.44 },
         { geo: new THREE.SphereGeometry(0.09, 8, 6), y: 0.90 },
       ]);
-      const bolRingGeo = new THREE.TorusGeometry(0.094, 0.015, 5, 10);
-      bolRingGeo.rotateX(Math.PI * 0.5);
-      bolRingGeo.translate(0, 0.76, 0);
+      const bolRing = new THREE.TorusGeometry(0.094, 0.015, 5, 10); bolRing.rotateX(Math.PI * 0.5); bolRing.translate(0, 0.76, 0);
       const mBol = makeInst(bolGeo, castIronMat, bollards.length);
-      const mBolR = makeInst(bolRingGeo, brushedSteelMat, bollards.length);
+      const mR = makeInst(bolRing, galvSteelMat, bollards.length);
       bollards.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, 0, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mBol.setMatrixAt(idx, _DUMMY.matrix);
-        mBolR.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, 0, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mBol.setMatrixAt(idx, _DUMMY.matrix); mR.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mBol.instanceMatrix.needsUpdate = true;
-      mBolR.instanceMatrix.needsUpdate = true;
-      this.group.add(mBol, mBolR);
+      mBol.instanceMatrix.needsUpdate = true; mR.instanceMatrix.needsUpdate = true;
+      this.group.add(mBol, mR);
     }
 
     if (lanterns.length > 0) {
       const bracketGeo = mergeParts([
         { geo: new THREE.BoxGeometry(0.06, 0.06, 0.58), y: 0.28, z: -0.22 },
-        { geo: new THREE.ConeGeometry(0.26, 0.20, 6), y: 0.22, z: 0 },
+        { geo: new THREE.ConeGeometry(0.26, 0.20, 6), y: 0.22 },
       ]);
       const lanGeo = new THREE.CylinderGeometry(0.18, 0.13, 0.34, 6);
       this.lanternMat = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
       const mBr = makeInst(bracketGeo, castIronMat, lanterns.length);
-      const mLan = makeInst(lanGeo, this.lanternMat, lanterns.length, false);
+      const mLn = makeInst(lanGeo, this.lanternMat, lanterns.length, false);
       lanterns.forEach((p, idx) => {
-        _DUMMY.position.set(p.x, p.y, p.z);
-        _DUMMY.rotation.set(0, p.yaw, 0);
-        _DUMMY.scale.set(1, 1, 1);
-        _DUMMY.updateMatrix();
-        mBr.setMatrixAt(idx, _DUMMY.matrix);
-        mLan.setMatrixAt(idx, _DUMMY.matrix);
+        _DUMMY.position.set(p.x, p.y, p.z); _DUMMY.rotation.set(0, p.yaw, 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+        mBr.setMatrixAt(idx, _DUMMY.matrix); mLn.setMatrixAt(idx, _DUMMY.matrix);
       });
-      mBr.instanceMatrix.needsUpdate = true;
-      mLan.instanceMatrix.needsUpdate = true;
-      this.group.add(mBr, mLan);
+      mBr.instanceMatrix.needsUpdate = true; mLn.instanceMatrix.needsUpdate = true;
+      this.group.add(mBr, mLn);
     }
   }
 
-  // -------------------------------------------------------------------------
-  // 2. Warm Atmospheric Streetlamp & Bridge Glow Halos (1 Points Draw Call!)
-  // -------------------------------------------------------------------------
   _buildAtmosphericHalos() {
     const pts = [...this.lampHaloPts];
     for (const br of (this.walkData.bridges || [])) {
@@ -792,143 +856,82 @@ export class DublinCityDetails {
         const x = br.p0[0] + (br.p1[0] - br.p0[0]) * f;
         const z = br.p0[1] + (br.p1[1] - br.p0[1]) * f;
         const arch = 4 * f * (1 - f);
-        const y = br.y0 + arch * (br.yCrest - br.y0) + 4.4;
-        pts.push(x, y, z);
+        pts.push(x, br.y0 + arch * (br.yCrest - br.y0) + 4.4, z);
       }
     }
-    for (const lm of (this.walkData.landmarks || [])) {
-      pts.push(lm.pos[0], lm.pos[1] + 6.2, lm.pos[2]);
-    }
-    pts.push(
-      -1598.8, 125.0, -1069.0,
-      3074.5, 212.5, -3.6,
-      3155.4, 212.8, -4.5,
-      5640.0, 24.8, -212.3,
-      5747.7, 23.0, -520.7
-    );
-
+    for (const lm of (this.walkData.landmarks || [])) pts.push(lm.pos[0], lm.pos[1] + 6.2, lm.pos[2]);
+    pts.push(-1598.8, 125.0, -1069.0, 3074.5, 212.5, -3.6, 3155.4, 212.8, -4.5, 5640.0, 24.8, -212.3, 5747.7, 23.0, -520.7);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     this.haloMat = new THREE.PointsMaterial({
-      size: 9.8,
-      map: makeHaloTexture(),
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
+      size: 9.8, map: makeHaloTexture(), transparent: true, opacity: 0.72,
+      blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
     });
     this.haloPoints = new THREE.Points(geo, this.haloMat);
     this.haloPoints.frustumCulled = false;
     this.group.add(this.haloPoints);
   }
 
-  // -------------------------------------------------------------------------
-  // 3. Twin 207.8m Poolbeg Chimneys Coastal Plumes (1 InstancedMesh Draw Call!)
-  // -------------------------------------------------------------------------
   _buildPoolbegPlumes() {
-    const stacks = [
-      { x: 3074.5, y: 213.2, z: -3.6 },
-      { x: 3155.4, y: 213.5, z: -4.5 },
-    ];
+    const stacks = [{ x: 3074.5, y: 213.2, z: -3.6 }, { x: 3155.4, y: 213.5, z: -4.5 }];
     const perStack = 14;
-    const total = stacks.length * perStack;
-    const puffGeo = new THREE.IcosahedronGeometry(1.0, 1);
-    this.plumeMat = new THREE.MeshBasicMaterial({
-      color: 0xeaf0f8,
-      transparent: true,
-      opacity: 0.24,
-      depthWrite: false,
-    });
-    this.plumeMesh = makeInst(puffGeo, this.plumeMat, total, false);
+    this.plumeMat = new THREE.MeshBasicMaterial({ color: 0xeaf0f8, transparent: true, opacity: 0.24, depthWrite: false });
+    this.plumeMesh = makeInst(new THREE.IcosahedronGeometry(1.0, 1), this.plumeMat, stacks.length * perStack, false);
     this.group.add(this.plumeMesh);
-
     for (let si = 0; si < stacks.length; si++) {
       for (let pi = 0; pi < perStack; pi++) {
-        this.plumes.push({
-          idx: si * perStack + pi,
-          stack: stacks[si],
-          age: (pi / perStack) * 16.0,
-          life: 16.0,
-          wobble: pi * 0.9 + si * 2.1,
-        });
+        this.plumes.push({ idx: si * perStack + pi, stack: stacks[si], age: (pi / perStack) * 16.0, life: 16.0, wobble: pi * 0.9 + si * 2.1 });
       }
     }
   }
 
-  // -------------------------------------------------------------------------
-  // 4. 24 Sculpted Animated White Dublin Swans (Grand Canal & St Stephen's Green!)
-  // -------------------------------------------------------------------------
   _buildDublinSwans() {
-    const swanPools = [
+    const pools = [
       { x: -1878, z: 1126, rx: 14, rz: 4.5, count: 6 },
       { x: -1580, z: 1085, rx: 16, rz: 5.0, count: 4 },
       { x: -412, z: 438, rx: 14, rz: 4.5, count: 4 },
       { x: -118, z: 68, rx: 22, rz: 36, count: 5 },
       { x: -1495, z: 192, rx: 24, rz: 16, count: 5 },
     ];
-    const count = swanPools.reduce((a, p) => a + p.count, 0);
-    const bodyGeo = new THREE.SphereGeometry(0.42, 8, 6);
-    bodyGeo.scale(0.85, 0.62, 1.45);
-    bodyGeo.translate(0, 0.22, 0);
-    const neckGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.65, 6);
-    neckGeo.translate(0, 0.56, -0.42);
-    const beakGeo = new THREE.ConeGeometry(0.06, 0.22, 5);
-    beakGeo.rotateX(-Math.PI / 2);
-    beakGeo.translate(0, 0.86, -0.58);
-
+    const count = pools.reduce((a, p) => a + p.count, 0);
+    const bodyGeo = new THREE.SphereGeometry(0.42, 8, 6); bodyGeo.scale(0.85, 0.62, 1.45); bodyGeo.translate(0, 0.22, 0);
+    const neckGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.65, 6); neckGeo.translate(0, 0.56, -0.42);
+    const beakGeo = new THREE.ConeGeometry(0.06, 0.22, 5); beakGeo.rotateX(-Math.PI / 2); beakGeo.translate(0, 0.86, -0.58);
     const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfdfdfd, roughness: 0.45 });
     const beakMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
     this.swanBody = makeInst(bodyGeo, whiteMat, count);
     this.swanNeck = makeInst(neckGeo, whiteMat, count);
     this.swanBeak = makeInst(beakGeo, beakMat, count);
     this.group.add(this.swanBody, this.swanNeck, this.swanBeak);
-
     let idx = 0;
-    for (const pool of swanPools) {
+    for (const pool of pools) {
       for (let i = 0; i < pool.count; i++) {
         this.swans.push({
-          idx: idx++,
-          cx: pool.x, cz: pool.z,
-          rx: pool.rx * (0.45 + Math.random() * 0.55),
-          rz: pool.rz * (0.45 + Math.random() * 0.55),
-          angle: Math.random() * Math.PI * 2,
-          speed: (0.14 + Math.random() * 0.12) * (i % 2 === 0 ? 1 : -1),
+          idx: idx++, cx: pool.x, cz: pool.z,
+          rx: pool.rx * (0.45 + Math.random() * 0.55), rz: pool.rz * (0.45 + Math.random() * 0.55),
+          angle: Math.random() * Math.PI * 2, speed: (0.14 + Math.random() * 0.12) * (i % 2 === 0 ? 1 : -1),
           bob: Math.random() * Math.PI * 2,
+          waterY: pool.z > 900 ? 3.96 : (pool.x < -1300 && pool.z < 260 ? 4.20 : this.waterY),
         });
       }
     }
   }
 
-  // -------------------------------------------------------------------------
-  // 5. 10 Live Animated Waving Irish Tricolour Flags atop Iconic Landmarks!
-  // -------------------------------------------------------------------------
   _buildWavingFlags() {
     const tex = makeTricolourTexture();
-    const flagMat = new THREE.MeshStandardMaterial({
-      map: tex,
-      roughness: 0.65,
-      side: THREE.DoubleSide,
-    });
+    const flagMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, side: THREE.DoubleSide });
     const specs = [
-      { x: -1604.5, y: 27.5, z: -1025.0, s: 1.5 },
-      { x: -1324.0, y: 28.5, z: 146.0, s: 1.2 },
-      { x: -1129.0, y: 49.0, z: -926.5, s: 1.3 },
-      { x: -1028.0, y: 31.8, z: -2382.0, s: 1.4 },
-      { x: -1010.0, y: 31.8, z: -2386.0, s: 1.4 },
-      { x: -992.0,  y: 31.8, z: -2390.0, s: 1.4 },
-      { x: -974.0,  y: 31.8, z: -2394.0, s: 1.4 },
-      { x: 1957.0,  y: 16.8, z: -2727.5, s: 1.1 },
-      { x: 1958.8,  y: 16.8, z: -2727.1, s: 1.1 },
-      { x: 1960.6,  y: 16.8, z: -2726.7, s: 1.1 },
+      { x: -1604.5, y: 27.5, z: -1025.0, s: 1.5 }, { x: -1324.0, y: 28.5, z: 146.0, s: 1.2 },
+      { x: -1129.0, y: 49.0, z: -926.5, s: 1.3 },  { x: -1028.0, y: 31.8, z: -2382.0, s: 1.4 },
+      { x: -1010.0, y: 31.8, z: -2386.0, s: 1.4 }, { x: -992.0, y: 31.8, z: -2390.0, s: 1.4 },
+      { x: -974.0, y: 31.8, z: -2394.0, s: 1.4 },  { x: 1957.0, y: 16.8, z: -2727.5, s: 1.1 },
+      { x: 1958.8, y: 16.8, z: -2727.1, s: 1.1 },  { x: 1960.6, y: 16.8, z: -2726.7, s: 1.1 },
     ];
     for (let i = 0; i < specs.length; i++) {
       const sp = specs[i];
-      const geo = new THREE.PlaneGeometry(3.2 * sp.s, 1.9 * sp.s, 8, 2);
-      geo.translate(1.6 * sp.s, 0, 0);
+      const geo = new THREE.PlaneGeometry(3.2 * sp.s, 1.9 * sp.s, 8, 2); geo.translate(1.6 * sp.s, 0, 0);
       const mesh = new THREE.Mesh(geo, flagMat);
-      mesh.position.set(sp.x, sp.y, sp.z);
-      mesh.rotation.y = 0.35;
+      mesh.position.set(sp.x, sp.y, sp.z); mesh.rotation.y = 0.35;
       this.group.add(mesh);
       this.flags.push({ mesh, geo, basePos: Float32Array.from(geo.attributes.position.array), phase: i * 0.85, scale: sp.s });
     }
@@ -939,12 +942,9 @@ export class DublinCityDetails {
       this.haloMat.opacity = presetId === 'night' ? 0.72 : (presetId === 'golden' ? 0.38 : 0.0);
       if (this.haloPoints) this.haloPoints.visible = this.haloMat.opacity > 0.02;
     }
-    if (this.lampBulbMat) {
-      this.lampBulbMat.emissiveIntensity = presetId === 'night' ? 3.8 : (presetId === 'golden' ? 2.0 : 0.25);
-    }
-    if (this.shelterAdMat) {
-      this.shelterAdMat.emissiveIntensity = presetId === 'night' ? 1.35 : (presetId === 'golden' ? 0.85 : 0.32);
-    }
+    if (this.lampBulbMat) this.lampBulbMat.emissiveIntensity = presetId === 'night' ? 3.8 : (presetId === 'golden' ? 2.0 : 0.25);
+    if (this.lampLedMat) this.lampLedMat.emissiveIntensity = presetId === 'night' ? 3.2 : (presetId === 'golden' ? 1.6 : 0.2);
+    if (this.shelterAdMat) this.shelterAdMat.emissiveIntensity = presetId === 'night' ? 1.35 : (presetId === 'golden' ? 0.85 : 0.32);
     if (this.plumeMat) {
       this.plumeMat.color.setHex(presetId === 'night' ? 0x9cb4d6 : (presetId === 'golden' ? 0xffdfc4 : 0xeef4fa));
       this.plumeMat.opacity = presetId === 'night' ? 0.16 : 0.24;
@@ -953,74 +953,49 @@ export class DublinCityDetails {
 
   update(dt, actorPos) {
     this.elapsed += dt;
-
-    // 1. Twin 207.8m Poolbeg Chimneys gentle coastal vapour plumes
-    const dPoolbeg = Math.hypot(actorPos.x - 3115, actorPos.z + 4);
     if (this.plumeMesh) {
-      this.plumeMesh.visible = dPoolbeg < 3400.0;
+      this.plumeMesh.visible = Math.hypot(actorPos.x - 3115, actorPos.z + 4) < 3400.0;
       if (this.plumeMesh.visible) {
         for (let i = 0; i < this.plumes.length; i++) {
           const p = this.plumes[i];
           p.age = (p.age + dt) % p.life;
           const f = p.age / p.life;
-          const x = p.stack.x + f * 78.0 + Math.sin(this.elapsed * 0.7 + p.wobble) * 3.5;
-          const y = p.stack.y + f * 36.0;
-          const z = p.stack.z - f * 22.0 + Math.cos(this.elapsed * 0.6 + p.wobble) * 3.0;
           const sc = (2.8 + f * 12.5) * Math.sin(Math.min(1, f * 4.5) * Math.PI * 0.5) * (1.0 - f * 0.45);
-          _DUMMY.position.set(x, y, z);
-          _DUMMY.rotation.set(f * 1.4, f * 2.1, 0);
-          _DUMMY.scale.set(sc * 1.2, sc * 0.78, sc);
-          _DUMMY.updateMatrix();
+          _DUMMY.position.set(p.stack.x + f * 78.0 + Math.sin(this.elapsed * 0.7 + p.wobble) * 3.5, p.stack.y + f * 36.0, p.stack.z - f * 22.0 + Math.cos(this.elapsed * 0.6 + p.wobble) * 3.0);
+          _DUMMY.rotation.set(f * 1.4, f * 2.1, 0); _DUMMY.scale.set(sc * 1.2, sc * 0.78, sc); _DUMMY.updateMatrix();
           this.plumeMesh.setMatrixAt(p.idx, _DUMMY.matrix);
         }
         this.plumeMesh.instanceMatrix.needsUpdate = true;
       }
     }
 
-    // 2. 24 Animated Dublin Swans
     let swanDirty = false;
     for (let i = 0; i < this.swans.length; i++) {
       const sw = this.swans[i];
-      sw.angle += sw.speed * dt;
-      sw.bob += dt * 2.4;
-      const sx = sw.cx + Math.cos(sw.angle) * sw.rx;
-      const sz = sw.cz + Math.sin(sw.angle) * sw.rz;
+      sw.angle += sw.speed * dt; sw.bob += dt * 2.4;
+      const sx = sw.cx + Math.cos(sw.angle) * sw.rx, sz = sw.cz + Math.sin(sw.angle) * sw.rz;
       if ((sx - actorPos.x) ** 2 + (sz - actorPos.z) ** 2 > 340.0 * 340.0) {
-        this.swanBody.setMatrixAt(sw.idx, _ZERO);
-        this.swanNeck.setMatrixAt(sw.idx, _ZERO);
-        this.swanBeak.setMatrixAt(sw.idx, _ZERO);
-        swanDirty = true;
-        continue;
+        this.swanBody.setMatrixAt(sw.idx, _ZERO); this.swanNeck.setMatrixAt(sw.idx, _ZERO); this.swanBeak.setMatrixAt(sw.idx, _ZERO);
+        swanDirty = true; continue;
       }
-      const vx = -Math.sin(sw.angle) * sw.rx * sw.speed;
-      const vz = Math.cos(sw.angle) * sw.rz * sw.speed;
-      _DUMMY.position.set(sx, this.waterY + 0.04 + Math.sin(sw.bob) * 0.04, sz);
-      _DUMMY.rotation.set(0, Math.atan2(-vx, -vz), 0);
-      _DUMMY.scale.set(1, 1, 1);
-      _DUMMY.updateMatrix();
-      this.swanBody.setMatrixAt(sw.idx, _DUMMY.matrix);
-      this.swanNeck.setMatrixAt(sw.idx, _DUMMY.matrix);
-      this.swanBeak.setMatrixAt(sw.idx, _DUMMY.matrix);
+      const vx = -Math.sin(sw.angle) * sw.rx * sw.speed, vz = Math.cos(sw.angle) * sw.rz * sw.speed;
+      _DUMMY.position.set(sx, sw.waterY + 0.04 + Math.sin(sw.bob) * 0.04, sz);
+      _DUMMY.rotation.set(0, Math.atan2(-vx, -vz), 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
+      this.swanBody.setMatrixAt(sw.idx, _DUMMY.matrix); this.swanNeck.setMatrixAt(sw.idx, _DUMMY.matrix); this.swanBeak.setMatrixAt(sw.idx, _DUMMY.matrix);
       swanDirty = true;
     }
     if (swanDirty) {
-      this.swanBody.instanceMatrix.needsUpdate = true;
-      this.swanNeck.instanceMatrix.needsUpdate = true;
-      this.swanBeak.instanceMatrix.needsUpdate = true;
+      this.swanBody.instanceMatrix.needsUpdate = true; this.swanNeck.instanceMatrix.needsUpdate = true; this.swanBeak.instanceMatrix.needsUpdate = true;
     }
 
-    // 3. Live Rippling Irish Tricolour Flags
     for (let i = 0; i < this.flags.length; i++) {
       const fl = this.flags[i];
       const dSq = (fl.mesh.position.x - actorPos.x) ** 2 + (fl.mesh.position.z - actorPos.z) ** 2;
       fl.mesh.visible = dSq < 650.0 * 650.0;
       if (!fl.mesh.visible || dSq > 480.0 * 480.0) continue;
-      const pos = fl.geo.attributes.position;
-      const base = fl.basePos;
+      const pos = fl.geo.attributes.position, base = fl.basePos;
       for (let v = 0; v < pos.count; v++) {
-        const bx = base[v * 3];
-        const by = base[v * 3 + 1];
-        const frac = bx / (3.2 * fl.scale);
+        const bx = base[v * 3], by = base[v * 3 + 1], frac = bx / (3.2 * fl.scale);
         const wave = Math.sin(frac * 5.2 - this.elapsed * 5.6 + fl.phase) * 0.34 * frac;
         pos.setXYZ(v, bx, by + wave * 0.12, wave);
       }

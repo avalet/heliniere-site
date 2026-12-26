@@ -1,74 +1,88 @@
-// Ultrarealistic 2-Tier GPU-Instanced Breakable Botanical Trees for Dublin 3D (v17):
-// - Replaces low-poly dodecahedron blobs with 3 genuine Blender-crafted botanical species GLBs:
-//     0: London Plane / Dublin Park Oak (flared roots, forked bark limbs, dense broadleaf sprays)
-//     1: Silver Birch (papery white-and-charcoal bark, airy drooping serrated birch sprays)
-//     2: Irish Scots Pine / Coastal Evergreen (reddish furrowed bark, tiered pine needle fronds)
-// - Photorealistic alpha-cutout RGBA foliage + tangent normal maps + outward volumetric canopy normals + vertex AO!
-// - Zero-CPU GPU vertex-shader wind rustle (per-instance phase from world XZ)!
-// - 2-Tier GTA-style Distance LOD across ALL 5,128 Dublin trees:
-//     * Near/Mid (0 - 440m): Full ultrarealistic 3D branched species GLBs (6 InstancedMesh draw calls!)
-//     * Horizon (440 - 1,850m): Ultra-lean 3-card alpha-textured botanical impostors (4 draw calls!)
-// - Preserves full breakable-tree physics: realistic branched tree snaps off a bark-textured stump,
-//   tumbles with momentum + bounce, and bursts into swirling botanical leaves & wood chips!
+// Ultrarealistic 20-Species Botanical Trees for Dublin 3D (v18):
+// - Loads ONE shared packed GLB (dublin_trees_20species.glb, 4.8 MB) with ONLY 3 shared PBR atlas materials!
+// - 20 authentic Dublin species (London Plane, Irish Oak, Golden Horse Chestnut, Autumn Sycamore,
+//   Tall & Twin Silver Birch, Scots Pine, Monterey Cypress, Columnar Irish Yew, Copper Beech,
+//   Scarlet Maple, Weeping Willow, Clontarf Cabbage Palm single & cluster, Flowering Cherry,
+//   Irish Hawthorn, Georgian Linden, Lombardy Poplar, Irish Ash & Evergreen Holly).
+// - Ecological placement across ALL 5,128 Dublin trees (waterside willows/poplars, coastal palms/pines,
+//   park/Georgian square autumn tapestry, urban birch/cherry avenues).
+// - 2-Tier GPU-Instanced LOD (Near 0-380m full 3D branched species, Far 380-1,850m atlas impostors!)
+// - Zero-CPU GPU vertex-shader wind rustle + full breakable-tree momentum physics!
 
 import * as THREE from 'three';
 
 const TREE_CELL = 45.0;
-const NEAR_LOD_RADIUS = 440.0;
+const NEAR_LOD_RADIUS = 380.0;
 const FAR_LOD_RADIUS = 1850.0;
-const MAX_NEAR_PER_SPECIES = 480;
+const MAX_NEAR_PER_SPECIES = 180;
 
-const SPECIES_DEFS = [
-  {
-    id: 'london_plane',
-    url: './assets/models/trees/tree_london_plane.glb',
-    baseHeight: 10.0,
-    baseRadius: 4.3,
-    tints: [0xffffff, 0xf2f7eb, 0xf8f3e2, 0xe9f2e4, 0xfbf0d9],
-    impColor: 0x3b6928,
-  },
-  {
-    id: 'silver_birch',
-    url: './assets/models/trees/tree_silver_birch.glb',
-    baseHeight: 10.0,
-    baseRadius: 3.7,
-    tints: [0xffffff, 0xf5f9e6, 0xfdf6dd, 0xedf6e4],
-    impColor: 0x5c8332,
-  },
-  {
-    id: 'scots_pine',
-    url: './assets/models/trees/tree_scots_pine.glb',
-    baseHeight: 10.0,
-    baseRadius: 3.6,
-    tints: [0xffffff, 0xeef5f0, 0xf4f7ee],
-    impColor: 0x2d4e31,
-  },
+// Species ID prefix -> { baseH, baseR, atlasIdx (0=A, 1=B), col, row, tints }
+const SPECIES_META = [
+  { id: 'sp00_london_plane',         baseR: 4.2, atlas: 0, col: 0, row: 0, tints: [0xffffff, 0xf2f7eb, 0xebf3e4] },
+  { id: 'sp01_irish_oak',            baseR: 4.6, atlas: 0, col: 0, row: 0, tints: [0xf0f6e8, 0xe4efe0, 0xf6f6e6] },
+  { id: 'sp02_horse_chestnut_gold',  baseR: 4.3, atlas: 0, col: 1, row: 1, tints: [0xffffff, 0xfff4d6, 0xfbecc2] },
+  { id: 'sp03_sycamore_autumn',      baseR: 4.2, atlas: 0, col: 1, row: 1, tints: [0xf6f2dc, 0xefe9c4, 0xffffff] },
+  { id: 'sp04_silver_birch_tall',    baseR: 3.4, atlas: 0, col: 1, row: 0, tints: [0xffffff, 0xf4f9e8, 0xfdf5da] },
+  { id: 'sp05_silver_birch_twin',    baseR: 3.8, atlas: 0, col: 1, row: 0, tints: [0xffffff, 0xf0f8e4] },
+  { id: 'sp06_scots_pine_coastal',   baseR: 3.6, atlas: 0, col: 0, row: 1, tints: [0xffffff, 0xeaf4ec] },
+  { id: 'sp07_monterey_cypress',     baseR: 3.8, atlas: 0, col: 0, row: 1, tints: [0xe6f2e8, 0xdcece2] },
+  { id: 'sp08_irish_yew_columnar',   baseR: 2.0, atlas: 0, col: 0, row: 1, tints: [0xd4e6d8, 0xcce0d0] },
+  { id: 'sp09_copper_beech',         baseR: 4.4, atlas: 1, col: 0, row: 0, tints: [0xffffff, 0xf5e0e0, 0xefd6d8] },
+  { id: 'sp10_scarlet_maple',        baseR: 3.7, atlas: 1, col: 0, row: 0, tints: [0xfff0e6, 0xffdfd2, 0xffffff] },
+  { id: 'sp11_weeping_willow',       baseR: 4.8, atlas: 1, col: 1, row: 0, tints: [0xffffff, 0xf2fae6, 0xe9f6dc] },
+  { id: 'sp12_cabbage_palm',         baseR: 2.6, atlas: 1, col: 0, row: 1, tints: [0xffffff, 0xf0f7e6] },
+  { id: 'sp13_cabbage_palm_cluster', baseR: 3.2, atlas: 1, col: 0, row: 1, tints: [0xffffff, 0xeef5e4] },
+  { id: 'sp14_flowering_cherry',     baseR: 3.8, atlas: 1, col: 1, row: 1, tints: [0xffffff, 0xfff0f5, 0xfff6f9] },
+  { id: 'sp15_hawthorn_blossom',     baseR: 3.8, atlas: 1, col: 1, row: 1, tints: [0xfcfaf5, 0xf5f9f0] },
+  { id: 'sp16_linden_avenue',        baseR: 3.5, atlas: 0, col: 0, row: 0, tints: [0xf8faeb, 0xffffff] },
+  { id: 'sp17_lombardy_poplar',      baseR: 2.1, atlas: 0, col: 1, row: 0, tints: [0xf2f7e4, 0xffffff] },
+  { id: 'sp18_irish_ash',            baseR: 3.8, atlas: 0, col: 1, row: 0, tints: [0xeef6e4, 0xf5f8e8] },
+  { id: 'sp19_holly_evergreen',      baseR: 3.0, atlas: 0, col: 0, row: 1, tints: [0xdbece0, 0xe6f2e8] },
 ];
 
-function createCrossedImpostorGeo() {
-  // 3 intersecting vertical botanical cards (12 tris total) rooted at y = 0.25..1.05
-  const planes = [];
+// 8 unique quadrant impostor geometries (2 per foliage atlas quadrant = exact golden/crimson/willow/palm/cherry horizon colors!)
+const IMPOSTOR_QUAD_GROUPS = [
+  { atlas: 0, col: 0, row: 0 }, // 0: Oak/Plane/Linden
+  { atlas: 0, col: 1, row: 0 }, // 1: Birch/Poplar/Ash
+  { atlas: 0, col: 0, row: 1 }, // 2: Pine/Cypress/Yew/Holly
+  { atlas: 0, col: 1, row: 1 }, // 3: Golden Chestnut/Sycamore
+  { atlas: 1, col: 0, row: 0 }, // 4: Copper Beech/Scarlet Maple
+  { atlas: 1, col: 1, row: 0 }, // 5: Weeping Willow
+  { atlas: 1, col: 0, row: 1 }, // 6: Clontarf Cabbage Palm
+  { atlas: 1, col: 1, row: 1 }, // 7: Flowering Cherry/Hawthorn
+];
+
+function getImpGroupIdx(sp) {
+  return sp.atlas * 4 + sp.row * 2 + sp.col;
+}
+
+function createSubTileImpostorGeo(col, row) {
+  const pad = 0.015;
+  const u0 = col * 0.5 + pad;
+  const u1 = (col + 1) * 0.5 - pad;
+  const vBot = (1 - row) * 0.5;
+  const v0 = vBot + pad;
+  const v1 = vBot + 0.5 - pad;
+
+  const positions = [];
+  const normals = [];
+  const uvs = [];
   for (let i = 0; i < 3; i++) {
     const g = new THREE.PlaneGeometry(1.0, 1.0, 1, 1);
     g.translate(0, 0.56, 0);
     g.rotateY((i / 3) * Math.PI);
-    planes.push(g);
-  }
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  for (const g of planes) {
     const nonIdx = g.toNonIndexed();
     const p = nonIdx.attributes.position.array;
     const u = nonIdx.attributes.uv.array;
     for (let k = 0; k < p.length; k += 3) {
       positions.push(p[k], p[k + 1], p[k + 2]);
-      // Outward spherical normal so distant impostors shade smoothly like real canopies!
       const nx = p[k], ny = (p[k + 1] - 0.52) + 0.35, nz = p[k + 2];
       const inv = 1.0 / (Math.hypot(nx, ny, nz) || 1.0);
       normals.push(nx * inv, ny * inv, nz * inv);
     }
-    for (let k = 0; k < u.length; k++) uvs.push(u[k]);
+    for (let k = 0; k < u.length; k += 2) {
+      uvs.push(u0 + u[k] * (u1 - u0), v0 + u[k + 1] * (v1 - v0));
+    }
     nonIdx.dispose();
     g.dispose();
   }
@@ -80,7 +94,7 @@ function createCrossedImpostorGeo() {
   return out;
 }
 
-function injectWindShader(mat, windUniform) {
+function injectWindShader(mat, windUniform, key) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindTime = windUniform;
     shader.vertexShader =
@@ -95,12 +109,12 @@ function injectWindShader(mat, windUniform) {
            vec2 wSeed = vec2(0.0);
          #endif
          float wPhase = uWindTime * 1.45 + wSeed.x + wSeed.y + transformed.x * 0.45 + transformed.z * 0.45;
-         float wGust = sin(wPhase) * 0.14 + cos(wPhase * 2.15 + transformed.y * 0.5) * 0.055;
+         float wGust = sin(wPhase) * 0.13 + cos(wPhase * 2.15 + transformed.y * 0.5) * 0.05;
          transformed.x += wGust * wMask;
-         transformed.z += cos(wPhase * 0.88) * 0.09 * wMask;`
+         transformed.z += cos(wPhase * 0.88) * 0.085 * wMask;`
       );
   };
-  mat.customProgramCacheKey = () => 'dublin_wind_foliage_v17';
+  mat.customProgramCacheKey = () => `dublin_wind20_${key}`;
 }
 
 export class BreakableTreeManager {
@@ -119,15 +133,14 @@ export class BreakableTreeManager {
 
     this.windUniform = { value: 0 };
     this._dummy = new THREE.Object3D();
-    this._zeroMat = new THREE.Matrix4().makeScale(0, 0, 0);
     this._tmpCol = new THREE.Color();
     this._lastLodPos = new THREE.Vector3(1e9, 0, 1e9);
     this._lodForceDirty = true;
 
-    this.speciesTemplates = []; // { trunkGeo, trunkMat, canopyGeo, canopyMat, impCanopyMat }
-    this.nearMeshes = [];       // per species: { trunk, canopy, count }
+    this.templates = new Array(SPECIES_META.length).fill(null);
+    this.nearMeshes = new Array(SPECIES_META.length).fill(null);
+    this.farCanopyMeshes = [];
     this.farTrunkMesh = null;
-    this.farCanopyMeshes = [];  // per species: InstancedMesh
 
     this._stumpGeo = new THREE.CylinderGeometry(0.20, 0.34, 0.78, 8);
     this._stumpGeo.translate(0, 0.39, 0);
@@ -136,54 +149,73 @@ export class BreakableTreeManager {
     this._chipGeo = new THREE.BoxGeometry(0.24, 0.12, 0.08);
     this._impTrunkGeo = new THREE.CylinderGeometry(0.11, 0.20, 0.56, 5);
     this._impTrunkGeo.translate(0, 0.28, 0);
-    this._impCanopyGeo = createCrossedImpostorGeo();
     this._impBarkMat = new THREE.MeshStandardMaterial({ color: 0x4b3b2c, roughness: 0.94 });
 
     this._indexTrees(treesData || []);
   }
 
+  _hash(x, z, i) {
+    const s = Math.sin(x * 0.137 + z * 0.293 + i * 0.713) * 43758.5453;
+    return s - Math.floor(s);
+  }
+
   _pickSpecies(x, z, ci, idx) {
-    // Realistic Dublin ecological distribution:
-    // - Coastal Clontarf / Bull Island / Poolbeg / Ringsend have higher Scots Pine evergreens
-    // - Parks & Georgian squares lean heavily London Plane / Oak
-    // - Modern Docklands, Barrow St & streets mix graceful Silver Birch + London Plane
+    const h = this._hash(x, z, idx);
+    // 1. Coastal Clontarf, Bull Island, Fairview & Poolbeg -> iconic Irish Palms, Scots Pines & Cypress!
     const isCoastal = x > 1100 || z < -2050;
-    const hHash = Math.abs(Math.sin(x * 0.137 + z * 0.293 + idx * 0.713));
     if (isCoastal) {
-      if (hHash < 0.34) return 2; // Scots Pine
-      if (hHash < 0.64) return 0; // London Plane / Oak
-      return 1;                   // Silver Birch
+      if (h < 0.14) return 12; // Cabbage Palm single
+      if (h < 0.24) return 13; // Cabbage Palm cluster
+      if (h < 0.44) return 6;  // Scots Pine
+      if (h < 0.58) return 7;  // Monterey Cypress
+      if (h < 0.68) return 15; // Irish Hawthorn blossom
+      if (h < 0.78) return 4;  // Silver Birch tall
+      if (h < 0.88) return 18; // Irish Ash
+      return 1;                // Irish Oak
     }
-    if (ci === 3 || hHash < 0.14) return 2; // Winter evergreen Scots Pine accents across all parks
-    if (hHash < 0.66) return 0;             // Majestic London Plane / Oak
-    return 1;                               // Graceful Silver Birch
+    // 2. Waterside bands (Grand Canal z~400..1160, St Stephen's Green lake, River Dodder x~320..620)
+    const isGrandCanal = (z > 980 && z < 1185 && x > -2100 && x < -1100) || (z > 290 && z < 730 && x > -760 && x < -260);
+    const isStephensLake = x > -1670 && x < -1360 && z > 85 && z < 260;
+    const isDodder = x > 310 && x < 740 && z > -200 && z < 1050;
+    if (isGrandCanal || isStephensLake || isDodder) {
+      if (h < 0.30) return 11; // Weeping Willow!
+      if (h < 0.48) return 17; // Lombardy Poplar
+      if (h < 0.66) return 0;  // London Plane
+      if (h < 0.80) return 2;  // Golden Horse Chestnut
+      if (h < 0.90) return 9;  // Copper Beech
+      return 14;               // Flowering Cherry
+    }
+    // 3. Georgian Parks & Squares (St Stephen's Green, Merrion, Iveagh, Trinity, Mountjoy, Ringsend)
+    const isPark =
+      (x > -1680 && x < -1290 && z > 40 && z < 365) ||
+      (x > -1040 && x < -840 && z > -180 && z < 50) ||
+      (x > -1760 && x < -1540 && z > 450 && z < 690) ||
+      (x > -1470 && x < -1240 && z > -560 && z < -300) ||
+      (x > -1420 && x < -1230 && z > -1860 && z < -1660) ||
+      (x > 860 && x < 1260 && z > -320 && z < 60);
+    if (isPark) {
+      const pPool = [0, 1, 2, 3, 9, 10, 8, 16, 18, 2, 9, 14, 15, 0, 1];
+      return pPool[Math.floor(h * pPool.length)];
+    }
+    // 4. Urban Streets, Temple Bar, Camden, Baggot, Barrow St, Docklands
+    if (ci === 3 && h < 0.5) return h < 0.25 ? 19 : 8; // Evergreen accents
+    const uPool = [4, 5, 14, 16, 10, 19, 0, 2, 4, 14, 16, 3, 18, 9, 5, 15];
+    return uPool[Math.floor(h * uPool.length)];
   }
 
   _indexTrees(raw) {
+    this._speciesTotals = new Array(SPECIES_META.length).fill(0);
     for (let i = 0; i < raw.length; i++) {
-      // [x, z, height, crownRadius, colorIdx]
       const [x, z, h, cr, ci] = raw[i];
       const spIdx = this._pickSpecies(x, z, ci || 0, i);
-      const def = SPECIES_DEFS[spIdx];
+      const def = SPECIES_META[spIdx];
+      this._speciesTotals[spIdx] += 1;
       const ang = ((i * 1.6180339) % 1.0) * Math.PI * 2;
-      const sx = Math.max(0.42, (cr / def.baseRadius) * (0.94 + ((i * 37) % 13) * 0.01));
-      const sy = Math.max(0.45, (h / def.baseHeight) * (0.95 + ((i * 23) % 11) * 0.01));
+      const sx = Math.max(0.42, (cr / def.baseR) * (0.94 + ((i * 37) % 13) * 0.01));
+      const sy = Math.max(0.46, (h / 10.0) * (0.95 + ((i * 23) % 11) * 0.01));
       const tintHex = def.tints[i % def.tints.length];
 
-      const rec = {
-        idx: i,
-        spIdx,
-        x,
-        z,
-        h,
-        cr,
-        sx,
-        sy,
-        ang,
-        tintHex,
-        colIdx: (ci || 0) % 4,
-        broken: false,
-      };
+      const rec = { idx: i, spIdx, x, z, h, cr, sx, sy, ang, tintHex, broken: false };
       this.trees.push(rec);
 
       const gx = Math.floor(x / TREE_CELL);
@@ -195,86 +227,103 @@ export class BreakableTreeManager {
     }
   }
 
-  /**
-   * Load the 3 Blender-crafted ultrarealistic botanical tree GLB templates and initialize 2-tier GPU InstancedMeshes!
-   */
   async loadSpecies(loader, maxAnisotropy = 8) {
     if (this.trees.length === 0) return;
 
-    const loadOne = (def) => new Promise((resolve) => {
+    const gltf = await new Promise((resolve) => {
       loader.load(
-        def.url,
-        (gltf) => {
-          let trunkGeo = null, trunkMat = null;
-          let canopyGeo = null, canopyMat = null;
-
-          gltf.scene.updateMatrixWorld(true);
-          gltf.scene.traverse((child) => {
-            if (!child.isMesh || !child.geometry) return;
-            const nm = (child.name || '').toLowerCase();
-            const g = child.geometry.clone();
-            g.applyMatrix4(child.matrixWorld);
-            const mat = Array.isArray(child.material) ? child.material[0] : child.material;
-            if (mat) {
-              for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
-                if (mat[tk]) mat[tk].anisotropy = maxAnisotropy;
-              }
-            }
-            if (nm.includes('canopy')) {
-              canopyGeo = g;
-              canopyMat = mat;
-              if (canopyMat) {
-                canopyMat.side = THREE.DoubleSide;
-                canopyMat.alphaTest = 0.40;
-                canopyMat.transparent = false; // Crisp cutout -> zero WebGL alpha-sorting glitches & super fast!
-                canopyMat.depthWrite = true;
-                canopyMat.roughness = 0.80;
-                canopyMat.metalness = 0.0;
-                if ('envMapIntensity' in canopyMat) canopyMat.envMapIntensity = 0.72;
-                injectWindShader(canopyMat, this.windUniform);
-                canopyMat.needsUpdate = true;
-              }
-            } else {
-              trunkGeo = g;
-              trunkMat = mat;
-              if (trunkMat) {
-                trunkMat.roughness = 0.90;
-                trunkMat.metalness = 0.0;
-                if ('envMapIntensity' in trunkMat) trunkMat.envMapIntensity = 0.55;
-                trunkMat.needsUpdate = true;
-              }
-            }
-          });
-
-          // Distant horizon impostor material reusing the exact same photorealistic leaf-cluster texture!
-          const impCanopyMat = new THREE.MeshStandardMaterial({
-            map: canopyMat ? canopyMat.map : null,
-            color: 0xffffff,
-            alphaTest: 0.36,
-            side: THREE.DoubleSide,
-            roughness: 0.88,
-            metalness: 0.0,
-          });
-          if ('envMapIntensity' in impCanopyMat) impCanopyMat.envMapIntensity = 0.6;
-
-          resolve({ def, trunkGeo, trunkMat, canopyGeo, canopyMat, impCanopyMat });
-        },
+        './assets/models/trees/dublin_trees_20species.glb',
+        (g) => resolve(g),
         undefined,
-        (err) => {
-          console.warn('Ultrarealistic tree GLB load warning:', def.id, err);
-          resolve(null);
-        }
+        (err) => { console.warn('20-species tree GLB warning:', err); resolve(null); }
       );
     });
+    if (!gltf) return;
 
-    const loaded = await Promise.all(SPECIES_DEFS.map(loadOne));
-    this.speciesTemplates = loaded;
+    let barkMat = null;
+    const folMats = [null, null];
 
-    // Build Tier-0 Near/Mid Ultrarealistic GPU InstancedMeshes (2 draw calls per species = 6 total!)
-    this.nearMeshes = [];
-    this.farCanopyMeshes = [];
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((child) => {
+      if (!child.isMesh || !child.geometry) return;
+      const nm = child.name || '';
+      const spIdx = SPECIES_META.findIndex((m) => nm.startsWith(m.id));
+      if (spIdx < 0) return;
 
-    const maxFarPerSpecies = Math.max(120, Math.ceil(this.trees.length * 0.75));
+      const geo = child.geometry.clone();
+      geo.applyMatrix4(child.matrixWorld);
+      const mat = Array.isArray(child.material) ? child.material[0] : child.material;
+      if (mat) {
+        for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
+          if (mat[tk]) mat[tk].anisotropy = maxAnisotropy;
+        }
+      }
+      if (!this.templates[spIdx]) {
+        this.templates[spIdx] = {
+          meta: SPECIES_META[spIdx],
+          trunkGeo: null,
+          canopyGeo: null,
+          barkMat: null,
+          folMat: null,
+        };
+      }
+      if (nm.toLowerCase().includes('canopy')) {
+        this.templates[spIdx].canopyGeo = geo;
+        const aIdx = SPECIES_META[spIdx].atlas;
+        if (!folMats[aIdx] && mat) {
+          mat.side = THREE.DoubleSide;
+          mat.alphaTest = 0.40;
+          mat.transparent = false;
+          mat.depthWrite = true;
+          mat.roughness = 0.80;
+          mat.metalness = 0.0;
+          if ('envMapIntensity' in mat) mat.envMapIntensity = 0.72;
+          injectWindShader(mat, this.windUniform, `atlas${aIdx}`);
+          mat.needsUpdate = true;
+          folMats[aIdx] = mat;
+        }
+        this.templates[spIdx].folMat = folMats[aIdx] || mat;
+      } else {
+        this.templates[spIdx].trunkGeo = geo;
+        if (!barkMat && mat) {
+          mat.roughness = 0.90;
+          mat.metalness = 0.0;
+          if ('envMapIntensity' in mat) mat.envMapIntensity = 0.55;
+          mat.needsUpdate = true;
+          barkMat = mat;
+        }
+        this.templates[spIdx].barkMat = barkMat || mat;
+      }
+    });
+
+    if (barkMat) this._stumpMat = barkMat;
+
+    // 1. Tier-0 Near/Mid Ultrarealistic GPU InstancedMeshes (all 20 species, dynamically capped!)
+    this._tmpCol.setHex(0xffffff);
+    for (let s = 0; s < SPECIES_META.length; s++) {
+      const tpl = this.templates[s];
+      if (!tpl || !tpl.trunkGeo || !tpl.canopyGeo) continue;
+      const cap = Math.max(8, Math.min(MAX_NEAR_PER_SPECIES, this._speciesTotals[s]));
+
+      const trunkInst = new THREE.InstancedMesh(tpl.trunkGeo, tpl.barkMat, cap);
+      trunkInst.frustumCulled = false;
+      trunkInst.castShadow = true;
+      trunkInst.receiveShadow = true;
+      trunkInst.count = 0;
+
+      const canopyInst = new THREE.InstancedMesh(tpl.canopyGeo, tpl.folMat, cap);
+      canopyInst.frustumCulled = false;
+      canopyInst.castShadow = true;
+      canopyInst.receiveShadow = true;
+      canopyInst.count = 0;
+      for (let k = 0; k < cap; k++) canopyInst.setColorAt(k, this._tmpCol);
+      if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+
+      this.group.add(trunkInst, canopyInst);
+      this.nearMeshes[s] = { trunk: trunkInst, canopy: canopyInst, cap };
+    }
+
+    // 2. Tier-1 Far Horizon Impostors (1 trunk + 8 atlas sub-tile impostors = ONLY 9 draw calls for 5,128 trees!)
     this.farTrunkMesh = new THREE.InstancedMesh(this._impTrunkGeo, this._impBarkMat, this.trees.length);
     this.farTrunkMesh.frustumCulled = false;
     this.farTrunkMesh.castShadow = false;
@@ -282,86 +331,61 @@ export class BreakableTreeManager {
     this.farTrunkMesh.count = 0;
     this.group.add(this.farTrunkMesh);
 
-    for (let s = 0; s < loaded.length; s++) {
-      const tpl = loaded[s];
-      if (!tpl || !tpl.trunkGeo || !tpl.canopyGeo) {
-        this.nearMeshes.push(null);
-        this.farCanopyMeshes.push(null);
-        continue;
-      }
+    const impMats = folMats.map((fm) => {
+      const im = new THREE.MeshStandardMaterial({
+        map: fm ? fm.map : null,
+        color: 0xffffff,
+        alphaTest: 0.36,
+        side: THREE.DoubleSide,
+        roughness: 0.88,
+        metalness: 0.0,
+      });
+      if ('envMapIntensity' in im) im.envMapIntensity = 0.6;
+      return im;
+    });
+    this._impMats = impMats;
 
-      const trunkInst = new THREE.InstancedMesh(tpl.trunkGeo, tpl.trunkMat, MAX_NEAR_PER_SPECIES);
-      trunkInst.frustumCulled = false;
-      trunkInst.castShadow = true;
-      trunkInst.receiveShadow = true;
-      trunkInst.count = 0;
-
-      const canopyInst = new THREE.InstancedMesh(tpl.canopyGeo, tpl.canopyMat, MAX_NEAR_PER_SPECIES);
-      canopyInst.frustumCulled = false;
-      canopyInst.castShadow = true;
-      canopyInst.receiveShadow = true;
-      canopyInst.count = 0;
-
-      // Pre-allocate instanceColor buffer cleanly so WebGL compiles with USE_INSTANCING_COLOR from frame 0
-      this._tmpCol.setHex(0xffffff);
-      for (let k = 0; k < MAX_NEAR_PER_SPECIES; k++) {
-        canopyInst.setColorAt(k, this._tmpCol);
-      }
-      if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
-
-      this.group.add(trunkInst, canopyInst);
-      this.nearMeshes.push({ trunk: trunkInst, canopy: canopyInst });
-
-      // Tier-1 Horizon Impostor Canopy InstancedMesh for this species (only 12 tris per distant tree!)
-      const farCan = new THREE.InstancedMesh(this._impCanopyGeo, tpl.impCanopyMat, maxFarPerSpecies);
-      farCan.frustumCulled = false;
-      farCan.castShadow = false;
-      farCan.receiveShadow = true;
-      farCan.count = 0;
-      for (let k = 0; k < maxFarPerSpecies; k++) {
-        farCan.setColorAt(k, this._tmpCol);
-      }
-      if (farCan.instanceColor) farCan.instanceColor.needsUpdate = true;
-      this.group.add(farCan);
-      this.farCanopyMeshes.push(farCan);
+    const grpTotals = new Array(8).fill(0);
+    for (let s = 0; s < SPECIES_META.length; s++) {
+      grpTotals[getImpGroupIdx(SPECIES_META[s])] += this._speciesTotals[s];
     }
-
-    // Use real Oak bark material on broken wooden stumps!
-    if (loaded[0] && loaded[0].trunkMat) {
-      this._stumpMat = loaded[0].trunkMat;
-    }
+    this.farCanopyMeshes = IMPOSTOR_QUAD_GROUPS.map((g, gi) => {
+      const geo = createSubTileImpostorGeo(g.col, g.row);
+      const cap = Math.max(12, grpTotals[gi]);
+      const mesh = new THREE.InstancedMesh(geo, impMats[g.atlas], cap);
+      mesh.frustumCulled = false;
+      mesh.castShadow = false;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      for (let k = 0; k < cap; k++) mesh.setColorAt(k, this._tmpCol);
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      this.group.add(mesh);
+      return mesh;
+    });
 
     this._lodForceDirty = true;
   }
 
-  /**
-   * Partition all 5,128 Dublin trees into Near Ultrarealistic (0-440m) vs Far Impostor (440-1850m).
-   * Runs only when actor moves > 12m or a tree is smashed (<0.25ms CPU!).
-   */
   _refreshLOD(actorPos) {
-    if (this.nearMeshes.length === 0) return;
-
-    const ax = actorPos.x;
-    const az = actorPos.z;
+    if (!this.farTrunkMesh) return;
+    const ax = actorPos.x, az = actorPos.z;
     const nearSq = NEAR_LOD_RADIUS * NEAR_LOD_RADIUS;
     const farSq = FAR_LOD_RADIUS * FAR_LOD_RADIUS;
 
-    const nearCounts = [0, 0, 0];
-    const farCanCounts = [0, 0, 0];
+    const nearCounts = new Array(SPECIES_META.length).fill(0);
+    const farCounts = new Array(8).fill(0);
     let farTrunkCount = 0;
 
     for (let i = 0; i < this.trees.length; i++) {
       const rec = this.trees[i];
       if (rec.broken) continue;
-      const dx = rec.x - ax;
-      const dz = rec.z - az;
+      const dx = rec.x - ax, dz = rec.z - az;
       const dSq = dx * dx + dz * dz;
       if (dSq > farSq) continue;
 
       const sp = rec.spIdx;
       const nm = this.nearMeshes[sp];
-
-      if (dSq <= nearSq && nm && nearCounts[sp] < MAX_NEAR_PER_SPECIES) {
+      if (dSq <= nearSq && nm && nearCounts[sp] < nm.cap) {
         const slot = nearCounts[sp]++;
         this._dummy.position.set(rec.x, this.groundY, rec.z);
         this._dummy.rotation.set(0, rec.ang, 0);
@@ -372,10 +396,10 @@ export class BreakableTreeManager {
         this._tmpCol.setHex(rec.tintHex);
         nm.canopy.setColorAt(slot, this._tmpCol);
       } else {
-        // Ultra-lean horizon botanical impostor (blends seamlessly past 440m!)
-        const fc = this.farCanopyMeshes[sp];
-        if (fc && farCanCounts[sp] < fc.instanceMatrix.count) {
-          const cSlot = farCanCounts[sp]++;
+        const gi = getImpGroupIdx(SPECIES_META[sp]);
+        const fc = this.farCanopyMeshes[gi];
+        if (fc && farCounts[gi] < fc.instanceMatrix.count) {
+          const cSlot = farCounts[gi]++;
           this._dummy.position.set(rec.x, this.groundY, rec.z);
           this._dummy.rotation.set(0, rec.ang, 0);
           this._dummy.scale.set(rec.cr * 2.15, rec.h * 0.96, rec.cr * 2.15);
@@ -384,10 +408,10 @@ export class BreakableTreeManager {
           this._tmpCol.setHex(rec.tintHex).multiplyScalar(0.90);
           fc.setColorAt(cSlot, this._tmpCol);
         }
-        if (this.farTrunkMesh && farTrunkCount < this.trees.length) {
+        if (farTrunkCount < this.trees.length) {
           this._dummy.position.set(rec.x, this.groundY, rec.z);
           this._dummy.rotation.set(0, rec.ang, 0);
-          this._dummy.scale.set(rec.h * 0.14, rec.h * 0.85, rec.h * 0.14);
+          this._dummy.scale.set(rec.h * 0.13, rec.h * 0.85, rec.h * 0.13);
           this._dummy.updateMatrix();
           this.farTrunkMesh.setMatrixAt(farTrunkCount++, this._dummy.matrix);
         }
@@ -396,47 +420,41 @@ export class BreakableTreeManager {
 
     for (let s = 0; s < this.nearMeshes.length; s++) {
       const nm = this.nearMeshes[s];
-      if (nm) {
-        nm.trunk.count = nearCounts[s];
-        nm.canopy.count = nearCounts[s];
-        nm.trunk.instanceMatrix.needsUpdate = true;
-        nm.canopy.instanceMatrix.needsUpdate = true;
-        if (nm.canopy.instanceColor) nm.canopy.instanceColor.needsUpdate = true;
-      }
-      const fc = this.farCanopyMeshes[s];
-      if (fc) {
-        fc.count = farCanCounts[s];
-        fc.instanceMatrix.needsUpdate = true;
-        if (fc.instanceColor) fc.instanceColor.needsUpdate = true;
-      }
+      if (!nm) continue;
+      nm.trunk.count = nearCounts[s];
+      nm.canopy.count = nearCounts[s];
+      nm.trunk.instanceMatrix.needsUpdate = true;
+      nm.canopy.instanceMatrix.needsUpdate = true;
+      if (nm.canopy.instanceColor) nm.canopy.instanceColor.needsUpdate = true;
     }
-    if (this.farTrunkMesh) {
-      this.farTrunkMesh.count = farTrunkCount;
-      this.farTrunkMesh.instanceMatrix.needsUpdate = true;
+    for (let g = 0; g < this.farCanopyMeshes.length; g++) {
+      const fc = this.farCanopyMeshes[g];
+      fc.count = farCounts[g];
+      fc.instanceMatrix.needsUpdate = true;
+      if (fc.instanceColor) fc.instanceColor.needsUpdate = true;
     }
-
+    this.farTrunkMesh.count = farTrunkCount;
+    this.farTrunkMesh.instanceMatrix.needsUpdate = true;
     this._lastLodPos.set(ax, 0, az);
     this._lodForceDirty = false;
   }
 
   _spawnFallingTree(rec, dirX, dirZ, impactSpeed) {
-    // 1. Leave a realistic furrowed bark-textured broken stump on the sidewalk
     const stump = new THREE.Mesh(this._stumpGeo, this._stumpMat);
     stump.position.set(rec.x, this.groundY, rec.z);
     stump.scale.set(rec.sx * 1.15, 1.0, rec.sx * 1.15);
     this.group.add(stump);
 
-    // 2. Active tumbling physics tree using the EXACT matching ultrarealistic 3D species geometry!
     const pivot = new THREE.Group();
     pivot.position.set(rec.x, this.groundY + 0.65, rec.z);
-    const tpl = this.speciesTemplates[rec.spIdx];
+    const tpl = this.templates[rec.spIdx];
     if (tpl && tpl.trunkGeo && tpl.canopyGeo) {
       const holder = new THREE.Group();
       holder.position.y = -0.65;
       holder.rotation.y = rec.ang;
       holder.scale.set(rec.sx, rec.sy, rec.sx);
-      holder.add(new THREE.Mesh(tpl.trunkGeo, tpl.trunkMat));
-      holder.add(new THREE.Mesh(tpl.canopyGeo, tpl.canopyMat));
+      holder.add(new THREE.Mesh(tpl.trunkGeo, tpl.barkMat));
+      holder.add(new THREE.Mesh(tpl.canopyGeo, tpl.folMat));
       pivot.add(holder);
     }
     this.group.add(pivot);
@@ -447,28 +465,19 @@ export class BreakableTreeManager {
     const kick = Math.max(4.5, Math.min(22.0, impactSpeed * 0.75 + 4.5));
 
     this.falling.push({
-      pivot,
-      stump,
-      fallAxis,
-      angle: 0.05,
+      pivot, stump, fallAxis, angle: 0.05,
       angVel: 1.4 + Math.min(3.5, impactSpeed * 0.12),
-      vx: ux * kick,
-      vy: 1.8 + Math.min(4.5, impactSpeed * 0.12),
-      vz: uz * kick,
-      bounced: false,
-      life: 15.0,
+      vx: ux * kick, vy: 1.8 + Math.min(4.5, impactSpeed * 0.12), vz: uz * kick,
+      bounced: false, life: 15.0,
     });
-
     if (this.falling.length > 24) {
       const old = this.falling.shift();
       this.group.remove(old.pivot);
       this.group.remove(old.stump);
     }
 
-    // 3. Burst of swirling photorealistic botanical leaf clusters & wood chips!
-    const leafMat = (tpl && tpl.impCanopyMat) ? tpl.impCanopyMat : this._stumpMat;
-    const pCount = 18;
-    for (let i = 0; i < pCount; i++) {
+    const leafMat = (this._impMats && tpl) ? this._impMats[tpl.meta.atlas] : this._stumpMat;
+    for (let i = 0; i < 16; i++) {
       const isChip = i < 4;
       const m = new THREE.Mesh(isChip ? this._chipGeo : this._leafPartGeo, isChip ? this._stumpMat : leafMat);
       m.position.set(
@@ -489,7 +498,6 @@ export class BreakableTreeManager {
     }
   }
 
-  /** Check collision against nearby trees & smash any contacted trees with momentum physics! */
   checkBreak(actorPos, actorVel, actorRadius, actorBottomY, actorTopY, onBreak) {
     if (this.trees.length === 0) return 0;
     const gx0 = Math.floor((actorPos.x - actorRadius - 2.0) / TREE_CELL);
@@ -499,7 +507,6 @@ export class BreakableTreeManager {
 
     let brokeNow = 0;
     const spd = Math.hypot(actorVel.x || 0, actorVel.z || 0);
-
     for (let gx = gx0; gx <= gx1; gx++) {
       for (let gz = gz0; gz <= gz1; gz++) {
         const list = this.grid.get(`${gx},${gz}`);
@@ -509,8 +516,7 @@ export class BreakableTreeManager {
           if (rec.broken) continue;
           const treeTop = this.groundY + rec.h + rec.cr * 0.5;
           if (actorBottomY > treeTop || actorTopY < this.groundY + 0.3) continue;
-          const dx = rec.x - actorPos.x;
-          const dz = rec.z - actorPos.z;
+          const dx = rec.x - actorPos.x, dz = rec.z - actorPos.z;
           const hitR = actorBottomY > this.groundY + rec.h * 0.40
             ? actorRadius + rec.cr * 0.85
             : actorRadius + 0.95;
@@ -518,34 +524,23 @@ export class BreakableTreeManager {
             rec.broken = true;
             brokeNow += 1;
             this.brokenCount += 1;
-            const pushX = spd > 1.2 ? actorVel.x : dx;
-            const pushZ = spd > 1.2 ? actorVel.z : dz;
-            this._spawnFallingTree(rec, pushX, pushZ, spd);
+            this._spawnFallingTree(rec, spd > 1.2 ? actorVel.x : dx, spd > 1.2 ? actorVel.z : dz, spd);
             if (onBreak) onBreak(rec, this.brokenCount);
           }
         }
       }
     }
-
-    if (brokeNow > 0) {
-      this._lodForceDirty = true;
-    }
+    if (brokeNow > 0) this._lodForceDirty = true;
     return brokeNow;
   }
 
   update(dt, actorPos = null) {
-    // Advance GPU wind-rustle uniform (zero CPU vertex cost!)
     this.windUniform.value += dt;
-
-    // Refresh 2-tier Near/Far GPU-instanced tree LOD whenever player moves > 12m or a tree breaks!
-    if (actorPos && this.nearMeshes.length > 0) {
+    if (actorPos && this.farTrunkMesh) {
       const movedSq = (actorPos.x - this._lastLodPos.x) ** 2 + (actorPos.z - this._lastLodPos.z) ** 2;
-      if (this._lodForceDirty || movedSq > 144.0) {
-        this._refreshLOD(actorPos);
-      }
+      if (this._lodForceDirty || movedSq > 144.0) this._refreshLOD(actorPos);
     }
 
-    // Animate falling physics trees
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const f = this.falling[i];
       f.life -= dt;
@@ -560,18 +555,12 @@ export class BreakableTreeManager {
       f.pivot.position.z += f.vz * dt;
       f.vx *= Math.exp(-2.8 * dt);
       f.vz *= Math.exp(-2.8 * dt);
-
       const floorY = this.groundY + 0.55;
       if (f.pivot.position.y <= floorY) {
         f.pivot.position.y = floorY;
-        if (!f.bounced && f.vy < -2.2) {
-          f.vy = -f.vy * 0.28;
-          f.bounced = true;
-        } else {
-          f.vy = 0;
-        }
+        if (!f.bounced && f.vy < -2.2) { f.vy = -f.vy * 0.28; f.bounced = true; }
+        else f.vy = 0;
       }
-
       if (f.life < 2.0) {
         const s = Math.max(0.01, f.life / 2.0);
         f.pivot.scale.setScalar(s);
@@ -584,7 +573,6 @@ export class BreakableTreeManager {
       }
     }
 
-    // Animate swirling botanical leaves & wood chips
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;

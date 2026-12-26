@@ -34,7 +34,65 @@ export class DublinPhysicsWorld {
     this.groundY = (walkData.ground_y || 4.68) + 0.14;
     this.waterY = walkData.water_y || 2.40;
     this.bridges = walkData.bridges || [];
-    this.waterZones = walkData.water_zones || [];
+    // Classify all 52 Dublin water zones (Liffey, Dodder, Tolka, Grand/Royal Canals, Park Lakes & Dublin Bay!)
+    this.waterZones = (walkData.water_zones || []).map((w) => {
+      const id = String(w.id || '');
+      const a = w.aabb;
+      const cx = (a[0] + a[1]) * 0.5;
+      const cz = (a[2] + a[3]) * 0.5;
+      let type = 'grand_canal';
+      let label = 'GRAND CANAL';
+      let waterY = 2.40;
+      let waveScale = 0.16;
+      let flowX = 0.12;
+      let flowZ = 0.0;
+
+      if (id.includes('dublin_bay') || id.includes('clontarf_bay') || id.includes('bull_lagoon') || id === 'way_1551217719' || id === 'way_1593559662') {
+        type = 'sea';
+        label = id.includes('clontarf') ? 'CLONTARF BAY' : (id.includes('bull_lagoon') ? 'BULL ISLAND LAGOON' : 'DUBLIN BAY');
+        waterY = 2.40; waveScale = 1.0; flowX = 0.25; flowZ = 0.08;
+      } else if (id === 'way_47864604' || id === 'way_47864600') {
+        // Spans River Liffey out into Dublin Bay; classified dynamically at query time for x > 1100!
+        type = 'liffey_or_sea';
+        label = 'RIVER LIFFEY';
+        waterY = 2.40; waveScale = 0.48; flowX = 1.15; flowZ = 0.04;
+      } else if (id === 'liffey_tile5_clean' || id === 'rel_5736599') {
+        type = 'river_liffey';
+        label = 'RIVER LIFFEY';
+        waterY = 2.40; waveScale = 0.45; flowX = 1.15; flowZ = 0.04;
+      } else if (id === 'tolka_estuary_tile13') {
+        type = 'tolka_or_sea';
+        label = 'TOLKA ESTUARY';
+        waterY = 2.40; waveScale = 0.72; flowX = 0.65; flowZ = 0.10;
+      } else if (id === 'rel_17463467' || id === 'way_52915306' || id === 'way_265431692') {
+        type = 'river_tolka';
+        label = 'RIVER TOLKA';
+        waterY = 2.40; waveScale = 0.35; flowX = 0.75; flowZ = 0.06;
+      } else if (id === 'rel_8481057' || id === 'way_30466180' || id === 'way_302167826' || id === 'way_260607192' || id === 'way_260607197' || id.startsWith('way_7371113')) {
+        type = 'river_dodder';
+        label = 'RIVER DODDER';
+        waterY = 2.40; waveScale = 0.35; flowX = 0.30; flowZ = -0.75;
+      } else if (id === 'rel_14581057' || id === 'way_353224850' || id === 'way_353224856' || id === 'way_353224859') {
+        type = 'park_lake';
+        label = id === 'rel_14581057' ? "ST STEPHEN'S GREEN LAKE" : 'IVEAGH GARDENS FOUNTAIN';
+        waterY = 4.20; waveScale = 0.10; flowX = 0.02; flowZ = 0.0;
+      } else if (id === 'rel_2452891' || id === 'way_346963327' || id === 'rel_947841' || id === 'way_12341795' || id === 'way_64059606' || id === 'way_64059604' || id === 'way_1488427754' || id === 'way_238961314' || id === 'way_314594591') {
+        type = 'royal_canal';
+        label = 'ROYAL CANAL';
+        waterY = 2.40; waveScale = 0.16; flowX = 0.14; flowZ = 0.04;
+      } else if (id === 'way_46933011' || id === 'way_110542365' || id === 'way_737060363' || id === 'way_1471824235' || id === 'way_1309232985') {
+        type = 'grand_canal';
+        label = 'GRAND CANAL DOCK';
+        waterY = (cz > 120 && cx < -120) ? 3.96 : 2.40;
+        waveScale = 0.22; flowX = 0.08; flowZ = -0.05;
+      } else {
+        type = 'grand_canal';
+        label = 'GRAND CANAL';
+        waterY = (cz > 300 && cx < -250) ? 3.96 : 2.40;
+        waveScale = 0.16; flowX = 0.12; flowZ = 0.02;
+      }
+      return { ...w, type, label, waterY, waveScale, flowX, flowZ };
+    });
 
     // Decode compact building colliders into fast AABB + polygon structs & spatial hash grid
     // Format from walk_data.json: buildings = [[x0, x1, z0, z1, topY, [x,z,x,z,...]], ...]
@@ -141,6 +199,70 @@ export class DublinPhysicsWorld {
       if (pointInPoly2D(x, z, w.poly)) return true;
     }
     return false;
+  }
+
+  _resolveZoneInfo(w, x) {
+    if (w.type === 'liffey_or_sea') {
+      if (x > 1100) return { type: 'sea', label: 'DUBLIN BAY', waterY: 2.40, waveScale: 1.0, flowX: 0.25, flowZ: 0.08 };
+      return { type: 'river_liffey', label: 'RIVER LIFFEY', waterY: 2.40, waveScale: 0.45, flowX: 1.15, flowZ: 0.04 };
+    }
+    if (w.type === 'tolka_or_sea') {
+      if (x > 700) return { type: 'sea', label: 'CLONTARF BAY', waterY: 2.40, waveScale: 0.95, flowX: 0.22, flowZ: 0.08 };
+      return { type: 'river_tolka', label: 'TOLKA ESTUARY', waterY: 2.40, waveScale: 0.55, flowX: 0.72, flowZ: 0.08 };
+    }
+    return { type: w.type, label: w.label, waterY: w.waterY, waveScale: w.waveScale, flowX: w.flowX, flowZ: w.flowZ };
+  }
+
+  /** Rich waterway classification at (x, z); returns { inWater: false } on bridge decks! */
+  getWaterInfo(x, z) {
+    if (this.getBridgeInfo(x, z, 0.85)) {
+      return { inWater: false, type: 'bridge', label: '', waterY: this.waterY, waveScale: 0, flowX: 0, flowZ: 0 };
+    }
+    for (let i = 0; i < this.waterZones.length; i++) {
+      const w = this.waterZones[i];
+      const a = w.aabb;
+      if (x < a[0] || x > a[1] || z < a[2] || z > a[3]) continue;
+      if (pointInPoly2D(x, z, w.poly)) {
+        const info = this._resolveZoneInfo(w, x);
+        return { inWater: true, id: w.id, ...info };
+      }
+    }
+    return { inWater: false, type: 'land', label: '', waterY: this.waterY, waveScale: 0, flowX: 0, flowZ: 0 };
+  }
+
+  /** Nearest water body within maxDist for spatial water ambience (ocean surf, river murmur, canal lap). */
+  getNearestWaterInfo(x, z, maxDist = 140) {
+    let best = null;
+    let bestD = maxDist;
+    for (let i = 0; i < this.waterZones.length; i++) {
+      const w = this.waterZones[i];
+      const a = w.aabb;
+      const dx = x < a[0] ? a[0] - x : (x > a[1] ? x - a[1] : 0);
+      const dz = z < a[2] ? a[2] - z : (z > a[3] ? z - a[3] : 0);
+      const d = Math.hypot(dx, dz);
+      if (d > bestD) continue;
+      if (d === 0 && !pointInPoly2D(x, z, w.poly)) {
+        // Inside AABB but outside polygon: compute conservative edge distance
+        let md2 = bestD * bestD;
+        const poly = w.poly;
+        for (let k = 0; k < poly.length; k++) {
+          const p0 = poly[k];
+          const p1 = poly[(k + 1) % poly.length];
+          const [qx, qz] = closestPointOnSeg2D(x, z, p0[0], p0[1], p1[0], p1[1]);
+          const dd2 = (x - qx) ** 2 + (z - qz) ** 2;
+          if (dd2 < md2) md2 = dd2;
+        }
+        const ed = Math.sqrt(md2);
+        if (ed < bestD) {
+          bestD = ed;
+          best = { dist: ed, ...this._resolveZoneInfo(w, x) };
+        }
+      } else if (d < bestD) {
+        bestD = d;
+        best = { dist: d, ...this._resolveZoneInfo(w, x) };
+      }
+    }
+    return best;
   }
 
   /** True ONLY when (x,z) is open water and NOT supported by a bridge deck! */

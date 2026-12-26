@@ -4,6 +4,12 @@ export class DinoAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this._ambSrc = null;
+    this._ambFilter = null;
+    this._ambGain = null;
+    this._ambLfo = null;
+    this._ambLfoGain = null;
+    this._lastSkimTs = 0;
   }
 
   unlock() {
@@ -16,8 +22,95 @@ export class DinoAudio {
     }
   }
 
-  setMuted(m) { this.muted = !!m; }
+  setMuted(m) {
+    this.muted = !!m;
+    if (this._ambGain && this.ctx) {
+      this._ambGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.08);
+    }
+  }
   _ready() { return !this.muted && this.ctx && this.ctx.state === 'running'; }
+
+  _ensureWaterAmbience() {
+    if (this._ambSrc || !this.ctx) return;
+    const len = this.ctx.sampleRate * 4;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    // Warm pink-ish surf/river noise (much smoother & more realistic than harsh white noise!)
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2 + white * 0.06) * 2.2));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+    filter.Q.value = 0.7;
+
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0.0;
+
+    // Gentle ocean surf wave-swell LFO (~0.16 Hz = 6.25s Irish Sea wave period!)
+    const lfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.value = 0.16;
+    lfoGain.gain.value = 0.0;
+    lfo.connect(lfoGain);
+    lfoGain.connect(gain.gain);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start();
+    lfo.start();
+
+    this._ambSrc = src;
+    this._ambFilter = filter;
+    this._ambGain = gain;
+    this._ambLfo = lfo;
+    this._ambLfoGain = lfoGain;
+  }
+
+  /** Continuous spatial water ambience: rolling Dublin Bay surf, flowing Liffey murmur, gentle canal lap. */
+  updateWaterAmbience(nearestWater, listenerAlt = 10.0) {
+    if (!this._ready()) {
+      if (this._ambGain && this.ctx) this._ambGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.15);
+      return;
+    }
+    this._ensureWaterAmbience();
+    if (!this._ambGain) return;
+    const t = this.ctx.currentTime;
+    if (!nearestWater || nearestWater.dist > 135 || listenerAlt > 75) {
+      this._ambGain.gain.setTargetAtTime(0.0, t, 0.35);
+      this._ambLfoGain.gain.setTargetAtTime(0.0, t, 0.35);
+      return;
+    }
+    const dFac = Math.max(0, 1.0 - nearestWater.dist / 135.0);
+    const aFac = Math.max(0, 1.0 - Math.max(0, listenerAlt - 6.0) / 68.0);
+    const prox = dFac * dFac * aFac;
+
+    let baseVol = 0.032, cutoff = 420, swell = 0.008;
+    if (nearestWater.type === 'sea') {
+      baseVol = 0.085; cutoff = 520; swell = 0.036;
+      this._ambLfo.frequency.setTargetAtTime(0.16, t, 0.4);
+    } else if (nearestWater.type === 'river_liffey' || nearestWater.type === 'river_dodder' || nearestWater.type === 'river_tolka') {
+      baseVol = 0.048; cutoff = 620; swell = 0.011;
+      this._ambLfo.frequency.setTargetAtTime(0.28, t, 0.4);
+    } else {
+      baseVol = 0.024; cutoff = 320; swell = 0.005;
+      this._ambLfo.frequency.setTargetAtTime(0.21, t, 0.4);
+    }
+    this._ambFilter.frequency.setTargetAtTime(cutoff, t, 0.25);
+    this._ambGain.gain.setTargetAtTime(baseVol * prox, t, 0.25);
+    this._ambLfoGain.gain.setTargetAtTime(swell * prox, t, 0.25);
+  }
 
   _noiseBuffer(duration = 0.5) {
     const len = Math.floor(this.ctx.sampleRate * duration);
@@ -126,22 +219,93 @@ export class DinoAudio {
     noise.start(t);
   }
 
-  playSplash() {
+  /** 4-Layer Ultrarealistic Water Splash (plunge thump + bandpass slosh + high spray hiss + bubble pop). */
+  playSplash(intensity = 1.0) {
     if (!this._ready()) return;
     const t = this.ctx.currentTime;
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = this._noiseBuffer(0.55);
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(900, t);
-    filter.frequency.exponentialRampToValueAtTime(260, t + 0.45);
-    filter.Q.value = 0.85;
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.28, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
-    noise.connect(filter); filter.connect(gain); gain.connect(this.ctx.destination);
-    noise.start(t);
-    this.playStep(0.55);
+    const k = Math.max(0.35, Math.min(2.0, intensity));
+
+    // Layer 1: Deep cavity plunge thump
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140 * (0.85 + 0.15 * k), t);
+    sub.frequency.exponentialRampToValueAtTime(42, t + 0.22);
+    sg.gain.setValueAtTime(0.001, t);
+    sg.gain.linearRampToValueAtTime(0.26 * k, t + 0.015);
+    sg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    sub.connect(sg); sg.connect(this.ctx.destination);
+    sub.start(t); sub.stop(t + 0.28);
+
+    // Layer 2: Mid bandpass slosh roar
+    const slosh = this.ctx.createBufferSource();
+    slosh.buffer = this._noiseBuffer(0.65);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(880, t);
+    bp.frequency.exponentialRampToValueAtTime(240, t + 0.55);
+    bp.Q.value = 0.8;
+    const slg = this.ctx.createGain();
+    slg.gain.setValueAtTime(0.001, t);
+    slg.gain.linearRampToValueAtTime(0.24 * k, t + 0.03);
+    slg.gain.exponentialRampToValueAtTime(0.001, t + 0.60);
+    slosh.connect(bp); bp.connect(slg); slg.connect(this.ctx.destination);
+    slosh.start(t);
+
+    // Layer 3: Crisp sparkling spray hiss
+    const spray = this.ctx.createBufferSource();
+    spray.buffer = this._noiseBuffer(0.45);
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.setValueAtTime(1850, t);
+    const spg = this.ctx.createGain();
+    spg.gain.setValueAtTime(0.001, t);
+    spg.gain.linearRampToValueAtTime(0.095 * k, t + 0.025);
+    spg.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    spray.connect(hp); hp.connect(spg); spg.connect(this.ctx.destination);
+    spray.start(t);
+
+    // Layer 4: Resonant bubble glug/drop pop
+    const bub = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    bub.type = 'sine';
+    bub.frequency.setValueAtTime(320 + Math.random() * 140, t + 0.08);
+    bub.frequency.exponentialRampToValueAtTime(840 + Math.random() * 200, t + 0.19);
+    bg.gain.setValueAtTime(0.001, t + 0.08);
+    bg.gain.linearRampToValueAtTime(0.065 * k, t + 0.10);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.21);
+    bub.connect(bg); bg.connect(this.ctx.destination);
+    bub.start(t + 0.08); bub.stop(t + 0.22);
+  }
+
+  playWaterWadeStep(sprinting = false) {
+    this.playSplash(sprinting ? 0.92 : 0.52);
+    this.playStep(sprinting ? 0.55 : 0.35);
+  }
+
+  playWaterSkimWhoosh(intensity = 0.7) {
+    if (!this._ready()) return;
+    const now = performance.now();
+    if (now - this._lastSkimTs < 220) return;
+    this._lastSkimTs = now;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuffer(0.28);
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(1100 + intensity * 650, t);
+    bp.frequency.exponentialRampToValueAtTime(520, t + 0.24);
+    bp.Q.value = 0.75;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.095 * Math.min(1.3, intensity), t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
+    src.connect(bp); bp.connect(g); g.connect(this.ctx.destination);
+    src.start(t);
+  }
+
+  playPresentSplash() {
+    this.playSplash(0.65);
   }
 
   playSlam() {

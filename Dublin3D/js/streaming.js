@@ -195,8 +195,10 @@ export class CityStreamingManager {
     const mn = rawName.toLowerCase();
     // Satellite ground & unnamed materials stay unique per tile
     if (!rawName || mn.includes('satellite_ground')) {
-      if (this.onMaterialSetup) this.onMaterialSetup(m);
-      return m;
+      const res = this.onMaterialSetup ? this.onMaterialSetup(m) : null;
+      const finalMat = res || m;
+      if (finalMat !== m) disposeMaterialAndTextures(m);
+      return finalMat;
     }
     const cached = this.sharedMaterials.get(rawName);
     if (cached) {
@@ -206,9 +208,11 @@ export class CityStreamingManager {
       }
       return cached;
     }
-    if (this.onMaterialSetup) this.onMaterialSetup(m);
-    this.sharedMaterials.set(rawName, m);
-    return m;
+    const res = this.onMaterialSetup ? this.onMaterialSetup(m) : null;
+    const finalMat = res || m;
+    if (finalMat !== m) disposeMaterialAndTextures(m);
+    this.sharedMaterials.set(rawName, finalMat);
+    return finalMat;
   }
 
   mountTile(gltf, tileInfo, immediate = false) {
