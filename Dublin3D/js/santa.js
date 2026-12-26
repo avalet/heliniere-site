@@ -34,22 +34,6 @@ export class SantaSleigh {
     this.sleighLight = new THREE.PointLight(0xffd685, 24, 38, 1.4);
     this.sleighLight.position.set(0, 4.2, 1.2);
     this.model.add(this.sleighLight);
-
-    // Subtle warm crimson Rudolph nose beacon & soft front beam ahead of the reindeer!
-    const noseGlowGeo = new THREE.SphereGeometry(0.18, 10, 8);
-    const noseGlowMat = new THREE.MeshBasicMaterial({
-      color: 0xff3b30,
-      transparent: true,
-      opacity: 0.92,
-    });
-    this.noseMesh = new THREE.Mesh(noseGlowGeo, noseGlowMat);
-    // In GLB: reindeer snout tip is at local (0, 1.46, +2.68) -> rotated Math.PI around Y & scaled 2.65x -> (0, 3.87, -7.10)
-    this.noseMesh.position.set(0, 3.82, -7.06);
-    this.model.add(this.noseMesh);
-
-    this.noseLight = new THREE.PointLight(0xff4238, 18, 28, 1.5);
-    this.noseLight.position.set(0, 3.85, -7.45);
-    this.model.add(this.noseLight);
   }
 
   /**
@@ -187,11 +171,6 @@ export class SantaSleigh {
     this.model.rotation.z += (bankAngle - this.model.rotation.z) * Math.min(1, dt * 6.0);
     this.model.rotation.x += ((pitchAngle + cheerPitch) - this.model.rotation.x) * Math.min(1, dt * 5.0);
     this.model.position.y = Math.sin(this.bobPhase * 0.65) * 0.32 + cheerLift;
-
-    // Gentle Rudolph nose pulse
-    if (this.noseLight) {
-      this.noseLight.intensity = 15 + Math.sin(this.bobPhase * 2.2) * 4.5;
-    }
 
     // Delicate golden stardust wake (gated on movement so hovering never stacks blobs!)
     if (this.trailPoints) {

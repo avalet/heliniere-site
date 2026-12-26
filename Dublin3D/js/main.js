@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DinoAudio } from './audio.js?v=21';
 import { GoogleTRex } from './trex.js?v=21';
-import { SantaSleigh } from './santa.js?v=21';
+import { SantaSleigh } from './santa.js?v=22';
 import { SantaDeliveryGame } from './santa_game.js?v=21';
 import { DublinCrowdManager } from './npcs.js?v=21';
 import { CityStreamingManager } from './streaming.js?v=21';
@@ -782,7 +782,14 @@ function renderPlacesList() {
       audio.playUiTick();
       placesDrawer.classList.add('hidden');
       renderPlacesList();
-      if (state === 'playing') teleportTo(lm);
+      if (state === 'playing') {
+        teleportTo(lm);
+      } else if (state === 'title') {
+        santaPos.set(lm.pos[0], 46.0, lm.pos[2] + 22.0);
+        santa.root.position.copy(santaPos);
+        if (streaming) streaming.prioritizePos(lm.pos[0], lm.pos[2]);
+        renderer.shadowMap.needsUpdate = true;
+      }
     });
     placesList.appendChild(btn);
   }
@@ -1056,7 +1063,6 @@ window.addEventListener('keydown', (e) => {
       else if (curId === 'btn-start-time') { applyTimePreset(timeIdx + dir); audio.playUiTick(); }
       else if (curId === 'btn-start-weather') { applyWeatherPreset(weatherIdx + dir); audio.playUiTick(); }
       else if (curId === 'btn-start-sfx') { toggleSfxSetting(); }
-      else { showViceSlide(viceSlideIdx + dir); restartViceSlideTimer(); audio.playUiTick(); }
     } else if (code === 'Space' || code === 'Enter') {
       e.preventDefault();
       menuItems[curIdx].click();
@@ -1136,9 +1142,10 @@ function returnToMainMenu() {
   placesDrawer.classList.add('hidden');
   victoryModal.classList.add('hidden');
   if (cloudVeil) cloudVeil.style.opacity = '0';
-  if (viceBgDeck) viceBgDeck.classList.remove('hidden');
-  if (viceLoadPips) viceLoadPips.classList.add('on-title');
-  restartViceSlideTimer();
+  stopViceSlideTimer();
+  if (viceBgDeck) viceBgDeck.classList.add('hidden');
+  if (viceLoadPips) viceLoadPips.classList.remove('on-title');
+  if (santa) santa.root.visible = (playMode === 'santa');
   titleScreen.classList.remove('hidden');
   state = 'title';
 }
@@ -1170,7 +1177,7 @@ if (btnStartWeather) {
 }
 if (btnStartSfx) btnStartSfx.addEventListener('click', toggleSfxSetting);
 if (btnTitleEnter) btnTitleEnter.addEventListener('click', () => startGame(selectedPlayer));
-if (btnTitleScene) btnTitleScene.addEventListener('click', () => { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); });
+if (btnTitleScene) btnTitleScene.addEventListener('click', () => { audio.playUiTick(); });
 if (btnLoadSynth) btnLoadSynth.addEventListener('click', toggleViceSynthUI);
 if (btnTitleSynth) btnTitleSynth.addEventListener('click', toggleViceSynthUI);
 if (btnLoadPrev) btnLoadPrev.addEventListener('click', () => { audio.playUiTick(); showViceSlide(viceSlideIdx + 1); restartViceSlideTimer(); });
@@ -1484,9 +1491,10 @@ async function init() {
         if (viceBgDeck) viceBgDeck.classList.add('hidden');
         startGame('santa');
       } else {
-        // Keep shared 2.5D animated slide deck playing behind Main Menu!
-        if (viceLoadPips) viceLoadPips.classList.add('on-title');
-        if (viceBgDeck) viceBgDeck.classList.remove('hidden');
+        // Show live orbiting 3D Dublin behind the Main Menu (slides strictly for loading!)
+        stopViceSlideTimer();
+        if (viceLoadPips) viceLoadPips.classList.remove('on-title');
+        if (viceBgDeck) viceBgDeck.classList.add('hidden');
         titleScreen.classList.remove('hidden');
         state = 'title';
       }
@@ -1769,6 +1777,35 @@ function animate() {
   lighthouseBeamGroup.rotation.y = elapsed * 0.95;
   lhBeamMat.opacity = TIME_PRESETS[timeIdx].id === 'night' ? 0.24 : (TIME_PRESETS[timeIdx].id === 'golden' ? 0.14 : 0.04);
   if (state === 'title' && walkData) {
+    const focusP = santaPos;
+    titleAngle += dt * 0.20;
+    santa.update(dt, 24, 0.12, 0);
+    if (santaGame) santaGame.updateSnow(dt, focusP);
+    if (crowd) crowd.update(dt, focusP, false, true);
+    if (cityDetails) cityDetails.update(dt, focusP);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y);
+    if (roadDetails) roadDetails.update(focusP, camera.position.y);
+    if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
+    if (cloudMgr) {
+      const cRes = cloudMgr.update(dt, camera.position, focusP);
+      _cloudImm = cRes.immersion;
+      _cloudMistCol.copy(cRes.mistColor);
+      scene.fog.density = baseFogDensity + _cloudImm * 0.0046;
+      scene.fog.color.copy(_baseFogColor).lerp(_cloudMistCol, _cloudImm * 0.75);
+      if (cloudVeil) cloudVeil.style.opacity = '0';
+    }
+    _titleFocus.set(focusP.x, focusP.y + 2.2, focusP.z);
+    camera.position.set(
+      _titleFocus.x + Math.cos(titleAngle) * 28,
+      _titleFocus.y + 9.5,
+      _titleFocus.z + Math.sin(titleAngle) * 28
+    );
+    camera.lookAt(_titleFocus);
+    if (streaming) streaming.update(dt, focusP, _zeroVel, 28.0, camera.position.y, renderer);
+    updateShadowFollow(focusP.x, focusP.z);
+    atmosphere.update(elapsed, camera.position);
+    if ((shadowTick++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
+    postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol);
     return;
   } else if (state === 'playing' && walkData) {
     const focusP = qaMode && qaCamLook ? new THREE.Vector3(qaCamLook[0], qaCamLook[1], qaCamLook[2]) : (playMode === 'santa' ? santaPos : rexPos);
