@@ -58,8 +58,12 @@ const btnBackTitle = document.getElementById('btn-back-title');
 const hud = document.getElementById('hud');
 const streamChip = document.getElementById('stream-chip');
 const scorePill = document.getElementById('score-pill');
+const btnMouseLock = document.getElementById('btn-mouse-lock');
 const btnTime = document.getElementById('btn-time');
 const btnWeather = document.getElementById('btn-weather');
+const pcControls = document.getElementById('pc-controls');
+const pcControlsList = document.getElementById('pc-controls-list');
+const btnToggleControls = document.getElementById('btn-toggle-controls');
 const desktopHints = document.getElementById('desktop-hints');
 const toastBanner = document.getElementById('toast-banner');
 const toastTitle = document.getElementById('toast-title');
@@ -687,6 +691,9 @@ const _camFwd = new THREE.Vector3();
 // Input
 const keys = {};
 let isDragging = false, lastPX = 0, lastPY = 0;
+let mouseLookLocked = false;
+let lastFreeX = null, lastFreeY = null;
+let controlsCollapsed = false;
 let joyActive = false, joyId = null, joyVec = { x: 0, y: 0 };
 let touchUp = false, touchDown = false;
 let touchLookId = null, touchLX = 0, touchLY = 0;
@@ -801,6 +808,87 @@ function cyclePlayMode() {
   setPlayMode(playMode === 'santa' ? 'trex' : 'santa');
 }
 
+function updatePcControlsUI() {
+  if (!pcControlsList) return;
+  const isSanta = playMode === 'santa';
+  const rows = isSanta
+    ? [
+        { keys: ['W A S D'], desc: 'Fly & Steer' },
+        { keys: ['Space', 'Q'], desc: 'Fly Higher (Faster!)' },
+        { keys: ['C', 'Ctrl'], desc: 'Dive Lower' },
+        { keys: ['Shift'], desc: 'Turbo Boost' },
+        { keys: ['R'], desc: 'Drop Present' },
+        { keys: ['F'], desc: mouseLookLocked ? 'Free Look: ON (Esc)' : 'Lock Mouse Look', active: mouseLookLocked },
+        { keys: ['Scroll'], desc: 'Zoom Camera' },
+        { keys: ['T', 'B'], desc: 'Sky / Weather' },
+        { keys: ['Map'], desc: 'Click to Fast-Travel' },
+      ]
+    : [
+        { keys: ['W A S D'], desc: 'Stomp & Move' },
+        { keys: ['Shift'], desc: 'Charge & Smash' },
+        { keys: ['Space'], desc: 'Giant Leap & Slam' },
+        { keys: ['R'], desc: 'Roar (Scare Traffic!)' },
+        { keys: ['F'], desc: mouseLookLocked ? 'Free Look: ON (Esc)' : 'Lock Mouse Look', active: mouseLookLocked },
+        { keys: ['Scroll'], desc: 'Zoom Camera' },
+        { keys: ['T', 'B'], desc: 'Sky / Weather' },
+        { keys: ['Map'], desc: 'Click to Fast-Travel' },
+      ];
+  pcControlsList.innerHTML = rows
+    .map((r) => `
+      <div class="pc-ctrl-row${r.active ? ' is-active' : ''}">
+        <span class="pc-ctrl-keys">${r.keys.map((k) => `<kbd>${k}</kbd>`).join('')}</span>
+        <span class="pc-ctrl-desc">${r.desc}</span>
+      </div>
+    `)
+    .join('');
+}
+
+function syncMouseLockUI() {
+  const locked = mouseLookLocked || document.pointerLockElement === canvas;
+  document.body.classList.toggle('mouse-locked', locked);
+  if (btnMouseLock) {
+    btnMouseLock.classList.toggle('active', locked);
+    btnMouseLock.textContent = locked ? '🔒 LOCKED [ESC]' : '🔓 FREE LOOK';
+  }
+  updatePcControlsUI();
+}
+
+function setMouseLookLock(enable, quiet = false) {
+  if (isTouchDevice) return;
+  const want = !!enable && state === 'playing';
+  if (want) {
+    mouseLookLocked = true;
+    lastFreeX = null;
+    lastFreeY = null;
+    if (canvas && canvas.requestPointerLock) {
+      try {
+        const res = canvas.requestPointerLock();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      } catch (_) {}
+    }
+    syncMouseLockUI();
+    if (!quiet) showToast('MOUSE LOOK LOCKED', 'Move mouse freely to pan • Press [F] or [Esc] to unlock');
+  } else {
+    mouseLookLocked = false;
+    lastFreeX = null;
+    lastFreeY = null;
+    if (document.pointerLockElement === canvas && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (_) {}
+    }
+    syncMouseLockUI();
+  }
+}
+
+function togglePcControlsPanel() {
+  if (!pcControls) return;
+  controlsCollapsed = !controlsCollapsed;
+  pcControls.classList.toggle('is-collapsed', controlsCollapsed);
+  if (btnToggleControls) {
+    btnToggleControls.textContent = controlsCollapsed ? '+ [H]' : '− [H]';
+  }
+  if (desktopHints) desktopHints.classList.toggle('hidden', !controlsCollapsed);
+}
+
 function setPlayMode(nextMode) {
   const prevMode = playMode;
   playMode = nextMode === 'trex' ? 'trex' : 'santa';
@@ -834,17 +922,18 @@ function setPlayMode(nextMode) {
 
   if (isSanta) {
     camDist = 28.0; camPitch = 0.26;
-    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • T Sky • B Weather • Click Map to Jump';
+    desktopHints.textContent = 'WASD Fly • Space/Q Up • C/Ctrl Down • Shift Turbo • R Drop • F Free Look • H Controls';
     if (santaGame) {
       scorePill.textContent = `🎁 ${santaGame.deliveredCount} / ${santaGame.targets.length}`;
     }
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • T Sky • B Weather • Click Map to Jump';
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • F Free Look • H Controls';
     scorePill.textContent = `🦖 ${visited.size} / ${walkData ? walkData.landmarks.length : 63}`;
     audio.playRoar();
   }
+  updatePcControlsUI();
 }
 
 function doPrimaryAction() {
@@ -1048,6 +1137,7 @@ const BIGMAP_FEATURED_IDS = new Set([
 
 function openBigMap() {
   if (!bigmapModal || !walkData) return;
+  setMouseLookLock(false, true);
   audio.playUiTick();
   bigmapModal.classList.remove('hidden');
   if (btnBigmapStyle) btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
@@ -1265,19 +1355,74 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     if (playMode === 'trex') doJump();
   }
+  else if (code === 'KeyF' && !isTouchDevice) {
+    e.preventDefault();
+    audio.playUiTick();
+    setMouseLookLock(!mouseLookLocked);
+  }
+  else if (code === 'KeyH' && !isTouchDevice) {
+    e.preventDefault();
+    audio.playUiTick();
+    togglePcControlsPanel();
+  }
   else if (code === 'KeyT') applyTimePreset(timeIdx + 1);
   else if (code === 'KeyB') applyWeatherPreset(weatherIdx + 1);
-  else if (code === 'Escape') { closeBigMap(); placesDrawer.classList.add('hidden'); }
+  else if (code === 'Escape') {
+    if (mouseLookLocked) setMouseLookLock(false, true);
+    closeBigMap();
+    placesDrawer.classList.add('hidden');
+  }
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
+document.addEventListener('pointerlockchange', () => {
+  if (document.pointerLockElement === canvas) {
+    mouseLookLocked = true;
+  } else if (mouseLookLocked) {
+    mouseLookLocked = false;
+    lastFreeX = null;
+    lastFreeY = null;
+  }
+  syncMouseLockUI();
+});
+
 canvas.addEventListener('mousedown', (e) => {
   if (state !== 'playing' || e.button !== 0) return;
-  audio.unlock(); isDragging = true; lastPX = e.clientX; lastPY = e.clientY;
+  audio.unlock();
+  if (mouseLookLocked && document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+    try {
+      const res = canvas.requestPointerLock();
+      if (res && typeof res.catch === 'function') res.catch(() => {});
+    } catch (_) {}
+  }
+  isDragging = true; lastPX = e.clientX; lastPY = e.clientY;
 });
 window.addEventListener('mouseup', () => { isDragging = false; });
 window.addEventListener('mousemove', (e) => {
-  if (state !== 'playing' || !isDragging) return;
+  if (state !== 'playing') return;
+  // 1. Native Pointer Lock (infinite 360-degree mouse pan without holding click!)
+  if (document.pointerLockElement === canvas) {
+    const mx = THREE.MathUtils.clamp(e.movementX || 0, -140, 140);
+    const my = THREE.MathUtils.clamp(e.movementY || 0, -140, 140);
+    camYaw -= mx * 0.0038;
+    camPitch = THREE.MathUtils.clamp(camPitch + my * 0.0032, 0.05, 1.22);
+    return;
+  }
+  // 2. Fallback Free-Mouse Look when locked without browser pointer lock (pan without holding click!)
+  if (mouseLookLocked) {
+    if (e.target && e.target !== canvas) { lastFreeX = null; lastFreeY = null; return; }
+    if (lastFreeX !== null && lastFreeY !== null) {
+      const dx = THREE.MathUtils.clamp(e.clientX - lastFreeX, -140, 140);
+      const dy = THREE.MathUtils.clamp(e.clientY - lastFreeY, -140, 140);
+      camYaw -= dx * 0.0052;
+      camPitch = THREE.MathUtils.clamp(camPitch + dy * 0.0042, 0.05, 1.22);
+    }
+    lastFreeX = e.clientX;
+    lastFreeY = e.clientY;
+    return;
+  }
+  // 3. Standard click-and-drag pan
+  if (!isDragging) return;
   camYaw -= (e.clientX - lastPX) * 0.0055;
   camPitch = THREE.MathUtils.clamp(camPitch + (e.clientY - lastPY) * 0.0045, 0.05, 1.22);
   lastPX = e.clientX; lastPY = e.clientY;
@@ -1321,6 +1466,7 @@ btnTDown.addEventListener('touchstart', (e) => { e.preventDefault(); touchDown =
 btnTDown.addEventListener('touchend', () => { touchDown = false; });
 
 function returnToMainMenu() {
+  setMouseLookLock(false, true);
   audio.playUiTick();
   closeBigMap();
   hud.classList.add('hidden');
@@ -1388,6 +1534,19 @@ titleScreen.querySelectorAll('.vice-item').forEach((item) => {
   });
 });
 
+if (btnMouseLock) {
+  btnMouseLock.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiTick();
+    setMouseLookLock(!mouseLookLocked);
+  });
+}
+if (btnToggleControls) {
+  btnToggleControls.addEventListener('click', () => {
+    audio.playUiTick();
+    togglePcControlsPanel();
+  });
+}
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 if (btnWeather) btnWeather.addEventListener('click', () => applyWeatherPreset(weatherIdx + 1));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));

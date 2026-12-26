@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&family=Outfit:wght@500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=26" />
+  <link rel="stylesheet" href="./style.css?v=31" />
   <script type="importmap">
   {
     "imports": {
@@ -127,6 +127,7 @@
     <div class="hud-top-right">
       <div id="score-pill" class="hud-pill amber">🎁 0 / 90</div>
       <div class="hud-btn-row">
+        <button id="btn-mouse-lock" class="hud-btn pc-only" title="Lock mouse to pan view without holding click [F] (Esc to release)">🔓 FREE LOOK</button>
         <button id="btn-time" class="hud-btn" title="Cycle Sky [T]">🌙 NIGHT</button>
         <button id="btn-weather" class="hud-btn" title="Cycle Weather [B]">❄ SNOW</button>
         <button id="btn-back-title" class="hud-btn menu-mini" title="Main Menu">MENU</button>
@@ -146,9 +147,18 @@
       <div id="minimap-tag" class="minimap-tag">MAP ⤢</div>
     </div>
 
-    <!-- Desktop Controls Hint -->
-    <div id="desktop-hints" class="desktop-hints">
-      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; T Sky &bull; B Weather &bull; Click Map to Jump
+    <!-- PC Controls Reference Panel (Bottom-Right, PC Mode Only, Collapsible [H]) -->
+    <aside id="pc-controls" class="pc-controls pc-only" aria-label="PC Controls">
+      <div class="pc-ctrl-head">
+        <span class="pc-ctrl-title">⌨ PC CONTROLS</span>
+        <button type="button" id="btn-toggle-controls" class="pc-ctrl-min" title="Hide / Show Controls [H]">− [H]</button>
+      </div>
+      <div id="pc-controls-list" class="pc-ctrl-list"></div>
+    </aside>
+
+    <!-- Desktop Controls Hint (compact fallback when PC Controls panel is collapsed) -->
+    <div id="desktop-hints" class="desktop-hints hidden">
+      WASD Fly/Steer &bull; Space/Q Up &bull; C/Ctrl Down &bull; Shift Turbo &bull; R Drop &bull; F Mouse Lock &bull; H Controls
     </div>
 
     <!-- Mobile Touch Controls -->
@@ -214,6 +224,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=30"></script>
+  <script type="module" src="./js/main.js?v=31"></script>
 </body>
 </html>
