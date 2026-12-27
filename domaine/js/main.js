@@ -17,7 +17,7 @@ import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js
 import { DomaineSimulation } from "./simulation.js?v=14";
 import { computeEstateValuation, buildRenderPrompt, buildMarkdownBrief, generateGeminiRenderAndAppraisal } from "./valuation.js?v=15c";
 import { createDomainePdfFile } from "./pdfExport.js?v=15c";
-import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=14";
+import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=15e";
 import { DomainePerfMonitor } from "./perfMonitor.js?v=14";
 
 const SLIDES = [
@@ -67,6 +67,8 @@ const app = {
   lastCaptureDataUrl: null,
   toastTimer: null,
   valuationAcc: 0,
+  moneyHudAcc: 0,
+  achAcc: 0,
   cachedValuation: null,
   audio: new DomaineAudio(),
 };
@@ -178,6 +180,21 @@ function showCareerToast(msg, ms = 3600) {
   app.toastTimer = setTimeout(() => el.classList.add("hidden"), ms);
 }
 
+function updateLiveMoneyHud() {
+  if (!career.isCareer) return;
+  $("hud-budget-val").textContent = formatEuro(Math.floor(career.balance));
+  const rate = career.lastDividendPerSec || 0;
+  const rateEl = $("hud-budget-rate");
+  if (rateEl) {
+    if (rate > 0) {
+      const rateStr = rate >= 10 ? Math.round(rate).toString() : rate.toFixed(1).replace(".", ",");
+      rateEl.textContent = `+${rateStr} €/s`;
+    } else {
+      rateEl.textContent = "";
+    }
+  }
+}
+
 function refreshValuation(checkAch = false) {
   const preset = ESTATE_PRESETS[app.presetIndex];
   const val = computeEstateValuation(app.placed, terrain.biome, app.plotSizeId, terrain, env, career.isCareer ? career : null);
@@ -185,8 +202,8 @@ function refreshValuation(checkAch = false) {
 
   if (career.isCareer) {
     const rankInfo = career.getRankInfo(val.estimatedPrice);
-    $("hud-budget-val").textContent = `${formatEuro(career.balance, true)}`;
-    $("hud-budget").title = `Solde : ${formatEuro(career.balance)} • Valeur : ${formatEuro(val.estimatedPrice)} (+${formatEuro(career.lastAppreciationPerMin)}/min)`;
+    updateLiveMoneyHud();
+    $("hud-budget").title = `Solde : ${formatEuro(career.balance)} (+${formatEuro(Math.round(career.lastDividendPerSec * 60))}/min) • Valeur : ${formatEuro(val.estimatedPrice)} (+${formatEuro(career.lastAppreciationPerMin)}/min plus-value)`;
     $("hud-rank-stars").textContent = rankInfo.cur.stars;
     $("hud-ach-count").textContent = `${career.unlockedAchievements.size}/${ACHIEVEMENTS.length}`;
     if (checkAch) {
@@ -195,9 +212,13 @@ function refreshValuation(checkAch = false) {
         const a = unlocked[0];
         app.audio.playCoin();
         showCareerToast(`🏆 Succès : ${a.title} (+${formatEuro(a.bonus)})`, 4500);
-        $("hud-budget-val").textContent = formatEuro(career.balance, true);
+        updateLiveMoneyHud();
         $("hud-ach-count").textContent = `${career.unlockedAchievements.size}/${ACHIEVEMENTS.length}`;
       }
+    }
+    if (!$("ai-render-modal").classList.contains("hidden")) {
+      $("val-est-price").textContent = formatEuro(val.estimatedPrice);
+      $("val-est-range").textContent = `Fourchette : ${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}`;
     }
   } else {
     $("hud-budget-val").textContent = `€ ${formatEuro(val.estimatedPrice, true).replace(" €", "")}`;
@@ -1777,16 +1798,20 @@ function animate() {
         showCareerToast(`✓ Terminé : ${name}`, 2400);
         refreshValuation(true);
       },
-      onPassiveIncome: (div) => {
-        showCareerToast(`📈 Revenu passif du domaine : +${formatEuro(div)}`, 2600);
-        refreshValuation(true);
-      },
       onOffer: showOfferCard,
     });
+    app.moneyHudAcc += dt;
+    if (app.moneyHudAcc >= 0.10) {
+      app.moneyHudAcc = 0;
+      updateLiveMoneyHud();
+    }
     app.valuationAcc += dt;
-    if (app.valuationAcc >= 2.0) {
+    app.achAcc += dt;
+    if (app.valuationAcc >= 1.0) {
       app.valuationAcc = 0;
-      refreshValuation(false);
+      const checkAch = app.achAcc >= 5.0;
+      if (checkAch) app.achAcc = 0;
+      refreshValuation(checkAch);
     }
   }
 

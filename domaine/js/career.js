@@ -91,6 +91,8 @@ export class DomaineCareer {
     this.offerCooldown = 26;
     this.passiveTickAcc = 0;
     this.lastAppreciationPerMin = 0;
+    this.lastAppreciationPerSec = 0;
+    this.lastDividendPerSec = 0;
     this.saveAcc = 0;
     this.hasPickedParcel = false;
 
@@ -232,20 +234,18 @@ export class DomaineCareer {
     const appreciatableBase = valuation.baseLandValue + valuation.itemsTotal * 0.65;
     const perMin = appreciatableBase * biome.appreciationRate;
     this.lastAppreciationPerMin = Math.round(perMin);
-    this.landAppreciation += (perMin / 60) * dt;
+    this.lastAppreciationPerSec = perMin / 60;
+    this.landAppreciation += this.lastAppreciationPerSec * dt;
 
-    // 3. Periodic passive cash dividend every 15s (so leaving game open earns real spending cash!)
-    this.passiveTickAcc += dt;
-    if (this.passiveTickAcc >= 15) {
-      this.passiveTickAcc -= 15;
-      const dividend = Math.max(
-        250,
-        Math.round((valuation.counts.buildingCount * 420 + valuation.counts.treeCount * 65 + valuation.counts.plantCount * 35 + this.landAppreciation * 0.012 + (valuation.counts.hasWater ? 380 : 0)) / 10) * 10
-      );
-      this.balance += dividend;
-      this.totalEarned += dividend;
-      callbacks.onPassiveIncome?.(dividend);
-    }
+    // 3. Continuous passive cash flow streamed smoothly every frame (no repetitive popup!)
+    const divPer15s = Math.max(
+      250,
+      Math.round((valuation.counts.buildingCount * 420 + valuation.counts.treeCount * 65 + valuation.counts.plantCount * 35 + this.landAppreciation * 0.012 + (valuation.counts.hasWater ? 380 : 0)) / 10) * 10
+    );
+    this.lastDividendPerSec = divPer15s / 15;
+    const earnedNow = this.lastDividendPerSec * dt;
+    this.balance += earnedNow;
+    this.totalEarned += earnedNow;
 
     // 4. Contextual Live Accept/Decline Offers (Wedding, House Rental, Harvest Sale, Film Shoot)
     if (!this.pendingOffer) {
