@@ -1344,6 +1344,51 @@ export class DublinCityDetails {
     return hitAny;
   }
 
+  /** Radial T-Rex Roar shockwave: blasts ALL street furniture (lamps, signs, bollards, bins, shelters, bikes) within `radius`! */
+  smashInRadius(originPos, radius) {
+    const ax = originPos.x, az = originPos.z;
+    const r2 = radius * radius;
+    const gx0 = Math.floor((ax - radius - 2) / DETAIL_CELL);
+    const gx1 = Math.floor((ax + radius + 2) / DETAIL_CELL);
+    const gz0 = Math.floor((az - radius - 2) / DETAIL_CELL);
+    const gz1 = Math.floor((az + radius + 2) / DETAIL_CELL);
+    let hits = 0;
+    for (let li = 0; li < this._culledLayers.length; li++) {
+      const layer = this._culledLayers[li];
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const arr = layer.grid.get(`${gx},${gz}`);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const p = arr[i];
+            if (p._brk) continue;
+            const dx = p.x - ax, dz = p.z - az;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > r2) continue;
+            const d = Math.sqrt(dSq) || 0.1;
+            const nx = dx / d, nz = dz / d;
+            const falloff = 1.0 - (d / radius) * 0.45;
+            const spd = 16.0 + falloff * 14.0;
+            p._brk = true;
+            p._px = p.x; p._py = p.y; p._pz = p.z;
+            p._vx = nx * spd + (Math.random() - 0.5) * 4.0;
+            p._vy = 8.5 + falloff * 7.5 + Math.random() * 4.5;
+            p._vz = nz * spd + (Math.random() - 0.5) * 4.0;
+            p._rx = 0; p._ry = p.yaw || 0; p._rz = 0;
+            p._rvx = (Math.random() - 0.5) * 10.5;
+            p._rvy = (Math.random() - 0.5) * 8.0;
+            p._rvz = (Math.random() > 0.5 ? 1 : -1) * (6.0 + Math.random() * 5.0);
+            p._age = 0;
+            this._brokenProps.push(p);
+            hits++;
+          }
+        }
+      }
+    }
+    if (hits > 0) this._detailDirty = true;
+    return hits;
+  }
+
   update(dt, actorPos, cameraY = 20.0, isTitleMenu = false, camFwd = null) {
     this.elapsed += dt;
     if (this._brokenProps.length > 0) {

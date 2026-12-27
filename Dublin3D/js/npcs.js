@@ -1049,6 +1049,92 @@ export class DublinCrowdManager {
     return scared;
   }
 
+  /** Radial T-Rex Roar shockwave: blasts ALL moving & parked cars + buses within `radius` (NEVER people or cyclists!). */
+  roarDestroyRadius(originPos, radius) {
+    const ax = originPos.x, az = originPos.z;
+    const r2 = radius * radius;
+    const gx0 = Math.floor((ax - radius) / CROWD_CELL);
+    const gx1 = Math.floor((ax + radius) / CROWD_CELL);
+    const gz0 = Math.floor((az - radius) / CROWD_CELL);
+    const gz1 = Math.floor((az + radius) / CROWD_CELL);
+    let cars = 0, buses = 0, sparkBursts = 0;
+
+    const blastGrid = (grid, isBusPool) => {
+      if (!grid) return;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const arr = grid.get(`${gx},${gz}`);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const v = arr[i];
+            if (v.crashed) continue;
+            const dx = v.pos.x - ax, dz = v.pos.z - az;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > r2) continue;
+            const d = Math.sqrt(dSq) || 0.1;
+            const nx = dx / d, nz = dz / d;
+            const falloff = 1.0 - (d / radius) * 0.45;
+            const pushSpd = (isBusPool ? 15.5 : 23.0) * falloff + Math.random() * 5.0;
+            v.crashed = true; v.crashAge = 0; v._bounced = false;
+            v.cvx = nx * pushSpd + (Math.random() - 0.5) * 4.5;
+            v.cvy = (isBusPool ? 8.5 : 13.5) * falloff + 4.0 + Math.random() * 4.5;
+            v.cvz = nz * pushSpd + (Math.random() - 0.5) * 4.5;
+            v.crashRx = 0; v.crashRy = v._lastYaw || 0; v.crashRz = 0;
+            v.crx = (Math.random() - 0.5) * (isBusPool ? 5.5 : 9.5);
+            v.cry = (Math.random() - 0.5) * 7.5;
+            v.crz = (Math.random() > 0.5 ? 1 : -1) * (isBusPool ? 4.2 : 8.5);
+            this.crashedCount++;
+            if (isBusPool) buses++; else cars++;
+            if (sparkBursts < 16) {
+              this._spawnCrashSparks(v.pos.x, v.pos.y + 0.8, v.pos.z, v.cvx * 0.45, v.cvz * 0.45, isBusPool ? 18 : 12);
+              sparkBursts++;
+            }
+          }
+        }
+      }
+    };
+
+    blastGrid(this._busGrid, true);
+    blastGrid(this._carGrid, false);
+
+    // Also blast all parked cars inside the roar shockwave circle!
+    if (this._parkedGrid) {
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const arr = this._parkedGrid.get(`${gx},${gz}`);
+          if (!arr) continue;
+          for (let i = 0; i < arr.length; i++) {
+            const e = arr[i];
+            if (e.crashed) continue;
+            const dx = e.x - ax, dz = e.z - az;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > r2) continue;
+            const d = Math.sqrt(dSq) || 0.1;
+            const nx = dx / d, nz = dz / d;
+            const falloff = 1.0 - (d / radius) * 0.45;
+            const push = 22.0 * falloff + Math.random() * 4.5;
+            e.crashed = true; e.crashAge = 0;
+            e.cx = e.x; e.cy = e.y; e.cz = e.z;
+            e.cvx = nx * push + (Math.random() - 0.5) * 4.0;
+            e.cvy = 12.5 * falloff + 4.0 + Math.random() * 4.0;
+            e.cvz = nz * push + (Math.random() - 0.5) * 4.0;
+            e.crx = (Math.random() - 0.5) * 9.0;
+            e.cry = (Math.random() - 0.5) * 6.5;
+            e.crz = (Math.random() > 0.5 ? 1 : -1) * 8.0;
+            e.rx = 0; e.ry = e.yaw; e.rz = 0;
+            this.crashedCount++;
+            cars++;
+            if (sparkBursts < 16) {
+              this._spawnCrashSparks(e.x, e.y + 0.7, e.z, e.cvx * 0.45, e.cvz * 0.45, 10);
+              sparkBursts++;
+            }
+          }
+        }
+      }
+    }
+    return { cars, buses };
+  }
+
   cheerNear(originPos, radius = 75.0) {
     const gx0 = Math.floor((originPos.x - radius) / CROWD_CELL);
     const gx1 = Math.floor((originPos.x + radius) / CROWD_CELL);

@@ -5,11 +5,11 @@ import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=36';
 import { SantaDeliveryGame } from './santa_game.js?v=37';
 import { TrexDiscoveryGame } from './trex_game.js?v=36';
-import { DublinCrowdManager } from './npcs.js?v=37';
+import { DublinCrowdManager } from './npcs.js?v=38';
 import { CityStreamingManager } from './streaming.js?v=37';
 import { DublinPhysicsWorld } from './physics.js?v=37';
-import { BreakableTreeManager } from './trees.js?v=37';
-import { DublinCityDetails } from './details.js?v=36';
+import { BreakableTreeManager } from './trees.js?v=38';
+import { DublinCityDetails } from './details.js?v=38';
 import { DublinRoadDetails } from './roads.js?v=36';
 import { DublinWaterManager } from './water.js?v=36';
 import { DublinCloudManager } from './clouds.js?v=36';
@@ -18,7 +18,7 @@ import { DublinPostFX } from './postfx.js?v=37';
 import { enhanceCityMaterial } from './materials.js?v=36';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=36';
-import { DublinParksManager } from './parks.js?v=35';
+import { DublinParksManager } from './parks.js?v=38';
 import { DublinOcclusionCuller } from './occlusion.js?v=36';
 import { DublinDartRailway } from './dart_rail.js?v=37';
 import { DublinBullIslandHero } from './bull_island.js?v=37';
@@ -1048,16 +1048,57 @@ function doPrimaryAction() {
     trex.triggerRoar();
     const roarR = trexGame ? trexGame.getRoarRadius() : 68.0;
     const isMega = roarR >= 100;
-    shakeAmount = Math.max(shakeAmount, isMega ? 1.15 : 0.85);
-    spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, isMega ? 0xffd166 : 0xea4335, isMega ? 48.0 : 36.0, 0.85);
-    if (trexGame) trexGame.checkActionClaim(rexPos, 38.0, _trexCallbacks);
+    // Match visual shockwave circle 1:1 with the radial destruction radius!
+    const blastR = Math.min(82.0, Math.max(48.0, roarR * 0.72));
+    const ringScale = Math.max(24.0, (blastR / 1.5) - 1.0);
+    shakeAmount = Math.max(shakeAmount, isMega ? 1.35 : 1.05);
+    spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, isMega ? 0xffd166 : 0xea4335, ringScale, 0.90);
+    if (trexGame) trexGame.checkActionClaim(rexPos, Math.max(38.0, blastR * 0.72), _trexCallbacks);
+
+    // Blast EVERY destroyable object inside the roar circle radially outward (cars, buses, trees, street & park props — NEVER people!)
+    let bCars = 0, bBuses = 0, bTrees = 0, bProps = 0, scaredN = 0;
     if (crowd) {
-      const n = crowd.scareRadius(rexPos, roarR);
-      if (n > 0) {
-        const pts = trexGame ? trexGame.recordRoar(n) : 0;
-        syncTrexHudUI(true);
-        showToast('ROOOOAAR!', pts > 0 ? `Startled ${n} Dubliners (+${pts} Chaos!)` : `Startled ${n} Dubliners across Dublin!`);
+      scaredN = crowd.scareRadius(rexPos, roarR);
+      if (typeof crowd.roarDestroyRadius === 'function') {
+        const res = crowd.roarDestroyRadius(rexPos, blastR);
+        bCars = res.cars || 0;
+        bBuses = res.buses || 0;
       }
+    }
+    if (treeMgr && typeof treeMgr.breakInRadius === 'function') {
+      bTrees = treeMgr.breakInRadius(rexPos, blastR);
+    }
+    if (cityDetails && typeof cityDetails.smashInRadius === 'function') {
+      bProps += cityDetails.smashInRadius(rexPos, blastR);
+    }
+    if (parksMgr && typeof parksMgr.smashInRadius === 'function') {
+      bProps += parksMgr.smashInRadius(rexPos, blastR);
+    }
+
+    // Play crisp layered destruction SFX (throttled to 1 per category so audio never clips!)
+    if (bBuses > 0 || bCars > 0) audio.playCarCrash(bBuses > 0 ? 1.4 : 1.15);
+    if (bTrees > 0) audio.playTreeCrack();
+    if (bProps > 0) audio.playPropSmash(true);
+
+    let totalPts = 0;
+    if (trexGame) {
+      for (let i = 0; i < bCars; i++) totalPts += trexGame.recordSmash('car');
+      for (let i = 0; i < bBuses; i++) totalPts += trexGame.recordSmash('bus');
+      for (let i = 0; i < bTrees; i++) totalPts += trexGame.recordSmash('tree');
+      for (let i = 0; i < bProps; i++) totalPts += trexGame.recordSmash('prop');
+      if (scaredN > 0) totalPts += trexGame.recordRoar(scaredN);
+      syncTrexHudUI(true);
+    }
+    const parts = [];
+    if (bCars > 0) parts.push(`${bCars} car${bCars > 1 ? 's' : ''}`);
+    if (bBuses > 0) parts.push(`${bBuses} bus${bBuses > 1 ? 'es' : ''}`);
+    if (bTrees > 0) parts.push(`${bTrees} tree${bTrees > 1 ? 's' : ''}`);
+    if (bProps > 0) parts.push(`${bProps} prop${bProps > 1 ? 's' : ''}`);
+    if (parts.length > 0) {
+      const summary = parts.join(', ');
+      showToast('ROOOOAAR!', totalPts > 0 ? `Smashed ${summary} (+${totalPts} Chaos!)` : `Smashed ${summary}!`);
+    } else if (scaredN > 0) {
+      showToast('ROOOOAAR!', totalPts > 0 ? `Startled ${scaredN} Dubliners (+${totalPts} Chaos!)` : `Startled ${scaredN} Dubliners across Dublin!`);
     }
   }
 }
@@ -1066,7 +1107,8 @@ function doJump() {
   if (playMode !== 'trex' || !grounded) return;
   audio.unlock();
   const jMul = trexGame ? trexGame.getJumpMultiplier() : 1.0;
-  rexVelY = 14.2 * jMul;
+  // Heroic high-flying Kaiju leap (~21m base -> ~43m at Legend rank, vaults right over townhouses & buses!)
+  rexVelY = 34.0 * jMul;
   grounded = false;
 }
 
@@ -2603,12 +2645,13 @@ function updateTrex(dt) {
   }
 
   const targetGY = physics
-    ? (inWat ? rexWater.waterY - 0.35 : physics.getSurfaceY(rexPos.x, rexPos.z, false))
+    ? (inWat ? rexWater.waterY - 0.35 : physics.getLandingSurfaceY(rexPos.x, rexPos.z, 1.4, rexPos.y))
     : (walkData.ground_y + 0.14);
-  if (grounded && targetGY < rexPos.y && rexPos.y - targetGY < 0.85) {
-    rexPos.y = targetGY;
+  if (grounded && targetGY < rexPos.y) {
+    if (rexPos.y - targetGY < 0.85) rexPos.y = targetGY;
+    else grounded = false;
   }
-  rexVelY -= 32.0 * dt; rexPos.y += rexVelY * dt;
+  rexVelY -= 28.0 * dt; rexPos.y += rexVelY * dt;
   if (rexPos.y <= targetGY) {
     if (!grounded && rexVelY < -6.5) {
       trex.triggerSlam(); shakeAmount = Math.max(shakeAmount, 0.95);
@@ -2631,9 +2674,8 @@ function updateTrex(dt) {
     if (inWat) {
       audio.playWaterWadeStep(sprinting);
       if (waterMgr) waterMgr.spawnSplash(rexPos.x, rexWater.waterY, rexPos.z, sprinting ? 1.35 : 0.85, false);
-      spawnRing(rexPos.x, rexWater.waterY + 0.1, rexPos.z, 0x8ae0ff, 14.0, 0.55);
     } else {
-      audio.playStep(sprinting ? 0.95 : 0.65); spawnRing(rexPos.x, targetGY, rexPos.z, 0xd8cbb4, sprinting ? 12.0 : 8.0, 0.45);
+      audio.playStep(sprinting ? 0.95 : 0.65);
     }
   }
   trex.root.position.copy(rexPos); trex.root.rotation.y = rexYaw;

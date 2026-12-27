@@ -598,6 +598,52 @@ export class DublinParksManager {
     return hits;
   }
 
+  /** Radial T-Rex Roar shockwave: blasts ALL inanimate park furniture, fences & bushes within `radius` (NEVER dogs/birds/deer/people!). */
+  smashInRadius(originPos, radius) {
+    if (!this.ready || !originPos || radius <= 0) return 0;
+    const ax = originPos.x, az = originPos.z;
+    const r2 = radius * radius;
+    let hits = 0;
+
+    const tryBlast = (item, ix, iz, iyaw, mass) => {
+      if (this._smashState.has(item)) return;
+      const dx = ix - ax, dz = iz - az;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > r2) return;
+      const d = Math.sqrt(dSq) || 0.1;
+      const nx = dx / d, nz = dz / d;
+      const falloff = 1.0 - (d / radius) * 0.45;
+      const kick = ((14.5 + falloff * 14.0) / mass) + Math.random() * 3.5;
+      const st = {
+        item,
+        x: ix, y: this.groundY, z: iz,
+        vx: nx * kick + (Math.random() - 0.5) * 4.0,
+        vy: ((7.5 + falloff * 7.0) / Math.sqrt(mass)) + Math.random() * 4.5,
+        vz: nz * kick + (Math.random() - 0.5) * 4.0,
+        rx: 0, ry: iyaw || 0, rz: 0,
+        avx: (Math.random() - 0.5) * 10.0,
+        avy: (Math.random() - 0.5) * 8.0,
+        avz: (Math.random() > 0.5 ? 1 : -1) * (5.5 + Math.random() * 5.0),
+        age: 0,
+        maxAge: 24.0,
+        resting: false,
+      };
+      this._smashState.set(item, st);
+      this._activeSmashed.push(st);
+      this._staticDirty = true;
+      hits++;
+    };
+
+    const qR = radius + 3.0;
+    queryGrid(this._fenceGrid, ax, az, qR, (f) => tryBlast(f, f[0], f[1], f[2], 1.0));
+    queryGrid(this._pierGrid, ax, az, qR, (p) => tryBlast(p, p[0], p[1], p[2], 1.35));
+    queryGrid(this._benchGrid, ax, az, qR, (p) => tryBlast(p, p[0], p[1], p[2], 0.95));
+    queryGrid(this._gymGrid, ax, az, qR, (p) => tryBlast(p, p[0], p[1], p[2], 1.25));
+    queryGrid(this._picnicGrid, ax, az, qR, (p) => tryBlast(p, p[0], p[1], p[2], 0.72));
+    queryGrid(this._bushGrid, ax, az, qR, (b) => tryBlast(b, b[0], b[1], b[2], 0.80));
+    return hits;
+  }
+
   _markRange(attr, elemCount) {
     if (!attr || elemCount <= 0) return;
     if (typeof attr.clearUpdateRanges === 'function') {

@@ -621,24 +621,27 @@ export class BreakableTreeManager {
     }
 
     const leafMat = (this._impMats && tpl) ? this._impMats[tpl.meta.atlas] : this._stumpMat;
-    for (let i = 0; i < 16; i++) {
-      const isChip = i < 4;
-      const m = new THREE.Mesh(isChip ? this._chipGeo : this._leafPartGeo, isChip ? this._stumpMat : leafMat);
-      m.position.set(
-        rec.x + (Math.random() - 0.5) * rec.cr * 1.2,
-        this.groundY + (isChip ? 0.9 : rec.h * (0.42 + Math.random() * 0.42)),
-        rec.z + (Math.random() - 0.5) * rec.cr * 1.2
-      );
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 3.2 + Math.random() * 8.5;
-      this.group.add(m);
-      this.particles.push({
-        mesh: m,
-        vx: ux * kick * 0.45 + Math.cos(ang) * spd,
-        vy: 3.5 + Math.random() * 6.5,
-        vz: uz * kick * 0.45 + Math.sin(ang) * spd,
-        life: 1.5 + Math.random() * 1.2,
-      });
+    if (this.particles.length < 180) {
+      const pCount = this.particles.length < 96 ? 14 : 6;
+      for (let i = 0; i < pCount; i++) {
+        const isChip = i < 3;
+        const m = new THREE.Mesh(isChip ? this._chipGeo : this._leafPartGeo, isChip ? this._stumpMat : leafMat);
+        m.position.set(
+          rec.x + (Math.random() - 0.5) * rec.cr * 1.2,
+          this.groundY + (isChip ? 0.9 : rec.h * (0.42 + Math.random() * 0.42)),
+          rec.z + (Math.random() - 0.5) * rec.cr * 1.2
+        );
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 3.2 + Math.random() * 8.5;
+        this.group.add(m);
+        this.particles.push({
+          mesh: m,
+          vx: ux * kick * 0.45 + Math.cos(ang) * spd,
+          vy: 3.5 + Math.random() * 6.5,
+          vz: uz * kick * 0.45 + Math.sin(ang) * spd,
+          life: 1.5 + Math.random() * 1.2,
+        });
+      }
     }
   }
 
@@ -671,6 +674,39 @@ export class BreakableTreeManager {
             this._spawnFallingTree(rec, spd > 1.2 ? actorVel.x : dx, spd > 1.2 ? actorVel.z : dz, spd);
             if (onBreak) onBreak(rec, this.brokenCount);
           }
+        }
+      }
+    }
+    if (brokeNow > 0) this._lodForceDirty = true;
+    return brokeNow;
+  }
+
+  /** Radial T-Rex Roar shockwave: uproots & flings ALL trees within `radius` outward! */
+  breakInRadius(originPos, radius) {
+    if (this.trees.length === 0 || radius <= 0) return 0;
+    const ax = originPos.x, az = originPos.z;
+    const r2 = radius * radius;
+    const gx0 = Math.floor((ax - radius) / TREE_CELL);
+    const gx1 = Math.floor((ax + radius) / TREE_CELL);
+    const gz0 = Math.floor((az - radius) / TREE_CELL);
+    const gz1 = Math.floor((az + radius) / TREE_CELL);
+    let brokeNow = 0;
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const list = this.grid.get(`${gx},${gz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const rec = list[i];
+          if (rec.broken) continue;
+          const dx = rec.x - ax, dz = rec.z - az;
+          const dSq = dx * dx + dz * dz;
+          if (dSq > r2) continue;
+          const d = Math.sqrt(dSq) || 0.1;
+          const falloff = 1.0 - Math.min(1.0, d / radius) * 0.45;
+          rec.broken = true;
+          brokeNow += 1;
+          this.brokenCount += 1;
+          this._spawnFallingTree(rec, dx / d, dz / d, 14.0 + falloff * 14.0);
         }
       }
     }
