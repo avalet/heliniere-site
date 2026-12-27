@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors (GTA-style map blocks)
+const CELL_SIZE = 220.0;        // 220m x 220m spatial city sectors (leaner draw calls, zero pop-in!)
 const MENU_STREAM_RADIUS_M = 340.0;  // Main Menu: ONLY load current landmark district + immediate edge!
 const MENU_UNLOAD_RADIUS_M = 850.0;  // Main Menu: Evict far districts promptly when cycling Places
 const GAME_BASE_STREAM_M = 500.0;    // In-Game base radius + speed & altitude scaling (~25-35s ahead!)
@@ -84,7 +84,10 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('clontarf') ||
     nm.includes('woodenbridge') ||
     nm.includes('castle') ||
-    nm.includes('hero') ||
+    nm.includes('hero_guinness') ||
+    nm.includes('hero_gravity') ||
+    nm.includes('hero_smithfield') ||
+    nm.includes('hero_landmark') ||
     nm.includes('fourcourts') ||
     nm.includes('cathedral') ||
     nm.includes('guinness') ||
@@ -126,8 +129,8 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('cabra') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
-    h >= 22.0 ||
-    footprint >= 65.0
+    h >= 20.0 ||
+    footprint >= 55.0
   ) {
     return 'SKYLINE';
   }
@@ -296,10 +299,15 @@ export class CityStreamingManager {
     root.traverse((child) => {
       if (!child.isMesh || !child.geometry) return;
       const nm = (child.name || '').toLowerCase();
-      // Static GLB street trees & legacy per-segment spaghetti road/sidewalk/marking layers
-      // are replaced by our 20-species instanced trees & Google-Maps-SSOT unified road network!
+      // Static GLB street trees, duplicate legacy lamps/parked cars/props, & legacy per-segment road/sidewalk layers
+      // are replaced by our 20-species instanced trees, GPU-instanced CC0 street furniture/vehicles & Google-Maps-SSOT roads!
       if (
         nm.includes('street_tree') ||
+        nm.includes('street_lamp') ||
+        nm.includes('parked_car') ||
+        nm.includes('street_prop') ||
+        nm.includes('dollymount_sand') ||
+        nm.includes('bull_dune') ||
         nm.includes('dublin_roads_asphalt') ||
         nm.includes('dublin_sidewalks_plazas') ||
         nm.includes('dublin_road_markings') ||

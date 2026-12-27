@@ -28,6 +28,71 @@ function closestPointOnSeg2D(px, pz, ax, az, bx, bz) {
   return [ax + t * dx, az + t * dz];
 }
 
+// North Bull Island & Dollymount Strand exact satellite-aligned local (u, v) frame:
+// Anchor O = (4250, -1738) on North Bull Wall; U = NE along island (+0.639, -0.769); V = SE across beach (+0.769, +0.639)
+export const BULL_OX = 4250.0, BULL_OZ = -1738.0;
+export const BULL_UX = 0.639,  BULL_UZ = -0.769;
+export const BULL_VX = 0.769,  BULL_VZ = 0.639;
+
+export function bullIslandSurfaceY(x, z) {
+  // 1. North Bull Wall granite breakwater extending from Wooden Bridge (3856,-2061) straight to North Bull Lighthouse (5748,-521)!
+  const bx = x - 3850.0, bz = z + 2066.0;
+  const wallAlong = bx * BULL_VX + bz * BULL_VZ;
+  const wallLat = Math.abs(bx * BULL_UX + bz * BULL_UZ);
+  if (wallAlong >= -18.0 && wallAlong <= 2495.0 && wallLat <= (wallAlong < 1200.0 ? 16.0 : 12.0)) {
+    return 5.26;
+  }
+  // 2. Bull Island Causeway Road from St. Anne's / Clontarf Rd (5250,-3650) -> Dollymount Roundabout (5810,-3180)
+  const cx = x - 5250.0, cz = z + 3650.0;
+  const cAlong = cx * BULL_VX + cz * BULL_VZ;
+  const cLat = Math.abs(cx * BULL_UX + cz * BULL_UZ);
+  if (cAlong >= -25.0 && cAlong <= 790.0 && cLat <= 15.0) {
+    return 5.18;
+  }
+  // 3. Main North Bull Island body (Royal Dublin & St Anne's Golf Links + Sculpted Marram Dunes + Wide Golden Dollymount Strand!)
+  const rx = x - BULL_OX, rz = z - BULL_OZ;
+  const u = rx * BULL_UX + rz * BULL_UZ;
+  const v = rx * BULL_VX + rz * BULL_VZ;
+  if (u < -8.0 || u > 2460.0 || v < -520.0 || v > 575.0) return null;
+  // Satellite-verified NW lagoon shoreline contour (connects cleanly at Wooden Bridge v=-509 -> saltmarsh lagoon edge v=-485..-450!)
+  const minV = u < 180.0
+    ? (-512.0 + (u / 180.0) * 95.0)
+    : (u < 420.0 ? (-417.0 - ((u - 180.0) / 240.0) * 68.0) : -485.0);
+  if (v < minV) return null;
+  // Taper NE tip smoothly beyond Causeway
+  if (u > 2320.0) {
+    const tf = (u - 2320.0) / 140.0;
+    if (v < minV + tf * 260.0 || v > 575.0 - tf * 180.0) return null;
+  }
+  // Smooth elevation matching DublinBullIslandHero 3D coastal terrain mesh to the centimeter:
+  if (v > 425.0) {
+    // Wide sweeping Dollymount Strand golden sand sloping gently from dunes (4.95m) down into wet surf (2.42m)!
+    const f = Math.min(1.0, Math.max(0.0, (v - 425.0) / 150.0));
+    return 4.95 - f * 2.52;
+  }
+  if (v > 55.0) {
+    // Sculpted rolling marram-grass sand dunes (5.1..9.8m) with natural wind-carved ridges
+    const dv = Math.sin(((v - 55.0) / 370.0) * Math.PI);
+    const wave = 0.52 + 0.48 * Math.sin(u * 0.011 + v * 0.017) * Math.cos(u * 0.0065 - v * 0.014);
+    const edgeFade = Math.min(1.0, Math.max(0.0, (u + 8.0) / 85.0)) * Math.min(1.0, Math.max(0.0, (2420.0 - u) / 110.0));
+    return 5.08 + dv * (2.65 + wave * 2.75) * edgeFade;
+  }
+  if (v < minV + 72.0) {
+    // Tidal saltmarsh & lagoon shoreline apron sloping gently toward Bull Lagoon water (2.45m)
+    const lf = Math.min(1.0, Math.max(0.0, (v - minV) / 72.0));
+    return 2.48 + lf * 2.48;
+  }
+  // Royal Dublin & St. Anne's Golf Club coastal links terrain (gentle 5.0..6.3m undulating fairways)
+  const linksRoll = 0.45 * Math.sin(u * 0.0085 + v * 0.012) + 0.35 * Math.cos(u * 0.016 - v * 0.009);
+  return 5.05 + Math.max(0, linksRoll);
+}
+
+function isInsideAvivaPitch(x, z) {
+  const dx = (x - 529.3) / 56.0;
+  const dz = (z - 568.9) / 70.0;
+  return dx * dx + dz * dz < 1.0;
+}
+
 export class DublinPhysicsWorld {
   constructor(walkData) {
     this.walkData = walkData;
@@ -120,6 +185,7 @@ export class DublinPhysicsWorld {
         x0: r[0], x1: r[1], z0: r[2], z1: r[3],
         topY: r[4],
         poly,
+        isAvivaBowl: r[0] < 435 && r[1] > 620 && r[2] < 480 && r[3] > 655,
         stamp: 0,
       };
       this.buildings.push(b);
@@ -180,7 +246,7 @@ export class DublinPhysicsWorld {
   }
 
   /** Returns bridge deck info if (x,z) lies on any Liffey or Grand Canal bridge deck. */
-  getBridgeInfo(x, z, extraWidth = 0.45) {
+  getBridgeInfo(x, z, extraWidth = 0.85) {
     let best = null;
     for (let i = 0; i < this._bridgeMeta.length; i++) {
       const br = this._bridgeMeta[i];
@@ -194,7 +260,9 @@ export class DublinPhysicsWorld {
       if (Math.abs(lat) <= br.halfW + extraWidth) {
         const tc = Math.max(0, Math.min(1, t));
         const arch = 4.0 * tc * (1.0 - tc);
-        const deckY = br.y0 + arch * (br.yCrest - br.y0);
+        const y0 = Number.isFinite(br.y0) ? br.y0 : (Number.isFinite(br.deck_y) ? br.deck_y : this.groundY);
+        const yCrest = Number.isFinite(br.yCrest) ? br.yCrest : (y0 + 0.55);
+        const deckY = y0 + arch * (yCrest - y0);
         if (!best || deckY > best.deckY) {
           best = { br, t: tc, lat, deckY, halfW: br.halfW };
         }
@@ -204,17 +272,24 @@ export class DublinPhysicsWorld {
   }
 
   getBridgeDeckY(x, z) {
-    const info = this.getBridgeInfo(x, z, 0.45);
+    const info = this.getBridgeInfo(x, z, 0.85);
     return info ? info.deckY : null;
   }
 
   /** Fast O(1)-rejected road/ground height for crowds & traffic (skips water checks on flat dry streets). */
   getFastGroundY(x, z) {
     const by = this.getBridgeDeckY(x, z);
-    return by !== null ? by : this.groundY;
+    if (by !== null) return by;
+    if (x > 3750.0 && z < -450.0) {
+      const bullY = bullIslandSurfaceY(x, z);
+      if (bullY !== null) return bullY;
+    }
+    return this.groundY;
   }
 
   isInRawWater(x, z) {
+    if (x > 3750.0 && z < -450.0 && bullIslandSurfaceY(x, z) !== null) return false;
+    if (x > 4134.0 && z < -1035.0 && ((x - 3602.0) * 0.641 + (z + 2272.0) * 0.767) > 20.0) return true;
     for (let i = 0; i < this.waterZones.length; i++) {
       const w = this.waterZones[i];
       const a = w.aabb;
@@ -236,10 +311,16 @@ export class DublinPhysicsWorld {
     return { type: w.type, label: w.label, waterY: w.waterY, waveScale: w.waveScale, flowX: w.flowX, flowZ: w.flowZ };
   }
 
-  /** Rich waterway classification at (x, z); returns { inWater: false } on bridge decks! */
+  /** Rich waterway classification at (x, z); returns { inWater: false } on bridge decks & Bull Island! */
   getWaterInfo(x, z) {
-    if (this.getBridgeInfo(x, z, 0.85)) {
+    if (this.getBridgeInfo(x, z, 1.15)) {
       return { inWater: false, type: 'bridge', label: '', waterY: this.waterY, waveScale: 0, flowX: 0, flowZ: 0 };
+    }
+    if (x > 3750.0 && z < -450.0 && bullIslandSurfaceY(x, z) !== null) {
+      return { inWater: false, type: 'land', label: '', waterY: this.waterY, waveScale: 0, flowX: 0, flowZ: 0 };
+    }
+    if (x > 4134.0 && z < -1035.0 && ((x - 3602.0) * 0.641 + (z + 2272.0) * 0.767) > 20.0) {
+      return { inWater: true, id: 'north_dublin_bay', type: 'sea', label: 'DUBLIN BAY', waterY: 2.40, waveScale: 1.0, flowX: 0.22, flowZ: 0.08 };
     }
     for (let i = 0; i < this.waterZones.length; i++) {
       const w = this.waterZones[i];
@@ -288,24 +369,30 @@ export class DublinPhysicsWorld {
     return best;
   }
 
-  /** True ONLY when (x,z) is open water and NOT supported by a bridge deck! */
+  /** True ONLY when (x,z) is open water and NOT supported by a bridge deck or Bull Island! */
   isOnWaterNotBridge(x, z) {
-    if (this.getBridgeInfo(x, z, 0.85)) return false;
+    if (this.getBridgeInfo(x, z, 1.15)) return false;
     return this.isInRawWater(x, z);
   }
 
-  /** Ground/bridge/water elevation at (x,z) (bridges always lift actors safely over water!). */
+  /** Ground/bridge/Bull Island/water elevation at (x,z) (bridges always lift actors safely over water!). */
   getSurfaceY(x, z, allowWaterDrop = true) {
     const brY = this.getBridgeDeckY(x, z);
     if (brY !== null) return brY;
+    if (x > 3750.0 && z < -450.0) {
+      const bullY = bullIslandSurfaceY(x, z);
+      if (bullY !== null) return bullY;
+    }
     if (allowWaterDrop && this.isInRawWater(x, z)) return this.waterY;
     return this.groundY;
   }
 
-  /** Highest walkable/landable surface at (x,z) <= maxY (includes bridges & flat rooftops!). */
+  /** Highest walkable/landable surface at (x,z) <= maxY (includes bridges & flat rooftops; Aviva pitch stays open!). */
   getLandingSurfaceY(x, z, radius = 0.6, currentY = 999) {
     let bestY = this.getSurfaceY(x, z, false);
+    const inAviva = isInsideAvivaPitch(x, z);
     this._forNearbyBuildings(x, z, radius, (b) => {
+      if (inAviva && b.isAvivaBowl) return;
       if (b.topY <= currentY + 1.4 && b.topY > bestY) {
         if (pointInPoly2D(x, z, b.poly)) bestY = b.topY;
       }
@@ -316,9 +403,11 @@ export class DublinPhysicsWorld {
   /** Smooth 2D circle-vs-polygon horizontal collision against ALL buildings covering actor height. */
   resolveBuildingCollision(pos, radius, actorBottomY, actorTopY) {
     let hitAny = false;
+    const inAviva = isInsideAvivaPitch(pos.x, pos.z);
     for (let pass = 0; pass < 2; pass++) {
       let pushed = false;
       this._forNearbyBuildings(pos.x, pos.z, radius + 0.25, (b) => {
+        if (inAviva && b.isAvivaBowl) return;
         // Above roof? Allow flying/walking cleanly over the rooftop!
         if (actorBottomY >= b.topY - 0.35) return;
         // Completely below overhead bridge/structure?

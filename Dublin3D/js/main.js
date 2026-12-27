@@ -3,23 +3,25 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DinoAudio } from './audio.js?v=32';
 import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=36';
-import { SantaDeliveryGame } from './santa_game.js?v=36';
+import { SantaDeliveryGame } from './santa_game.js?v=37';
 import { TrexDiscoveryGame } from './trex_game.js?v=36';
-import { DublinCrowdManager } from './npcs.js?v=36';
-import { CityStreamingManager } from './streaming.js?v=36';
-import { DublinPhysicsWorld } from './physics.js?v=28';
-import { BreakableTreeManager } from './trees.js?v=35';
+import { DublinCrowdManager } from './npcs.js?v=37';
+import { CityStreamingManager } from './streaming.js?v=37';
+import { DublinPhysicsWorld } from './physics.js?v=37';
+import { BreakableTreeManager } from './trees.js?v=37';
 import { DublinCityDetails } from './details.js?v=36';
 import { DublinRoadDetails } from './roads.js?v=36';
 import { DublinWaterManager } from './water.js?v=36';
 import { DublinCloudManager } from './clouds.js?v=36';
-import { DublinAtmosphere } from './atmosphere.js?v=29d';
-import { DublinPostFX } from './postfx.js?v=36';
+import { DublinAtmosphere } from './atmosphere.js?v=37';
+import { DublinPostFX } from './postfx.js?v=37';
 import { enhanceCityMaterial } from './materials.js?v=36';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=36';
 import { DublinParksManager } from './parks.js?v=35';
 import { DublinOcclusionCuller } from './occlusion.js?v=36';
+import { DublinDartRailway } from './dart_rail.js?v=37';
+import { DublinBullIslandHero } from './bull_island.js?v=37';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -75,6 +77,8 @@ const toastBanner = document.getElementById('toast-banner');
 const toastTitle = document.getElementById('toast-title');
 const toastSub = document.getElementById('toast-sub');
 const minimapWrap = document.getElementById('minimap-wrap');
+const minimapLocation = document.getElementById('minimap-location');
+const minimapLocText = document.getElementById('minimap-loc-text');
 const minimapCanvas = document.getElementById('minimap');
 const minimapCtx = minimapCanvas.getContext('2d');
 const placesDrawer = document.getElementById('places-drawer');
@@ -649,7 +653,10 @@ let parksMgr = null;
 let roadDetails = null;
 let waterMgr = null;
 let cloudMgr = null;
+let dartRail = null;
+let bullIsland = null;
 let walkData = null;
+let _lastMinimapLabel = '';
 let _lastSantaMaxSpd = 28.0;
 const _crowdEnvFx = { wetness: 0.25, sprayTint: new THREE.Color(0xc8d8e6) };
 const _sprayPale = new THREE.Color(0xdce8f4);
@@ -847,6 +854,8 @@ function applyTimePreset(idx) {
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
   if (santaGame) santaGame.setSnowVisible(w.snow);
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
+  if (dartRail) dartRail.setTimeOfDay(p.id);
+  if (bullIsland) bullIsland.setTimeOfDay(p.id);
   if (waterMgr) waterMgr.setTimePreset(p);
   syncWaterToAtmosphere();
   santa.syncAtmosphere(atmosphere.sharedUniforms);
@@ -1076,8 +1085,7 @@ function teleportToCoords(wx, wz, label = null) {
   const x = THREE.MathUtils.clamp(wx, b.x_min + 2, b.x_max - 2);
   const z = THREE.MathUtils.clamp(wz, b.z_min + 2, b.z_max - 2);
   if (streaming) {
-    const urgent = streaming.prioritizePos(x, z);
-    if (urgent && state === 'playing') showToast('STREAMING DISTRICT…', urgent.name);
+    streaming.prioritizePos(x, z);
   }
   if (playMode === 'santa') {
     const baseY = physics ? physics.getLandingSurfaceY(x, z, 2.2, 60.0) : (walkData.ground_y || 4.68);
@@ -1132,6 +1140,187 @@ function renderPlacesList() {
 }
 
 // ---------------------------------------------------------------------------
+// Live Area / Famous Dublin Landmark Label (Displayed Directly Under Minimap!)
+// ---------------------------------------------------------------------------
+const MINIMAP_LANDMARK_NAMES = {
+  barrow_skybridge: 'GOOGLE HQ',
+  bolands_mills: 'BOLANDS MILLS',
+  bolands_twin_bridges: 'GOOGLE BOLANDS',
+  grand_canal_square: 'GRAND CANAL DOCK',
+  grand_canal_dock_stn: 'GRAND CANAL DOCK',
+  spire_gpo: 'THE SPIRE',
+  temple_bar_pub: 'TEMPLE BAR',
+  hapenny_bridge: "HA'PENNY BRIDGE",
+  oconnell_bridge: "O'CONNELL BRIDGE",
+  trinity_campanile: 'TRINITY COLLEGE',
+  bank_of_ireland: 'COLLEGE GREEN',
+  custom_house: 'CUSTOM HOUSE',
+  liberty_hall: 'LIBERTY HALL',
+  chq_building: 'CHQ · IFSC',
+  sean_ocasey: "SEÁN O'CASEY BR",
+  famine_memorial: 'CUSTOM HOUSE QUAY',
+  samuel_beckett: 'BECKETT BRIDGE',
+  convention_centre: 'CONVENTION CENTRE',
+  three_arena: '3ARENA',
+  east_link_bridge: 'EAST-LINK BRIDGE',
+  capital_dock: 'CAPITAL DOCK',
+  ringsend_bridge: 'RINGSEND',
+  irishtown_ringsend_park: 'RINGSEND PARK',
+  aviva_stadium: 'AVIVA STADIUM',
+  poolbeg_chimneys: 'POOLBEG CHIMNEYS',
+  poolbeg_lighthouse: 'POOLBEG LIGHTHOUSE',
+  half_moon_club: 'GREAT SOUTH WALL',
+  dublin_port_cranes: 'DUBLIN PORT',
+  grafton_street: 'GRAFTON STREET',
+  stephens_green_sc: "ST STEPHEN'S GREEN",
+  fusiliers_arch: "ST STEPHEN'S GREEN",
+  st_stephens_green: "ST STEPHEN'S GREEN",
+  shelbourne_hotel: 'THE SHELBOURNE',
+  molly_malone: 'GRAFTON QUARTER',
+  leinster_house: 'LEINSTER HOUSE',
+  merrion_square: 'MERRION SQUARE',
+  government_buildings: 'MERRION SQUARE',
+  pepper_canister: 'PEPPER CANISTER',
+  doheny_nesbitt: 'BAGGOT STREET',
+  huband_bridge: 'GRAND CANAL',
+  pearse_station: 'PEARSE STN',
+  portobello_harbour: 'PORTOBELLO',
+  camden_street_walk: 'CAMDEN STREET',
+  whelans_camden: "WHELAN'S · CAMDEN",
+  harcourt_luas: 'HARCOURT STREET',
+  iveagh_gardens: 'IVEAGH GARDENS',
+  national_concert_hall: 'CONCERT HALL',
+  four_courts: 'FOUR COURTS',
+  st_patricks_cathedral: "ST PATRICK'S",
+  christ_church: 'CHRIST CHURCH',
+  dublin_castle: 'DUBLIN CASTLE',
+  guinness_storehouse: 'GUINNESS STOREHOUSE',
+  smithfield_square: 'SMITHFIELD',
+  collins_barracks: 'COLLINS BARRACKS',
+  heuston_station: 'HEUSTON STN',
+  imma_kilmainham: 'IMMA · KILMAINHAM',
+  kilmainham_gaol: 'KILMAINHAM GAOL',
+  war_memorial_gardens: 'WAR MEMORIAL',
+  phoenix_park_wellington: 'PHOENIX PARK',
+  dublin_zoo: 'DUBLIN ZOO',
+  phoenix_monument: 'PHOENIX PARK',
+  aras_an_uachtarain: 'ÁRAS AN UACHTARÁIN',
+  papal_cross: 'PAPAL CROSS',
+  ashtown_castle: 'ASHTOWN CASTLE',
+  magazine_fort: 'MAGAZINE FORT',
+  croke_park_stadium: 'CROKE PARK',
+  connolly_station: 'CONNOLLY STN',
+  fairview_park: 'FAIRVIEW PARK',
+  marino_crescent: 'MARINO',
+  casino_marino: 'CASINO AT MARINO',
+  tolka_park: 'TOLKA PARK',
+  st_patricks_drumcondra: 'DRUMCONDRA',
+  clontarf_castle: 'CLONTARF CASTLE',
+  clontarf_baths: 'CLONTARF BATHS',
+  clontarf_yacht: 'CLONTARF SEAFRONT',
+  wooden_bridge_bull: 'BULL ISLAND BRIDGE',
+  dollymount_strand: 'BULL ISLAND',
+  st_annes_castle_folly: "ST ANNE'S PARK",
+  st_annes_rose_garden: "ST ANNE'S PARK",
+  st_annes_red_stables: "ST ANNE'S PARK",
+  st_annes_roman_temple: "ST ANNE'S PARK",
+  botanic_gardens: 'BOTANIC GARDENS',
+  glasnevin_round_tower: 'GLASNEVIN',
+  dalymount_park: 'DALYMOUNT PARK',
+  broadstone_station: 'BROADSTONE',
+  kings_inns: "KING'S INNS",
+  parnell_garden_remembrance: 'PARNELL SQUARE',
+  blessington_basin: 'PHIBSBOROUGH',
+  rds_arena: 'RDS ARENA',
+  herbert_park: 'HERBERT PARK',
+  ballsbridge_dodder: 'BALLSBRIDGE',
+  sandymount_green: 'SANDYMOUNT',
+  sandymount_strand: 'SANDYMOUNT STRAND',
+  rathmines_town_hall: 'RATHMINES',
+  ranelagh_village: 'RANELAGH',
+  harolds_cross_park: "HAROLD'S CROSS",
+  harolds_cross_bridge: "HAROLD'S CROSS",
+  mount_jerome_chapel: 'MOUNT JEROME',
+  sundrive_velodrome: 'SUNDRIVE PARK',
+  ucd_belfield: 'UCD BELFIELD',
+  energia_donnybrook: 'DONNYBROOK',
+  rte_montrose: 'RTÉ MONTROSE',
+  merrion_strand: 'MERRION STRAND',
+  milltown_viaduct: 'MILLTOWN VIADUCT',
+  dodder_orwell_weir: 'RIVER DODDER',
+  rathgar_village: 'RATHGAR',
+  clonskeagh_dodder: 'CLONSKEAGH',
+  dunsink_observatory: 'DUNSINK OBSERVATORY',
+  royal_canal_ashtown: 'ROYAL CANAL',
+  tolka_valley_park: 'TOLKA VALLEY',
+  cabra_gaa_park: 'CABRA',
+};
+
+function getAreaOrLandmarkLabel(x, z) {
+  // 1. Exact hero zone checks (Aviva Stadium bowl, Bull Island / Dollymount Strand / North Bull Lighthouse)
+  if (Math.hypot(x - 529.3, z - 568.9) < 165.0) return 'AVIVA STADIUM';
+  if (Math.hypot(x - 5748.0, z - (-521.0)) < 240.0) return 'NORTH BULL LIGHTHOUSE';
+  if (x > 3820.0 && z < -950.0) {
+    const rx = x - 4250.0, rz = z + 1738.0;
+    const u = rx * 0.639 - rz * 0.769;
+    const v = rx * 0.769 + rz * 0.639;
+    if (u >= -40 && u <= 2520 && v >= -530 && v <= 660) {
+      return v > 340 ? 'DOLLYMOUNT STRAND' : 'BULL ISLAND';
+    }
+  }
+  // 2. Nearest famous landmark within weighted detection radius
+  if (walkData && walkData.landmarks) {
+    let best = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < walkData.landmarks.length; i++) {
+      const lm = walkData.landmarks[i];
+      const d = Math.hypot(x - lm.pos[0], z - lm.pos[2]);
+      const reach = Math.max(175.0, (lm.radius || 42.0) * 3.8);
+      if (d <= reach) {
+        const score = d / reach;
+        if (score < bestScore) { bestScore = score; best = lm; }
+      }
+    }
+    if (best) {
+      if (MINIMAP_LANDMARK_NAMES[best.id]) return MINIMAP_LANDMARK_NAMES[best.id];
+      return best.title.split('&')[0].split('(')[0].trim().toUpperCase();
+    }
+  }
+  // 3. Major Phoenix Park expanse
+  if (x < -3650 && z < -420 && z > -2950) return 'PHOENIX PARK';
+  // 4. Open water / Dublin Bay / Rivers
+  if (physics && physics.getWaterInfo) {
+    const wi = physics.getWaterInfo(x, z);
+    if (wi && wi.inWater && wi.label) return wi.label;
+  }
+  // 5. Geographic Dublin District fallback (covers all 12.5 x 7.3 km cleanly!)
+  if (x > 3300 && z > -1450) return 'DUBLIN BAY';
+  if (x > 1350 && z < -1800) return 'CLONTARF';
+  if (x > 1350 && z >= -1800 && z < 450) return 'DUBLIN PORT';
+  if (x > 900 && z >= 450 && z < 1950) return 'SANDYMOUNT';
+  if (x > 1400 && z >= 1950) return 'MERRION STRAND';
+  if (x > -200 && z >= 2100) return 'DONNYBROOK · UCD';
+  if (x > -200 && z >= 1050) return 'BALLSBRIDGE';
+  if (x > 250 && z >= -450 && z < 1050) return 'RINGSEND';
+  if (x > -850 && x <= 450 && z >= -1050 && z < 450) return 'DOCKLANDS';
+  if (x > -850 && x <= 1350 && z < -1050 && z > -2450) return 'EAST WALL · FAIRVIEW';
+  if (x > -1700 && x <= 1350 && z <= -2450) return 'DRUMCONDRA · MARINO';
+  if (x <= -1700 && x > -3400 && z < -2000) return 'GLASNEVIN · PHIBSBORO';
+  if (x <= -3400 && z < -2800) return 'CABRA · ASHTOWN';
+  if (x <= -2200 && z >= -2000 && z < -600) return 'SMITHFIELD · STONEYBATTER';
+  if (x <= -3400 && z >= -600 && z < 800) return 'KILMAINHAM · INCHICORE';
+  if (x <= -2300 && z >= 800) return "HAROLD'S CROSS";
+  if (x <= -1350 && x > -2300 && z >= 1000 && z < 2300) return 'RATHMINES';
+  if (x <= -1350 && x > -2300 && z >= 2300) return 'RATHGAR';
+  if (x > -1350 && x <= -200 && z >= 1150 && z < 2350) return 'RANELAGH';
+  if (x > -1350 && x <= -200 && z >= 2350) return 'MILLTOWN · CLONSKEAGH';
+  if (x <= -1450 && x > -2250 && z >= 550 && z < 1250) return 'PORTOBELLO';
+  if (x <= -2150 && x > -3400 && z >= -600 && z < 850) return 'THE LIBERTIES';
+  if (x <= -850 && x > -2150 && z >= -1350 && z < 550) return 'CITY CENTRE';
+  return 'DUBLIN CITY';
+}
+
+// ---------------------------------------------------------------------------
 // Minimap (10 Hz, off-screen culled) + Full-Size Interactive Click-to-Jump Map
 // ---------------------------------------------------------------------------
 function drawMinimap() {
@@ -1146,6 +1335,13 @@ function drawMinimap() {
   const worldH = Math.max(1, b.z_max - b.z_min);
   const pos = playMode === 'santa' ? santaPos : rexPos;
   const yaw = playMode === 'santa' ? santaYaw : rexYaw;
+  if (minimapLocText) {
+    const locLabel = getAreaOrLandmarkLabel(pos.x, pos.z);
+    if (locLabel !== _lastMinimapLabel) {
+      _lastMinimapLabel = locLabel;
+      minimapLocText.textContent = locLabel;
+    }
+  }
 
   const spanM = Math.min(2200.0, worldH);
   const vx0 = THREE.MathUtils.clamp(pos.x - spanM * 0.5, b.x_min, Math.max(b.x_min, b.x_max - spanM));
@@ -1761,6 +1957,7 @@ btnReplaySanta.addEventListener('click', () => {
 });
 if (trexQuestPill) trexQuestPill.addEventListener('click', openBigMap);
 minimapWrap.addEventListener('click', openBigMap);
+if (minimapLocation) minimapLocation.addEventListener('click', openBigMap);
 if (btnCloseBigmap) btnCloseBigmap.addEventListener('click', closeBigMap);
 if (btnBigmapStyle) {
   btnBigmapStyle.addEventListener('click', () => {
@@ -1936,18 +2133,8 @@ async function init() {
       enhanceCityMaterial(m, atmosphere.sharedUniforms, m.name || '');
     }
 
-    let announcedAllReady = false;
-    streaming = new CityStreamingManager(scene, loader, tiles, setupCityMaterial, (doneCount, totalCount, activeTile) => {
-      if (streamChip) {
-        if (activeTile) {
-          streamChip.classList.remove('hidden');
-          const nm = activeTile.name.split(',')[0].toUpperCase();
-          streamChip.textContent = `📡 STREAMING ${nm}`;
-        } else {
-          streamChip.classList.add('hidden');
-        }
-      }
-    });
+    if (streamChip) streamChip.classList.add('hidden');
+    streaming = new CityStreamingManager(scene, loader, tiles, setupCityMaterial, null);
 
     // Phase 1: Load rigged 3D Santa Claus Sleigh + core start tiles in parallel!
     const loadedBytes = new Array(primaryTiles.length).fill(0);
@@ -1963,19 +2150,21 @@ async function init() {
           const sumT = totalBytes.reduce((a, b) => a + b, 0);
           const pct = Math.min(99, Math.round((sumL / Math.max(1, sumT)) * 100));
           loadBar.style.width = `${pct}%`;
-          loadStatus.textContent = `Loading Rigged Santa & Core Dublin 3D (${primaryTiles.length}/${tiles.length} districts)… ${pct}% (${(sumL/1048576).toFixed(1)} MB)`;
+          loadStatus.textContent = `Loading Dublin 3D… ${pct}%`;
         },
         reject
       );
     });
     physics = new DublinPhysicsWorld(walkData);
     occluder = new DublinOcclusionCuller(physics);
-    santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
+    santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || [], physics);
     santaGame.setVisible(true);
     trexGame = new TrexDiscoveryGame(scene, walkData, physics);
     trexGame.setVisible(false);
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
     crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap, parksData);
+    dartRail = new DublinDartRailway(scene, crowd.dartRoutes || [], physics, semanticMap, atmosphere.sharedUniforms, maxAniso);
+    bullIsland = new DublinBullIslandHero(scene, waterMgr, atmosphere.sharedUniforms, maxAniso);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const santaLoad = santa.loadModel(loader, './assets/models/santa_claus_sleigh_3d.glb', maxAniso);
     const allTrees = [...(walkData.trees || []), ...((parksData && parksData.extra_trees) || [])];
@@ -2100,7 +2289,7 @@ async function init() {
 
     setTimeout(() => {
       if (previewMode === 'loading') {
-        loadStatus.textContent = 'Streaming Core Dublin 3D (2/14 districts)… 72%';
+        loadStatus.textContent = 'Loading Dublin 3D… 72%';
         loadBar.style.width = '72%';
         return;
       }
@@ -2547,6 +2736,8 @@ function animate() {
     if (grassField) grassField.update(elapsed, focusP, camera.position, _camFwd);
     if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y, _camFwd);
     if (roadDetails) roadDetails.update(focusP, camera.position.y, true, occluder);
+    if (dartRail) dartRail.update(focusP);
+    if (bullIsland) bullIsland.update(dt, elapsed, focusP);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
       const cRes = cloudMgr.update(dt, camera.position, focusP);
@@ -2588,6 +2779,8 @@ function animate() {
     if (grassField) grassField.update(elapsed, focusP, camera.position, _camFwd);
     if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y, _camFwd);
     if (roadDetails) roadDetails.update(focusP, camera.position.y, false, occluder);
+    if (dartRail) dartRail.update(focusP);
+    if (bullIsland) bullIsland.update(dt, elapsed, focusP);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
       const cRes = cloudMgr.update(dt, camera.position, focusP);
@@ -2601,9 +2794,10 @@ function animate() {
     const isMoving = playMode === 'santa'
       ? (Math.hypot(santaVel.x, santaVel.y, santaVel.z) > 1.2)
       : (rexSpeed > 0.8 || !grounded);
-    // Smart texel-snapped shadow update: re-renders 2048x2048 shadow map ONLY when snapped lattice shifts (or moving Santa/T-Rex!)
-    const shadowStep = isMoving ? 3 : 20;
-    if ((shadowTick++ % shadowStep) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, isMoving && (shadowTick % 6 === 0));
+    // Smart altitude-gated texel-snapped shadow update: skips forced full shadow passes when soaring high in clouds!
+    const shadowStep = isMoving ? 4 : 20;
+    const forceSh = isMoving && focusP.y < 58.0 && (shadowTick % 8 === 0);
+    if ((shadowTick++ % shadowStep) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, forceSh);
     _postFxOpts.speedNorm = playMode === 'santa'
       ? Math.min(1.0, santaVel.length() / 75.0)
       : Math.min(1.0, rexSpeed / 23.0);

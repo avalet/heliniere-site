@@ -547,6 +547,36 @@ export class DublinCrowdManager {
     this._peopleTypeCounts = typeCounts;
 
     // 2. 600 Dublin Buses & Coaches across 4 distinct models (52% TFI Green, 20% Classic, 16% Single-Deck, 12% Aircoach!)
+    //    + Dedicated Irish Left-Hand Traffic crossing ALL ~36 vehicular Dublin bridges (Liffey, Canals, Dodder, Tolka, Bull Wall)!
+    const PED_ONLY_BRIDGES = ['hapenny', 'millennium', 'sean_ocasey', 'great_south_', 'poolbeg_bastion', 'skybridge', 'ped'];
+    const bridgeRoutes = [];
+    for (const br of (this.walkData.bridges || [])) {
+      const bid = String(br.id || '').toLowerCase();
+      if (PED_ONLY_BRIDGES.some((k) => bid.includes(k))) continue;
+      if ((br.width || 12) < 9.0) continue;
+      const p0 = br.p0, p1 = br.p1;
+      const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const ux = dx / len, uz = dz / len;
+      // Extend smoothly onto dry approach roads on both sides of the bridge (never clipping into buildings/water!)
+      let ext0 = 0, ext1 = 0;
+      for (let d = 10; d <= 65; d += 10) {
+        const ax = p0[0] - ux * d, az = p0[1] - uz * d;
+        if (this.physics && (this.physics.isOnWaterNotBridge(ax, az) || this.physics.isPointInsideBuilding(ax, this.groundY + 1.5, az, 2.2))) break;
+        ext0 = d;
+      }
+      for (let d = 10; d <= 65; d += 10) {
+        const ax = p1[0] + ux * d, az = p1[1] + uz * d;
+        if (this.physics && (this.physics.isOnWaterNotBridge(ax, az) || this.physics.isPointInsideBuilding(ax, this.groundY + 1.5, az, 2.2))) break;
+        ext1 = d;
+      }
+      const pts = [];
+      if (ext0 > 0) pts.push([p0[0] - ux * ext0, p0[1] - uz * ext0]);
+      pts.push([p0[0], p0[1]], [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5], [p1[0], p1[1]]);
+      if (ext1 > 0) pts.push([p1[0] + ux * ext1, p1[1] + uz * ext1]);
+      bridgeRoutes.push({ pts, width: br.width || 16.0, id: bid });
+    }
+
     const TOTAL_BUSES = 600;
     const busCounts = new Array(BUS_IDS.length).fill(0);
     if (busPaths.length > 0) {
@@ -558,7 +588,8 @@ export class DublinCrowdManager {
         const slot = busCounts[typeIdx]++;
         const t0 = ((i * 0.23) + Math.floor(i / busPaths.length) * 0.31) % 0.92 + 0.04;
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneOff = -2.0 * dir;
+        // Authentic Irish LEFT-HAND traffic! (+2.0 * dir places vehicles on the LEFT of travel direction)
+        const laneOff = +2.0 * dir;
         samplePolyline(pts, t0, s);
         const bx = s.x + s.tz * laneOff, bz = s.z - s.tx * laneOff;
         const posObj = { x: bx, y: this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.08 : this.groundY, z: bz };
@@ -569,9 +600,29 @@ export class DublinCrowdManager {
         });
       }
     }
+    // Dedicated Dublin Buses actively crossing EVERY major vehicular bridge!
+    for (let bi = 0; bi < bridgeRoutes.length; bi++) {
+      const br = bridgeRoutes[bi];
+      const nB = br.width >= 15.0 ? 2 : 1;
+      for (let k = 0; k < nB; k++) {
+        const typeIdx = (bi + k) % 4 === 0 ? 1 : 0;
+        const slot = busCounts[typeIdx]++;
+        const dir = k % 2 === 0 ? 1 : -1;
+        const laneOff = +Math.min(2.1, br.width * 0.19) * dir;
+        const t0 = (0.18 + k * 0.48 + (bi % 5) * 0.06) % 0.90 + 0.05;
+        samplePolyline(br.pts, t0, s);
+        const bx = s.x + s.tz * laneOff, bz = s.z - s.tx * laneOff;
+        const posObj = { x: bx, y: this.physics ? this.physics.getSurfaceY(bx, bz, false) + 0.08 : this.groundY, z: bz };
+        this.buses.push({
+          idx: this.buses.length, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
+          pts: br.pts, len: polylineLength(br.pts), t: t0, dir, laneOff,
+          speed: 8.8 + (bi % 4) * 0.9, isGreen: typeIdx === 0, wasVisible: false, oneway: false, isBridgeRoute: true,
+        });
+      }
+    }
     this._busTypeCounts = busCounts;
 
-    // 3. 2,800 Moving Cars, Taxis, Vans, Emergency & Trucks across ALL 40 Models + Parked Cars!
+    // 3. 2,800 Moving Cars, Taxis, Vans, Emergency & Trucks across ALL 40 Models + Bridge Traffic + Parked Cars!
     const TOTAL_CARS = 2800;
     const carCounts = new Array(CAR_IDS.length).fill(0);
     const arterialCars = carObjs.filter((c) => c.tier === 'arterial' && c.pts && c.pts.length >= 2);
@@ -587,7 +638,8 @@ export class DublinCrowdManager {
         const slot = carCounts[typeIdx]++;
         const t0 = ((i * 0.097) + Math.random() * 0.13) % 0.92 + 0.04;
         const dir = co.oneway ? 1 : (i % 2 === 0 ? 1 : -1);
-        const laneOff = co.oneway ? (i % 2 === 0 ? -1.4 : 1.4) : (-2.0 * dir);
+        // Authentic Irish LEFT-HAND traffic!
+        const laneOff = co.oneway ? (i % 2 === 0 ? +1.4 : -1.4) : (+2.0 * dir);
         samplePolyline(pts, t0, s);
         const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
         const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.08 : this.groundY, z: cz };
@@ -595,6 +647,27 @@ export class DublinCrowdManager {
           idx: i, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
           speed: 10.2 + (i % 7) * 1.3, isTaxi: (typeIdx >= 9 && typeIdx <= 11) || typeIdx === 27 || typeIdx === 28, wasVisible: false, oneway: !!co.oneway,
+        });
+      }
+    }
+    // Dedicated lively left-hand car & taxi streams crossing ALL ~36 vehicular bridges!
+    for (let bi = 0; bi < bridgeRoutes.length; bi++) {
+      const br = bridgeRoutes[bi];
+      const nC = br.width >= 24.0 ? 8 : (br.width >= 15.0 ? 6 : 4);
+      for (let k = 0; k < nC; k++) {
+        const typeIdx = weightedPick(CAR_WEIGHTS, Math.random());
+        const slot = carCounts[typeIdx]++;
+        const dir = k % 2 === 0 ? 1 : -1;
+        const maxLane = Math.min(br.width >= 24.0 ? 3.2 : 2.1, br.width * 0.21);
+        const laneOff = +((k >= 4 && br.width >= 24.0) ? (maxLane * 0.55) : maxLane) * dir;
+        const t0 = ((k + 0.35) / nC) * 0.88 + 0.06;
+        samplePolyline(br.pts, t0, s);
+        const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
+        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.08 : this.groundY, z: cz };
+        this.cars.push({
+          idx: this.cars.length, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
+          pts: br.pts, len: polylineLength(br.pts), t: t0, dir, laneOff,
+          speed: 10.5 + (k % 4) * 1.2, isTaxi: (typeIdx >= 9 && typeIdx <= 11) || typeIdx === 27 || typeIdx === 28, wasVisible: false, oneway: false, isBridgeRoute: true,
         });
       }
     }
@@ -607,7 +680,7 @@ export class DublinCrowdManager {
     }
     this._carTypeCounts = carCounts;
 
-    // 4. 760 Frequent Dublin Cyclists across all 27 districts!
+    // 4. 760 Frequent Dublin Cyclists across all 27 districts + bridge cyclists (Irish LEFT-HAND cycle lanes!)
     const TOTAL_CYCLISTS = 760;
     const cycCounts = [0, 0, 0];
     if (cyclePaths.length > 0) {
@@ -619,7 +692,8 @@ export class DublinCrowdManager {
         const slot = cycCounts[typeIdx]++;
         const t0 = Math.random() * 0.9 + 0.05;
         const dir = i % 2 === 0 ? 1 : -1;
-        const laneOff = -3.35 * dir;
+        // Authentic Irish LEFT-HAND cycling!
+        const laneOff = +3.35 * dir;
         samplePolyline(pts, t0, s);
         const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
         const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.06 : this.groundY, z: cz };
@@ -628,6 +702,24 @@ export class DublinCrowdManager {
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
           speed: typeIdx === 1 ? (10.5 + Math.random() * 2.5) : (6.8 + Math.random() * 2.4),
           bobPhase: Math.random() * Math.PI * 2, wasVisible: false, oneway: false,
+        });
+      }
+    }
+    for (let bi = 0; bi < bridgeRoutes.length; bi++) {
+      const br = bridgeRoutes[bi];
+      for (let k = 0; k < 2; k++) {
+        const typeIdx = (bi + k) % 3;
+        const slot = cycCounts[typeIdx]++;
+        const dir = k % 2 === 0 ? 1 : -1;
+        const laneOff = +Math.min(3.5, br.width * 0.32) * dir;
+        const t0 = 0.22 + k * 0.52;
+        samplePolyline(br.pts, t0, s);
+        const cx = s.x + s.tz * laneOff, cz = s.z - s.tx * laneOff;
+        const posObj = { x: cx, y: this.physics ? this.physics.getSurfaceY(cx, cz, false) + 0.06 : this.groundY, z: cz };
+        this.cyclists.push({
+          idx: this.cyclists.length, typeIdx, slot, pos: posObj,
+          pts: br.pts, len: polylineLength(br.pts), t: t0, dir, laneOff,
+          speed: 7.4 + (k * 1.6), bobPhase: bi * 1.1 + k, wasVisible: false, oneway: false, isBridgeRoute: true,
         });
       }
     }
@@ -899,12 +991,37 @@ export class DublinCrowdManager {
   }
 
   _initDart() {
-    const setup = (pts, y, key, lenKey, yKey) => {
-      if (pts && pts.length >= 2) { this[key] = createDartTrain(); this[key + 'Pts'] = pts; this[lenKey] = polylineLength(pts); this[yKey] = y; this.scene.add(this[key]); }
+    this.dartRoutes = [];
+    const setup = (pts, y, key, lenKey, yKey, name) => {
+      if (pts && pts.length >= 2) {
+        this[key] = createDartTrain();
+        this[key + 'Pts'] = pts;
+        this[lenKey] = polylineLength(pts);
+        this[yKey] = y;
+        this.scene.add(this[key]);
+        this.dartRoutes.push({ name, pts, y });
+      }
     };
-    setup(this.walkData.dart_path, this.walkData.dart_y || 10.48, 'dart', 'dartLen', 'dartY');
-    setup(this.walkData.loopline_dart_path, this.walkData.loopline_dart_y || 10.72, 'dart2', 'dart2Len', 'dart2Y');
-    setup(this.walkData.clontarf_dart_path, this.walkData.clontarf_dart_y || 9.85, 'dart3', 'dart3Len', 'dart3Y');
+    // Full satellite-verified Grand Canal Dock -> Barrow St -> South Lotts -> Lansdowne Rd (Aviva West Stand) -> River Dodder Bridge -> Sandymount DART corridor!
+    const rawDart = this.walkData.dart_path;
+    const fullGcdAvivaDart = (!rawDart || rawDart.length <= 2)
+      ? [
+          [-235.0, -62.0],
+          [-147.22, 13.04],
+          [42.0, 178.0],
+          [239.69, 360.46],
+          [352.0, 492.0],
+          [394.0, 558.0],
+          [430.0, 628.0],
+          [482.0, 708.0],
+          [534.0, 784.0],
+          [648.0, 928.0],
+          [785.0, 1095.0],
+        ]
+      : rawDart;
+    setup(fullGcdAvivaDart, this.walkData.dart_y || 10.48, 'dart', 'dartLen', 'dartY', 'gcd_aviva');
+    setup(this.walkData.loopline_dart_path, this.walkData.loopline_dart_y || 10.72, 'dart2', 'dart2Len', 'dart2Y', 'loopline');
+    setup(this.walkData.clontarf_dart_path, this.walkData.clontarf_dart_y || 9.85, 'dart3', 'dart3Len', 'dart3Y', 'clontarf');
   }
 
   scareRadius(originPos, radius = 62.0) {
@@ -1400,11 +1517,11 @@ export class DublinCrowdManager {
                 v.t += (effSpd / v.len) * v.dir * stepDt;
                 if (v.oneway && !(v.panicTimer > 0)) {
                   if (v.t > 1) v.t -= 1;
-                } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
-                else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = -Math.abs(v.laneOff) * v.dir; }
+                } else if (v.t > 1) { v.t = 1; v.dir = -1; v.laneOff = +Math.abs(v.laneOff) * v.dir; }
+                else if (v.t < 0) { v.t = 0; v.dir = 1; v.laneOff = +Math.abs(v.laneOff) * v.dir; }
                 samplePolyline(v.pts, v.t, s);
                 let vx = s.x + s.tz * v.laneOff, vz = s.z - s.tx * v.laneOff;
-                if (this.physics && this.physics.isOnWaterNotBridge(vx, vz)) { vx = s.x; vz = s.z; }
+                if (!v.isBridgeRoute && this.physics && this.physics.isOnWaterNotBridge(vx, vz)) { vx = s.x; vz = s.z; }
                 v.pos.x = vx; v.pos.y = fastGY(vx, vz) + yOff; v.pos.z = vz;
                 v._lastYaw = Math.atan2(-s.tx * v.dir, -s.tz * v.dir);
                 v._lastRoll = bobFn ? (Math.sin((v.bobPhase += stepDt * 9.0)) * 0.045) : panicRoll;

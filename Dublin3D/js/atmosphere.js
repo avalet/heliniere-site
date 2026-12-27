@@ -518,6 +518,7 @@ export class DublinAtmosphere {
     wGeo.computeVertexNormals();
     this.wicklowMesh = new THREE.Mesh(wGeo, this.mountainMat);
     this.wicklowMesh.frustumCulled = false;
+    this.wicklowMesh.matrixAutoUpdate = false;
     this.wicklowMesh.renderOrder = -12;
     this.scene.add(this.wicklowMesh);
 
@@ -540,6 +541,7 @@ export class DublinAtmosphere {
     hGeo.computeVertexNormals();
     this.howthMesh = new THREE.Mesh(hGeo, this.mountainMat);
     this.howthMesh.frustumCulled = false;
+    this.howthMesh.matrixAutoUpdate = false;
     this.howthMesh.renderOrder = -12;
     this.scene.add(this.howthMesh);
   }
@@ -610,6 +612,7 @@ export class DublinAtmosphere {
     baseGeo.translate(-1400, 1.75, -400);
     this.countyBaseMesh = new THREE.Mesh(baseGeo, this.countyBaseMat);
     this.countyBaseMesh.frustumCulled = false;
+    this.countyBaseMesh.matrixAutoUpdate = false;
     this.countyBaseMesh.renderOrder = -18;
     this.scene.add(this.countyBaseMesh);
   }
@@ -623,14 +626,23 @@ export class DublinAtmosphere {
       depthWrite: true,
       fog: false,
     });
-    // Vast East Irish Sea plane stretching from Dublin Bay out to the 12.5 km East horizon!
-    const seaGeo = new THREE.PlaneGeometry(10800, 15200, 1, 1);
-    seaGeo.rotateX(-Math.PI / 2);
-    seaGeo.translate(7800, 2.24, -400);
-    this.irishSeaMesh = new THREE.Mesh(seaGeo, this.irishSeaMat);
-    this.irishSeaMesh.frustumCulled = false;
-    this.irishSeaMesh.renderOrder = -15;
-    this.scene.add(this.irishSeaMesh);
+    // v37: 3 outer ocean bands instead of 1 giant quad covering central Dublin -> ZERO wasted ocean fragment discards over city centre!
+    this.irishSeaGroup = new THREE.Group();
+    this.irishSeaGroup.matrixAutoUpdate = false;
+    const addSeaBand = (x0, x1, z0, z1) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1);
+      g.rotateX(-Math.PI / 2);
+      g.translate((x0 + x1) * 0.5, 2.24, (z0 + z1) * 0.5);
+      const m = new THREE.Mesh(g, this.irishSeaMat);
+      m.frustumCulled = true;
+      m.matrixAutoUpdate = false;
+      m.renderOrder = -15;
+      this.irishSeaGroup.add(m);
+    };
+    addSeaBand(5650, 13400, -8000, 7200); // Full East Irish Sea out to horizon
+    addSeaBand(2560, 5680, 1300, 7200);   // South-East Dublin Bay -> Killiney / Bray sea
+    addSeaBand(4620, 5680, -8000, -2700); // North-East sea past Howth Head
+    this.scene.add(this.irishSeaGroup);
   }
 
   applyTimeAndWeather(timePreset, weatherPreset) {

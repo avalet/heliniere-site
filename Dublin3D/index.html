@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&family=Outfit:wght@500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=32" />
+  <link rel="stylesheet" href="./style.css?v=37" />
   <script type="importmap">
   {
     "imports": {
@@ -46,7 +46,7 @@
       <span class="vice-ring" aria-hidden="true"></span>
       <div class="vice-loader-copy">
         <div id="load-scene-tag" class="load-scene-tag">DUBLIN BAY &amp; GRAND CANAL DOCK</div>
-        <div id="load-status" class="load-status">Loading Rigged Santa &amp; Dublin 3D city… 0%</div>
+        <div id="load-status" class="load-status">Loading Dublin 3D… 0%</div>
         <div class="progress-track">
           <div id="load-bar" class="progress-fill"></div>
         </div>
@@ -118,10 +118,8 @@
 
   <!-- ==================== IN-GAME HUD (ULTRA-CLEAN) ==================== -->
   <div id="hud" class="hud hidden">
-    <!-- Top Left: Streaming indicator only -->
-    <div class="hud-top-left">
-      <div id="stream-chip" class="mode-chip stream hidden">STREAMING DISTRICTS…</div>
-    </div>
+    <!-- Top Left: Intentionally clean (no streaming/loaded status clutter!) -->
+    <div class="hud-top-left"></div>
 
     <!-- Top Right: Score, T-Rex Discovery Compass & Essential Controls -->
     <div class="hud-top-right">
@@ -150,11 +148,17 @@
       <div id="toast-sub" class="toast-sub"></div>
     </div>
 
-    <!-- Bottom Left: Georeferenced Minimap (Click to Open Big Jump Map!) -->
-    <div id="minimap-wrap" class="minimap-wrap" title="Click to open Big Dublin Map & fast-travel">
-      <canvas id="minimap" width="164" height="164"></canvas>
-      <div class="minimap-n">N</div>
-      <div id="minimap-tag" class="minimap-tag">MAP ⤢</div>
+    <!-- Bottom Left: Georeferenced Minimap + Live Area / Landmark Label Underneath -->
+    <div id="minimap-dock" class="minimap-dock">
+      <div id="minimap-wrap" class="minimap-wrap" title="Click to open Big Dublin Map & fast-travel">
+        <canvas id="minimap" width="164" height="164"></canvas>
+        <div class="minimap-n">N</div>
+        <div id="minimap-tag" class="minimap-tag">MAP ⤢</div>
+      </div>
+      <div id="minimap-location" class="minimap-location" title="Current Dublin area or landmark — click to open map">
+        <span class="ml-dot" aria-hidden="true"></span>
+        <span id="minimap-loc-text" class="ml-text">GOOGLE HQ</span>
+      </div>
     </div>
 
     <!-- PC Controls Reference Panel (Bottom-Right, PC Mode Only, Collapsible [H]) -->
@@ -234,6 +238,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=36"></script>
+  <script type="module" src="./js/main.js?v=37"></script>
 </body>
 </html>

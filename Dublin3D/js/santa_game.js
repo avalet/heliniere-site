@@ -39,9 +39,31 @@ function markRange(attr, elemCount) {
 }
 
 export class SantaDeliveryGame {
-  constructor(scene, targets) {
+  constructor(scene, targets, physics = null) {
     this.scene = scene;
-    this.targets = (targets || []).map((t) => ({ ...t, delivered: false }));
+    this.physics = physics;
+    this.targets = (targets || []).map((t) => {
+      const pos = [t.pos[0], t.pos[1], t.pos[2]];
+      const idLow = String(t.id || '').toLowerCase();
+      const lblLow = String(t.label || '').toLowerCase();
+      const isAviva = idLow.includes('aviva') || lblLow.includes('aviva');
+      const isStadium = isAviva || idLow.includes('croke') || idLow.includes('rds') || idLow.includes('energia') || idLow.includes('3arena');
+      if (isAviva) {
+        // Open floodlit Aviva pitch bowl: beacon & target sit cleanly right on the grass pitch!
+        pos[1] = 6.2;
+      } else if (physics && physics.getLandingSurfaceY) {
+        // Lift any solid-roof landmark target above its building collider so presents NEVER get blocked by taller roofs!
+        const roofY = physics.getLandingSurfaceY(pos[0], pos[2], 1.2, 999);
+        if (roofY > pos[1] + 0.8) pos[1] = roofY + 0.35;
+      }
+      return {
+        ...t,
+        pos,
+        delivered: false,
+        hitRadius: isAviva ? 32.0 : (isStadium ? 24.0 : (t.is_landmark ? 20.5 : 16.0)),
+        maxHitY: isAviva ? 29.0 : (pos[1] + 8.5),
+      };
+    });
     this.group = new THREE.Group();
     this.group.name = 'SantaGameObjects';
     this.scene.add(this.group);
@@ -476,7 +498,7 @@ export class SantaDeliveryGame {
 
     // Position ballistic landing reticle on predicted rooftop/ground landing spot
     this.reticle.visible = true;
-    const isLocked = lockedTarget && bestD <= 16.5;
+    const isLocked = lockedTarget && bestD <= (lockedTarget.hitRadius || 16.5);
     if (isLocked) {
       const tL = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - lockedTarget.pos[1])))) / GRAV;
       const eL = (1.0 - Math.exp(-DRAG * tL)) / DRAG;
@@ -506,7 +528,9 @@ export class SantaDeliveryGame {
       for (const b of this.beacons) {
         if (b.target.delivered) continue;
         const dh = Math.hypot(p.mesh.position.x - b.target.pos[0], p.mesh.position.z - b.target.pos[2]);
-        if (dh <= (b.target.is_landmark ? 18.5 : 15.0) && p.mesh.position.y <= b.target.pos[1] + 6.5) {
+        const hitR = b.target.hitRadius || (b.target.is_landmark ? 20.5 : 16.0);
+        const maxHitY = b.target.maxHitY || (b.target.pos[1] + 8.5);
+        if (dh <= hitR && p.mesh.position.y <= maxHitY) {
           hit = true;
           b.target.delivered = true;
           this.deliveredCount += 1;

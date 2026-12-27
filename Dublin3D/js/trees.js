@@ -202,6 +202,8 @@ export class BreakableTreeManager {
 
     this.templates = new Array(SPECIES_META.length).fill(null);
     this.nearMeshes = new Array(SPECIES_META.length).fill(null);
+    this._nearCounts = new Int32Array(SPECIES_META.length);
+    this._farCounts = new Int32Array(8);
     this.farCanopyMeshes = [];
     this.farTrunkMesh = null;
 
@@ -370,12 +372,14 @@ export class BreakableTreeManager {
 
       const trunkInst = new THREE.InstancedMesh(tpl.trunkGeo, tpl.barkMat, cap);
       trunkInst.frustumCulled = false;
+      trunkInst.matrixAutoUpdate = false;
       trunkInst.castShadow = true;
       trunkInst.receiveShadow = true;
       trunkInst.count = 0;
 
       const canopyInst = new THREE.InstancedMesh(tpl.canopyGeo, tpl.folMat, cap);
       canopyInst.frustumCulled = false;
+      canopyInst.matrixAutoUpdate = false;
       canopyInst.castShadow = true;
       canopyInst.receiveShadow = true;
       canopyInst.count = 0;
@@ -389,6 +393,7 @@ export class BreakableTreeManager {
     // 2. Tier-1 Far Horizon Impostors (1 trunk + 8 atlas sub-tile impostors = ONLY 9 draw calls for 5,128 trees!)
     this.farTrunkMesh = new THREE.InstancedMesh(this._impTrunkGeo, this._impBarkMat, this.trees.length);
     this.farTrunkMesh.frustumCulled = false;
+    this.farTrunkMesh.matrixAutoUpdate = false;
     this.farTrunkMesh.castShadow = false;
     this.farTrunkMesh.receiveShadow = true;
     this.farTrunkMesh.count = 0;
@@ -407,6 +412,7 @@ export class BreakableTreeManager {
     });
     this.nearAoMesh = new THREE.InstancedMesh(aoGeo, aoMat, Math.min(this.trees.length, 2600));
     this.nearAoMesh.frustumCulled = false;
+    this.nearAoMesh.matrixAutoUpdate = false;
     this.nearAoMesh.count = 0;
     this.group.add(this.nearAoMesh);
 
@@ -433,6 +439,7 @@ export class BreakableTreeManager {
       const cap = Math.max(12, grpTotals[gi]);
       const mesh = new THREE.InstancedMesh(geo, impMats[g.atlas], cap);
       mesh.frustumCulled = false;
+      mesh.matrixAutoUpdate = false;
       mesh.castShadow = false;
       mesh.receiveShadow = true;
       mesh.count = 0;
@@ -468,8 +475,10 @@ export class BreakableTreeManager {
     const cfx = camFwd ? camFwd.x : 0;
     const cfz = camFwd ? camFwd.z : 0;
 
-    const nearCounts = new Array(SPECIES_META.length).fill(0);
-    const farCounts = new Array(8).fill(0);
+    const nearCounts = this._nearCounts;
+    const farCounts = this._farCounts;
+    nearCounts.fill(0);
+    farCounts.fill(0);
     let farTrunkCount = 0;
     let aoCount = 0;
 

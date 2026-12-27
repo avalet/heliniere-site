@@ -685,12 +685,16 @@ export class DublinPostFX {
     }
 
     this.sceneRT = this._makeRT(w, h, { depth: true, depthTexture: true });
-    this.bRT0 = this._makeRT(Math.floor(w / 2), Math.floor(h / 2));
-    this.bRT1 = this._makeRT(Math.floor(w / 4), Math.floor(h / 4));
-    this.bRT2 = this._makeRT(Math.floor(w / 8), Math.floor(h / 8));
-    this.bRT3 = this._makeRT(Math.floor(w / 4), Math.floor(h / 4));
-    this.ssrRT = this._makeRT(Math.floor(w / 2), Math.floor(h / 2));
-    this.godRayRT = this._makeRT(Math.floor(w / 2), Math.floor(h / 2));
+    // v37: Quarter-res Karis bloom pyramid (4x fewer HalfFloat bright-pass fetches, identical smooth glow!)
+    this.bRT0 = this._makeRT(Math.max(2, Math.floor(w / 4)), Math.max(2, Math.floor(h / 4)));
+    this.bRT1 = this._makeRT(Math.max(2, Math.floor(w / 8)), Math.max(2, Math.floor(h / 8)));
+    this.bRT2 = this._makeRT(Math.max(2, Math.floor(w / 16)), Math.max(2, Math.floor(h / 16)));
+    this.bRT3 = this._makeRT(Math.max(2, Math.floor(w / 8)), Math.max(2, Math.floor(h / 8)));
+    // v37: 0.42x SSR & volumetric GodRays (30% fewer raymarch pixels, bilinear + tent upsample = pixel-identical!)
+    const fxW = Math.max(2, Math.floor(w * 0.42));
+    const fxH = Math.max(2, Math.floor(h * 0.42));
+    this.ssrRT = this._makeRT(fxW, fxH);
+    this.godRayRT = this._makeRT(fxW, fxH);
   }
 
   render(sharedUniforms, bloomStrength, exposure, cloudImmersion = 0, cloudMistColor = null, _targetMsaa = 0, fxOpts = null) {

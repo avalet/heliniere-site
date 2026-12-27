@@ -812,11 +812,20 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   color: var(--vice-white);
 }
 
-/* GTA Vice Radar Minimap */
-.minimap-wrap {
+/* GTA Vice Radar Minimap + Live Area / Landmark Pill Underneath */
+.minimap-dock {
   position: fixed;
   left: max(14px, env(safe-area-inset-left));
   bottom: max(14px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 164px;
+  pointer-events: none;
+}
+.minimap-wrap {
+  position: relative;
   width: 164px;
   height: 164px;
   border-radius: 8px;
@@ -828,6 +837,48 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
     0 0 16px rgba(255, 79, 163, 0.22);
   pointer-events: auto;
   cursor: pointer;
+}
+.minimap-location {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(16, 6, 30, 0.86);
+  border: 1px solid rgba(0, 245, 212, 0.45);
+  border-left: 3px solid var(--vice-aqua);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(8, 2, 18, 0.65);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.minimap-location:hover {
+  border-color: var(--vice-pink);
+  background: rgba(28, 10, 48, 0.92);
+}
+.ml-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vice-aqua);
+  box-shadow: 0 0 8px var(--vice-aqua);
+}
+.ml-text {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vice-white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
 }
 #minimap { width: 100%; height: 100%; display: block; }
 .minimap-n {
@@ -1174,7 +1225,7 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
 .joy-zone {
   position: fixed;
   left: max(18px, env(safe-area-inset-left));
-  bottom: max(146px, calc(env(safe-area-inset-bottom) + 146px));
+  bottom: max(172px, calc(env(safe-area-inset-bottom) + 172px));
   width: 120px;
   height: 120px;
   pointer-events: auto;
@@ -1228,7 +1279,10 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
    ========================================================================= */
 @media (max-width: 980px) {
   .desktop-hints { display: none; }
+  .minimap-dock { width: 124px; gap: 4px; }
   .minimap-wrap { width: 124px; height: 124px; }
+  .minimap-location { padding: 4px 6px; gap: 5px; }
+  .ml-text { font-size: 9.5px; letter-spacing: 0.05em; }
   .hud-top-right { max-width: calc(100vw - 270px); }
   .toast { top: max(126px, calc(env(safe-area-inset-top) + 118px)); }
   .vice-hero-wrap { right: -6%; height: 74%; }
