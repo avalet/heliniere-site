@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0b1118" />
+  <title>Dublin FPS — Dublin 4 Tactical Street Edition</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230b1118'/%3E%3Cpath d='M32 10v14M32 40v14M10 32h14M40 32h14' stroke='%2338bdf8' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='4' fill='%23f59e0b'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=2" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../Dublin3D/vendor/three/build/three.module.min.js",
+      "three/addons/": "../Dublin3D/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ==================== LOADING SCREEN (DUBLIN 4 SCENES ONLY) ==================== -->
+  <div id="loading-screen" class="bf-loading" aria-label="Loading Dublin FPS">
+    <div id="load-bg" class="bf-load-bg" style="background-image:url('../Dublin3D/assets/opening/scene_aviva_google.jpg')"></div>
+    <div class="bf-load-scrim"></div>
+    <div class="bf-load-brand">
+      <span class="bf-kicker">DUBLIN 4 &bull; TACTICAL STREET BUILD</span>
+      <h1 class="bf-logo">DUBLIN<span>FPS</span></h1>
+    </div>
+    <div class="bf-loader-box">
+      <div class="bf-loader-row">
+        <span id="load-scene-tag" class="bf-scene-tag">GOOGLE HQ &amp; BARROW STREET &bull; D4</span>
+        <span id="load-pct" class="bf-pct">0%</span>
+      </div>
+      <div class="bf-bar-track"><div id="load-bar" class="bf-bar-fill"></div></div>
+      <div id="load-status" class="bf-status">Initializing Dublin 4 sector &amp; photorealistic shaders…</div>
+    </div>
+  </div>
+
+  <!-- ==================== DEPLOY / MAIN MENU OVER LIVE 3D DUBLIN 4 ==================== -->
+  <div id="title-screen" class="bf-title hidden" aria-label="Dublin FPS Deploy Menu">
+    <div class="bf-title-scrim"></div>
+    <header class="bf-header">
+      <div class="bf-kicker">SECTOR 04 &bull; SOUTH LIFFEY &amp; GRAND CANAL DOCK</div>
+      <h1 class="bf-title-word">DUBLIN<span>FPS</span></h1>
+      <div class="bf-title-sub">Photorealistic Street Edition &bull; Other Districts Locked</div>
+    </header>
+
+    <nav class="bf-menu" aria-label="Deploy options">
+      <button type="button" id="btn-deploy" class="bf-item is-primary is-selected">
+        <span class="bf-bar"></span>
+        <span>DEPLOY</span>
+      </button>
+      <div class="bf-spawn-row">
+        <button type="button" id="btn-menu-spawn" class="bf-item">
+          <span class="bf-bar"></span>
+          <span>SPAWN: <em id="menu-spawn-label">Barrow St / Google HQ</em></span>
+        </button>
+        <button type="button" id="btn-menu-list" class="bf-list-btn" title="Open Dublin 4 Spawn List [L]">LIST</button>
+      </div>
+      <button type="button" id="btn-menu-weapon" class="bf-item">
+        <span class="bf-bar"></span>
+        <span>WEAPON: <em id="menu-weapon-label">M416 Carbine</em></span>
+      </button>
+      <button type="button" id="btn-menu-sky" class="bf-item">
+        <span class="bf-bar"></span>
+        <span>SKY: <em id="menu-sky-label">Daylight</em></span>
+      </button>
+      <button type="button" id="btn-menu-weather" class="bf-item">
+        <span class="bf-bar"></span>
+        <span>WEATHER: <em id="menu-weather-label">Cloudy</em></span>
+      </button>
+      <button type="button" id="btn-menu-audio" class="bf-item">
+        <span class="bf-bar"></span>
+        <span>AUDIO: <em id="menu-audio-label">On</em></span>
+      </button>
+    </nav>
+
+    <div class="bf-title-foot">
+      <span><b>[CLICK]</b> LOCK &amp; FIRE</span>
+      <span><b>[RMB]</b> ADS</span>
+      <span><b>[1-3]</b> WEAPONS</span>
+      <span><b>[C / Z]</b> STANCE</span>
+      <span><b>[M]</b> MAP</span>
+    </div>
+  </div>
+
+  <!-- ==================== IN-GAME BATTLEFIELD HUD ==================== -->
+  <div id="hud" class="bf-hud hidden">
+    <!-- Red perimeter vignette when nearing/hitting locked edge -->
+    <div id="boundary-vignette" class="bf-boundary-vignette" aria-hidden="true"></div>
+
+    <!-- Sniper Scope Overlay (MK14 EBR ADS) -->
+    <div id="scope-overlay" class="bf-scope hidden" aria-hidden="true">
+      <div class="scope-ring">
+        <div class="scope-h"></div>
+        <div class="scope-v"></div>
+        <div class="scope-dot"></div>
+        <div class="scope-tag">MK14 EBR &bull; 4X MIL-DOT</div>
+      </div>
+    </div>
+
+    <!-- Dynamic 4-Tick Tactical Crosshair -->
+    <div id="crosshair" class="bf-crosshair" aria-hidden="true">
+      <i class="ch-t"></i>
+      <i class="ch-b"></i>
+      <i class="ch-l"></i>
+      <i class="ch-r"></i>
+      <i class="ch-dot"></i>
+    </div>
+
+    <!-- Top Left: Tactical Dublin 4 Minimap -->
+    <div id="minimap-wrap" class="bf-minimap-wrap" title="Click to open Tactical Map [M]">
+      <canvas id="minimap" width="160" height="160"></canvas>
+      <span class="bf-mm-n">N</span>
+      <span class="bf-mm-tag">D4 &bull; MAP</span>
+    </div>
+
+    <!-- Top Center: Battlefield Compass Strip + Sector Tag -->
+    <div class="bf-compass-wrap">
+      <div class="bf-compass">
+        <div id="compass-strip" class="bf-compass-strip"></div>
+        <div class="bf-compass-caret"></div>
+      </div>
+      <div id="sector-label" class="bf-sector-label">BARROW ST &bull; GOOGLE HQ</div>
+      <div id="stream-chip" class="bf-stream-chip hidden">STREAMING VISTA…</div>
+    </div>
+
+    <!-- Top Right: Compact Utility Buttons -->
+    <div class="bf-util-row">
+      <button type="button" id="btn-hud-sky" class="bf-util-btn" title="Cycle Sky [T]">SUN</button>
+      <button type="button" id="btn-hud-weather" class="bf-util-btn" title="Cycle Weather [B]">CLD</button>
+      <button type="button" id="btn-hud-map" class="bf-util-btn" title="Tactical Map [M]">MAP</button>
+      <button type="button" id="btn-hud-menu" class="bf-util-btn" title="Deploy Menu">MENU</button>
+    </div>
+
+    <!-- Restricted Sector Warning Banner -->
+    <div id="boundary-warning" class="bf-boundary-warn hidden">
+      <div class="bw-title">RESTRICTED SECTOR</div>
+      <div class="bw-sub">RETURN TO DUBLIN 4 &bull; OUTER DISTRICTS LOCKED</div>
+    </div>
+
+    <!-- Toast Banner -->
+    <div id="toast" class="bf-toast hidden">
+      <span id="toast-title"></span>
+      <span id="toast-sub"></span>
+    </div>
+
+    <!-- Bottom Left (Desktop): Collapsible PC Controls Card -->
+    <aside id="pc-controls" class="bf-pc-controls pc-only">
+      <div class="pc-head">
+        <span>CONTROLS</span>
+        <button type="button" id="btn-toggle-ctrl" title="Toggle [H]">− [H]</button>
+      </div>
+      <div class="pc-rows">
+        <div><kbd>WASD</kbd> Move &bull; <kbd>Shift</kbd> Sprint</div>
+        <div><kbd>LMB</kbd> Fire &bull; <kbd>RMB</kbd> ADS</div>
+        <div><kbd>R</kbd> Reload &bull; <kbd>1-3</kbd> Weapon</div>
+        <div><kbd>Space</kbd> Jump &bull; <kbd>C</kbd>/<kbd>Z</kbd> Stance</div>
+        <div><kbd>M</kbd> Map &bull; <kbd>F</kbd> Mouse Lock</div>
+      </div>
+    </aside>
+
+    <!-- Bottom Right (Desktop): Battlefield Weapon, Ammo & Loadout Strip -->
+    <div class="bf-ammo-dock pc-only">
+      <div class="bf-stance-line">
+        <span id="hud-stance">STAND</span>
+        <span id="hud-fire-mode">AUTO</span>
+        <span id="hud-reload-flag" class="hidden">RELOADING…</span>
+      </div>
+      <div class="bf-ammo-main">
+        <span id="hud-mag">30</span>
+        <span class="bf-slash">/</span>
+        <span id="hud-reserve">120</span>
+      </div>
+      <div class="bf-weapon-name" id="hud-weapon-name">M416 CARBINE</div>
+      <div class="bf-loadout-strip">
+        <button type="button" class="bf-slot is-active" data-wid="m416">1 M416</button>
+        <button type="button" class="bf-slot" data-wid="mk14">2 MK14</button>
+        <button type="button" class="bf-slot" data-wid="m9">3 M9</button>
+      </div>
+    </div>
+
+    <!-- Mobile Touch Controls (Zero-Overlap Safe Portrait Layout) -->
+    <div id="touch-ui" class="bf-touch-ui hidden">
+      <div id="joy-zone" class="bf-joy-zone">
+        <div class="bf-joy-ring">
+          <span class="bf-joy-sprint-lbl">SPRINT</span>
+          <div id="joy-knob" class="bf-joy-knob"></div>
+        </div>
+      </div>
+
+      <div class="bf-mob-ammo">
+        <span id="mob-weapon-code">M416</span>
+        <strong id="mob-mag">30</strong><span id="mob-reserve">/120</span>
+      </div>
+
+      <button type="button" id="t-stance" class="bf-tbtn t-stance">STAND</button>
+      <button type="button" id="t-aim" class="bf-tbtn t-aim">AIM</button>
+      <button type="button" id="t-jump" class="bf-tbtn t-jump">JMP</button>
+      <button type="button" id="t-reload" class="bf-tbtn t-reload">RLD</button>
+      <button type="button" id="t-fire" class="bf-tbtn t-fire">FIRE</button>
+      <button type="button" id="t-weapon" class="bf-tbtn t-weapon">M416</button>
+    </div>
+  </div>
+
+  <!-- Dublin 4 Spawn List Drawer -->
+  <div id="spawn-drawer" class="bf-modal hidden" role="dialog" aria-label="Dublin 4 Spawn Points">
+    <div class="bf-modal-card">
+      <div class="bf-modal-head">
+        <div>
+          <div class="bf-kicker">UNLOCKED PLAYABLE SECTOR</div>
+          <h2>Dublin 4 Spawn Points</h2>
+        </div>
+        <button type="button" id="btn-close-spawn" class="bf-util-btn">✕</button>
+      </div>
+      <div id="spawn-list" class="bf-spawn-list"></div>
+    </div>
+  </div>
+
+  <!-- Big Tactical Map Modal -->
+  <div id="bigmap-modal" class="bf-modal hidden" role="dialog" aria-label="Dublin 4 Tactical Map">
+    <div class="bf-modal-card bf-map-card">
+      <div class="bf-modal-head">
+        <div>
+          <div class="bf-kicker">TACTICAL OVERLAY &bull; CYAN = DUBLIN 4 &bull; RED = LOCKED</div>
+          <h2>Deploy Map — Dublin 4 Only</h2>
+        </div>
+        <div class="bf-modal-btns">
+          <button type="button" id="btn-bigmap-style" class="bf-util-btn">SAT</button>
+          <button type="button" id="btn-close-bigmap" class="bf-util-btn">✕</button>
+        </div>
+      </div>
+      <div class="bf-bigmap-wrap">
+        <canvas id="bigmap-canvas"></canvas>
+      </div>
+      <div id="bigmap-hint" class="bf-modal-foot">Click inside Dublin 4 to redeploy. Outer sectors are locked.</div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
