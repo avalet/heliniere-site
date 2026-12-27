@@ -1,6 +1,6 @@
 /* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Mobile-First Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "./controls.js?v=8";
+import { OrbitControls } from "./controls.js?v=10";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
 import { createAssetObject } from "./assetFactory.js?v=9";
 import {

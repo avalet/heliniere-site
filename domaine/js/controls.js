@@ -131,18 +131,12 @@ export class OrbitControls {
         );
       }
 
-      // 2. Two-finger rotation (both twist AND horizontal two-finger drag)
+      // 2. Two-finger horizontal drag -> yaw rotation; vertical drag -> pitch tilt (no twist/crossing)
       const mdx = mid.x - this._prevMid.x;
       const mdy = mid.y - this._prevMid.y;
-      let dAngle = angle - this._prevAngle;
-      while (dAngle > Math.PI) dAngle -= Math.PI * 2;
-      while (dAngle < -Math.PI) dAngle += Math.PI * 2;
-      if (Math.abs(dAngle) < 0.35) {
-        this._targetSpherical.theta -= dAngle * 1.15;
-      }
       const rotDamp = pinchDelta > 12 ? 0.35 : 1.0;
       if (Math.hypot(mdx, mdy) < 90) {
-        this._targetSpherical.theta -= mdx * 0.005 * rotDamp;
+        this._targetSpherical.theta -= mdx * 0.0062 * rotDamp;
         // 3. Two-finger vertical drag -> looking angle down vs up (pitch phi)
         this._targetSpherical.phi = THREE.MathUtils.clamp(
           this._targetSpherical.phi - mdy * 0.0055 * rotDamp,
