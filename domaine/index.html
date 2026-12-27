@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=14" />
   <script type="importmap">
   {
     "imports": {
@@ -74,8 +74,12 @@
       </div>
     </div>
 
-    <!-- Mobile Compact Glass Bottom Dock (~28% height leaving 70%+ open 3D hero!) -->
+    <!-- Mobile Compact Glass Bottom Dock (~30% height leaving 70% open 3D hero!) -->
     <div class="mob-start-dock mobile-only">
+      <div class="mode-switch mode-switch-mob" role="group" aria-label="Mode de jeu">
+        <button type="button" id="msd-mode-play" class="ms-btn active">🎨 Bac à sable</button>
+        <button type="button" id="msd-mode-career" class="ms-btn">🏆 Carrière</button>
+      </div>
       <div class="msd-row-preset">
         <button type="button" id="msd-prev" class="msd-arrow" aria-label="Domaine précédent">‹</button>
         <span id="msd-preset-name" class="msd-name">Château de la Loire</span>
@@ -83,6 +87,7 @@
         <button type="button" id="msd-list" class="msd-list-btn">Liste</button>
       </div>
       <div class="msd-row-env">
+        <button type="button" id="msd-plot-size" class="msd-chip">160 m</button>
         <button type="button" id="msd-season" class="msd-chip">Printemps</button>
         <button type="button" id="msd-weather" class="msd-chip">Clair</button>
         <button type="button" id="msd-light" class="msd-chip">Dorée</button>
@@ -98,10 +103,16 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.0</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.4</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
+
+      <div class="mode-switch" role="group" aria-label="Mode de jeu">
+        <button type="button" id="btn-mode-play" class="ms-btn active">🎨 Bac à sable</button>
+        <button type="button" id="btn-mode-career" class="ms-btn">🏆 Carrière</button>
+      </div>
+      <p id="mode-hint" class="mode-hint">Liberté totale • 528 éléments débloqués • Coût 0 €</p>
 
       <nav class="menu-nav" aria-label="Options du domaine">
         <button type="button" id="btn-play" class="m-item is-primary is-selected">
@@ -116,6 +127,11 @@
           </button>
           <button type="button" id="btn-preset-list" class="m-pill-mini" title="Liste [L]">Liste ☰</button>
         </div>
+
+        <button type="button" id="btn-plot-size" class="m-item">
+          <i class="m-tick"></i>
+          <span>Terrain : <em id="val-plot-size">Classique (160 m)</em> ‹ ›</span>
+        </button>
 
         <button type="button" id="btn-season" class="m-item">
           <i class="m-tick"></i>
@@ -162,13 +178,24 @@
     </div>
   </div>
 
-  <!-- Estate Preset Drawer -->
-  <div id="preset-drawer" class="preset-drawer hidden" role="dialog" aria-label="Choisir un domaine">
+  <!-- Estate Preset & Career Parcel Drawer -->
+  <div id="preset-drawer" class="preset-drawer hidden" role="dialog" aria-label="Choisir un domaine ou terrain">
     <div class="drawer-backdrop" id="drawer-backdrop"></div>
-    <div class="drawer-card">
+    <div class="drawer-card drawer-card-wide">
       <div class="drawer-head">
-        <h2>Choisir un domaine</h2>
+        <div>
+          <h2 id="drawer-title">Choisir un domaine ou terrain</h2>
+          <p id="drawer-sub" class="drawer-sub">Domaines bâtis &amp; terrains régionaux de France</p>
+        </div>
         <button type="button" id="btn-drawer-close" class="drawer-close">&times;</button>
+      </div>
+      <div class="drawer-plot-bar">
+        <span>Taille du terrain :</span>
+        <div class="plot-btn-grp">
+          <button type="button" class="plot-btn active" data-plot="classic">160 m</button>
+          <button type="button" class="plot-btn" data-plot="grand">260 m</button>
+          <button type="button" class="plot-btn" data-plot="royal">380 m</button>
+        </div>
       </div>
       <div id="drawer-list" class="drawer-list"></div>
     </div>
@@ -184,14 +211,26 @@
           <strong id="hud-estate-name">Château de la Loire</strong>
           <span id="hud-object-count">0 éléments</span>
         </div>
+        <button type="button" id="hud-budget" class="hud-pill hud-budget" title="Valeur estimée &amp; Rendu IA">
+          <span id="hud-budget-val">€ 1,45 M</span>
+        </button>
+        <button type="button" id="hud-career-rank" class="hud-pill hud-career-only hidden" title="Succès &amp; Carrière">
+          <span id="hud-rank-stars">★</span> <span id="hud-ach-count">0/16</span>
+        </button>
+        <button type="button" id="hud-gpu" class="hud-pill hud-gpu" title="Charge GPU estimée (smartphone)">
+          <i id="hud-gpu-dot" class="gpu-dot ok"></i>
+          <span id="hud-gpu-val">GPU 22%</span>
+        </button>
       </div>
 
       <!-- Desktop Full Controls -->
       <div class="hud-top-right desktop-only">
+        <button type="button" id="hud-next-season" class="hud-pill hud-accent hud-career-only hidden" title="Encaisser la saison et passer à la suivante">Saison ▶</button>
+        <button type="button" id="hud-ai-render" class="hud-pill hud-accent" title="Générer un rendu photoréaliste &amp; estimation">✨ Rendu IA</button>
         <div class="env-mini-group" title="Saison">
           <button type="button" id="hud-season" class="hud-pill">Printemps</button>
           <button type="button" id="hud-weather" class="hud-pill">Clair</button>
-          <button type="button" id="hud-light" class="hud-pill">Heure dorée</button>
+          <button type="button" id="hud-light" class="hud-pill">Dorée</button>
         </div>
         <button type="button" id="hud-photo" class="hud-pill" title="Mode Photo [P]">Photo</button>
         <button type="button" id="hud-audio" class="hud-pill" title="Musique [M]">♫</button>
@@ -202,8 +241,9 @@
 
       <!-- Mobile Compact Controls -->
       <div class="hud-top-right mobile-only">
+        <button type="button" id="btn-mobile-ai" class="hud-pill hud-icon-pill hud-accent" aria-label="Rendu IA">✨</button>
         <button type="button" id="btn-mobile-undo" class="hud-pill hud-icon-pill" aria-label="Annuler">↶</button>
-        <button type="button" id="btn-mobile-env" class="hud-pill" aria-label="Ambiance et options">☀ Ambiance</button>
+        <button type="button" id="btn-mobile-env" class="hud-pill" aria-label="Ambiance et options">☀</button>
       </div>
       <input type="file" id="hud-load-input" accept=".json" hidden />
     </header>
@@ -213,10 +253,12 @@
       <div class="ep-grid">
         <button type="button" id="m-env-season" class="ep-btn"><small>Saison</small><strong id="m-val-season">Printemps</strong></button>
         <button type="button" id="m-env-weather" class="ep-btn"><small>Météo</small><strong id="m-val-weather">Clair</strong></button>
-        <button type="button" id="m-env-light" class="ep-btn"><small>Lumière</small><strong id="m-val-light">Heure dorée</strong></button>
+        <button type="button" id="m-env-light" class="ep-btn"><small>Lumière</small><strong id="m-val-light">Dorée</strong></button>
         <button type="button" id="m-env-audio" class="ep-btn"><small>Musique</small><strong id="m-val-audio">Actif</strong></button>
       </div>
       <div class="ep-actions">
+        <button type="button" id="m-env-ai" class="hud-pill hud-accent">✨ Rendu IA &amp; Prix</button>
+        <button type="button" id="m-env-season-next" class="hud-pill hud-career-only hidden">Saison ▶</button>
         <button type="button" id="m-env-photo" class="hud-pill">📷 Photo</button>
         <button type="button" id="m-env-save" class="hud-pill">Sauver</button>
         <button type="button" id="m-env-load" class="hud-pill">Ouvrir</button>
@@ -224,21 +266,82 @@
       </div>
     </div>
 
-    <!-- Floating Mobile Camera Mode Pill (Pan vs Orbit) -->
-    <button type="button" id="btn-cam-mode" class="cam-mode-pill mobile-only" title="Changer le geste 1 doigt">
-      ✋ Déplacer
-    </button>
+    <!-- GPU Details Popover -->
+    <div id="gpu-popover" class="gpu-popover hidden" role="dialog" aria-label="Performances GPU">
+      <div class="gp-head">
+        <strong>Performance Mobile / GPU</strong>
+        <button type="button" id="btn-gpu-close" class="drawer-close">&times;</button>
+      </div>
+      <div id="gpu-stats-grid" class="gp-grid"></div>
+      <label class="gp-lite-toggle">
+        <input type="checkbox" id="chk-lite-mode" />
+        <span>Mode Léger (réduit PNJ, oiseaux &amp; ombres)</span>
+      </label>
+    </div>
 
-    <!-- Desktop Tool Strip (Left Vertical) -->
+    <!-- Mobile GPU Overload Warning Toast -->
+    <div id="gpu-warning-toast" class="gpu-warning-toast hidden" role="alert">
+      <div class="gwt-text">
+        <strong>⚠️ Charge GPU élevée pour smartphone</strong>
+        <span>Supprimez quelques éléments ou activez le Mode Léger pour garder une fluidité optimale.</span>
+      </div>
+      <div class="gwt-actions">
+        <button type="button" id="gwt-bulldoze" class="ab-btn ab-danger">Effacer</button>
+        <button type="button" id="gwt-lite" class="ab-btn ab-primary">Alléger</button>
+        <button type="button" id="gwt-dismiss" class="ab-btn">✕</button>
+      </div>
+    </div>
+
+    <!-- Floating Live Career Offer Card (Weddings, Rentals, Harvests, Films) -->
+    <div id="career-offer-card" class="offer-card hidden" role="dialog" aria-label="Offre client">
+      <div class="oc-head">
+        <span id="oc-icon" class="oc-icon">💍</span>
+        <div>
+          <strong id="oc-title">Demande de Mariage</strong>
+          <small id="oc-payout" class="oc-payout">+18 500 €</small>
+        </div>
+      </div>
+      <p id="oc-desc" class="oc-desc">Un couple souhaite privatiser votre domaine ce week-end !</p>
+      <div class="oc-actions">
+        <button type="button" id="oc-accept" class="ab-btn ab-primary">✓ Accepter</button>
+        <button type="button" id="oc-decline" class="ab-btn">Décliner</button>
+      </div>
+    </div>
+
+    <!-- Floating Achievement / Career Event Toast -->
+    <div id="career-toast" class="career-toast hidden" role="status"></div>
+
+    <!-- Floating Mobile Camera Mode Pill & Terrain Shortcut -->
+    <div class="mob-left-pills mobile-only">
+      <button type="button" id="btn-cam-mode" class="cam-mode-pill" title="Changer le geste 1 doigt">✋ Déplacer</button>
+      <button type="button" id="btn-mobile-terrain" class="cam-mode-pill" title="Sculpter le terrain">⛰ Terrain</button>
+    </div>
+
+    <!-- Desktop Left Vertical Tool Rail -->
     <aside class="hud-tools desktop-only" aria-label="Outils de construction">
       <button type="button" class="tool-btn active" data-tool="select" title="Sélectionner [V]">Choisir</button>
       <button type="button" class="tool-btn" data-tool="place" title="Placer [1]">Placer</button>
+      <button type="button" class="tool-btn" data-tool="terrain" title="Sculpter le terrain [T]">⛰ Terrain</button>
       <button type="button" class="tool-btn" data-tool="bulldoze" title="Supprimer [X]">Effacer</button>
       <button type="button" class="tool-btn" data-tool="eyedrop" title="Pipette [I]">Pipette</button>
       <button type="button" id="btn-rotate" class="tool-btn" title="Pivoter [R]">Pivoter ↻</button>
       <button type="button" id="btn-snap" class="tool-btn active" title="Grille 1 m [G]">Grille</button>
       <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
     </aside>
+
+    <!-- Floating Terrain Sculpting Action Bar -->
+    <div id="terrain-action-bar" class="action-bar hidden" role="toolbar" aria-label="Outils de relief terrain">
+      <div class="ab-title" id="tab-title">Relief du Terrain • Brosse M (9 m)</div>
+      <div class="ab-buttons ab-stacked">
+        <button type="button" class="ab-btn active" data-sculpt="hill"><span class="ab-ico">⛰</span><span class="ab-lbl">Colline</span></button>
+        <button type="button" class="ab-btn" data-sculpt="hole"><span class="ab-ico">🕳</span><span class="ab-lbl">Creuser</span></button>
+        <button type="button" class="ab-btn" data-sculpt="lake"><span class="ab-ico">🌊</span><span class="ab-lbl">Lac</span></button>
+        <button type="button" class="ab-btn" data-sculpt="flatten"><span class="ab-ico">📐</span><span class="ab-lbl">Aplanir</span></button>
+        <button type="button" id="tab-brush-size" class="ab-btn"><span class="ab-ico">◯</span><span class="ab-lbl" id="tab-brush-lbl">M</span></button>
+        <button type="button" id="tab-undo" class="ab-btn"><span class="ab-ico">↶</span><span class="ab-lbl">Annul.</span></button>
+        <button type="button" id="tab-done" class="ab-btn ab-primary"><span class="ab-ico">✓</span><span class="ab-lbl">OK</span></button>
+      </div>
+    </div>
 
     <!-- Active Selection Toast (Desktop) -->
     <div id="hud-status-pill" class="hud-status-pill desktop-only">Glissez pour orbiter • Touchez un objet pour le modifier • [1] Placer</div>
@@ -286,9 +389,105 @@
     </section>
   </div>
 
+  <!-- AI Render & Real Estate Valuation Modal -->
+  <div id="ai-render-modal" class="preset-drawer hidden" role="dialog" aria-label="Rendu IA et Estimation Immobilière">
+    <div class="drawer-backdrop" id="ai-modal-backdrop"></div>
+    <div class="drawer-card modal-xl">
+      <div class="drawer-head">
+        <div>
+          <h2>Rendu IA &amp; Estimation Immobilière</h2>
+          <p class="drawer-sub">Valeur marchande calculée selon essences, pierres, harmonie, diversité &amp; plus-value</p>
+        </div>
+        <button type="button" id="btn-ai-close" class="drawer-close">&times;</button>
+      </div>
+      <div class="ai-modal-grid">
+        <div class="ai-preview-col">
+          <div class="ai-img-wrap">
+            <img id="ai-capture-img" alt="Vue actuelle du domaine" />
+          </div>
+          <div class="ai-img-btns">
+            <button type="button" id="btn-ai-copy-img" class="ab-btn">📋 Copier l'image</button>
+            <button type="button" id="btn-ai-dl-img" class="ab-btn">⬇ Télécharger PNG</button>
+          </div>
+          <div id="ai-gen-result-wrap" class="ai-gen-result hidden">
+            <h4>Rendu Photoréaliste Généré</h4>
+            <img id="ai-gen-img" alt="Rendu IA photoréaliste" />
+            <p id="ai-gen-appraisal" class="ai-appraisal-txt"></p>
+          </div>
+        </div>
+        <div class="ai-info-col">
+          <div class="val-card">
+            <div class="val-main">
+              <small>Estimation du prix de vente</small>
+              <strong id="val-est-price">0 €</strong>
+              <span id="val-est-range">0 € – 0 €</span>
+            </div>
+            <div id="val-breakdown" class="val-breakdown"></div>
+            <div id="val-synergies" class="val-synergies"></div>
+            <div class="val-career-btns hud-career-only hidden">
+              <button type="button" id="btn-sell-estate" class="ab-btn ab-primary">💰 Vendre ce Domaine &amp; Encaisser</button>
+            </div>
+          </div>
+
+          <label class="ai-prompt-label" for="ai-prompt-box">Prompt complet (vue + essences + matériaux + prix) :</label>
+          <textarea id="ai-prompt-box" class="ai-prompt-box" rows="6" readonly></textarea>
+          <div class="ai-prompt-btns">
+            <button type="button" id="btn-ai-copy-prompt" class="ab-btn ab-primary">📋 Copier prompt + détails</button>
+          </div>
+
+          <details class="ai-byok-box">
+            <summary>✨ Générer le rendu directement ici (Clé API Gemini optionnelle)</summary>
+            <div class="ai-byok-inner">
+              <input type="password" id="ai-gemini-key" placeholder="Collez votre clé Gemini (stockée localement)" />
+              <button type="button" id="btn-ai-run-gemini" class="ab-btn ab-primary">Générer</button>
+            </div>
+            <small id="ai-gemini-status" class="ai-gemini-status"></small>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Career Achievements & Portfolio Modal -->
+  <div id="career-drawer" class="preset-drawer hidden" role="dialog" aria-label="Succès et Carrière">
+    <div class="drawer-backdrop" id="career-drawer-backdrop"></div>
+    <div class="drawer-card drawer-card-wide">
+      <div class="drawer-head">
+        <div>
+          <h2 id="cd-title">Carrière &amp; Succès</h2>
+          <p id="cd-sub" class="drawer-sub"></p>
+        </div>
+        <button type="button" id="btn-cd-close" class="drawer-close">&times;</button>
+      </div>
+      <div id="cd-stats" class="cd-stats"></div>
+      <h3 class="cd-h3">Succès &amp; Primes (€)</h3>
+      <div id="cd-ach-list" class="cd-ach-list"></div>
+      <div id="cd-portfolio-wrap" class="hidden">
+        <h3 class="cd-h3">Domaines Vendus (Portfolio)</h3>
+        <div id="cd-portfolio" class="cd-portfolio"></div>
+      </div>
+      <div class="cd-foot">
+        <button type="button" id="btn-career-reset" class="ab-btn ab-danger">Réinitialiser la carrière</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Seasonal Revenue Report Modal (Bilan de Saison) -->
+  <div id="season-report-modal" class="preset-drawer hidden" role="dialog" aria-label="Bilan de saison">
+    <div class="drawer-backdrop" id="sr-backdrop"></div>
+    <div class="drawer-card">
+      <div class="drawer-head">
+        <h2 id="sr-title">Bilan de Saison</h2>
+        <button type="button" id="btn-sr-close" class="drawer-close">&times;</button>
+      </div>
+      <div id="sr-body" class="sr-body"></div>
+      <button type="button" id="btn-sr-ok" class="msd-cta" style="margin-top:12px;">Continuer</button>
+    </div>
+  </div>
+
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=13"></script>
+  <script type="module" src="./js/main.js?v=14"></script>
 </body>
 </html>

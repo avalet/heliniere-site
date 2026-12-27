@@ -1,6 +1,6 @@
 /* Domaine — Atmospheric GLSL Sky Dome, Dynamic PMREM Reflections, Clouds, Rolling Hills & Animated Water */
 import * as THREE from "three";
-import { getGroundPBR, getWaterBumpTexture } from "./textures.js?v=13";
+import { getWaterBumpTexture } from "./textures.js?v=14";
 
 export const SEASON_LIST = ["spring", "summer", "autumn", "winter"];
 export const WEATHER_LIST = ["none", "rain", "snow", "drought"];
@@ -95,22 +95,13 @@ const SKY_FRAG = /* glsl */ `
 `;
 
 export class DomaineEnvironment {
-  constructor(scene, renderer, baseGroundMesh) {
+  constructor(scene, renderer, terrain = null) {
     this.scene = scene;
     this.renderer = renderer;
-    this.baseGroundMesh = baseGroundMesh;
+    this.terrain = terrain;
     this.season = "spring";
     this.weather = "none";
     this.lighting = "goldenHour";
-
-    // Upgrade base terrain with paired bump map
-    if (baseGroundMesh?.material) {
-      const gp = getGroundPBR("grass", "#72964e", "#648943", 3, [22, 22]);
-      baseGroundMesh.material.map = gp.map;
-      baseGroundMesh.material.bumpMap = gp.bumpMap;
-      baseGroundMesh.material.bumpScale = 0.12;
-      baseGroundMesh.material.needsUpdate = true;
-    }
 
     // Dynamic PMREM generator for realistic sky reflections on water, glass, slate, gold & cars
     this.pmrem = new THREE.PMREMGenerator(renderer);
@@ -160,14 +151,10 @@ export class DomaineEnvironment {
       depthWrite: false,
       fog: false,
     });
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 20), this.skyMat);
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(520, 32, 20), this.skyMat);
     scene.add(this.skyDome);
 
-    // Rolling French Countryside Hills & Distant Woodland Silhouette Ring
-    this.hillsGroup = this._buildHorizonHills();
-    scene.add(this.hillsGroup);
-
-    // Drifting Stylized Clouds
+    // Drifting Stylized Clouds (extended terrain hills, cliffs, mountains & wildlife live in DomaineTerrain)
     this.cloudsGroup = this._buildClouds();
     scene.add(this.cloudsGroup);
 
@@ -229,40 +216,24 @@ export class DomaineEnvironment {
     }
   }
 
-  _buildHorizonHills() {
-    const grp = new THREE.Group();
-    this.hillMat = new THREE.MeshStandardMaterial({ color: "#5f7443", roughness: 0.98 });
-    this.treeLineMat = new THREE.MeshStandardMaterial({ color: "#3d5936", roughness: 0.96 });
-
-    const ringGeo = new THREE.RingGeometry(74, 215, 72, 6);
-    ringGeo.rotateX(-Math.PI / 2);
-    const pos = ringGeo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const dist = Math.hypot(x, z);
-      const t = THREE.MathUtils.clamp((dist - 74) / 140, 0, 1);
-      const ang = Math.atan2(z, x);
-      const ridge = Math.sin(ang * 5 + 0.4) * 5.2 + Math.cos(ang * 9 - 0.7) * 2.8 + Math.sin(ang * 3) * 4.0;
-      const y = Math.pow(t, 1.35) * (10 + ridge) - 0.15;
-      pos.setY(i, y);
+  setTerrain(terrain) {
+    this.terrain = terrain;
+    if (terrain) {
+      this.setPlotSize(terrain.plotSizeId);
+      terrain.setSeasonWeather(this.season, this.weather, this.lighting);
     }
-    ringGeo.computeVertexNormals();
-    grp.add(new THREE.Mesh(ringGeo, this.hillMat));
+  }
 
-    // Soft, smooth velvety rolling distant woodland silhouette (zero faceted boulders!)
-    const puffGeo = new THREE.SphereGeometry(1, 14, 10);
-    for (let i = 0; i < 64; i++) {
-      const ang = (i / 64) * Math.PI * 2 + (Math.sin(i * 3.7) * 0.03);
-      const dist = 84 + (i % 4) * 7 + Math.sin(i * 1.9) * 5;
-      const rx = 7.2 + (i % 3) * 2.8;
-      const ry = 4.2 + (i % 4) * 1.4;
-      const puff = new THREE.Mesh(puffGeo, this.treeLineMat);
-      puff.scale.set(rx, ry, rx * 0.85);
-      puff.position.set(Math.cos(ang) * dist, ry * 0.32, Math.sin(ang) * dist);
-      grp.add(puff);
-    }
-    return grp;
+  setPlotSize(plotSizeId = "classic") {
+    const d = plotSizeId === "royal" ? 132 : (plotSizeId === "grand" ? 96 : 64);
+    this.sun.shadow.camera.left = -d;
+    this.sun.shadow.camera.right = d;
+    this.sun.shadow.camera.top = d;
+    this.sun.shadow.camera.bottom = -d;
+    this.sun.shadow.camera.far = plotSizeId === "royal" ? 360 : 250;
+    this.sun.shadow.camera.updateProjectionMatrix();
+    const mult = plotSizeId === "royal" ? 1.8 : (plotSizeId === "grand" ? 1.4 : 1.0);
+    for (const c of this._cloudData) c.radius = c.baseRadius * mult;
   }
 
   _buildClouds() {
@@ -280,12 +251,12 @@ export class DomaineEnvironment {
         cg.add(m);
       }
       const ang = (i / 18) * Math.PI * 2;
-      const radius = 125 + (i % 3) * 26;
-      const y = 44 + (i % 4) * 10;
-      cg.position.set(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
+      const baseRadius = 128 + (i % 3) * 28;
+      const y = 52 + (i % 4) * 12;
+      cg.position.set(Math.cos(ang) * baseRadius, y, Math.sin(ang) * baseRadius);
       cg.lookAt(0, y, 0);
       grp.add(cg);
-      this._cloudData.push({ mesh: cg, ang, radius, y, speed: 0.008 + (i % 5) * 0.0025 });
+      this._cloudData.push({ mesh: cg, ang, radius: baseRadius, baseRadius, y, speed: 0.008 + (i % 5) * 0.0025 });
     }
     return grp;
   }
@@ -330,7 +301,7 @@ export class DomaineEnvironment {
     this._updateEnvMap(zCol, mCol, hCol, sunDir, sunDisc);
 
     this.scene.background = fogCol;
-    this.scene.fog = new THREE.FogExp2(fogCol, cfg.fogDensity * (overcast ? 1.55 : 1.0));
+    this.scene.fog = new THREE.FogExp2(fogCol, cfg.fogDensity * (overcast ? 1.45 : 0.78));
 
     this.cloudMat.color.copy(cCol);
     this.cloudMat.opacity = this.lighting === "night" ? 0.35 : (overcast ? 0.88 : 0.76);
@@ -344,23 +315,9 @@ export class DomaineEnvironment {
     this.hemi.intensity = cfg.hemiInt * (overcast ? 1.15 : 1.0);
     this.renderer.toneMappingExposure = cfg.exposure;
 
-    let gHex = "#6c9149";
-    if (this.season === "summer") gHex = "#638742";
-    else if (this.season === "autumn") gHex = "#788541";
-    else if (this.season === "winter") gHex = "#7c8c6e";
-    if (this.weather === "drought") gHex = "#b5a05a";
-    if (this.weather === "snow") gHex = "#ebf0f5";
-
-    if (this.baseGroundMesh) {
-      this.baseGroundMesh.material.color.set(gHex);
-      this.baseGroundMesh.material.roughness = this.weather === "rain" ? 0.45 : 0.94;
+    if (this.terrain) {
+      this.terrain.setSeasonWeather(this.season, this.weather, this.lighting);
     }
-    const hillCol = new THREE.Color(cfg.hillTint);
-    if (this.season === "autumn") hillCol.lerp(new THREE.Color("#8a7440"), 0.42);
-    if (this.weather === "drought") hillCol.lerp(new THREE.Color("#aa9355"), 0.5);
-    if (this.weather === "snow") hillCol.lerp(new THREE.Color("#e8eff5"), 0.72);
-    this.hillMat.color.copy(hillCol);
-    this.treeLineMat.color.copy(hillCol).multiplyScalar(this.weather === "snow" ? 0.92 : 0.78);
 
     if (this.weather === "rain") {
       this.particles.material = this.rainMat;

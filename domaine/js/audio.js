@@ -13,7 +13,30 @@ export class DomaineAudio {
     this.breezeGain = null;
     this.weather = "none";
     this.lighting = "goldenHour";
+    this.treeCount = 4;
     this.masterGain = null;
+  }
+
+  setTreeCount(n) {
+    this.treeCount = Math.max(0, Number(n) || 0);
+  }
+
+  playCoin() {
+    if (!this.ctx || !this.sfxEnabled || this.ctx.state !== "running") return;
+    const now = this.ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = "triangle";
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.05, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(g).connect(this.masterGain);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
   }
 
   unlock() {
@@ -135,9 +158,10 @@ export class DomaineAudio {
     this.birdTimer = setInterval(() => {
       if (!this.ctx || !this.sfxEnabled || this.ctx.state !== "running") return;
       if (this.weather === "rain" || this.weather === "snow" || this.lighting === "night") return;
-      if (Math.random() > 0.55) return;
+      const prob = Math.min(0.85, 0.25 + this.treeCount * 0.045);
+      if (Math.random() > prob) return;
       this._chirp();
-    }, 3400);
+    }, 3000);
   }
 
   _chirp() {

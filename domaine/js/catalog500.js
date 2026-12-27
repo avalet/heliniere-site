@@ -466,6 +466,297 @@ function buildLife() {
   return out; // 6+12+12+5 = 35
 }
 
+function enrichCatalogItem(it) {
+  const p = it.params || {};
+  let cost = 1000;
+  let footprint = { w: 2, d: 2, stride: 3, flush: false };
+
+  switch (it.kind) {
+    case "chateau_wing": {
+      cost = 185000;
+      if (p.stone === "tuffeau" || p.stone === "bourgogne") cost += 20000;
+      if (p.roof === "burgundy") cost += 35000;
+      footprint = { w: p.w || 12, d: p.d || 6.5, stride: p.w || 12, flush: true };
+      break;
+    }
+    case "turret": {
+      cost = 95000;
+      if (p.stone === "tuffeau" || p.stone === "bourgogne") cost += 15000;
+      if (p.roof === "zinc") cost += 10000;
+      footprint = { w: 4.8, d: 4.8, stride: 6, flush: false };
+      break;
+    }
+    case "house": {
+      const isManoir = it.id.startsWith("manoir_");
+      cost = isManoir ? 155000 : 125000;
+      if (p.stone === "tuffeau" || p.stone === "bourgogne" || p.stone === "caen") cost += 18000;
+      if (p.stone === "granit_rose" || p.stone === "brick_stone") cost += 12000;
+      const hw = p.w || 10;
+      footprint = { w: hw, d: p.d || 6, stride: hw + 2, flush: false };
+      break;
+    }
+    case "orangerie":
+      cost = 135000;
+      footprint = { w: p.w || 12, d: p.d || 5.5, stride: (p.w || 12) + 2, flush: false };
+      break;
+    case "greenhouse":
+      cost = 42000;
+      footprint = { w: p.w || 6.5, d: p.d || 4, stride: (p.w || 6.5) + 1.5, flush: false };
+      break;
+    case "grange":
+      cost = 65000;
+      footprint = { w: p.w || 11, d: p.d || 6, stride: (p.w || 11) + 2, flush: false };
+      break;
+    case "pigeonnier":
+      cost = 48000;
+      footprint = { w: 4.2, d: 4.2, stride: 6, flush: false };
+      break;
+    case "preau":
+      cost = 18500;
+      footprint = { w: p.w || 6.5, d: p.d || 4.6, stride: (p.w || 6.5) + 1.5, flush: false };
+      break;
+    case "chapel":
+      cost = 145000;
+      footprint = { w: 7, d: 10.5, stride: 9, flush: false };
+      break;
+    case "wall":
+      cost = 3200;
+      footprint = { w: p.w || 6, d: p.d || 0.45, stride: 6, flush: true };
+      break;
+    case "balustrade":
+      cost = 4500;
+      footprint = { w: p.w || 5, d: 0.6, stride: 5, flush: true };
+      break;
+    case "gate":
+      cost = p.gold ? 38000 : 16000;
+      footprint = { w: p.w || 7, d: 1.5, stride: 8, flush: false };
+      break;
+    case "staircase":
+      cost = 24000;
+      footprint = { w: 5.2, d: 3.8, stride: 6, flush: false };
+      break;
+    case "tree": {
+      const h = p.h || 6;
+      const r = p.r || 2.5;
+      const isPot = p.shape === "citrus_pot" || p.shape === "topiary_pot";
+      if (isPot) {
+        cost = 1550;
+        footprint = { w: 1.4, d: 1.4, stride: 3, flush: false };
+      } else if (it.id.startsWith("tree_grand_")) {
+        const raw = 6800 + Math.round(((h * r) / 42) * 7700);
+        cost = Math.min(14500, Math.max(6800, Math.round(raw / 100) * 100));
+        footprint = { w: r * 1.4, d: r * 1.4, stride: Math.max(4, Math.round(r * 2.3)), flush: false };
+      } else {
+        const raw = 750 + Math.round(((h * r) / 36) * 1850);
+        cost = Math.min(2600, Math.max(750, Math.round(raw / 50) * 50));
+        footprint = { w: r * 1.4, d: r * 1.4, stride: Math.max(4, Math.round(r * 2.3)), flush: false };
+      }
+      break;
+    }
+    case "plant": {
+      const pt = p.ptype || "flower_bush";
+      const sc = p.scale || 1;
+      if (pt === "box_ball") { cost = 220; footprint = { w: 1.2 * sc, d: 1.2 * sc, stride: Math.max(1.5, 2 * sc), flush: false }; }
+      else if (pt === "box_cone") { cost = 480; footprint = { w: 1.2 * sc, d: 1.2 * sc, stride: Math.max(1.8, 2.2 * sc), flush: false }; }
+      else if (pt === "box_spiral") { cost = 680; footprint = { w: 1.4 * sc, d: 1.4 * sc, stride: Math.max(2, 2.4 * sc), flush: false }; }
+      else if (pt === "hedge") { cost = 650; footprint = { w: 4 * sc, d: 0.95, stride: 4 * sc, flush: true }; }
+      else if (pt === "potager_bed") { cost = 460; footprint = { w: 3, d: 3, stride: 3.5, flush: false }; }
+      else if (pt === "lily_pad") { cost = 280; footprint = { w: 3, d: 1.6, stride: 3.2, flush: false }; }
+      else if (pt === "pot_flower") { cost = 190; footprint = { w: 1.1, d: 1.1, stride: 2, flush: false }; }
+      else if (pt === "lavender") { cost = 240; footprint = { w: 1.2 * sc, d: 1.2 * sc, stride: Math.max(1.6, 2 * sc), flush: false }; }
+      else if (pt === "lavender_row") { cost = 520; footprint = { w: 4, d: 1.2, stride: 4, flush: true }; }
+      else {
+        const base = pt === "bamboo" ? 490 : (pt === "rose_std" ? 390 : (pt === "grass_tuft" ? 180 : 260));
+        cost = Math.round((base * sc) / 10) * 10;
+        footprint = { w: 1.4 * sc, d: 1.4 * sc, stride: Math.max(1.8, 2.2 * sc), flush: false };
+      }
+      break;
+    }
+    case "ground_tile": {
+      const gk = p.gkind || "grass";
+      const nm = (it.name || "").toLowerCase();
+      let base = 450;
+      if (nm.includes("marbre")) base = 3200;
+      else if (gk === "striped" || gk === "checker") base = 580;
+      else if (gk === "gravel") base = 780;
+      else if (gk === "cobble") base = 1650;
+      else if (gk === "tiles") base = 2100;
+      else if (gk === "deck") base = 2400;
+      const gw = p.w || 6;
+      cost = gw >= 12 ? Math.round((base * 3.5) / 10) * 10 : base;
+      footprint = { w: gw, d: p.d || gw, stride: gw, flush: true };
+      break;
+    }
+    case "pool":
+      cost = Math.round((32000 + (p.w || 10) * (p.d || 5) * 850 + (p.lit ? 9500 : 0)) / 100) * 100;
+      footprint = { w: (p.w || 10) + 1.5, d: (p.d || 5) + 1.5, stride: (p.w || 10) + 3, flush: false };
+      break;
+    case "pond": {
+      const rad = p.rad || 4;
+      cost = Math.round((8000 + rad * rad * 260) / 100) * 100;
+      footprint = { w: rad * 2 + 1, d: rad * 2 + 1, stride: rad * 2 + 3, flush: false };
+      break;
+    }
+    case "fountain": {
+      const rad = p.rad || 3.5;
+      cost = Math.round((16500 + rad * 1800) / 100) * 100;
+      footprint = { w: rad * 2 + 1, d: rad * 2 + 1, stride: rad * 2 + 3, flush: false };
+      break;
+    }
+    case "bridge":
+      cost = 24000;
+      footprint = { w: 8, d: 3.2, stride: 9, flush: false };
+      break;
+    case "well":
+      cost = 7200;
+      footprint = { w: 2.6, d: 2.6, stride: 4, flush: false };
+      break;
+    case "tennis":
+      cost = 62000;
+      footprint = { w: 16, d: 24, stride: 18, flush: false };
+      break;
+    case "boulodrome":
+      cost = 9800;
+      footprint = { w: 15.2, d: 4.4, stride: 16, flush: false };
+      break;
+    case "riding_arena":
+      cost = 48000;
+      footprint = { w: 18, d: 10, stride: 20, flush: false };
+      break;
+    case "pergola":
+      cost = 9200;
+      footprint = { w: 5.4, d: 4.2, stride: 6.5, flush: false };
+      break;
+    case "gazebo":
+      cost = p.glass ? 28000 : 17500;
+      footprint = { w: (p.rad || 2.6) * 2.1, d: (p.rad || 2.6) * 2.1, stride: 7, flush: false };
+      break;
+    case "bench":
+      cost = 980;
+      footprint = { w: 2.1, d: 0.9, stride: 3, flush: false };
+      break;
+    case "lantern":
+      cost = 1650;
+      footprint = { w: 0.9, d: 0.9, stride: 6, flush: false };
+      break;
+    case "urn":
+      cost = 1850;
+      footprint = { w: 1, d: 1, stride: 4, flush: false };
+      break;
+    case "statue":
+      cost = 8400;
+      footprint = { w: 1.4, d: 1.4, stride: 5, flush: false };
+      break;
+    case "dining":
+      cost = 3200;
+      footprint = { w: 3.8, d: 2.6, stride: 5, flush: false };
+      break;
+    case "parterre":
+      cost = 11500;
+      footprint = { w: 6.2, d: 6.2, stride: 7, flush: false };
+      break;
+    case "vineyard":
+      cost = 1350;
+      footprint = { w: 5.5, d: 1.2, stride: 5.5, flush: true };
+      break;
+    case "beehive":
+      cost = 480;
+      footprint = { w: 1, d: 1, stride: 2.2, flush: false };
+      break;
+    case "firepit":
+      cost = 890;
+      footprint = { w: 2, d: 2, stride: 4, flush: false };
+      break;
+    case "marquee":
+      cost = 15500;
+      footprint = { w: 9.5, d: 6.5, stride: 11, flush: false };
+      break;
+    case "parasol":
+      cost = 680;
+      footprint = { w: 3.5, d: 3.5, stride: 4.5, flush: false };
+      break;
+    case "horse": {
+      const idx = parseInt(it.id.split("_")[1] || "0", 10);
+      cost = [18000, 22000, 26000, 19500, 16500, 14000][idx % 6];
+      footprint = { w: 1.4, d: 2.6, stride: 3.5, flush: false };
+      break;
+    }
+    case "cow": cost = 2600; footprint = { w: 1.4, d: 2.4, stride: 3.5, flush: false }; break;
+    case "sheep": cost = 480; footprint = { w: 0.9, d: 1.4, stride: 2.2, flush: false }; break;
+    case "swan": cost = 950; footprint = { w: 0.8, d: 1.2, stride: 2.2, flush: false }; break;
+    case "peacock": cost = 1400; footprint = { w: 1.1, d: 1.2, stride: 2.5, flush: false }; break;
+    case "dog": cost = 1200; footprint = { w: 0.8, d: 1.2, stride: 2.2, flush: false }; break;
+    case "cat": cost = 650; footprint = { w: 0.6, d: 0.8, stride: 2, flush: false }; break;
+    case "deer": cost = 3800; footprint = { w: 1.2, d: 2.1, stride: 3.5, flush: false }; break;
+    case "car_vintage": cost = 19500; footprint = { w: 2, d: 4.1, stride: 5, flush: false }; break;
+    case "car_sedan": cost = 54000; footprint = { w: 2.1, d: 4.8, stride: 5.5, flush: false }; break;
+    case "truck": cost = 36000; footprint = { w: 2.2, d: 5.4, stride: 6, flush: false }; break;
+    case "tractor":
+      cost = it.id === "trac_3" ? 4200 : 16500;
+      footprint = { w: 2, d: 3.1, stride: 4, flush: false };
+      break;
+    case "wheelbarrow": cost = 320; footprint = { w: 0.9, d: 1.6, stride: 2.2, flush: false }; break;
+    default: break;
+  }
+
+  return { ...it, cost, footprint, tier: computeTier(it, cost), biomeTags: computeBiomeTags(it) };
+}
+
+function computeTier(it, cost) {
+  if (it.id.startsWith("tree_grand_") || it.kind === "turret" || it.kind === "orangerie" || it.kind === "chapel" || it.kind === "staircase" || it.kind === "marquee" || (it.kind === "gate" && it.params?.gold) || it.params?.roof === "burgundy") return 4;
+  if (it.kind === "pool" && it.params?.lit) return 5;
+  if (it.kind === "riding_arena") return 5;
+  if (it.kind === "chateau_wing" || it.kind === "pool" || it.kind === "fountain" || it.kind === "tennis" || it.kind === "pergola" || it.kind === "gazebo" || it.kind === "parterre" || it.kind === "car_sedan") return 3;
+  if (cost >= 45000) return 3;
+  if (cost >= 9000 || it.kind === "greenhouse" || it.kind === "pigeonnier" || it.kind === "bridge" || it.kind === "boulodrome" || it.kind === "horse" || it.kind === "tractor") return 2;
+  return 1;
+}
+
+function computeBiomeTags(it) {
+  const tags = new Set();
+  const n = `${it.name || ""} ${it.sub || ""} ${it.id || ""}`.toLowerCase();
+  const stone = it.params?.stone || "";
+  const roof = it.params?.roof || "";
+  const k = it.kind || "";
+
+  // Normandy Beach
+  if (stone === "caen" || stone === "colombage" || roof === "thatch" || n.includes("pin maritime") || n.includes("pin parasol") || n.includes("pommier") || n.includes("hortensia") || n.includes("normande") || n.includes("mouton") || n.includes("bouleau") || n.includes("sable") || n.includes("galet") || n.includes("granit gris") || n.includes("agapanthe") || n.includes("tamaris")) {
+    tags.add("normandy_beach");
+  }
+  // Alps Mountain
+  if (stone === "schist" || stone === "granit_gris" || roof === "slate" || roof === "slate_dark" || n.includes("épicéa") || n.includes("sapin") || n.includes("mélèze") || n.includes("pin sylvestre") || n.includes("séquoia") || n.includes("cerf") || n.includes("vache") || k === "well" || n.includes("manoir") || n.includes("grange") || n.includes("fougère") || n.includes("basalte")) {
+    tags.add("alps_mountain");
+  }
+  // Bordeaux Valley
+  if (stone === "bourgogne" || stone === "tuffeau" || stone === "caen" || k === "vineyard" || n.includes("cyprès") || n.includes("olivier") || n.includes("chêne") || n.includes("gravier") || k === "car_sedan" || k === "car_vintage" || n.includes("tilleul") || n.includes("rosier") || k === "orangerie") {
+    tags.add("bordeaux_valley");
+  }
+  // Provence
+  if (stone === "provence" || stone === "ochre" || roof === "canal" || n.includes("lavand") || n.includes("romarin") || n.includes("olivier") || n.includes("cyprès") || n.includes("pin parasol") || n.includes("figuier") || k === "boulodrome" || k === "pool" || n.includes("tomette") || n.includes("gazon sec") || n.includes("travertin") || n.includes("ruche") || n.includes("sauge") || n.includes("mûrier")) {
+    tags.add("provence");
+  }
+  // Massif Central
+  if (stone === "schist" || stone === "granit_gris" || stone === "granit_rose" || n.includes("chêne") || n.includes("hêtre") || n.includes("châtaignier") || n.includes("sapin") || n.includes("épicéa") || n.includes("fougère") || n.includes("salers") || n.includes("cerf") || k === "grange" || k === "preau" || n.includes("pouzzolane") || n.includes("mousse") || n.includes("noyer")) {
+    tags.add("massif_central");
+  }
+  // Loire / Ruisseau / Mayenne
+  if (stone === "tuffeau" || stone === "schist" || stone === "caen" || n.includes("saule") || n.includes("tilleul") || n.includes("chêne") || n.includes("nénuphar") || k === "bridge" || k === "swan" || k === "orangerie" || k === "parterre" || k === "fountain" || n.includes("rosier") || n.includes("platane") || n.includes("buis") || k === "pond" || n.includes("iris") || n.includes("pivoine") || n.includes("mayenne")) {
+    tags.add("loire");
+    tags.add("ruisseau_meadow");
+    tags.add("mayenne");
+  }
+  return [...tags];
+}
+
+export function getBuildSeconds(cost) {
+  const c = Number(cost) || 0;
+  if (c < 1000) return 0;
+  if (c < 8000) return Math.round(2 + (c / 8000) * 2.5);
+  if (c < 55000) return Math.round(5 + ((c - 8000) / 47000) * 4.5);
+  if (c < 150000) return Math.round(10 + ((c - 55000) / 95000) * 4.5);
+  return Math.min(20, Math.round(15 + ((c - 150000) / 110000) * 5));
+}
+
 export const CATALOG_ITEMS = [
   ...buildStructures(), // 114
   ...buildTrees(),      // 100
@@ -474,8 +765,41 @@ export const CATALOG_ITEMS = [
   ...buildWater(),      // 32
   ...buildEstate(),     // 77
   ...buildLife(),       // 35
-]; // Total = 528 distinct placeable 3D items!
+].map(enrichCatalogItem); // Total = 528 distinct placeable 3D items!
+
+const CATALOG_MAP = new Map(CATALOG_ITEMS.map((it) => [it.id, it]));
 
 export function getCatalogById(id) {
-  return CATALOG_ITEMS.find((it) => it.id === id) || CATALOG_ITEMS[0];
+  return CATALOG_MAP.get(id) || CATALOG_ITEMS[0];
+}
+
+export function getItemCost(id) {
+  return getCatalogById(id).cost || 0;
+}
+
+export function getItemFootprint(item) {
+  const def = typeof item === "string" ? getCatalogById(item) : item;
+  return def?.footprint || { w: 2, d: 2, stride: 3, flush: false };
+}
+
+export function isSeasonalItem(item) {
+  const def = typeof item === "string" ? getCatalogById(item) : item;
+  return ["trees", "plants", "grounds", "estate"].includes(def?.tab);
+}
+
+export function formatEuro(n, compact = false) {
+  const val = Math.round(Number(n) || 0);
+  if (compact) {
+    if (Math.abs(val) >= 1_000_000) {
+      return `${(val / 1_000_000).toFixed(2).replace(".", ",")} M€`;
+    }
+    if (Math.abs(val) >= 10_000) {
+      return `${Math.round(val / 1000)} k€`;
+    }
+    if (Math.abs(val) >= 1_000) {
+      return `${(val / 1000).toFixed(1).replace(".", ",").replace(",0", "")} k€`;
+    }
+    return `${val} €`;
+  }
+  return `${val.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f")} €`;
 }

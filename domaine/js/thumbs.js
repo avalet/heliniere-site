@@ -529,6 +529,17 @@ export const THUMB_IDS = new Set([
   "trac_3",
   "trac_4"
 ]);
-export function getThumbUrl(id) {
+export const SEASONAL_THUMBS = {
+  summer: new Set(),
+  autumn: new Set(),
+  winter: new Set(),
+  snow: new Set(),
+};
+
+export function getThumbUrl(id, season = "spring", weather = "none") {
+  const variant = weather === "snow" ? "snow" : (season && season !== "spring" ? season : null);
+  if (variant && SEASONAL_THUMBS[variant]?.has(id)) {
+    return `./assets/thumbs/${variant}/${id}.webp?v=15`;
+  }
   return THUMB_IDS.has(id) ? `./assets/thumbs/${id}.webp?v=12` : null;
 }
