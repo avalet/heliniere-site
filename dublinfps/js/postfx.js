@@ -425,7 +425,7 @@ vec3 sampleFXAA(vec2 uv) {
   float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
   float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
   float lRange = lMax - lMin;
-  if (lRange < max(0.045, lMax * 0.11)) return rgbM;
+  if (lRange < max(0.06, lMax * 0.14)) return rgbM;
 
   vec2 dir;
   dir.x = -((lNW + lNE) - (lSW + lSE));
@@ -483,17 +483,17 @@ void main() {
 
   // Blend Screen-Space Reflections (SSR) cleanly on water, wet roads & glossy windows!
   if (uHasDepth > 0.5) {
-    // 4-tap bilateral-friendly SSAO contact shadow multiply (after viewmodel clearDepth(), ONLY viewmodel has dCenter < 0.99985)
+    // 4-tap bilateral-friendly SSAO contact shadow multiply (fixed: skip sky/far plane & avoid shimmering dark edges on vertical walls!)
     float dCenter = texture2D(tDepth, vUv).r;
-    if (dCenter >= 0.99985) {
-      vec2 aOff = uTexel * 2.0;
+    if (dCenter < 0.99985) {
+      vec2 aOff = uTexel * 1.75;
       float ao = (
         texture2D(tSSAO, vUv + vec2(-aOff.x, -aOff.y)).r +
         texture2D(tSSAO, vUv + vec2( aOff.x, -aOff.y)).r +
         texture2D(tSSAO, vUv + vec2(-aOff.x,  aOff.y)).r +
         texture2D(tSSAO, vUv + vec2( aOff.x,  aOff.y)).r
       ) * 0.25;
-      hdr *= mix(1.0, clamp(ao, 0.35, 1.0), 0.36);
+      hdr *= mix(1.0, clamp(ao, 0.58, 1.0), 0.26);
     }
     vec4 ssr = texture2D(tSSR, vUv);
     if (ssr.a > 0.004) {

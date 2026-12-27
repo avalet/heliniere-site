@@ -316,7 +316,7 @@ export class DublinPhysicsWorld {
   /** Smooth 2D circle-vs-polygon horizontal collision against ALL buildings covering actor height. */
   resolveBuildingCollision(pos, radius, actorBottomY, actorTopY) {
     let hitAny = false;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       let pushed = false;
       this._forNearbyBuildings(pos.x, pos.z, radius + 0.25, (b) => {
         // Above roof? Allow flying/walking cleanly over the rooftop!

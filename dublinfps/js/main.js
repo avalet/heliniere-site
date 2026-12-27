@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BattlefieldAudio } from './audio.js';
-import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js';
-import { Dublin4SoldierManager } from './fps_soldiers.js';
+import { BattlefieldAudio } from './audio.js?v=12';
+import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=12';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=12';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=12';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,25 +11,25 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js';
-import { DublinCrowdManager } from './npcs.js';
-import { CityStreamingManager } from './streaming.js';
-import { DublinPhysicsWorld } from './physics.js';
-import { BreakableTreeManager } from './trees.js';
-import { DublinCityDetails } from './details.js';
-import { DublinRoadDetails } from './roads.js';
-import { DublinWaterManager } from './water.js';
-import { DublinCloudManager } from './clouds.js';
-import { DublinAtmosphere } from './atmosphere.js';
-import { DublinPostFX } from './postfx.js';
-import { enhanceCityMaterial } from './materials.js';
-import { DublinSemanticMap } from './semantic_map.js';
-import { DublinGrassField } from './grass.js';
-import { DublinParksManager } from './parks.js';
-import { DublinOcclusionCuller } from './occlusion.js';
-import { Dublin4StreetRealism } from './street_realism.js';
-import { Dublin4StreetLibrary } from './street_library.js';
-import { initNightOpsMenu } from './nvg_menu.js';
+} from './dublin4_lock.js?v=12';
+import { DublinCrowdManager } from './npcs.js?v=12';
+import { CityStreamingManager } from './streaming.js?v=12';
+import { DublinPhysicsWorld } from './physics.js?v=12';
+import { BreakableTreeManager } from './trees.js?v=12';
+import { DublinCityDetails } from './details.js?v=12';
+import { DublinRoadDetails } from './roads.js?v=12';
+import { DublinWaterManager } from './water.js?v=12';
+import { DublinCloudManager } from './clouds.js?v=12';
+import { DublinAtmosphere } from './atmosphere.js?v=12';
+import { DublinPostFX } from './postfx.js?v=12';
+import { enhanceCityMaterial } from './materials.js?v=12';
+import { DublinSemanticMap } from './semantic_map.js?v=12';
+import { DublinGrassField } from './grass.js?v=12';
+import { DublinParksManager } from './parks.js?v=12';
+import { DublinOcclusionCuller } from './occlusion.js?v=12';
+import { Dublin4StreetRealism } from './street_realism.js?v=12';
+import { Dublin4StreetLibrary } from './street_library.js?v=12';
+import { initNightOpsMenu } from './nvg_menu.js?v=12';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -226,7 +226,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.75, 8500);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.85, 6800);
 const hemiLight = new THREE.HemisphereLight(0xa3b8d0, 0x5e554a, 0.68);
 scene.add(hemiLight);
 
@@ -235,13 +235,13 @@ sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(touchMode ? 1024 : 2048, touchMode ? 1024 : 2048);
 sunLight.shadow.camera.near = 14;
 sunLight.shadow.camera.far = 360;
-const shadowHalf = 105;
+const shadowHalf = 82;
 sunLight.shadow.camera.left = -shadowHalf;
 sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf;
 sunLight.shadow.camera.bottom = -shadowHalf;
-sunLight.shadow.bias = -0.00055;
-sunLight.shadow.normalBias = 0.075;
+sunLight.shadow.bias = -0.0014;
+sunLight.shadow.normalBias = touchMode ? 0.22 : 0.12;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
@@ -1107,6 +1107,12 @@ async function init() {
       else if (mn.includes('portland_floodlit') || mn.includes('boardwalk_led') || mn.includes('bolands_cafe_indigo') || mn.includes('dart_gcd_sign')) { m.emissiveIntensity = p.id === 'night' ? 0.85 : 0.05; floodlitEmissives.push(m); }
       else if (mn.includes('lamp_bulb') || mn.includes('skybridge_yellowglow') || mn.includes('warm_window_glow')) { m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m); }
       else if (mn.includes('skybridge_tealglass') || mn.includes('aviva_polycarb')) { m.transparent = true; m.opacity = mn.includes('aviva_polycarb') ? 0.78 : 0.62; m.depthWrite = false; }
+      else if (mn.includes('mat_facade_') || mn.includes('docklands') || mn.includes('bolands') || mn.includes('quay_granite') || mn.includes('viaduct')) {
+        // Prevent double-sided back-face Z-fighting and stippled shadow acne on solid building walls
+        m.transparent = false;
+        m.depthWrite = true;
+        m.shadowSide = THREE.FrontSide;
+      }
       enhanceCityMaterial(m, atmosphere.sharedUniforms, m.name || '');
     }
 
@@ -1314,7 +1320,7 @@ function animate() {
     damageFlashAlpha = Math.max(0, damageFlashAlpha - dt * 2.2);
     if (damageFlash) damageFlash.style.opacity = damageFlashAlpha.toFixed(2);
 
-    if (_shadowDirty || Math.hypot(player.pos.x - _lastShadowX, player.pos.z - _lastShadowZ) >= 8.0) syncShadows(player.pos.x, player.pos.z, true);
+    if (_shadowDirty || Math.hypot(player.pos.x - _lastShadowX, player.pos.z - _lastShadowZ) >= 12.0) syncShadows(player.pos.x, player.pos.z, true);
     updateHud(); drawMinimap();
 
     _fxOpts.speedNorm = Math.min(1, player.speed / 8.8);

@@ -10,6 +10,7 @@ export const STANCES = {
 
 const WALK_SPEED = 4.4;
 const RUN_SPEED = 8.8;
+const PLAYER_RADIUS = 1.05; // Strictly > camera.near (0.85m) so camera near-plane NEVER clips inside walls!
 
 export class BattlefieldFPSPlayer {
   constructor(physics, perimeter, audio, groundY = 4.68) {
@@ -69,8 +70,8 @@ export class BattlefieldFPSPlayer {
     clampToDublin4(p, 3.0);
     const sy = this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14);
     this.pos.set(p.x, sy, p.z);
-    if (this.physics) this.physics.resolveBuildingCollision(this.pos, 0.44, this.pos.y, this.pos.y + 1.85);
-    if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, 0.44);
+    if (this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
+    if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
     this.yaw = yaw;
     this.pitch = 0;
     this.vel.set(0, 0, 0);
@@ -158,23 +159,40 @@ export class BattlefieldFPSPlayer {
 
     const prevX = this.pos.x;
     const prevZ = this.pos.z;
-    this.pos.x += this.vel.x * dt;
-    this.pos.z += this.vel.z * dt;
+    // Sub-step horizontal motion (4x) so sprinting can never tunnel into thin corners or clip walls!
+    const steps = 4;
+    const stepDx = (this.vel.x * dt) / steps;
+    const stepDz = (this.vel.z * dt) / steps;
+    for (let s = 0; s < steps; s++) {
+      const sx0 = this.pos.x;
+      const sz0 = this.pos.z;
+      this.pos.x += stepDx;
+      this.pos.z += stepDz;
 
-    if (this.physics && this.physics.getWaterInfo) {
-      const wi = this.physics.getWaterInfo(this.pos.x, this.pos.z);
-      if (wi.inWater && (wi.type === 'river_liffey' || wi.type === 'grand_canal' || wi.type === 'royal_canal')) {
-        this.pos.x = prevX;
-        this.pos.z = prevZ;
-        this.vel.x *= 0.2;
-        this.vel.z *= 0.2;
-      } else {
-        this.inWater = !!wi.inWater;
+      if (this.physics && this.physics.getWaterInfo) {
+        const wi = this.physics.getWaterInfo(this.pos.x, this.pos.z);
+        if (wi.inWater && (wi.type === 'river_liffey' || wi.type === 'grand_canal' || wi.type === 'royal_canal')) {
+          this.pos.x = sx0;
+          this.pos.z = sz0;
+          this.vel.x *= 0.2;
+          this.vel.z *= 0.2;
+          break;
+        } else {
+          this.inWater = !!wi.inWater;
+        }
       }
+
+      if (this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + st.bodyH);
+      if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
     }
 
-    if (this.physics) this.physics.resolveBuildingCollision(this.pos, 0.44, this.pos.y, this.pos.y + st.bodyH);
-    if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, 0.44);
+    // Final containment guard: never leave camera inside a solid building volume
+    if (this.physics && this.physics.isPointInsideBuilding(this.pos.x, this.pos.y + 1.0, this.pos.z, 0.86)) {
+      this.pos.x = prevX;
+      this.pos.z = prevZ;
+      this.vel.x = 0;
+      this.vel.z = 0;
+    }
 
     const boundRes = clampToDublin4(this.pos, 2.0);
     this.boundaryClamped = boundRes.clamped;
