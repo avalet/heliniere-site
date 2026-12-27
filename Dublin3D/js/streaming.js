@@ -99,6 +99,17 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('zoo') ||
     nm.includes('ashtown') ||
     nm.includes('memorial') ||
+    nm.includes('botanic') ||
+    nm.includes('glasnevin') ||
+    nm.includes('dalymount') ||
+    nm.includes('broadstone') ||
+    nm.includes('parnell') ||
+    nm.includes('rds') ||
+    nm.includes('herbert') ||
+    nm.includes('sandymount') ||
+    nm.includes('rathmines') ||
+    nm.includes('ranelagh') ||
+    nm.includes('dartmouth') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||

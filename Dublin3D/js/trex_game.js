@@ -48,6 +48,19 @@ const CURATED_RELIC_IDS = [
   'aras_an_uachtarain',
   'papal_cross',
   'ashtown_castle',
+  // v33: North-Central Dublin (Parnell Sq, King's Inns, Broadstone, Dalymount, Glasnevin & Botanic Gardens!)
+  'parnell_garden_remembrance',
+  'kings_inns',
+  'broadstone_station',
+  'dalymount_park',
+  'glasnevin_round_tower',
+  'botanic_gardens',
+  // v33: South Dublin (Ballsbridge, RDS Arena, Herbert Park, Sandymount Strand, Ranelagh & Rathmines!)
+  'rds_arena',
+  'herbert_park',
+  'sandymount_strand',
+  'ranelagh_village',
+  'rathmines_town_hall',
 ];
 
 export const TREX_RANKS = [
@@ -339,6 +352,13 @@ export class TrexDiscoveryGame {
       // Phoenix Park branches: People's Gardens, Dublin Zoo, Aras, Papal Cross, Magazine Fort, War Memorial, Kilmainham!
       [-4310, -1420], [-4560, -1680], [-5390, -2020], [-5680, -1680], [-5960, -1700],
       [-6220, -2060], [-6320, -2460], [-5120, -940], [-5280, -680], [-4940, -420], [-4540, -340],
+      // v33 North-Central trail: O'Connell -> Parnell Sq -> King's Inns -> Broadstone -> Phibsborough -> Dalymount -> Glasnevin -> Botanic Gardens!
+      [-1720, -1240], [-1860, -1490], [-2120, -1650], [-2340, -1350], [-2510, -1690], [-2540, -2020],
+      [-2590, -2420], [-2680, -2840], [-2740, -3210], [-2540, -3460], [-2360, -3540], [-2020, -2940],
+      // v33 South Dublin trail: Aviva -> Ballsbridge -> RDS -> Herbert Park -> Sandymount -> Baggot -> Ranelagh -> Rathmines!
+      [340, 860], [435, 1180], [505, 1520], [280, 1490], [60, 1460], [920, 1160],
+      [1480, 920], [1920, 1280], [2020, 1780], [-560, 1080], [-960, 1340], [-1180, 1540],
+      [-1560, 1620], [-1920, 1690], [-1910, 1340],
     ];
     const gy = this.walkData?.ground_y || 4.68;
     for (let i = 0; i < anchors.length; i++) {

@@ -170,17 +170,18 @@ function samplePath(pts, t) {
 
 function pickLampStyle(x, z) {
   // 0=Bishop's Crook, 1=Grafton Victorian, 2=Clontarf Silver Coastal, 3=Docklands Modern LED, 4=Twin-Globe Candelabra
-  if (x > 1100 || z < -1850) return 2; // Clontarf, Fairview, Bull Island, Poolbeg
-  if (Math.abs(z + 760) < 165 || (x > -1720 && x < -1480 && z < -850 && z > -1320)) return 4; // Liffey Quays & O'Connell St
-  if (x > -1960 && x < -1500 && z > -700 && z < 80) return 1; // Grafton, Temple Bar, College Green
+  if (x > 1100 || z < -1850) return 2; // Clontarf, Fairview, Bull Island, Poolbeg, Glasnevin/Botanic outer
+  if (Math.abs(z + 760) < 165 || (x > -1720 && x < -1480 && z < -850 && z > -1560)) return 4; // Liffey Quays, O'Connell & Parnell Sq
+  if ((x > -1960 && x < -1500 && z > -700 && z < 80) || (x < -2000 && x > -3900 && z > -1100 && z < 200)) return 1; // Grafton, Temple Bar, Liberties, Guinness, Heuston
   if (x > -360 && x < 920 && z > -920 && z < 450) return 3; // Google HQ, Barrow St, Grand Canal Sq, IFSC, Ringsend
-  return 0; // Camden, Portobello, Merrion, Baggot Bishop's Crook!
+  return 0; // Camden, Portobello, Merrion, Baggot, Ballsbridge, Ranelagh, Rathmines Bishop's Crook!
 }
 
 export class DublinCityDetails {
-  constructor(scene, walkData, physics, maxAnisotropy = 8) {
+  constructor(scene, walkData, physics, maxAnisotropy = 8, roadNet = null) {
     this.scene = scene;
     this.walkData = walkData;
+    this.roadNet = roadNet;
     this.physics = physics;
     this.maxAnisotropy = maxAnisotropy;
     this.groundY = walkData.ground_y || 4.68;
@@ -298,9 +299,13 @@ export class DublinCityDetails {
   }
 
   _buildStreetFurniture() {
-    const npcPaths = this.walkData.npc_paths || [];
-    const busPaths = this.walkData.bus_paths || [];
-    const carPaths = this.walkData.car_paths || [];
+    // v33: Merge BOTH walkData AND full 21-district roadNet SSOT corridors so streetlamps, 20 authentic Irish signs,
+    // TFI shelters, dublinbikes, An Post boxes, outdoor cafes, benches, bins & lanterns populate ALL of Dublin!
+    const rn = this.roadNet || {};
+    const npcPaths = [...(this.walkData.npc_paths || []), ...(rn.npc_paths || [])];
+    const busPaths = [...(this.walkData.bus_paths || []), ...(rn.bus_paths || [])];
+    const rnCars = (rn.car_paths || []).map((c) => (Array.isArray(c) ? c : c.pts)).filter(Boolean);
+    const carPaths = [...(this.walkData.car_paths || []), ...rnCars];
     const luasPts = [...(this.walkData.luas_path || []), ...(this.walkData.luas_green_path || [])];
 
     const usedGrid = new Set();
@@ -359,7 +364,7 @@ export class DublinCityDetails {
       const pts = busPaths[i];
       if (!pts || pts.length < 2) continue;
       for (const t of [0.22, 0.56, 0.82]) {
-        if (shelters.length >= 96) break;
+        if (shelters.length >= 165) break;
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 5.6), z = s.z - s.tx * (sgn * 5.6);
@@ -368,7 +373,7 @@ export class DublinCityDetails {
         }
       }
       for (const t of [0.10, 0.45, 0.78]) {
-        if (trafficLights.length >= 112) break;
+        if (trafficLights.length >= 190) break;
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const px = s.x + s.tz * (sgn * 4.9), pz = s.z - s.tx * (sgn * 4.9);
@@ -425,7 +430,7 @@ export class DublinCityDetails {
 
       // Heritage Benches
       for (const t of [0.20, 0.52, 0.80]) {
-        if (benches.length >= 175) break;
+        if (benches.length >= 310) break;
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 4.2), z = s.z - s.tx * (sgn * 4.2);
@@ -435,7 +440,7 @@ export class DublinCityDetails {
       }
 
       // Complete dublinbikes Stations: 4 bikes + silver/blue Payment Totem #24!
-      if (bikeTotems.length < 40 && i % 2 === 0) {
+      if (bikeTotems.length < 72 && i % 2 === 0) {
         const s = samplePath(pts, 0.34);
         const sgn = i % 4 === 0 ? 1 : -1;
         const bx0 = s.x + s.tz * (sgn * 4.6), bz0 = s.z - s.tx * (sgn * 4.6);
@@ -443,7 +448,7 @@ export class DublinCityDetails {
           const bikeYaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
           const ty = this.physics.getSurfaceY(bx0, bz0, false);
           bikeTotems.push({ x: bx0 - s.tx * 2.2, y: ty, z: bz0 - s.tz * 2.2, yaw: bikeYaw });
-          for (let bi = 0; bi < 4 && bikeSlots.length < 160; bi++) {
+          for (let bi = 0; bi < 4 && bikeSlots.length < 288; bi++) {
             const off = (bi - 1.5) * 0.92;
             const bx = bx0 + s.tx * off, bz = bz0 + s.tz * off;
             if (this._isSafeSidewalk(bx, bz, 1.1)) {
@@ -455,11 +460,11 @@ export class DublinCityDetails {
 
       // Outdoor Dublin Café & Pub Bistro Clusters
       for (const t of [0.28, 0.72]) {
-        if (cafes.length >= 115) break;
+        if (cafes.length >= 210) break;
         const s = samplePath(pts, t);
         const sgn = (i + 1) % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 4.8), z = s.z - s.tx * (sgn * 4.8);
-        if (claimSpot(x, z, 26, 2.0)) {
+        if (claimSpot(x, z, 24, 2.0)) {
           cafes.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz), colorIdx: (i + Math.round(t * 10)) % 4 });
         }
       }
@@ -471,23 +476,23 @@ export class DublinCityDetails {
         const x = s.x + s.tz * side, z = s.z - s.tx * side;
         const yaw = Math.atan2(-s.tx, -s.tz);
 
-        if (postboxes.length < 110 && (i + k) % 5 === 0 && claimSpot(x, z, 34, 1.4)) {
+        if (postboxes.length < 185 && (i + k) % 5 === 0 && claimSpot(x, z, 34, 1.4)) {
           postboxes.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (binsSteel.length < 110 && (i + k) % 5 === 1 && claimSpot(x, z, 20, 1.2)) {
+        } else if (binsSteel.length < 190 && (i + k) % 5 === 1 && claimSpot(x, z, 20, 1.2)) {
           binsSteel.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (binsCast.length < 110 && (i + k) % 5 === 2 && claimSpot(x, z, 20, 1.2)) {
+        } else if (binsCast.length < 190 && (i + k) % 5 === 2 && claimSpot(x, z, 20, 1.2)) {
           binsCast.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (payMachines.length < 85 && (i + k) % 6 === 3 && claimSpot(x, z, 34, 1.2)) {
+        } else if (payMachines.length < 145 && (i + k) % 6 === 3 && claimSpot(x, z, 34, 1.2)) {
           payMachines.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (esbCabinets.length < 70 && (i + k) % 7 === 4 && claimSpot(x, z, 38, 1.3)) {
+        } else if (esbCabinets.length < 115 && (i + k) % 7 === 4 && claimSpot(x, z, 38, 1.3)) {
           esbCabinets.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (pubABoards.length < 80 && x > -2020 && x < -1020 && (i + k) % 3 === 0 && claimSpot(x, z, 24, 1.1)) {
+        } else if (pubABoards.length < 150 && x > -3850 && x < 1800 && (i + k) % 3 === 0 && claimSpot(x, z, 24, 1.1)) {
           pubABoards.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: yaw + 0.35 });
-        } else if (bollards.length < 280 && claimSpot(x, z, 10, 1.0)) {
+        } else if (bollards.length < 480 && claimSpot(x, z, 10, 1.0)) {
           bollards.push({ x, y: this.physics.getSurfaceY(x, z, false), z });
         }
 
-        if (lanterns.length < 130 && k % 2 === 0) {
+        if (lanterns.length < 230 && k % 2 === 0) {
           const lx = s.x + s.tz * (side * 1.18), lz = s.z - s.tx * (side * 1.18);
           if (this._isSafeSidewalk(lx, lz, 1.0)) {
             lanterns.push({ x: lx, y: this.physics.getSurfaceY(lx, lz, false) + 3.45, z: lz, yaw });
@@ -886,6 +891,10 @@ export class DublinCityDetails {
       { x: -412, z: 438, rx: 14, rz: 4.5, count: 4 },
       { x: -118, z: 68, rx: 22, rz: 36, count: 5 },
       { x: -1495, z: 192, rx: 24, rz: 16, count: 5 },
+      { x: -2240, z: -1792, rx: 18, rz: 14, count: 5, wy: 2.45 },
+      { x: 40,    z: 1469,  rx: 20, rz: 14, count: 6, wy: 2.45 },
+      { x: -1165, z: 1510,  rx: 12, rz: 9,  count: 4, wy: 2.45 },
+      { x: -4334, z: -1436, rx: 14, rz: 10, count: 5, wy: 2.45 },
     ];
     const count = pools.reduce((a, p) => a + p.count, 0);
     const bodyGeo = new THREE.SphereGeometry(0.42, 8, 6); bodyGeo.scale(0.85, 0.62, 1.45); bodyGeo.translate(0, 0.22, 0);
@@ -905,7 +914,7 @@ export class DublinCityDetails {
           rx: pool.rx * (0.45 + Math.random() * 0.55), rz: pool.rz * (0.45 + Math.random() * 0.55),
           angle: Math.random() * Math.PI * 2, speed: (0.14 + Math.random() * 0.12) * (i % 2 === 0 ? 1 : -1),
           bob: Math.random() * Math.PI * 2,
-          waterY: pool.z > 900 ? 3.96 : (pool.x < -1300 && pool.z < 260 ? 4.20 : this.waterY),
+          waterY: pool.wy !== undefined ? pool.wy : (pool.z > 900 ? 3.96 : (pool.x < -1300 && pool.z < 260 ? 4.20 : this.waterY)),
         });
       }
     }
@@ -920,6 +929,11 @@ export class DublinCityDetails {
       { x: -1010.0, y: 31.8, z: -2386.0, s: 1.4 }, { x: -992.0, y: 31.8, z: -2390.0, s: 1.4 },
       { x: -974.0, y: 31.8, z: -2394.0, s: 1.4 },  { x: 1957.0, y: 16.8, z: -2727.5, s: 1.1 },
       { x: 1958.8, y: 16.8, z: -2727.1, s: 1.1 },  { x: 1960.6, y: 16.8, z: -2726.7, s: 1.1 },
+      { x: 505.0,   y: 28.0, z: 1614.0,  s: 1.45 },
+      { x: -1941.0, y: 34.5, z: 1725.0,  s: 1.25 },
+      { x: -3700.0, y: 29.0, z: -690.0,  s: 1.25 },
+      { x: -4892.0, y: 26.0, z: -206.0,  s: 1.25 },
+      { x: -2373.0, y: 21.5, z: -3584.0, s: 1.20 },
     ];
     for (let i = 0; i < specs.length; i++) {
       const sp = specs[i];

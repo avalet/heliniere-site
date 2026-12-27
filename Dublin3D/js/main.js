@@ -4,13 +4,13 @@ import { DinoAudio } from './audio.js?v=32';
 import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=29d';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
-import { TrexDiscoveryGame } from './trex_game.js?v=32';
+import { TrexDiscoveryGame } from './trex_game.js?v=33';
 import { DublinCrowdManager } from './npcs.js?v=30';
-import { CityStreamingManager } from './streaming.js?v=32';
+import { CityStreamingManager } from './streaming.js?v=33';
 import { DublinPhysicsWorld } from './physics.js?v=28';
 import { BreakableTreeManager } from './trees.js?v=26';
-import { DublinCityDetails } from './details.js?v=29';
-import { DublinRoadDetails } from './roads.js?v=32';
+import { DublinCityDetails } from './details.js?v=33';
+import { DublinRoadDetails } from './roads.js?v=33';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=29b';
 import { DublinAtmosphere } from './atmosphere.js?v=29d';
@@ -206,6 +206,11 @@ const VICE_SCENES = [
 
 const START_ZONES = [
   { id: 'barrow_skybridge', label: 'Barrow St / Google HQ' },
+  { id: 'botanic_gardens', label: 'National Botanic Gardens' },
+  { id: 'rds_arena', label: 'RDS Arena & Ballsbridge' },
+  { id: 'rathmines_town_hall', label: 'Rathmines & Ranelagh' },
+  { id: 'sandymount_strand', label: 'Sandymount Strand' },
+  { id: 'glasnevin_round_tower', label: 'Glasnevin Round Tower' },
   { id: 'heuston_station', label: 'Heuston Station' },
   { id: 'dublin_zoo', label: 'Phoenix Park & Dublin Zoo' },
   { id: 'aras_an_uachtarain', label: 'Áras an Uachtaráin' },
@@ -872,7 +877,7 @@ function syncTrexHudUI(force = false) {
   if (nearest && trexCompassArrow && trexNextLabel) {
     trexCompassArrow.textContent = nearest.arrow;
     const distStr = nearest.dist >= 1000 ? `${(nearest.dist / 1000).toFixed(1)}km` : `${Math.round(nearest.dist)}m`;
-    const shortTitle = nearest.relic.title.split('(')[0].split('&')[0].trim();
+    const shortTitle = nearest.relic.title.split('(')[0].split('&')[0].split('/')[0].trim();
     trexNextLabel.textContent = `NEXT: ${shortTitle} · ${distStr}`;
   } else if (trexCompassArrow && trexNextLabel) {
     trexCompassArrow.textContent = '🏆';
@@ -1253,6 +1258,9 @@ const BIGMAP_FEATURED_IDS = new Set([
   'phoenix_park_wellington', 'imma_kilmainham',
   'dublin_zoo', 'aras_an_uachtarain', 'papal_cross', 'magazine_fort',
   'war_memorial_gardens', 'kilmainham_gaol', 'ashtown_castle',
+  'botanic_gardens', 'glasnevin_round_tower', 'dalymount_park', 'broadstone_station',
+  'parnell_garden_remembrance', 'rds_arena', 'herbert_park', 'sandymount_strand',
+  'rathmines_town_hall', 'ranelagh_village',
 ]);
 
 function openBigMap() {
@@ -1384,6 +1392,16 @@ function drawBigMap(hoverPx = null) {
     war_memorial_gardens: 'War Memorial',
     kilmainham_gaol: 'Kilmainham Gaol',
     ashtown_castle: 'Ashtown Castle',
+    botanic_gardens: 'Botanic Gardens',
+    glasnevin_round_tower: 'Glasnevin',
+    dalymount_park: 'Dalymount Park',
+    broadstone_station: 'Broadstone',
+    parnell_garden_remembrance: 'Parnell Sq',
+    rds_arena: 'RDS Arena',
+    herbert_park: 'Herbert Park',
+    sandymount_strand: 'Sandymount',
+    rathmines_town_hall: 'Rathmines',
+    ranelagh_village: 'Ranelagh',
   };
   ctx.font = 'bold 11px Outfit, sans-serif';
   ctx.textBaseline = 'middle';
@@ -1759,9 +1777,9 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=32'),
-      fetch('./data/road_network_ssot.json?v=32').catch(() => null),
-      fetch('./data/parks_living.json?v=32').catch(() => null),
+      fetch('./data/walk_data.json?v=33'),
+      fetch('./data/road_network_ssot.json?v=33').catch(() => null),
+      fetch('./data/parks_living.json?v=33').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
@@ -1775,8 +1793,8 @@ async function init() {
       walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
     }
     renderPlacesList();
-    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=32';
-    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=32';
+    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=33';
+    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=33';
 
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
@@ -1840,6 +1858,9 @@ async function init() {
         mn.includes('yachtclontarf_sign') || mn.includes('hero_guinnesssign') ||
         mn.includes('heuston_sign') || mn.includes('heuston_clock') ||
         mn.includes('dublinzoo_sign') || mn.includes('kilmainham_sign') ||
+        mn.includes('botanic_sign') || mn.includes('rds_sign') ||
+        mn.includes('dalymount_sign') || mn.includes('rathmines_sign') ||
+        mn.includes('broadstone_sign') || mn.includes('clock_gold') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -1857,7 +1878,7 @@ async function init() {
         mn.includes('signal_red') || mn.includes('signal_amber') || mn.includes('signal_green') ||
         mn.includes('lighthouse_lanternglow') || mn.includes('northbull_lanternglow') ||
         mn.includes('hero_gravityglass') || mn.includes('hero_smithfieldflame') ||
-        mn.includes('bridge_lampglow') ||
+        mn.includes('bridge_lampglow') || mn.includes('floodlight') ||
         mn.includes('xmas_')
       ) {
         m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m);
@@ -1921,7 +1942,7 @@ async function init() {
     parksMgr = new DublinParksManager(scene, parksData, physics, walkData.ground_y || 4.68, walkData.water_y || 2.4);
     const parksLoad = parksMgr.loadAssets(loader, maxAniso, atmosphere.sharedUniforms);
     await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, grassLoad, parksLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
-    cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso);
+    cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];
