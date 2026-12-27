@@ -7,8 +7,21 @@
 //   - Patrols strictly inside DUBLIN4_POLYGON along sidewalks & streets (zero clipping into water/buildings)
 //   - Real headshot/bodyshot raycast hitboxes + building-occluded Line-of-Sight + combat strafe & bursts
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js?v=15';
-import { loadImportedHumanoids, createImportedCharacter, updateImportedCharacter, resetImportedCharacterPose } from './char_rig.js?v=15';
+import { isInsideDublin4 } from './dublin4_lock.js?v=16';
+import {
+  loadImportedHumanoids,
+  createImportedCharacter,
+  updateImportedCharacter,
+  updateCharacterDeathPose,
+  resetImportedCharacterPose,
+} from './char_rig.js?v=16';
+
+const ARCHETYPES = [
+  { role: 'breacher', label: 'BREACHER', hp: 110, speedMul: 1.18, skill: 0.56, preferDist: 10 },
+  { role: 'rifleman', label: 'RIFLEMAN', hp: 100, speedMul: 1.00, skill: 0.50, preferDist: 20 },
+  { role: 'recon',    label: 'RECON',    hp: 90,  speedMul: 0.96, skill: 0.66, preferDist: 32 },
+  { role: 'enforcer', label: 'ENFORCER', hp: 105, speedMul: 1.14, skill: 0.52, preferDist: 12 },
+];
 
 const SOLDIER_CALLSIGNS = [
   'GHOST-1', 'GHOST-2', 'VIPER-4', 'ROOK-3', 'ATLAS-7', 'NOMAD-5', 'WRAITH',
@@ -234,7 +247,8 @@ export class Dublin4SoldierManager {
   }
 
   _spawnSoldier(idx, x, z) {
-    const visual = createImportedCharacter('soldier', idx) || buildFallbackSoldierVisual();
+    const arch = ARCHETYPES[idx % ARCHETYPES.length];
+    const visual = createImportedCharacter(arch.role, idx) || buildFallbackSoldierVisual();
     const y = this.physics ? this.physics.getSurfaceY(x, z, false) : this.groundY;
     visual.root.position.set(x, y, z);
     this.group.add(visual.root);
@@ -242,22 +256,30 @@ export class Dublin4SoldierManager {
     const target = this._pickWaypointNear(x, z, 16, 48);
     return {
       id: idx,
-      name: SOLDIER_CALLSIGNS[idx % SOLDIER_CALLSIGNS.length],
+      name: `${SOLDIER_CALLSIGNS[idx % SOLDIER_CALLSIGNS.length]}`,
+      role: arch.role,
+      maxHp: arch.hp,
       visual,
       pos: new THREE.Vector3(x, y, z),
       yaw: 0,
-      hp: 100,
+      hp: arch.hp,
       alive: true,
       deathTimer: 0,
       respawnCooldown: 0,
       hitFlash: 0,
+      hitFlinch: 0,
+      fireKick: 0,
       state: 'patrol',
+      stateTimer: 2.0 + Math.random() * 2.5,
+      pauseTimer: 0,
       targetX: target[0],
       targetZ: target[1],
       losTimer: Math.random() * 0.25,
       hasLos: false,
       reactionTimer: 0.55,
       fireTimer: 0.65 + Math.random() * 0.7,
+      burstLeft: 0,
+      flankSide: idx % 2 === 0 ? 1 : -1,
       strafeDir: Math.random() < 0.5 ? -1 : 1,
       strafeTimer: 1.5,
       spottedTimer: 0,
@@ -265,9 +287,13 @@ export class Dublin4SoldierManager {
       walkPhase: Math.random() * Math.PI * 2,
       speedNorm: 0,
       aimBlend: 0,
+      crouchBlend: 0,
+      strafeTilt: 0,
       neckYaw: 0,
       scanSeed: idx * 1.9 + 0.4,
-      skill: 0.45 + (idx % 3) * 0.08,
+      speedMul: arch.speedMul,
+      preferDist: arch.preferDist,
+      skill: arch.skill,
     };
   }
 
@@ -275,11 +301,12 @@ export class Dublin4SoldierManager {
     for (const s of this.soldiers) this.group.remove(s.visual.root);
     this.soldiers = [];
 
-    // Place 3 immediate hostiles clearly visible straight down Barrow St for instant FPS action!
+    // Place 4 immediate varied hostiles clearly spread out down Barrow St (never stacked!)
     const guaranteed = [
       [-21.2, 24.0],
-      [-26.5, 4.0],
-      [-19.0, -24.0],
+      [-26.2, 11.0],
+      [-18.8, -14.0],
+      [-25.5, -36.0],
     ];
     for (let i = 0; i < count; i++) {
       let px, pz;
@@ -367,8 +394,15 @@ export class Dublin4SoldierManager {
     if (!soldier.alive) return { killed: false };
     soldier.hp -= amount;
     soldier.hitFlash = 0.14;
-    soldier.spottedTimer = 5.0;
-    soldier.state = 'combat';
+    soldier.hitFlinch = 1.0;
+    soldier.spottedTimer = 5.5;
+    if (soldier.hp > 0 && soldier.hp < soldier.maxHp * 0.42 && Math.random() < 0.65) {
+      soldier.state = 'retreat';
+      soldier.stateTimer = 1.9 + Math.random() * 1.1;
+    } else if (soldier.state !== 'flank' && soldier.state !== 'retreat') {
+      soldier.state = Math.random() < 0.48 ? 'flank' : 'cover_crouch';
+      soldier.stateTimer = 1.8 + Math.random() * 1.4;
+    }
 
     if (soldier.hp <= 0) {
       soldier.hp = 0;
@@ -389,15 +423,37 @@ export class Dublin4SoldierManager {
     return t >= 0.96;
   }
 
+  _pickFlankPoint(s, playerPos) {
+    const dx = s.pos.x - playerPos.x;
+    const dz = s.pos.z - playerPos.z;
+    const curAng = Math.atan2(dz, dx);
+    const sweep = (0.72 + Math.random() * 0.65) * s.flankSide;
+    const r = Math.max(9.0, Math.min(26.0, s.preferDist * (0.75 + Math.random() * 0.45)));
+    let tx = playerPos.x + Math.cos(curAng + sweep) * r;
+    let tz = playerPos.z + Math.sin(curAng + sweep) * r;
+    if (!isInsideDublin4(tx, tz) || (this.physics && this.physics.isPointInsideBuilding(tx, this.groundY + 1.0, tz, 1.0))) {
+      s.flankSide = -s.flankSide;
+      tx = playerPos.x + Math.cos(curAng - sweep) * r;
+      tz = playerPos.z + Math.sin(curAng - sweep) * r;
+    }
+    s.targetX = tx;
+    s.targetZ = tz;
+  }
+
   _respawnNear(s, playerPos) {
     const [nx, nz] = this._pickWaypointNear(playerPos.x, playerPos.z, 48, 128);
     const ny = this.physics ? this.physics.getSurfaceY(nx, nz, false) : this.groundY;
     s.pos.set(nx, ny, nz);
-    s.hp = 100;
+    s.hp = s.maxHp || 100;
     s.alive = true;
     s.deathTimer = 0;
     s.respawnCooldown = 0;
+    s.hitFlinch = 0;
+    s.fireKick = 0;
+    s.crouchBlend = 0;
     s.state = 'patrol';
+    s.stateTimer = 2.5;
+    s.pauseTimer = 0;
     s.hasLos = false;
     s.spottedTimer = 0;
     const t = this._pickWaypointNear(nx, nz, 18, 48);
@@ -419,12 +475,17 @@ export class Dublin4SoldierManager {
           s.visual.materials[k].color.setHex(s.hitFlash > 0 ? 0xff4444 : s.visual.baseColors[k]);
         }
       }
+      s.hitFlinch = Math.max(0, s.hitFlinch - dt * 4.2);
+      s.fireKick = Math.max(0, s.fireKick - dt * 6.5);
 
       if (!s.alive) {
         if (s.deathTimer > 0 && s.deathTimer < 1.0) {
-          s.deathTimer = Math.min(1.0, s.deathTimer + dt * 2.8);
-          s.visual.bodyGroup.rotation.x = s.deathTimer * (Math.PI * 0.48);
-          s.visual.bodyGroup.position.y = -s.deathTimer * 0.14;
+          s.deathTimer = Math.min(1.0, s.deathTimer + dt * 2.4);
+          if (s.visual.isImported) updateCharacterDeathPose(s.visual, s.deathTimer);
+          else {
+            s.visual.bodyGroup.rotation.x = s.deathTimer * (Math.PI * 0.48);
+            s.visual.bodyGroup.position.y = -s.deathTimer * 0.14;
+          }
         }
         s.respawnCooldown -= dt;
         if (s.respawnCooldown <= 0) this._respawnNear(s, playerPos);
@@ -434,8 +495,8 @@ export class Dublin4SoldierManager {
       const dxP = playerPos.x - s.pos.x;
       const dzP = playerPos.z - s.pos.z;
       const distP = Math.hypot(dxP, dzP);
+      const invP = distP > 0.01 ? 1 / distP : 1;
 
-      // Recycle soldiers left far behind (> 210m)
       if (distP > 210) {
         this._respawnNear(s, playerPos);
         continue;
@@ -449,136 +510,253 @@ export class Dublin4SoldierManager {
       }
 
       // Hearing awareness
-      if (playerSpeed > 0.5) {
-        const hearDist = playerIsRunning ? 38.0 : 7.0;
-        if (distP <= hearDist && s.state === 'patrol') {
+      if (playerSpeed > 0.5 && s.state === 'patrol') {
+        const hearDist = playerIsRunning ? 42.0 : 8.5;
+        if (distP <= hearDist) {
           s.state = 'investigate';
+          s.stateTimer = 4.0;
           s.targetX = playerPos.x;
           s.targetZ = playerPos.z;
-          s.spottedTimer = Math.max(s.spottedTimer, 2.0);
+          s.spottedTimer = Math.max(s.spottedTimer, 2.5);
         }
       }
 
       // Line of Sight check
       s.losTimer -= dt;
       if (s.losTimer <= 0) {
-        s.losTimer = 0.25;
-        s.hasLos = distP <= 82.0 ? this._hasLOS(s, playerPos) : false;
+        s.losTimer = 0.24;
+        s.hasLos = distP <= 84.0 ? this._hasLOS(s, playerPos) : false;
         if (s.hasLos) {
-          if (s.state !== 'combat') {
-            s.state = 'combat';
-            s.reactionTimer = Math.max(0.35, 0.85 - s.skill * 0.3);
+          s.spottedTimer = Math.max(s.spottedTimer, 3.5);
+          if (s.state === 'patrol' || s.state === 'investigate') {
+            s.reactionTimer = Math.max(0.32, 0.78 - s.skill * 0.3);
+            s.state = (s.role === 'breacher' || s.role === 'enforcer') ? 'flank' : 'cover_crouch';
+            s.stateTimer = 1.6 + Math.random() * 1.4;
+            if (s.state === 'flank') this._pickFlankPoint(s, playerPos);
           }
+        } else if (s.state === 'cover_crouch' || s.state === 'retreat') {
+          s.state = 'advance';
+          s.stateTimer = 2.6;
           s.targetX = playerPos.x;
           s.targetZ = playerPos.z;
-          s.spottedTimer = Math.max(s.spottedTimer, 3.0);
-        } else if (s.state === 'combat' && distP > 10.0) {
-          s.state = 'investigate';
+        }
+      }
+
+      // Tactical AI State Transitions (flank -> crouch burst -> advance -> retreat — NEVER just left/right!)
+      s.stateTimer -= dt;
+      if (s.stateTimer <= 0 && s.state !== 'patrol') {
+        if (!s.hasLos) {
+          s.state = s.spottedTimer > 0.5 ? 'investigate' : 'patrol';
+          s.stateTimer = 3.0;
+          if (s.state === 'patrol') {
+            const next = this._pickWaypointNear(s.pos.x, s.pos.z, 18, 52);
+            s.targetX = next[0]; s.targetZ = next[1];
+          }
+        } else if (s.hp < s.maxHp * 0.38) {
+          s.state = 'retreat';
+          s.stateTimer = 1.8 + Math.random() * 1.0;
+          s.flankSide = -s.flankSide;
+        } else {
+          const r = Math.random();
+          if (s.role === 'recon') {
+            s.state = r < 0.55 ? 'cover_crouch' : (r < 0.85 ? 'flank' : 'retreat');
+          } else if (s.role === 'breacher' || s.role === 'enforcer') {
+            s.state = r < 0.48 ? 'flank' : (r < 0.82 ? 'advance' : 'cover_crouch');
+          } else {
+            s.state = r < 0.40 ? 'cover_crouch' : (r < 0.72 ? 'flank' : 'advance');
+          }
+          s.stateTimer = s.state === 'cover_crouch' ? (1.5 + Math.random() * 1.2) : (1.9 + Math.random() * 1.4);
+          if (s.state === 'flank') {
+            if (Math.random() < 0.45) s.flankSide = -s.flankSide;
+            this._pickFlankPoint(s, playerPos);
+          }
         }
       }
 
       let moveX = 0, moveZ = 0, moveSpeed = 0;
+      let tgtSpeedNorm = 0;
+      let tgtAim = 0;
+      let tgtCrouch = 0;
+      let tgtStrafeTilt = 0;
+      let tgtNeckYaw = 0;
+      const toPlayerYaw = Math.atan2(-dxP, -dzP);
 
-      if (s.state === 'combat' && s.hasLos) {
-        s.yaw = Math.atan2(-dxP, -dzP);
-        s.strafeTimer -= dt;
-        if (s.strafeTimer <= 0) {
-          s.strafeTimer = 1.1 + Math.random() * 1.4;
-          s.strafeDir = -s.strafeDir;
+      if (s.state === 'cover_crouch') {
+        s.yaw = toPlayerYaw;
+        tgtAim = 1.0;
+        tgtCrouch = 1.0;
+        tgtSpeedNorm = 0.0;
+      } else if (s.state === 'flank') {
+        const fx = s.targetX - s.pos.x, fz = s.targetZ - s.pos.z;
+        const fd = Math.hypot(fx, fz);
+        if (fd < 2.4) {
+          s.state = 'cover_crouch';
+          s.stateTimer = 1.6 + Math.random() * 1.0;
+        } else {
+          moveX = fx / fd; moveZ = fz / fd;
+          moveSpeed = 4.65 * s.speedMul;
+          s.yaw = Math.atan2(-moveX, -moveZ);
+          tgtSpeedNorm = 0.96;
+          tgtAim = 0.45;
+          tgtStrafeTilt = Math.sin(Math.atan2(moveX, moveZ) - toPlayerYaw) * 0.65;
+          const relYaw = Math.atan2(Math.sin(toPlayerYaw - s.yaw), Math.cos(toPlayerYaw - s.yaw));
+          tgtNeckYaw = Math.max(-0.85, Math.min(0.85, relYaw));
         }
-        const inv = distP > 0.01 ? 1 / distP : 1;
-        moveX = -dzP * inv * s.strafeDir;
-        moveZ = dxP * inv * s.strafeDir;
-        moveSpeed = 1.9;
+      } else if (s.state === 'advance') {
+        // Diagonal bounding rush toward preferred engagement range
+        const tx = dxP * invP + (-dzP * invP) * 0.45 * s.flankSide;
+        const tz = dzP * invP + (dxP * invP) * 0.45 * s.flankSide;
+        const tl = Math.hypot(tx, tz) || 1;
+        if (distP <= s.preferDist * 0.85) {
+          s.state = 'cover_crouch';
+          s.stateTimer = 1.5;
+        } else {
+          moveX = tx / tl; moveZ = tz / tl;
+          moveSpeed = 4.05 * s.speedMul;
+          s.yaw = toPlayerYaw;
+          tgtSpeedNorm = 0.82;
+          tgtAim = 0.85;
+          tgtStrafeTilt = s.flankSide * 0.55;
+        }
+      } else if (s.state === 'retreat') {
+        // Tactical diagonal pullback while keeping eyes on player
+        const tx = -dxP * invP + (-dzP * invP) * 0.62 * s.flankSide;
+        const tz = -dzP * invP + (dxP * invP) * 0.62 * s.flankSide;
+        const tl = Math.hypot(tx, tz) || 1;
+        moveX = tx / tl; moveZ = tz / tl;
+        moveSpeed = 3.55 * s.speedMul;
+        s.yaw = toPlayerYaw;
+        tgtSpeedNorm = 0.72;
+        tgtAim = 0.78;
+        tgtStrafeTilt = -s.flankSide * 0.6;
+      } else if (s.state === 'investigate') {
+        const tdx = s.targetX - s.pos.x, tdz = s.targetZ - s.pos.z;
+        const td = Math.hypot(tdx, tdz);
+        if (td < 2.6) {
+          s.pauseTimer = 1.6;
+          s.state = 'patrol';
+        } else {
+          moveX = tdx / td; moveZ = tdz / td;
+          moveSpeed = 3.65 * s.speedMul;
+          s.yaw = Math.atan2(-moveX, -moveZ);
+          tgtSpeedNorm = 0.78;
+          tgtAim = 0.52;
+          tgtNeckYaw = Math.sin(nowT * 1.8 + s.scanSeed) * 0.52;
+        }
+      } else {
+        // Patrol with realistic periodic intersection stops & look-around scanning!
+        if (s.pauseTimer > 0) {
+          s.pauseTimer -= dt;
+          tgtSpeedNorm = 0.0;
+          tgtAim = 0.15;
+          tgtNeckYaw = Math.sin(nowT * 1.05 + s.scanSeed) * 0.78;
+          tgtCrouch = s.role === 'recon' ? 0.65 : 0.0;
+        } else {
+          const tdx = s.targetX - s.pos.x, tdz = s.targetZ - s.pos.z;
+          const td = Math.hypot(tdx, tdz);
+          if (td < 2.4) {
+            const next = this._pickWaypointNear(s.pos.x, s.pos.z, 18, 52);
+            s.targetX = next[0]; s.targetZ = next[1];
+            s.pauseTimer = 1.2 + Math.random() * 1.8;
+          } else {
+            moveX = tdx / td; moveZ = tdz / td;
+            moveSpeed = 2.45 * s.speedMul;
+            s.yaw = Math.atan2(-moveX, -moveZ);
+            tgtSpeedNorm = 0.45;
+            tgtAim = 0.18;
+            tgtNeckYaw = Math.sin(nowT * 0.7 + s.scanSeed) * 0.56;
+          }
+        }
+      }
 
+      // Soldier-vs-soldier personal-space separation (eliminates stacked enemies!)
+      let sepX = 0, sepZ = 0;
+      for (let j = 0; j < this.soldiers.length; j++) {
+        if (i === j) continue;
+        const o = this.soldiers[j];
+        if (!o.alive) continue;
+        const sx = s.pos.x - o.pos.x;
+        const sz = s.pos.z - o.pos.z;
+        const sd = Math.hypot(sx, sz);
+        if (sd > 0.01 && sd < 2.1) {
+          const push = (2.1 - sd) * 1.4;
+          sepX += (sx / sd) * push;
+          sepZ += (sz / sd) * push;
+        }
+      }
+
+      if (moveSpeed > 0.1 || Math.hypot(sepX, sepZ) > 0.05) {
+        const prevX = s.pos.x, prevZ = s.pos.z;
+        const nextX = prevX + (moveX * moveSpeed + sepX) * dt;
+        const nextZ = prevZ + (moveZ * moveSpeed + sepZ) * dt;
+        if (isInsideDublin4(nextX, nextZ) && (!this.physics || !this.physics.isInRawWater(nextX, nextZ))) {
+          s.pos.x = nextX;
+          s.pos.z = nextZ;
+          if (this.physics) {
+            this.physics.resolveBuildingCollision(s.pos, 0.52, s.pos.y, s.pos.y + 1.8);
+            this.physics.resolveMeshWallCollision(s.pos, 0.52, s.pos.y, s.pos.y + 1.8);
+          }
+          s.pos.y = this.physics ? this.physics.getSurfaceY(s.pos.x, s.pos.z, false) : this.groundY;
+        } else {
+          const next = this._pickWaypointNear(s.pos.x, s.pos.z, 16, 44);
+          s.targetX = next[0]; s.targetZ = next[1];
+          s.flankSide = -s.flankSide;
+        }
+        const moved = Math.hypot(s.pos.x - prevX, s.pos.z - prevZ);
+        if (moved < 0.004 && moveSpeed > 0.1 && s.state !== 'cover_crouch') {
+          if (s.state === 'flank') { s.flankSide = -s.flankSide; this._pickFlankPoint(s, playerPos); }
+          else {
+            const next = this._pickWaypointNear(s.pos.x, s.pos.z, 16, 44);
+            s.targetX = next[0]; s.targetZ = next[1];
+          }
+        }
+      }
+
+      // Controlled bursts when holding Line of Sight (with visible recoil kick!)
+      if (s.hasLos && s.state !== 'patrol') {
         s.reactionTimer -= dt;
         s.fireTimer -= dt;
         if (s.reactionTimer <= 0 && s.fireTimer <= 0) {
-          s.fireTimer = 0.72 + Math.random() * 0.65 - s.skill * 0.16;
+          s.fireTimer = s.role === 'recon'
+            ? (1.05 + Math.random() * 0.55)
+            : (0.58 + Math.random() * 0.52 - s.skill * 0.12);
           s.visual.mf.visible = true;
           s.mfTimer = 0.055;
+          s.fireKick = 1.0;
           s.spottedTimer = 3.5;
 
-          const start = new THREE.Vector3(s.pos.x, s.pos.y + 1.18, s.pos.z);
+          const start = new THREE.Vector3(s.pos.x, s.pos.y + (s.crouchBlend > 0.5 ? 0.92 : 1.24), s.pos.z);
           const spread = (0.11 - s.skill * 0.03) * (1 + distP / 85);
           const end = new THREE.Vector3(
             playerPos.x + (Math.random() - 0.5) * spread * distP,
             playerPos.y + playerEyeY - 0.25 + (Math.random() - 0.5) * spread * distP * 0.5,
             playerPos.z + (Math.random() - 0.5) * spread * distP
           );
-          const hitProb = Math.max(0.08, Math.min(0.38, 0.36 * s.skill - distP * 0.0038));
+          const crouchAccBonus = s.crouchBlend > 0.5 ? 1.18 : 1.0;
+          const hitProb = Math.max(0.08, Math.min(0.40, 0.34 * s.skill * crouchAccBonus - distP * 0.0036));
           const hitsPlayer = Math.random() < hitProb;
-          const dmg = hitsPlayer ? Math.round(7 + Math.random() * 6) : 0;
+          const dmg = hitsPlayer ? Math.round((s.role === 'recon' ? 11 : 7) + Math.random() * 5) : 0;
           if (onSoldierShot) onSoldierShot(s, start, end, hitsPlayer, dmg);
         }
-      } else {
-        const tdx = s.targetX - s.pos.x;
-        const tdz = s.targetZ - s.pos.z;
-        const td = Math.hypot(tdx, tdz);
-        if (td < 2.2) {
-          const next = this._pickWaypointNear(s.pos.x, s.pos.z, 18, 52);
-          s.targetX = next[0]; s.targetZ = next[1];
-          s.state = 'patrol';
-        } else {
-          moveX = tdx / td;
-          moveZ = tdz / td;
-          moveSpeed = s.state === 'investigate' ? 3.5 : 2.3;
-          s.yaw = Math.atan2(-moveX, -moveZ);
-        }
       }
 
-      let tgtSpeedNorm = 0;
-      let tgtAim = 0;
-      let tgtNeckYaw = 0;
-
-      if (moveSpeed > 0.1) {
-        const prevX = s.pos.x, prevZ = s.pos.z;
-        const nextX = prevX + moveX * moveSpeed * dt;
-        const nextZ = prevZ + moveZ * moveSpeed * dt;
-        if (isInsideDublin4(nextX, nextZ) && (!this.physics || !this.physics.isInRawWater(nextX, nextZ))) {
-          s.pos.x = nextX;
-          s.pos.z = nextZ;
-          if (this.physics) this.physics.resolveBuildingCollision(s.pos, 0.42, s.pos.y, s.pos.y + 1.8);
-          s.pos.y = this.physics ? this.physics.getSurfaceY(s.pos.x, s.pos.z, false) : this.groundY;
-        } else {
-          const next = this._pickWaypointNear(s.pos.x, s.pos.z, 16, 44);
-          s.targetX = next[0]; s.targetZ = next[1];
-        }
-        const moved = Math.hypot(s.pos.x - prevX, s.pos.z - prevZ);
-        if (moved < 0.004 && s.state !== 'combat') {
-          const next = this._pickWaypointNear(s.pos.x, s.pos.z, 16, 44);
-          s.targetX = next[0]; s.targetZ = next[1];
-        }
-        // Distinguish WALK (patrol ~2.3 m/s -> 0.48) vs RUN (investigate ~3.5 m/s -> 0.96)
-        tgtSpeedNorm = s.state === 'investigate' ? 0.96 : (s.state === 'combat' ? 0.36 : 0.48);
-        s.walkPhase += dt * (moveSpeed * (s.state === 'investigate' ? 3.15 : 2.65));
-      }
-
-      if (s.state === 'combat' && s.hasLos) {
-        tgtAim = 1.0;
-        tgtNeckYaw = 0;
-      } else if (s.state === 'investigate') {
-        tgtAim = 0.35;
-        // Look smoothly toward threat / scan flanks while advancing
-        const toP = Math.atan2(-dxP, -dzP);
-        const relYaw = Math.atan2(Math.sin(toP - s.yaw), Math.cos(toP - s.yaw));
-        tgtNeckYaw = Math.max(-0.85, Math.min(0.85, relYaw * 0.65 + Math.sin(nowT * 1.4 + s.scanSeed) * 0.25));
-      } else {
-        tgtAim = 0.0;
-        // Relaxed patrol: natural independent neck look-around scanning left & right!
-        tgtNeckYaw = Math.sin(nowT * 0.65 + s.scanSeed) * 0.58;
-      }
-
-      s.speedNorm += (tgtSpeedNorm - s.speedNorm) * Math.min(1, dt * 8.0);
-      s.aimBlend += (tgtAim - s.aimBlend) * Math.min(1, dt * 7.5);
-      s.neckYaw += (tgtNeckYaw - s.neckYaw) * Math.min(1, dt * 6.5);
+      s.speedNorm += (tgtSpeedNorm - s.speedNorm) * Math.min(1, dt * 9.0);
+      s.aimBlend += (tgtAim - s.aimBlend) * Math.min(1, dt * 8.0);
+      s.crouchBlend += (tgtCrouch - s.crouchBlend) * Math.min(1, dt * 7.5);
+      s.strafeTilt += (tgtStrafeTilt - s.strafeTilt) * Math.min(1, dt * 7.0);
+      s.neckYaw += (tgtNeckYaw - s.neckYaw) * Math.min(1, dt * 7.0);
 
       if (s.visual.isImported) {
         updateImportedCharacter(s.visual, dt, {
           speedNorm: s.speedNorm,
           aimBlend: s.aimBlend,
+          crouchBlend: s.crouchBlend,
+          strafeTilt: s.strafeTilt,
+          fireKick: s.fireKick,
+          hitFlinch: s.hitFlinch,
           neckYaw: s.neckYaw,
-          neckPitch: s.state === 'combat' ? 0 : Math.sin(nowT * 0.45 + s.scanSeed) * 0.08,
+          neckPitch: s.hasLos ? 0 : Math.sin(nowT * 0.45 + s.scanSeed) * 0.08,
+          elapsed: nowT,
         });
       }
 

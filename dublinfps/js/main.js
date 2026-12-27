@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BattlefieldAudio } from './audio.js?v=15';
-import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=15';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=15';
-import { Dublin4SoldierManager } from './fps_soldiers.js?v=15';
+import { BattlefieldAudio } from './audio.js?v=16';
+import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=16';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=16';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=16';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,26 +11,27 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js?v=15';
-import { DublinCrowdManager } from './npcs.js?v=15';
-import { CityStreamingManager } from './streaming.js?v=15';
-import { DublinPhysicsWorld } from './physics.js?v=15';
-import { BreakableTreeManager } from './trees.js?v=15';
-import { DublinCityDetails } from './details.js?v=15';
-import { DublinRoadDetails } from './roads.js?v=15';
-import { DublinWaterManager } from './water.js?v=15';
-import { DublinCloudManager } from './clouds.js?v=15';
-import { DublinAtmosphere } from './atmosphere.js?v=15';
-import { DublinPostFX } from './postfx.js?v=15';
-import { enhanceCityMaterial } from './materials.js?v=15';
-import { DublinSemanticMap } from './semantic_map.js?v=15';
-import { DublinGrassField } from './grass.js?v=15';
-import { DublinParksManager } from './parks.js?v=15';
-import { DublinOcclusionCuller } from './occlusion.js?v=15';
-import { Dublin4StreetRealism } from './street_realism.js?v=15';
-import { Dublin4StreetLibrary } from './street_library.js?v=15';
-import { initNightOpsMenu } from './nvg_menu.js?v=15';
-import { AvivaMissionManager } from './mission_aviva.js?v=15';
+} from './dublin4_lock.js?v=16';
+import { DublinCrowdManager } from './npcs.js?v=16';
+import { CityStreamingManager } from './streaming.js?v=16';
+import { DublinPhysicsWorld } from './physics.js?v=16';
+import { BreakableTreeManager } from './trees.js?v=16';
+import { DublinCityDetails } from './details.js?v=16';
+import { DublinRoadDetails } from './roads.js?v=16';
+import { DublinWaterManager } from './water.js?v=16';
+import { DublinCloudManager } from './clouds.js?v=16';
+import { DublinAtmosphere } from './atmosphere.js?v=16';
+import { DublinPostFX } from './postfx.js?v=16';
+import { enhanceCityMaterial } from './materials.js?v=16';
+import { DublinSemanticMap } from './semantic_map.js?v=16';
+import { DublinGrassField } from './grass.js?v=16';
+import { DublinParksManager } from './parks.js?v=16';
+import { DublinOcclusionCuller } from './occlusion.js?v=16';
+import { Dublin4StreetRealism } from './street_realism.js?v=16';
+import { Dublin4StreetLibrary } from './street_library.js?v=16';
+import { initNightOpsMenu } from './nvg_menu.js?v=16';
+import { AvivaMissionManager } from './mission_aviva.js?v=16';
+import { RooftopStairManager } from './rooftop_stairs.js?v=16';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -289,6 +290,7 @@ let parksMgr = null;
 let streetRealism = null;
 let streetLibrary = null;
 let missionAviva = null;
+let rooftopStairs = null;
 let nvgMenu = null;
 
 let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
@@ -1189,7 +1191,13 @@ async function init() {
     // Load imported rigged humanoids FIRST before instantiating Aviva boss & escort!
     await soldiers.loadModels(loader);
     missionAviva = new AvivaMissionManager(scene, physics, audio);
-    player.extraSurfaceFn = (wx, wz) => (missionAviva ? missionAviva.getWalkableY(wx, wz) : null);
+    rooftopStairs = new RooftopStairManager(scene, walkData.ground_y || 4.68);
+    player.extraSurfaceFn = (wx, wz, curY) => {
+      const a = missionAviva ? missionAviva.getWalkableY(wx, wz) : null;
+      const b = rooftopStairs ? rooftopStairs.getWalkableY(wx, wz, curY !== undefined ? curY : player.pos.y) : null;
+      if (a !== null && b !== null) return Math.max(a, b);
+      return a !== null ? a : b;
+    };
     player.extraClampFn = (pos) => { if (missionAviva) missionAviva.clampVIPBounds(pos); };
     soldiers.extraRaycastFn = (orig, dir, maxD) => (missionAviva ? missionAviva.raycastMissionEnemies(orig, dir, maxD) : null);
 
@@ -1241,6 +1249,20 @@ async function init() {
       teleportToAvivaVIP: () => {
         if (!missionAviva || !player) return null;
         const t = missionAviva.getVIPTeleportTarget();
+        player.teleport(t.x, t.z, t.yaw, t.y);
+        _shadowDirty = true;
+        return t;
+      },
+      teleportToStair: (idx = 0) => {
+        if (!rooftopStairs || !player) return null;
+        const t = rooftopStairs.getStairEntryTarget(idx);
+        player.teleport(t.x, t.z, t.yaw, t.y);
+        _shadowDirty = true;
+        return t;
+      },
+      teleportToRoof: (idx = 0) => {
+        if (!rooftopStairs || !player) return null;
+        const t = rooftopStairs.getRoofTeleportTarget(idx);
         player.teleport(t.x, t.z, t.yaw, t.y);
         _shadowDirty = true;
         return t;

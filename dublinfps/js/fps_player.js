@@ -70,7 +70,7 @@ export class BattlefieldFPSPlayer {
   teleport(x, z, yaw = 0, exactY = null) {
     const p = { x, z };
     clampToDublin4(p, 3.0);
-    const sy = exactY !== null ? exactY : (this.extraSurfaceFn ? (this.extraSurfaceFn(p.x, p.z) ?? (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14))) : (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14)));
+    const sy = exactY !== null ? exactY : (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14));
     this.pos.set(p.x, sy, p.z);
     if (exactY === null && this.physics) {
       this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
@@ -222,7 +222,7 @@ export class BattlefieldFPSPlayer {
     const baseGY = this.physics
       ? (this.inWater ? Math.max(this.groundY - 0.85, this.physics.waterY - 0.25) : this.physics.getSurfaceY(this.pos.x, this.pos.z, false))
       : (this.groundY + 0.14);
-    const extraY = (!this.inWater && this.extraSurfaceFn) ? this.extraSurfaceFn(this.pos.x, this.pos.z) : null;
+    const extraY = (!this.inWater && this.extraSurfaceFn) ? this.extraSurfaceFn(this.pos.x, this.pos.z, this.pos.y) : null;
     const targetGY = extraY !== null && extraY > baseGY ? extraY : baseGY;
 
     if (this.grounded && targetGY < this.pos.y && this.pos.y - targetGY < 1.35) {

@@ -3,7 +3,7 @@
 //   center = (529.30, 4.90, 568.90), size = 114.0m x 76.0m, yaw = +0.1920 rad (+11.0 deg)
 // STRICT DESIGN: NO GPS arrow, NO distance readout, NO minimap waypoint marker!
 import * as THREE from 'three';
-import { createImportedCharacter, updateImportedCharacter } from './char_rig.js?v=15';
+import { createImportedCharacter, updateImportedCharacter, updateCharacterDeathPose } from './char_rig.js?v=16';
 
 export const AVIVA_CENTER = { x: 529.30, y: 4.90, z: 568.90 };
 export const AVIVA_YAW = 0.1920; // Pitch long axis rotated +11 deg around +Y
@@ -501,9 +501,12 @@ export class AvivaMissionManager {
       }
       if (!e.alive) {
         if (e.deathTimer < 1.0) {
-          e.deathTimer = Math.min(1.0, e.deathTimer + dt * 2.6);
-          e.rig.bodyGroup.rotation.x = e.deathTimer * Math.PI * 0.48;
-          e.rig.bodyGroup.position.y = -e.deathTimer * 0.14;
+          e.deathTimer = Math.min(1.0, e.deathTimer + dt * 2.4);
+          if (e.rig.isImported) updateCharacterDeathPose(e.rig, e.deathTimer);
+          else {
+            e.rig.bodyGroup.rotation.x = e.deathTimer * Math.PI * 0.48;
+            e.rig.bodyGroup.position.y = -e.deathTimer * 0.14;
+          }
         }
         continue;
       }
@@ -549,8 +552,12 @@ export class AvivaMissionManager {
       updateImportedCharacter(e.rig, dt, {
         speedNorm: 0,
         aimBlend: e.aimBlend,
+        crouchBlend: 0,
+        fireKick: e.mfTimer > 0 ? 0.85 : 0,
+        hitFlinch: e.hitFlash > 0 ? 0.75 : 0,
         neckYaw: e.neckYaw,
         neckPitch: engaged ? 0 : -0.14,
+        elapsed,
       });
     }
   }

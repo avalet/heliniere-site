@@ -1,21 +1,29 @@
-// Skinned Humanoid Loader & Animator for Dublin FPS
-// Reuses the user's OWN imported rigged GLBs already hosted in ../henrystreet/assets/ (0 MB added!):
+// Skinned Full-Body Articulated Humanoid Loader & Animator for Dublin FPS (v16)
+// Reuses the user's OWN imported rigged GLBs hosted in ../henrystreet/assets/ (0 MB added to repo!):
 //   - Soldier.glb       (49-joint Mixamo Vanguard tactical soldier, clips: Idle, Walk, Run, TPose)
-//   - player_dublin.glb (53-joint MPFB2 realistic Dublin male, clips: Idle, Walk, Run, Jump, Duck, Punch)
-// Attaches real M416 / SMG meshes directly to RightHand / hand_r bone, drives AnimationMixer cross-fades
-// (Idle / Walk / Run), and applies additive procedural neck/head look-around + combat aim raise.
+//   - player_dublin.glb (53-joint MPFB2 realistic Dublin male, clips: Idle, Walk, Run, Duck, Jump, Punch)
+//   - tracksuit_lad.glb (53-joint MPFB2 street enforcer, clips: Walk, Idle)
+//
+// Full-body articulation combines:
+//   1. Native AnimationMixer bone-clip cross-fading (Idle -> Walk -> Run -> Duck)
+//   2. Layered procedural joints on hips, spine, knees, elbows, shoulders, neck & head:
+//      - Combat crouch/kneel (hip drop + bent thighs/knees + leaning spine)
+//      - Two-handed tactical rifle carry with bent elbows (RightForeArm + LeftForeArm)
+//      - World-space aligned weaponAnchor mounted directly on RightHand/hand_r bone
+//      - Forward sprint torso lean, sideways strafe banking, chest breathing heave
+//      - Recoil kick on fire, upper-body stagger flinch on hit, knee-buckle collapse on death
 import * as THREE from 'three';
 
 const SOLDIER_URL = '../henrystreet/assets/characters/Soldier.glb';
 const BOSS_URL = '../henrystreet/assets/humans/player_dublin.glb';
+const ENFORCER_URL = '../henrystreet/assets/humans/tracksuit_lad.glb';
 
-const SOLDIER_TINTS = [
-  { body: 0xc8d0c4, visor: 0xdc2626 }, // Tactical Olive-Slate
-  { body: 0xadb8c4, visor: 0xef4444 }, // Urban Grey-Blue
-  { body: 0x9aa09a, visor: 0xf59e0b }, // Charcoal Recon
-  { body: 0xcfc7b0, visor: 0xdc2626 }, // Ranger Khaki
-];
-const BODYGUARD_TINT = { body: 0x5c687c, visor: 0x38bdf8 };
+const ROLE_TINTS = {
+  breacher:  { body: 0x565e54, visor: 0xef4444, em: 0.72 }, // Dark Olive-Slate, crimson visor (rush/flank)
+  rifleman:  { body: 0x768290, visor: 0xf59e0b, em: 0.65 }, // Urban Tactical Grey-Blue, amber visor
+  recon:     { body: 0x3b444b, visor: 0x34d399, em: 0.75 }, // Charcoal Obsidian, emerald-jade optic visor
+  bodyguard: { body: 0x455066, visor: 0x38bdf8, em: 0.72 }, // Aviva Navy Security, cyan visor
+};
 
 let _cache = null;
 let _loadPromise = null;
@@ -49,39 +57,45 @@ function cloneSkinned(source) {
   return clone;
 }
 
-function makeWeaponGeo(isSmg) {
+function makeWeaponGeo(variant = 'rifle') {
   const g = new THREE.Group();
-  const gunMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.34, metalness: 0.84 });
-  const accentMat = new THREE.MeshBasicMaterial({ color: isSmg ? 0xd4a438 : 0xef4444 });
-  const s = isSmg ? 0.72 : 1.0;
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x1b2026, roughness: 0.32, metalness: 0.82 });
+  const tanMat = new THREE.MeshStandardMaterial({ color: 0x3c3a32, roughness: 0.56, metalness: 0.30 });
+  const accentColor = variant === 'smg' ? 0xf59e0b : (variant === 'dmr' ? 0x34d399 : 0xef4444);
+  const accentMat = new THREE.MeshBasicMaterial({ color: accentColor });
 
-  const recv = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.075, 0.36 * s), gunMat);
+  const s = variant === 'smg' ? 0.72 : (variant === 'dmr' ? 1.18 : 1.0);
+
+  const recv = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.078, 0.36 * s), gunMat);
   recv.position.set(0, 0.04, -0.09 * s);
   recv.castShadow = true;
 
-  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.09, 0.22 * (isSmg ? 0.78 : 1.0)), gunMat);
-  stock.position.set(0, 0.03, 0.17 * (isSmg ? 0.82 : 1.0));
+  const rail = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.24 * s), tanMat);
+  rail.position.set(0, 0.045, -0.27 * s);
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.30 * s, 6), gunMat);
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.095, 0.22 * (variant === 'smg' ? 0.72 : 1.0)), gunMat);
+  stock.position.set(0, 0.032, 0.17 * (variant === 'smg' ? 0.78 : 1.0));
+
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.32 * s, 6), gunMat);
   barrel.rotation.x = Math.PI * 0.5;
-  barrel.position.set(0, 0.05, -0.37 * s);
+  barrel.position.set(0, 0.05, -0.39 * s);
   barrel.castShadow = true;
 
-  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.135, 0.06), gunMat);
-  mag.rotation.x = isSmg ? -0.22 : 0.18;
-  mag.position.set(0, -0.04, -0.10 * s);
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.14, 0.06), gunMat);
+  mag.rotation.x = variant === 'smg' ? -0.22 : 0.18;
+  mag.position.set(0, -0.042, -0.10 * s);
 
-  const optic = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.07), gunMat);
+  const optic = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.048, variant === 'dmr' ? 0.13 : 0.072), gunMat);
   optic.position.set(0, 0.098, -0.05 * s);
 
-  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.02), accentMat);
-  dot.position.set(0, 0.10, -0.018 * s);
+  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.02), accentMat);
+  dot.position.set(0, 0.10, -0.012 * s);
 
-  const mf = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
-  mf.position.set(0, 0.05, -0.54 * s);
+  const mf = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  mf.position.set(0, 0.05, -0.57 * s);
   mf.visible = false;
 
-  g.add(recv, stock, barrel, mag, optic, dot, mf);
+  g.add(recv, rail, stock, barrel, mag, optic, dot, mf);
   return { group: g, mf };
 }
 
@@ -93,7 +107,7 @@ function findClip(clips, name) {
     || null;
 }
 
-/** Preload Soldier.glb and player_dublin.glb once in parallel. */
+/** Preload Soldier.glb, player_dublin.glb, and tracksuit_lad.glb once in parallel. */
 export function loadImportedHumanoids(loader) {
   if (_loadPromise) return _loadPromise;
   const loadOne = (url) => new Promise((res) => {
@@ -102,21 +116,25 @@ export function loadImportedHumanoids(loader) {
       res(null);
     });
   });
-  _loadPromise = Promise.all([loadOne(SOLDIER_URL), loadOne(BOSS_URL)]).then(([soldierGltf, bossGltf]) => {
-    _cache = { soldierGltf, bossGltf };
+  _loadPromise = Promise.all([loadOne(SOLDIER_URL), loadOne(BOSS_URL), loadOne(ENFORCER_URL)]).then(([soldierGltf, bossGltf, enforcerGltf]) => {
+    _cache = { soldierGltf, bossGltf, enforcerGltf };
     return _cache;
   });
   return _loadPromise;
 }
 
 /**
- * Create a real rigged & animated humanoid character from imported GLBs.
- * @param {'soldier'|'bodyguard'|'boss'} role
+ * Create a real rigged, full-body articulated humanoid character from imported GLBs.
+ * @param {'soldier'|'breacher'|'rifleman'|'recon'|'enforcer'|'bodyguard'|'boss'} role
  * @param {number} paletteIdx
  */
-export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
+export function createImportedCharacter(role = 'rifleman', paletteIdx = 0) {
   const isBoss = role === 'boss';
-  const gltf = isBoss ? (_cache?.bossGltf || _cache?.soldierGltf) : (_cache?.soldierGltf || _cache?.bossGltf);
+  const isEnforcer = role === 'enforcer';
+  let gltf = null;
+  if (isBoss) gltf = _cache?.bossGltf || _cache?.soldierGltf;
+  else if (isEnforcer) gltf = _cache?.enforcerGltf || _cache?.soldierGltf;
+  else gltf = _cache?.soldierGltf || _cache?.bossGltf;
   if (!gltf) return null;
 
   const usingMixamo = gltf === _cache?.soldierGltf;
@@ -125,19 +143,21 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
   root.add(bodyGroup);
 
   const model = cloneSkinned(gltf.scene);
-  // Align forward to -Z: Mixamo Soldier.glb faces -Z natively; MPFB2 player_dublin.glb faces +Z so rotate PI!
+  // Align forward to -Z: Mixamo Soldier.glb faces -Z; MPFB2 humanoids face +Z -> rotate PI!
   model.rotation.y = usingMixamo ? 0 : Math.PI;
   model.position.set(0, 0, 0);
 
   const materials = [];
   const baseColors = [];
-  const tint = role === 'bodyguard' ? BODYGUARD_TINT : SOLDIER_TINTS[paletteIdx % SOLDIER_TINTS.length];
+  const fallbackRoles = ['breacher', 'rifleman', 'recon'];
+  const tintKey = role === 'bodyguard' ? 'bodyguard' : (ROLE_TINTS[role] ? role : fallbackRoles[paletteIdx % 3]);
+  const tint = ROLE_TINTS[tintKey] || ROLE_TINTS.rifleman;
 
   model.traverse((obj) => {
     if (!obj.isMesh) return;
     obj.castShadow = true;
     obj.receiveShadow = true;
-    obj.frustumCulled = false; // Prevent skinned mesh disappearing when root is near edge
+    obj.frustumCulled = false;
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
     const clonedMats = mats.map((src) => {
       if (!src) return src;
@@ -145,25 +165,30 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
       const mn = (m.name || '').toLowerCase();
       if (isBoss) {
         if (mn.includes('casualsuit')) {
-          m.color.setHex(0x8e1922); // Bold crimson Gang Leader armored suit!
-          m.emissive = new THREE.Color(0x280609);
-          m.emissiveIntensity = 0.35;
-          m.roughness = 0.56;
+          m.color.setHex(0x8e1922);
+          m.emissive = new THREE.Color(0x2e080c);
+          m.emissiveIntensity = 0.42;
+          m.roughness = 0.54;
           m.metalness = 0.16;
         } else if (mn.includes('shoes')) {
           m.color.setHex(0x141518);
+        }
+      } else if (isEnforcer) {
+        if (mn.includes('tracksuit') || mn.includes('suit') || mn.includes('top') || mn.includes('jacket')) {
+          m.color.setHex(paletteIdx % 2 === 0 ? 0x2c333b : 0x3b2328);
+          m.roughness = 0.72;
         }
       } else if (usingMixamo) {
         if (mn.includes('visor')) {
           m.color.setHex(tint.visor);
           m.emissive = new THREE.Color(tint.visor);
-          m.emissiveIntensity = role === 'bodyguard' ? 0.55 : 0.35;
-          m.roughness = 0.18;
+          m.emissiveIntensity = tint.em;
+          m.roughness = 0.16;
           m.metalness = 0.65;
         } else if (mn.includes('body')) {
           m.color.setHex(tint.body);
-          m.roughness = 0.72;
-          m.metalness = 0.24;
+          m.roughness = 0.68;
+          m.metalness = 0.28;
         }
       }
       materials.push(m);
@@ -175,7 +200,6 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
 
   bodyGroup.add(model);
 
-  // Locate key skeleton bones for weapon attachment + procedural neck look-around + combat aim!
   const findBone = (names) => {
     let found = null;
     model.traverse((o) => {
@@ -186,65 +210,100 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
     return found;
   };
 
-  const boneNeck = findBone(usingMixamo ? ['mixamorig:neck', 'neck'] : ['neck_01', 'neck']);
-  const boneHead = findBone(usingMixamo ? ['mixamorig:head', 'head'] : ['head']);
-  const boneRightHand = findBone(usingMixamo ? ['mixamorig:righthand', 'righthand'] : ['hand_r']);
-  const boneRightArm = findBone(usingMixamo ? ['mixamorig:rightarm', 'rightarm'] : ['upperarm_r']);
-  const boneLeftArm = findBone(usingMixamo ? ['mixamorig:leftarm', 'leftarm'] : ['upperarm_l']);
+  const bones = usingMixamo ? {
+    hips: findBone(['mixamorig:hips']),
+    spine: findBone(['mixamorig:spine']),
+    spine1: findBone(['mixamorig:spine1', 'mixamorig:spine2']),
+    neck: findBone(['mixamorig:neck']),
+    head: findBone(['mixamorig:head']),
+    rArm: findBone(['mixamorig:rightarm']),
+    rForeArm: findBone(['mixamorig:rightforearm']),
+    rHand: findBone(['mixamorig:righthand']),
+    lArm: findBone(['mixamorig:leftarm']),
+    lForeArm: findBone(['mixamorig:leftforearm']),
+    rUpLeg: findBone(['mixamorig:rightupleg']),
+    rLeg: findBone(['mixamorig:rightleg']),
+    lUpLeg: findBone(['mixamorig:leftupleg']),
+    lLeg: findBone(['mixamorig:leftleg']),
+  } : {
+    hips: findBone(['pelvis']),
+    spine: findBone(['spine_01']),
+    spine1: findBone(['spine_03', 'spine_02']),
+    neck: findBone(['neck_01', 'neck']),
+    head: findBone(['head']),
+    rArm: findBone(['upperarm_r']),
+    rForeArm: findBone(['lowerarm_r']),
+    rHand: findBone(['hand_r']),
+    lArm: findBone(['upperarm_l']),
+    lForeArm: findBone(['lowerarm_l']),
+    rUpLeg: findBone(['thigh_r']),
+    rLeg: findBone(['calf_r']),
+    lUpLeg: findBone(['thigh_l']),
+    lLeg: findBone(['calf_l']),
+  };
 
-  // Boss signature gold tactical collar badge so he's unmistakable in the Aviva VIP seats
-  if (isBoss && boneNeck) {
+  // Boss signature gold tactical collar badge so he's unmistakable in Aviva VIP seats
+  if (isBoss && bones.neck) {
     const collar = new THREE.Mesh(
       new THREE.TorusGeometry(0.115, 0.015, 6, 12),
-      new THREE.MeshStandardMaterial({ color: 0xd4a438, emissive: 0x705010, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.28 })
+      new THREE.MeshStandardMaterial({ color: 0xd4a438, emissive: 0x705010, emissiveIntensity: 0.55, metalness: 0.85, roughness: 0.25 })
     );
     collar.rotation.x = Math.PI * 0.5;
     collar.position.set(0, 0.02, 0);
-    boneNeck.add(collar);
+    bones.neck.add(collar);
   }
 
-  // Attach rifle / SMG via world-oriented weaponAnchor mounted on the REAL right hand bone!
-  const wBuilt = makeWeaponGeo(isBoss);
+  // Distinct glowing shoulder IFF pip on tactical soldiers so roles read immediately at range!
+  if (!isBoss && !isEnforcer && bones.spine1) {
+    const wScale = new THREE.Vector3();
+    bones.spine1.updateWorldMatrix(true, false);
+    bones.spine1.getWorldScale(wScale);
+    const invS = wScale.x > 0.0001 && wScale.x < 0.2 ? (1.0 / wScale.x) : 1.0;
+    const pip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055 * invS, 0.028 * invS, 0.08 * invS),
+      new THREE.MeshBasicMaterial({ color: tint.visor })
+    );
+    pip.position.set(0.24 * invS, 0.14 * invS, 0);
+    bones.spine1.add(pip);
+  }
+
+  const wVariant = isBoss ? 'smg' : (role === 'recon' ? 'dmr' : 'rifle');
+  const wBuilt = makeWeaponGeo(wVariant);
   const weaponAnchor = new THREE.Group();
   weaponAnchor.add(wBuilt.group);
-  if (boneRightHand) {
-    // Compensate for Mixamo Character node scale (0.01) so rifle stays exact real-world meters!
+  if (bones.rHand) {
     const wScale = new THREE.Vector3();
-    boneRightHand.updateWorldMatrix(true, false);
-    boneRightHand.getWorldScale(wScale);
+    bones.rHand.updateWorldMatrix(true, false);
+    bones.rHand.getWorldScale(wScale);
     const invS = wScale.x > 0.0001 && wScale.x < 0.2 ? (1.0 / wScale.x) : 1.0;
     weaponAnchor.scale.setScalar(invS);
     weaponAnchor.position.set(0, (usingMixamo ? 0.04 : 0.06) * invS, 0);
-    boneRightHand.add(weaponAnchor);
+    bones.rHand.add(weaponAnchor);
   } else {
     weaponAnchor.position.set(0.22, 1.18, -0.32);
     bodyGroup.add(weaponAnchor);
   }
 
-  // Setup AnimationMixer with Idle / Walk / Run clips
+  // Setup AnimationMixer with Idle / Walk / Run / Duck clips
   const mixer = new THREE.AnimationMixer(model);
   const clipIdle = findClip(gltf.animations, 'Idle');
   const clipWalk = findClip(gltf.animations, 'Walk');
   const clipRun = findClip(gltf.animations, 'Run');
+  const clipDuck = findClip(gltf.animations, 'Duck');
 
   const actions = {};
-  if (clipIdle) {
-    actions.idle = mixer.clipAction(clipIdle);
-    actions.idle.play();
-    actions.idle.time = Math.random() * clipIdle.duration;
-  }
-  if (clipWalk) {
-    actions.walk = mixer.clipAction(clipWalk);
-    actions.walk.play();
-    actions.walk.setEffectiveWeight(0);
-    actions.walk.time = Math.random() * clipWalk.duration;
-  }
-  if (clipRun) {
-    actions.run = mixer.clipAction(clipRun);
-    actions.run.play();
-    actions.run.setEffectiveWeight(0);
-    actions.run.time = Math.random() * clipRun.duration;
-  }
+  const mkAction = (clip, weight) => {
+    if (!clip) return null;
+    const a = mixer.clipAction(clip);
+    a.play();
+    a.setEffectiveWeight(weight);
+    a.time = Math.random() * clip.duration;
+    return a;
+  };
+  actions.idle = mkAction(clipIdle, 1);
+  actions.walk = mkAction(clipWalk, 0);
+  actions.run = mkAction(clipRun, 0);
+  actions.duck = mkAction(clipDuck, 0);
 
   return {
     root,
@@ -252,7 +311,7 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
     model,
     mixer,
     actions,
-    bones: { neck: boneNeck, head: boneHead, rArm: boneRightArm, lArm: boneLeftArm, rHand: boneRightHand },
+    bones,
     usingMixamo,
     weaponAnchor,
     mf: wBuilt.mf,
@@ -262,6 +321,15 @@ export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
     _wIdle: 1,
     _wWalk: 0,
     _wRun: 0,
+    _wDuck: 0,
+    _breathSeed: Math.random() * Math.PI * 2,
+    _hipsBaseY: bones.hips ? bones.hips.position.y : 0,
+    _hipsScaleInv: bones.hips ? (() => {
+      const s = new THREE.Vector3();
+      bones.hips.updateWorldMatrix(true, false);
+      bones.hips.getWorldScale(s);
+      return s.x > 0.0001 && s.x < 0.2 ? (1.0 / s.x) : 1.0;
+    })() : 1.0,
   };
 }
 
@@ -271,80 +339,140 @@ const _qOffset = new THREE.Quaternion();
 const _eulerOffset = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /**
- * Update AnimationMixer blend weights (Idle / Walk / Run) + additive neck look-around & aim pose.
+ * Full-body articulated update combining native AnimationMixer clip blending + procedural
+ * crouch knees, bent-elbow two-handed rifle hold, sprint lean, strafe bank, recoil kick,
+ * hit flinch, breathing chest heave, and independent neck/head/spine look-around!
  */
 export function updateImportedCharacter(rig, dt, opts) {
   if (!rig || !rig.mixer) return;
   const speedNorm = Math.max(0, Math.min(1, opts.speedNorm || 0));
   const aim = Math.max(0, Math.min(1, opts.aimBlend || 0));
-  const neckYaw = Math.max(-0.85, Math.min(0.85, opts.neckYaw || 0));
-  const neckPitch = Math.max(-0.38, Math.min(0.38, opts.neckPitch || 0));
+  const crouch = Math.max(0, Math.min(1, opts.crouchBlend || 0));
+  const strafeTilt = Math.max(-1, Math.min(1, opts.strafeTilt || 0));
+  const fireKick = Math.max(0, Math.min(1, opts.fireKick || 0));
+  const hitFlinch = Math.max(0, Math.min(1, opts.hitFlinch || 0));
+  const neckYaw = Math.max(-0.9, Math.min(0.9, opts.neckYaw || 0));
+  const neckPitch = Math.max(-0.42, Math.min(0.42, opts.neckPitch || 0));
+  const elapsed = opts.elapsed || (performance.now() * 0.001);
 
-  // Smooth target clip weights: Idle (<0.12) -> Walk (~0.48) -> Run (>0.78)
-  let tIdle = 0, tWalk = 0, tRun = 0;
-  if (speedNorm < 0.12) {
+  // Crisp locomotion clip weights — NO mushy half-idle gliding while walking/running!
+  let tIdle = 0, tWalk = 0, tRun = 0, tDuck = 0;
+  if (crouch > 0.35 && rig.actions.duck) {
+    tDuck = crouch;
+    tIdle = 1.0 - crouch;
+  } else if (speedNorm < 0.07) {
     tIdle = 1.0;
-  } else if (speedNorm < 0.72) {
-    const f = Math.min(1, (speedNorm - 0.12) / 0.36);
-    tWalk = f;
-    tIdle = 1.0 - f;
-  } else if (rig.actions.run) {
-    const f = Math.min(1, (speedNorm - 0.72) / 0.25);
-    tRun = f;
-    tWalk = 1.0 - f;
+  } else if (speedNorm < 0.56 || !rig.actions.run) {
+    tWalk = Math.min(1.0, (speedNorm - 0.03) / 0.14);
+    tIdle = 1.0 - tWalk;
   } else {
-    tWalk = 1.0;
+    tRun = Math.min(1.0, (speedNorm - 0.54) / 0.20);
+    tWalk = 1.0 - tRun;
   }
 
-  const blendRate = Math.min(1, dt * 8.0);
+  const blendRate = Math.min(1, dt * 11.0);
   rig._wIdle += (tIdle - rig._wIdle) * blendRate;
   rig._wWalk += (tWalk - rig._wWalk) * blendRate;
   rig._wRun += (tRun - rig._wRun) * blendRate;
+  rig._wDuck += (tDuck - rig._wDuck) * blendRate;
 
   if (rig.actions.idle) rig.actions.idle.setEffectiveWeight(rig._wIdle);
   if (rig.actions.walk) {
     rig.actions.walk.setEffectiveWeight(rig._wWalk);
-    rig.actions.walk.timeScale = 0.85 + speedNorm * 0.65;
+    rig.actions.walk.timeScale = 0.92 + speedNorm * 0.72;
   }
   if (rig.actions.run) {
     rig.actions.run.setEffectiveWeight(rig._wRun);
-    rig.actions.run.timeScale = 0.95 + speedNorm * 0.35;
+    rig.actions.run.timeScale = 0.96 + speedNorm * 0.38;
+  }
+  if (rig.actions.duck) {
+    rig.actions.duck.setEffectiveWeight(rig._wDuck);
   }
 
   rig.mixer.update(dt);
 
-  // Additive procedural neck & head look-around (layered cleanly ON TOP of the clip pose!)
-  if (rig.bones.neck) {
-    rig.bones.neck.rotation.y += neckYaw * 0.45;
-    rig.bones.neck.rotation.x += neckPitch * 0.40;
-  }
-  if (rig.bones.head) {
-    rig.bones.head.rotation.y += neckYaw * 0.55;
-    rig.bones.head.rotation.x += neckPitch * 0.45;
+  const b = rig.bones;
+  const breath = Math.sin(elapsed * 2.2 + rig._breathSeed);
+  const sprintF = Math.max(0, (speedNorm - 0.55) / 0.45);
+
+  // 1. Hips crouch drop + articulated thigh/knee bend (works even on Soldier.glb which has no Duck clip!)
+  if (crouch > 0.02 && (!rig.actions.duck || rig.usingMixamo)) {
+    const dropM = 0.34 * crouch;
+    rig.bodyGroup.position.y = -dropM;
+    if (b.rUpLeg) b.rUpLeg.rotation.x += (rig.usingMixamo ? 0.68 : -0.68) * crouch;
+    if (b.rLeg)   b.rLeg.rotation.x   += (rig.usingMixamo ? -1.05 : 1.05) * crouch;
+    if (b.lUpLeg) b.lUpLeg.rotation.x += (rig.usingMixamo ? 0.52 : -0.52) * crouch;
+    if (b.lLeg)   b.lLeg.rotation.x   += (rig.usingMixamo ? -0.92 : 0.92) * crouch;
+  } else {
+    rig.bodyGroup.position.y = 0;
   }
 
-  // Natural tactical weapon carry pose layered cleanly over Idle/Walk/Run (never dangles at hip!)
-  const carry = 0.56 + aim * 0.44;
-  if (rig.bones.rArm) {
-    rig.bones.rArm.rotation.x += (rig.usingMixamo ? -0.96 : -0.82) * carry;
-    rig.bones.rArm.rotation.z += (rig.usingMixamo ? 0.22 : 0.14) * carry;
+  // 2. Spine breathing, forward sprint lean, strafe bank, recoil kick & hit flinch!
+  if (b.spine) {
+    b.spine.rotation.x += (sprintF * 0.22 + crouch * 0.24 - fireKick * 0.14 - hitFlinch * 0.36 + breath * 0.022);
+    b.spine.rotation.z += strafeTilt * 0.12 + hitFlinch * 0.14;
   }
-  if (rig.bones.lArm) {
-    rig.bones.lArm.rotation.x += (rig.usingMixamo ? -0.88 : -0.76) * carry;
-    rig.bones.lArm.rotation.y += (rig.usingMixamo ? -0.38 : 0.34) * carry;
+  if (b.spine1) {
+    b.spine1.rotation.y += neckYaw * 0.22;
+    b.spine1.rotation.x += (-fireKick * 0.12 - hitFlinch * 0.24 + breath * 0.018);
   }
 
-  // World-space aligned rifle grip inside RightHand bone (100% immune to Mixamo/MPFB2 bone roll!)
-  if (rig.weaponAnchor && rig.bones.rHand) {
+  // 3. Independent cervical NECK + HEAD look-around
+  if (b.neck) {
+    b.neck.rotation.y += neckYaw * 0.38;
+    b.neck.rotation.x += neckPitch * 0.38 - hitFlinch * 0.22;
+  }
+  if (b.head) {
+    b.head.rotation.y += neckYaw * 0.48;
+    b.head.rotation.x += neckPitch * 0.44 - fireKick * 0.08 - hitFlinch * 0.28;
+  }
+
+  // 4. Natural two-handed rifle hold with BENT ELBOWS (layered cleanly over clips!)
+  const carry = 0.60 + aim * 0.40;
+  if (b.rArm) {
+    b.rArm.rotation.x += (rig.usingMixamo ? -0.82 : -0.70) * carry - fireKick * 0.22;
+    b.rArm.rotation.z += (rig.usingMixamo ? 0.18 : 0.12) * carry;
+  }
+  if (b.rForeArm) {
+    b.rForeArm.rotation.x += (rig.usingMixamo ? -0.52 : -0.45) * carry;
+    b.rForeArm.rotation.z += (rig.usingMixamo ? -0.35 : 0.25) * carry;
+  }
+  if (b.lArm) {
+    b.lArm.rotation.x += (rig.usingMixamo ? -0.78 : -0.68) * carry;
+    b.lArm.rotation.y += (rig.usingMixamo ? -0.46 : 0.42) * carry;
+  }
+  if (b.lForeArm) {
+    b.lForeArm.rotation.x += (rig.usingMixamo ? -0.64 : -0.55) * carry;
+  }
+
+  // 5. World-space aligned weaponAnchor (immune to Mixamo/MPFB2 bone roll!)
+  if (rig.weaponAnchor && b.rHand) {
     rig.root.updateMatrixWorld(true);
     rig.root.getWorldQuaternion(_qRootW);
-    rig.bones.rHand.getWorldQuaternion(_qParentW);
-    // Low-ready patrol tilts barrel slightly down (-0.22) and across chest (+0.24); aiming snaps dead-level!
-    const pitchDown = (1.0 - aim) * -0.22;
-    const acrossChest = (1.0 - aim) * 0.24;
+    b.rHand.getWorldQuaternion(_qParentW);
+    const pitchDown = (1.0 - aim) * -0.18 + fireKick * 0.18;
+    const acrossChest = (1.0 - aim) * 0.20;
     _eulerOffset.set(pitchDown, acrossChest, 0, 'YXZ');
     _qOffset.setFromEuler(_eulerOffset);
     rig.weaponAnchor.quaternion.copy(_qParentW).invert().multiply(_qRootW).multiply(_qOffset);
+  }
+}
+
+/** Articulated knee-buckle collapse death pose (no stiff plank tipping!) */
+export function updateCharacterDeathPose(rig, deathT) {
+  if (!rig) return;
+  const t = Math.max(0, Math.min(1, deathT));
+  const ease = 1.0 - Math.pow(1.0 - t, 3);
+  rig.bodyGroup.position.y = -ease * 0.88;
+  rig.bodyGroup.rotation.x = ease * (Math.PI * 0.46);
+  const b = rig.bones;
+  if (b) {
+    if (b.rUpLeg) b.rUpLeg.rotation.x = (rig.usingMixamo ? 0.85 : -0.85) * ease;
+    if (b.rLeg) b.rLeg.rotation.x = (rig.usingMixamo ? -1.2 : 1.2) * ease;
+    if (b.lUpLeg) b.lUpLeg.rotation.x = (rig.usingMixamo ? 0.65 : -0.65) * ease;
+    if (b.lLeg) b.lLeg.rotation.x = (rig.usingMixamo ? -1.0 : 1.0) * ease;
+    if (b.spine) b.spine.rotation.x = -0.35 * ease;
+    if (b.head) b.head.rotation.x = -0.25 * ease;
   }
 }
 
