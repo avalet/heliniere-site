@@ -2036,6 +2036,8 @@ function animate() {
 // ---------------- BOOT ----------------
 initSlideDeck();
 renderDockTabs();
-loadPreset(0);
+const _reqPresetId = new URLSearchParams(window.location.search).get("preset");
+const _startIdx = _reqPresetId ? ESTATE_PRESETS.findIndex((p) => p.id === _reqPresetId) : -1;
+loadPreset(_startIdx >= 0 ? _startIdx : 0);
 startLoadingSequence(2400);
 animate();

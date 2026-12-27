@@ -3,12 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Domaine — Catalogue Master d'Architecture &amp; Jardins de France</title>
+  <title>Domaine — Catalogue d'Éléments 3D &amp; Saisons</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232C3E2D'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23F6F0DE' font-family='Georgia,serif'%3ED%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./catalogue.css?v=2" />
+  <link rel="stylesheet" href="./catalogue.css?v=4" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
 </head>
 <body>
   <header class="cat-topbar">
@@ -17,15 +25,16 @@
         <span class="brand-monogram">D</span>
         <div>
           <strong>Domaine</strong>
-          <small>Catalogue Master &bull; Architecture &amp; Jardins</small>
+          <small>Catalogue 3D &bull; Saisons &amp; Notes</small>
         </div>
       </a>
     </div>
     <div class="cat-search-wrap">
-      <input id="cat-search" type="search" placeholder="Rechercher : tuffeau, glycine, ardoise, piscine, tracteur, 2CV…" autocomplete="off" />
+      <input id="cat-search" type="search" placeholder="Rechercher : tuffeau, chêne, glycine, piscine, 2CV…" autocomplete="off" />
       <span id="cat-result-count" class="result-pill">—</span>
     </div>
     <div class="cat-top-actions">
+      <button type="button" id="btn-export-ratings" class="btn-export-ratings hidden" title="Exporter vos notes">★ Exporter (<span id="rated-export-cnt">0</span>)</button>
       <a href="./index.html" class="btn-play-link">Lancer Domaine 3D &rarr;</a>
     </div>
   </header>
@@ -43,44 +52,38 @@
 
     <!-- Main Content -->
     <main class="cat-main">
-      <!-- Interactive Season / Weather / Light Context Bar -->
-      <section class="env-strip" aria-label="Filtres de simulation climatique">
+      <!-- Availability + Global Season Switcher Strip -->
+      <section class="env-strip" aria-label="Filtres de disponibilité et saisons">
         <div class="env-group">
-          <span class="env-label">Saison</span>
+          <span class="env-label">Afficher</span>
+          <div class="pill-row" data-filter="availability">
+            <button type="button" class="env-pill active" data-val="available">En jeu (528)</button>
+            <button type="button" class="env-pill" data-val="all">Tout (+ Coming soon)</button>
+            <button type="button" class="env-pill" data-val="coming">Coming soon</button>
+            <button type="button" class="env-pill" data-val="rated">★ Mes notes (<span id="rated-pill-cnt">0</span>)</button>
+          </div>
+        </div>
+        <div class="env-group">
+          <span class="env-label">Saison (vignettes)</span>
           <div class="pill-row" data-filter="season">
             <button type="button" class="env-pill active" data-val="spring">Printemps</button>
             <button type="button" class="env-pill" data-val="summer">Été</button>
             <button type="button" class="env-pill" data-val="autumn">Automne</button>
             <button type="button" class="env-pill" data-val="winter">Hiver</button>
-          </div>
-        </div>
-        <div class="env-group">
-          <span class="env-label">Météo</span>
-          <div class="pill-row" data-filter="weather">
-            <button type="button" class="env-pill active" data-val="none">Clair</button>
-            <button type="button" class="env-pill" data-val="rain">Pluie</button>
-            <button type="button" class="env-pill" data-val="snow">Neige</button>
-            <button type="button" class="env-pill" data-val="drought">Sécheresse</button>
-          </div>
-        </div>
-        <div class="env-group">
-          <span class="env-label">Lumière</span>
-          <div class="pill-row" data-filter="lighting">
-            <button type="button" class="env-pill" data-val="dawn">Aube</button>
-            <button type="button" class="env-pill active" data-val="midday">Zénith</button>
-            <button type="button" class="env-pill" data-val="goldenHour">Heure dorée</button>
-            <button type="button" class="env-pill" data-val="night">Nuit</button>
+            <button type="button" class="env-pill" data-val="snow">❄ Neige</button>
           </div>
         </div>
       </section>
 
       <header class="section-header">
         <div>
-          <h1 id="active-section-title">Galerie d'inspiration</h1>
-          <p id="active-section-sub">200 photographies réelles vérifiées : châteaux, maisons traditionnelles, jardins, potagers et serres en verre.</p>
+          <h1 id="active-section-title">Disponibles dans le jeu (528)</h1>
+          <p id="active-section-sub">Chaque élément affiche la vignette studio (avec sélecteur de saisons) et le rendu réel de son modèle 3D dans le jeu.</p>
         </div>
-        <button type="button" id="btn-mobile-tree" class="mobile-tree-btn">Catégories</button>
+        <button type="button" id="btn-mobile-tree" class="mobile-tree-btn">Toutes catégories</button>
       </header>
+
+      <nav id="cat-quick-tabs" class="cat-quick-tabs" aria-label="Sélection rapide des catégories"></nav>
 
       <div id="cat-grid" class="cat-grid"></div>
       <div id="cat-pager" class="cat-pager"></div>
@@ -93,13 +96,28 @@
     <article class="dm-panel">
       <button type="button" class="dm-close" id="dm-close" aria-label="Fermer">&times;</button>
       <div class="dm-hero">
-        <img id="dm-img" src="" alt="" />
+        <div class="dm-media-stack">
+          <div class="dm-img-box">
+            <img id="dm-img" src="" alt="" />
+            <span id="dm-img-tag" class="dm-media-tag">Vignette Studio</span>
+          </div>
+          <div id="dm-3d-wrap" class="dm-img-box hidden">
+            <img id="dm-3d-img" src="" alt="" />
+            <span class="dm-media-tag dm-media-tag-3d">Modèle 3D en jeu</span>
+          </div>
+        </div>
+        <div id="dm-season-bar" class="dm-season-bar hidden"></div>
         <div class="dm-credit" id="dm-credit"></div>
       </div>
       <div class="dm-body">
-        <div class="dm-eyebrow" id="dm-eyebrow"></div>
+        <div class="dm-head-row">
+          <div class="dm-eyebrow" id="dm-eyebrow"></div>
+          <span id="dm-status-badge" class="dm-status-badge"></span>
+        </div>
         <h2 id="dm-title"></h2>
         <div class="dm-subtitle" id="dm-subtitle"></div>
+        <div id="dm-rating-wrap" class="dm-rating-wrap"></div>
+        <div id="dm-actions-wrap" class="dm-actions-wrap hidden"></div>
         <div id="dm-matrix" class="dm-matrix"></div>
         <div id="dm-variants-wrap" class="dm-variants-wrap hidden">
           <div class="dm-variants-head">
@@ -115,6 +133,6 @@
     </article>
   </div>
 
-  <script src="./js/catalogue.js?v=3"></script>
+  <script type="module" src="./js/catalogue.js?v=4"></script>
 </body>
 </html>
