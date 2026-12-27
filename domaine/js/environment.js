@@ -1,6 +1,6 @@
 /* Domaine — Atmospheric GLSL Sky Dome, Dynamic PMREM Reflections, Clouds, Rolling Hills & Animated Water */
 import * as THREE from "three";
-import { getGroundPBR, getWaterBumpTexture } from "./textures.js?v=8";
+import { getGroundPBR, getWaterBumpTexture } from "./textures.js?v=13";
 
 export const SEASON_LIST = ["spring", "summer", "autumn", "winter"];
 export const WEATHER_LIST = ["none", "rain", "snow", "drought"];
@@ -26,11 +26,11 @@ const LIGHT_CONFIG = {
     cloudColor: "#ffffff", stars: 0.0, hillTint: "#587d48",
   },
   goldenHour: {
-    zenith: "#41608e", mid: "#b99280", horizon: "#f5c58e",
-    fog: "#e8c8a2", fogDensity: 0.0035,
-    sunColor: "#ffc275", sunDisc: "#ffefd0", sunInt: 2.65, sunPos: [72, 24, 34],
-    hemiSky: "#cad8eb", hemiGround: "#7c674a", hemiInt: 0.88, exposure: 1.07,
-    cloudColor: "#ffe7c7", stars: 0.05, hillTint: "#5f7443",
+    zenith: "#436799", mid: "#c7a189", horizon: "#f7ce9c",
+    fog: "#edd0ad", fogDensity: 0.0038,
+    sunColor: "#ffc982", sunDisc: "#fff1d4", sunInt: 2.55, sunPos: [72, 28, 36],
+    hemiSky: "#d9e4f5", hemiGround: "#8d7858", hemiInt: 1.06, exposure: 1.08,
+    cloudColor: "#ffecd2", stars: 0.04, hillTint: "#627a48",
   },
   night: {
     zenith: "#0c172a", mid: "#1a2d4b", horizon: "#2c4566",
@@ -190,8 +190,8 @@ export class DomaineEnvironment {
     this.sun.shadow.normalBias = 0.04;
     scene.add(this.sun);
 
-    this.fill = new THREE.DirectionalLight("#bcd4f2", 0.5);
-    this.fill.position.set(-40, 28, -32);
+    this.fill = new THREE.DirectionalLight("#c9ddf7", 0.68);
+    this.fill.position.set(-40, 32, -32);
     scene.add(this.fill);
 
     // Rain / Snow Particle System
