@@ -11,6 +11,7 @@ import {
 import { ESTATE_PRESETS } from "./presets.js?v=8";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js?v=8";
+import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=11";
 
 const SLIDES = [
   { src: "./assets/menu/slide_loire.webp", tag: "CHÂTEAU DE LA LOIRE • HEURE DORÉE" },
@@ -553,18 +554,20 @@ function renderDockItems() {
   const list = CATALOG_ITEMS.filter((it) => {
     if (q) return it.name.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q);
     return it.tab === app.activeTab;
-  });
+  }).sort((a, b) => (THUMB_IDS.has(b.id) ? 1 : 0) - (THUMB_IDS.has(a.id) ? 1 : 0));
   $("dock-count").textContent = `${list.length} / ${CATALOG_ITEMS.length}`;
   wrap.innerHTML = "";
   const frag = document.createDocumentFragment();
   list.forEach((it) => {
+    const thumb = getThumbUrl(it.id);
     const card = document.createElement("button");
     card.type = "button";
-    card.className = "cat-item-card" + (it.id === app.selectedCatalogId ? " selected" : "");
-    card.innerHTML = `
-      <div class="cic-swatch" style="background:${it.swatch};--accent:${it.accent || "transparent"}"></div>
-      <div class="cic-name">${it.name}</div>
-    `;
+    card.className = "cat-item-card"
+      + (thumb ? " has-thumb" : "")
+      + (it.id === app.selectedCatalogId ? " selected" : "");
+    card.innerHTML = thumb
+      ? `<div class="cic-thumb"><img src="${thumb}" alt="" loading="lazy" decoding="async" /></div><div class="cic-name">${it.name}</div>`
+      : `<div class="cic-swatch" style="background:${it.swatch};--accent:${it.accent || "transparent"}"></div><div class="cic-name">${it.name}</div>`;
     card.addEventListener("click", () => {
       app.audio.playTick();
       app.selectedCatalogId = it.id;
