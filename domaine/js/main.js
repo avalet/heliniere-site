@@ -1,16 +1,16 @@
 /* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Mobile-First Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "./controls.js?v=7";
+import { OrbitControls } from "./controls.js?v=8";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js?v=7";
+import { createAssetObject } from "./assetFactory.js?v=8";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
   SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS,
-} from "./environment.js?v=7";
-import { ESTATE_PRESETS } from "./presets.js";
+} from "./environment.js?v=8";
+import { ESTATE_PRESETS } from "./presets.js?v=8";
 import { DomaineAudio } from "./audio.js";
-import { getGroundTexture } from "./textures.js";
+import { getGroundTexture } from "./textures.js?v=8";
 
 const SLIDES = [
   { src: "./assets/menu/slide_loire.webp", tag: "CHÂTEAU DE LA LOIRE • HEURE DORÉE" },
