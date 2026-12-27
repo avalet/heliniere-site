@@ -29,6 +29,7 @@ import { DublinParksManager } from './parks.js';
 import { DublinOcclusionCuller } from './occlusion.js';
 import { Dublin4StreetRealism } from './street_realism.js';
 import { Dublin4StreetLibrary } from './street_library.js';
+import { initNightOpsMenu } from './nvg_menu.js';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -271,6 +272,7 @@ let grassField = null;
 let parksMgr = null;
 let streetRealism = null;
 let streetLibrary = null;
+let nvgMenu = null;
 
 let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
 let state = 'loading';
@@ -376,6 +378,7 @@ function applyTimeAndWeather(tIdx, wIdx) {
   if (menuWeatherLabel) menuWeatherLabel.textContent = w.label;
   if (btnHudSky) btnHudSky.textContent = p.short;
   if (btnHudWeather) btnHudWeather.textContent = w.short;
+  if (nvgMenu) nvgMenu.syncTimeIdx(timeIdx);
   _shadowDirty = true;
 }
 
@@ -816,7 +819,6 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (state !== 'playing') {
-    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); deployNow(); }
     return;
   }
   if (e.code === 'KeyR') { weapons.startReload(); updateHud(); }
@@ -982,7 +984,6 @@ btnHudMenu?.addEventListener('click', () => {
   mouseLocked = false;
   hud.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title';
 });
-btnDeploy?.addEventListener('click', deployNow);
 btnRedeploy?.addEventListener('click', () => {
   kiaModal.classList.add('hidden');
   if (player) { player.resetVitals(); if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0); }
@@ -1069,6 +1070,23 @@ async function init() {
     selectedSpawnIdx = Math.max(0, d4Landmarks.indexOf(selectedSpawnLm));
     if (menuSpawnLabel && selectedSpawnLm) menuSpawnLabel.textContent = selectedSpawnLm.title.split('(')[0].trim();
     renderSpawnList();
+
+    nvgMenu = initNightOpsMenu({
+      timeLabels: TIME_PRESETS.map((t) => t.label),
+      onWeaponChange: (wid) => selectWeapon(wid),
+      onTimeChange: (idx) => applyTimeAndWeather(idx, weatherIdx),
+      onSectorChange: (lm) => {
+        selectedSpawnLm = lm;
+        selectedSpawnIdx = Math.max(0, d4Landmarks.indexOf(lm));
+        if (player) player.teleport(lm.pos[0], lm.pos[2], lm.yaw || 0);
+      },
+      onDeploy: ({ weaponId, lm }) => {
+        if (weaponId) selectWeapon(weaponId);
+        if (lm) { selectedSpawnLm = lm; }
+        deployNow();
+      },
+    });
+    nvgMenu.setLandmarks(d4Landmarks, selectedSpawnLm ? selectedSpawnLm.pos : [-23.5, 4.68, 56]);
 
     minimapImgSat = new Image(); minimapImgSat.src = '../Dublin3D/assets/maps/minimap_sat.jpg?v=33';
     minimapImgOsm = new Image(); minimapImgOsm.src = '../Dublin3D/assets/maps/minimap_osm.jpg?v=33';
