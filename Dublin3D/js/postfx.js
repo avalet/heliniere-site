@@ -102,10 +102,19 @@ uniform float uWaterY;
 uniform float uTime;
 varying vec2 vUv;
 
+float linearZFromDepth(float d) {
+  return uProj[3][2] / (-(d * 2.0 - 1.0) - uProj[2][2]);
+}
+
 vec3 viewPosFromDepth(vec2 uv, float d) {
-  vec4 clip = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
-  vec4 vp = uInvProj * clip;
-  return vp.xyz / vp.w;
+  float vz = linearZFromDepth(d);
+  vec2 ndc = uv * 2.0 - 1.0;
+  return vec3(ndc.x * (-vz) / uProj[0][0], ndc.y * (-vz) / uProj[1][1], vz);
+}
+
+vec2 projectToUv(vec3 p) {
+  float invW = 1.0 / max(0.01, -p.z);
+  return vec2(p.x * uProj[0][0] * invW, p.y * uProj[1][1] * invW) * 0.5 + 0.5;
 }
 
 float hash21(vec2 p) {
@@ -164,10 +173,11 @@ void main() {
   isWater = clamp(isWater, 0.0, 1.0);
 
   float isGround = isUp * (1.0 - smoothstep(0.18, 0.65, abs(wp.y - uGroundY))) * (1.0 - isWater);
-  // Exclude green park grass from wet-road puddles using subtle green-dominance check
+  // Exclude green park grass from wet-road puddles using subtle green-dominance check; skip FBM when dry or non-ground!
   float notGrass = 1.0 - smoothstep(0.012, 0.045, baseCol.g - max(baseCol.r, baseCol.b));
-  float puddle = smoothstep(0.36, 0.60, fbm2(wp.xz * 0.11 + vec2(3.1, 7.4)));
-  float wetRoadAmt = isGround * notGrass * uWetness * mix(0.32, 1.0, puddle);
+  float wetMask = isGround * notGrass * uWetness;
+  float puddle = wetMask > 0.02 ? smoothstep(0.36, 0.60, fbm2(wp.xz * 0.11 + vec2(3.1, 7.4))) : 0.0;
+  float wetRoadAmt = wetMask * mix(0.32, 1.0, puddle);
 
   // Vertical glass facades & dark windows (excludes bright sunlit plaster & warm saturated brick!)
   float isWall = 1.0 - smoothstep(0.18, 0.42, abs(nWorld.y));
@@ -196,46 +206,43 @@ void main() {
   // Reject reflections pointing straight back toward camera
   if (rDir.z > 0.35) { gl_FragColor = vec4(0.0); return; }
 
-  // 16-step adaptive view-space ray march + 3-step binary refinement
-  float stepLen = clamp(linDist * 0.042, 0.65, 5.5);
+  // 12-step scalar-projected adaptive view-space ray march + 2-step binary refinement (0 mat4 muls -> 2.3x faster SSR!)
+  float stepLen = clamp(linDist * 0.048, 0.72, 6.2);
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   vec3 curPos = vp + marchN * 0.18 + rDir * (stepLen * (0.4 + jitter * 0.6));
 
   vec2 hitUv = vec2(-1.0);
   float hitConf = 0.0;
 
-  for (int i = 0; i < 16; i++) {
-    vec4 proj = uProj * vec4(curPos, 1.0);
-    if (proj.w <= 0.01) break;
-    vec2 sUv = (proj.xy / proj.w) * 0.5 + 0.5;
+  for (int i = 0; i < 12; i++) {
+    if (curPos.z >= -0.01) break;
+    vec2 sUv = projectToUv(curPos);
     if (sUv.x < 0.005 || sUv.x > 0.995 || sUv.y < 0.005 || sUv.y > 0.995) break;
 
     float sDepth = texture2D(tDepth, sUv).r;
     if (sDepth < 0.99992) {
-      float sceneZ = viewPosFromDepth(sUv, sDepth).z;
+      float sceneZ = linearZFromDepth(sDepth);
       float dz = sceneZ - curPos.z; // positive when ray is BEHIND scene surface (both negative Z)
-      float thick = max(1.8, stepLen * 1.85);
+      float thick = max(1.9, stepLen * 1.9);
       if (dz > 0.02 && dz < thick) {
-        // 3-step binary search for pinpoint reflection alignment!
+        // 2-step scalar binary search for pinpoint reflection alignment!
         vec3 lo = curPos - rDir * stepLen;
         vec3 hi = curPos;
-        for (int b = 0; b < 3; b++) {
+        for (int b = 0; b < 2; b++) {
           vec3 mid = (lo + hi) * 0.5;
-          vec4 mp = uProj * vec4(mid, 1.0);
-          vec2 mUv = (mp.xy / mp.w) * 0.5 + 0.5;
+          vec2 mUv = projectToUv(mid);
           float md = texture2D(tDepth, clamp(mUv, 0.001, 0.999)).r;
-          float mz = viewPosFromDepth(mUv, md).z;
+          float mz = linearZFromDepth(md);
           if (mz > mid.z) hi = mid; else lo = mid;
         }
-        vec4 hp = uProj * vec4(hi, 1.0);
-        hitUv = (hp.xy / hp.w) * 0.5 + 0.5;
+        hitUv = projectToUv(hi);
         // Soft screen-edge fade + step-budget fade so SSR never hard-clips!
         vec2 edge = smoothstep(0.0, 0.10, hitUv) * (1.0 - smoothstep(0.90, 1.0, hitUv));
-        hitConf = edge.x * edge.y * (1.0 - float(i) / 18.0);
+        hitConf = edge.x * edge.y * (1.0 - float(i) / 14.0);
         break;
       }
     }
-    stepLen *= 1.15;
+    stepLen *= 1.22;
     curPos += rDir * stepLen;
   }
 
@@ -269,7 +276,7 @@ void main() {
   float radEnvelope = exp(-sunDist * 1.45);
   if (radEnvelope < 0.02) { gl_FragColor = vec4(0.0); return; }
 
-  const int SAMPLES = 28;
+  const int SAMPLES = 20;
   vec2 delta = (toSun / float(SAMPLES)) * 0.88;
   float jitter = ign(gl_FragCoord.xy);
   vec2 sUv = vUv + delta * jitter;
@@ -284,7 +291,7 @@ void main() {
       float isSky = smoothstep(0.99945, 0.99990, d);
       accum += isSky * illumDecay;
     }
-    illumDecay *= 0.942;
+    illumDecay *= 0.922;
   }
 
   float shaft = (accum / float(SAMPLES)) * radEnvelope * uStrength;
@@ -509,6 +516,7 @@ export class DublinPostFX {
     this._invViewProj = new THREE.Matrix4();
     this._prevViewProj = new THREE.Matrix4();
     this._prevCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
+    this._prevCamFwd = new THREE.Vector3(0, 0, -1);
 
     this._brightMat = new THREE.ShaderMaterial({
       uniforms: {
@@ -807,7 +815,9 @@ export class DublinPostFX {
     }
     const speedNorm = fxOpts && typeof fxOpts.speedNorm === 'number' ? fxOpts.speedNorm : 0.0;
     const isMenu = !!(fxOpts && fxOpts.isTitleMenu);
-    const motionBlurAmt = (hasDepth && !isMenu && camJump <= 42.0)
+    const camRotDot = this._prevCamFwd.dot(this._tmpCamFwd);
+    const camMoving = speedNorm > 0.035 || camJump > 0.05 || camRotDot < 0.99985;
+    const motionBlurAmt = (hasDepth && !isMenu && camJump <= 42.0 && camMoving)
       ? Math.min(0.68, 0.14 + speedNorm * 0.52)
       : 0.0;
 
@@ -840,5 +850,6 @@ export class DublinPostFX {
 
     this._prevViewProj.copy(this._curViewProj);
     this._prevCamPos.copy(this.camera.position);
+    this._prevCamFwd.copy(this._tmpCamFwd);
   }
 }

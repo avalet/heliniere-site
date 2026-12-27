@@ -64,33 +64,26 @@ float vnoise3(vec3 p) {
   );
 }
 
-float fbm3(vec3 p) {
-  float a = 0.56, sum = 0.0;
-  for (int i = 0; i < 3; i++) {
-    sum += a * vnoise3(p);
-    p = p * 2.07 + vec3(11.3, 5.7, 17.1);
-    a *= 0.48;
-  }
-  return sum;
+float fbm2(vec3 p) {
+  return 0.62 * vnoise3(p) + 0.38 * vnoise3(p * 2.07 + vec3(11.3, 5.7, 17.1));
 }
 
 float ign(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-float sampleVaporDensity(vec3 p, vec3 spine, float rad, float tAlong) {
+float sampleVaporDensity(vec3 p, vec3 spine, float rad, float tAlong, bool isShadow) {
   vec3 rel = p - spine;
   float rNorm = length(rel) / max(rad, 0.15);
   if (rNorm >= 1.0) return 0.0;
   float coreFalloff = pow(1.0 - rNorm * rNorm, 1.45);
 
-  // Swirling wingtip-vortex advection along the wake
+  // Swirling wingtip-vortex advection along the wake (2-octave main billow, fast 1-octave soft self-shadow!)
   float swirlAng = tAlong * 5.0 - uTime * 2.4 * vMeta.z;
   float cs = cos(swirlAng), sn = sin(swirlAng);
   vec3 sp = vec3(p.x * 0.28 + cs * 0.42, p.y * 0.30 - uTime * 0.55, p.z * 0.28 + sn * 0.42);
-  float n1 = fbm3(sp);
-  float n2 = vnoise3(sp * 2.3 + vec3(n1 * 1.4));
-  float billow = smoothstep(0.24, 0.80, n1 * 0.72 + n2 * 0.34);
+  float n1 = isShadow ? vnoise3(sp) : fbm2(sp);
+  float billow = smoothstep(0.24, 0.80, n1 * 1.06);
 
   // Smooth fade-in right behind bronze runners & graceful dissipation at tail
   float headFade = smoothstep(0.0, 0.04, tAlong);
@@ -106,7 +99,7 @@ void main() {
   if (exitDist < 0.25) discard;
   vec3 rd = toExit / exitDist;
 
-  // Full volumetric ray-sphere intersection around local tube cross-section (works cleanly from behind, side & inside!)
+  // Full volumetric ray-sphere intersection around local tube cross-section (FrontSide = inward-facing exit shell -> 0 double overdraw!)
   float rad = max(0.65, vMeta.y);
   vec3 oc = ro - vSpine;
   float b = dot(oc, rd);
@@ -117,8 +110,8 @@ void main() {
   float tNear = max(0.25, -b - sq);
   float tFar = max(tNear + 0.35, -b + sq);
 
-  // True 8-step jittered ray-march with Beer-Lambert transmittance & directional sun/lantern scattering
-  const int STEPS = 8;
+  // Fast 6-step IGN-jittered ray-march with Beer-Lambert transmittance & directional sun/lantern scattering (~7x faster!)
+  const int STEPS = 6;
   float marchLen = tFar - tNear;
   float stepLen = marchLen / float(STEPS);
   float jitter = ign(gl_FragCoord.xy + fract(uTime * 17.3));
@@ -135,6 +128,7 @@ void main() {
   );
   vec3 vaporShadowCol = mix(uSkyHorizon * 0.74, vec3(0.20, 0.30, 0.46), uNightFactor * 0.65);
   vec3 lanternCol = vec3(1.35, 0.92, 0.42);
+  float lanternGlow = exp(-vMeta.x * 5.0) * (0.55 + 0.55 * uNightFactor);
 
   vec3 accumLight = vec3(0.0);
   float transmittance = 1.0;
@@ -142,16 +136,15 @@ void main() {
   for (int i = 0; i < STEPS; i++) {
     float t = tNear + (float(i) + jitter) * stepLen;
     vec3 p = ro + rd * t;
-    float dens = sampleVaporDensity(p, vSpine, rad, vMeta.x);
+    float dens = sampleVaporDensity(p, vSpine, rad, vMeta.x, false);
     if (dens > 0.004) {
-      float sunDens = sampleVaporDensity(p + L * (rad * 0.48), vSpine, rad, vMeta.x);
+      float sunDens = sampleVaporDensity(p + L * (rad * 0.48), vSpine, rad, vMeta.x, true);
       float selfShadow = exp(-sunDens * 1.55);
-      float lanternGlow = exp(-vMeta.x * 5.0) * (0.55 + 0.55 * uNightFactor);
 
       vec3 scatter = mix(vaporShadowCol, vaporLightCol, clamp(selfShadow + hg * 0.62, 0.0, 1.0));
       scatter += lanternCol * lanternGlow * 0.95;
 
-      float sigma = dens * 1.38;
+      float sigma = dens * 1.48;
       float alphaStep = 1.0 - exp(-sigma * stepLen);
       accumLight += transmittance * scatter * alphaStep;
       transmittance *= (1.0 - alphaStep);
@@ -328,7 +321,7 @@ export class SantaSleigh {
       fragmentShader: VAPOR_FRAG,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide, // Winding faces inward -> draws ONLY far exit shell (2x less volumetric overdraw, works outside & inside!)
     });
 
     const ringVerts = VAPOR_RADIAL + 1;

@@ -574,36 +574,31 @@ export class CityStreamingManager {
     // 1. Drain pending frame-sliced merges within a strict 1.8ms budget -> zero frame hitches!
     this.processMergeBudget(isTitleMenu ? 1.5 : 2.0);
 
-    // 2. Adaptive MSAA + DPR guard (keeps crisp visuals on fast GPUs, smooths FPS cleanly on laptops/phones)
+    // 2. Clean Adaptive DPR guard (PostFX runs FXAA 3.11 with 0 MSAA, so react directly via gentle DPR steps!)
     this.fpsAccum += dt;
     this.fpsFrames += 1;
     if (this.fpsAccum >= 0.85 && renderer) {
       this.rollingFps = this.fpsFrames / this.fpsAccum;
       this.fpsAccum = 0;
       this.fpsFrames = 0;
-      if (this.rollingFps < 46) {
+      const minDpr = this.maxDpr <= 1.35 ? 0.90 : 0.95;
+      if (this.rollingFps < 44) {
         this.lowFpsStreak += 1;
         this.highFpsStreak = 0;
         if (this.lowFpsStreak >= 2) {
-          if (this.targetMsaa > 2) {
-            this.targetMsaa = 2;
-          } else if (this.curDpr > 1.0) {
-            this.curDpr = Math.max(1.0, +(this.curDpr - 0.2).toFixed(2));
+          if (this.curDpr > minDpr) {
+            this.curDpr = Math.max(minDpr, +(this.curDpr - 0.15).toFixed(2));
             renderer.setPixelRatio(this.curDpr);
-          } else if (this.rollingFps < 34 && this.targetMsaa > 0) {
-            this.targetMsaa = 0;
           }
           this.lowFpsStreak = 0;
         }
-      } else if (this.rollingFps >= 57) {
+      } else if (this.rollingFps >= 56) {
         this.highFpsStreak += 1;
         this.lowFpsStreak = 0;
         if (this.highFpsStreak >= 4) {
           if (this.curDpr < this.maxDpr) {
-            this.curDpr = Math.min(this.maxDpr, +(this.curDpr + 0.2).toFixed(2));
+            this.curDpr = Math.min(this.maxDpr, +(this.curDpr + 0.15).toFixed(2));
             renderer.setPixelRatio(this.curDpr);
-          } else if (this.targetMsaa < 4) {
-            this.targetMsaa = this.targetMsaa === 0 ? 2 : 4;
           }
           this.highFpsStreak = 0;
         }

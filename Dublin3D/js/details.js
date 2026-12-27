@@ -68,6 +68,7 @@ function markRange(attr, elemCount) {
 function makeInst(geo, mat, count, receiveShadow = true) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
   m.castShadow = false;
   m.receiveShadow = receiveShadow;
   return m;
@@ -1225,7 +1226,22 @@ export class DublinCityDetails {
 
   _buildWavingFlags() {
     const tex = makeTricolourTexture();
+    this._flagTimeUniform = { value: 0 };
     const flagMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65, side: THREE.DoubleSide });
+    flagMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uFlagTime = this._flagTimeUniform;
+      shader.vertexShader =
+        'uniform float uFlagTime;\nattribute float aFlagPhase;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+           float fFrac = clamp(transformed.x / 3.2, 0.0, 1.0);
+           float fWave = sin(fFrac * 5.2 - uFlagTime * 5.6 + aFlagPhase) * 0.34 * fFrac;
+           transformed.y += fWave * 0.12;
+           transformed.z += fWave;`
+        );
+    };
+    flagMat.customProgramCacheKey = () => 'dub36_gpu_waving_flag';
     const specs = [
       { x: -1604.5, y: 27.5, z: -1025.0, s: 1.5 }, { x: -1324.0, y: 28.5, z: 146.0, s: 1.2 },
       { x: -1129.0, y: 49.0, z: -926.5, s: 1.3 },  { x: -1028.0, y: 31.8, z: -2382.0, s: 1.4 },
@@ -1248,14 +1264,23 @@ export class DublinCityDetails {
       { x: -6190.0, y: 21.5, z: -3542.0, s: 1.25 }, // Dunsink Observatory 1785!
       { x: -4274.0, y: 17.5, z: -3147.0, s: 1.35 }, // Cabra GAA Grounds!
     ];
+    // Collapse all 25 flags into 1 GPU-instanced draw call with 0 CPU vertex buffer uploads!
+    const geo = new THREE.PlaneGeometry(3.2, 1.9, 8, 2);
+    geo.translate(1.6, 0, 0);
+    const phases = new Float32Array(specs.length);
+    for (let i = 0; i < specs.length; i++) phases[i] = i * 0.85;
+    geo.setAttribute('aFlagPhase', new THREE.InstancedBufferAttribute(phases, 1));
+    this.flagInst = makeInst(geo, flagMat, specs.length, false);
     for (let i = 0; i < specs.length; i++) {
       const sp = specs[i];
-      const geo = new THREE.PlaneGeometry(3.2 * sp.s, 1.9 * sp.s, 8, 2); geo.translate(1.6 * sp.s, 0, 0);
-      const mesh = new THREE.Mesh(geo, flagMat);
-      mesh.position.set(sp.x, sp.y, sp.z); mesh.rotation.y = 0.35;
-      this.group.add(mesh);
-      this.flags.push({ mesh, geo, basePos: Float32Array.from(geo.attributes.position.array), phase: i * 0.85, scale: sp.s });
+      _DUMMY.position.set(sp.x, sp.y, sp.z);
+      _DUMMY.rotation.set(0, 0.35, 0);
+      _DUMMY.scale.setScalar(sp.s);
+      _DUMMY.updateMatrix();
+      this.flagInst.setMatrixAt(i, _DUMMY.matrix);
     }
+    this.flagInst.instanceMatrix.needsUpdate = true;
+    this.group.add(this.flagInst);
   }
 
   setTimeOfDay(presetId) {
@@ -1375,37 +1400,29 @@ export class DublinCityDetails {
       }
     }
 
-    let swanDirty = false;
+    // Compact visible swans with partial buffer uploads (0 draw calls & 0 VRAM uploads when away from water!)
+    let swanVis = 0;
     for (let i = 0; i < this.swans.length; i++) {
       const sw = this.swans[i];
       sw.angle += sw.speed * dt; sw.bob += dt * 2.4;
       const sx = sw.cx + Math.cos(sw.angle) * sw.rx, sz = sw.cz + Math.sin(sw.angle) * sw.rz;
-      if ((sx - actorPos.x) ** 2 + (sz - actorPos.z) ** 2 > 340.0 * 340.0) {
-        this.swanBody.setMatrixAt(sw.idx, _ZERO); this.swanNeck.setMatrixAt(sw.idx, _ZERO); this.swanBeak.setMatrixAt(sw.idx, _ZERO);
-        swanDirty = true; continue;
-      }
+      if ((sx - actorPos.x) ** 2 + (sz - actorPos.z) ** 2 > 340.0 * 340.0) continue;
       const vx = -Math.sin(sw.angle) * sw.rx * sw.speed, vz = Math.cos(sw.angle) * sw.rz * sw.speed;
       _DUMMY.position.set(sx, sw.waterY + 0.04 + Math.sin(sw.bob) * 0.04, sz);
       _DUMMY.rotation.set(0, Math.atan2(-vx, -vz), 0); _DUMMY.scale.set(1, 1, 1); _DUMMY.updateMatrix();
-      this.swanBody.setMatrixAt(sw.idx, _DUMMY.matrix); this.swanNeck.setMatrixAt(sw.idx, _DUMMY.matrix); this.swanBeak.setMatrixAt(sw.idx, _DUMMY.matrix);
-      swanDirty = true;
+      this.swanBody.setMatrixAt(swanVis, _DUMMY.matrix);
+      this.swanNeck.setMatrixAt(swanVis, _DUMMY.matrix);
+      this.swanBeak.setMatrixAt(swanVis, _DUMMY.matrix);
+      swanVis++;
     }
-    if (swanDirty) {
-      this.swanBody.instanceMatrix.needsUpdate = true; this.swanNeck.instanceMatrix.needsUpdate = true; this.swanBeak.instanceMatrix.needsUpdate = true;
+    this.swanBody.count = swanVis; this.swanNeck.count = swanVis; this.swanBeak.count = swanVis;
+    this.swanBody.visible = swanVis > 0; this.swanNeck.visible = swanVis > 0; this.swanBeak.visible = swanVis > 0;
+    if (swanVis > 0) {
+      markRange(this.swanBody.instanceMatrix, swanVis * 16);
+      markRange(this.swanNeck.instanceMatrix, swanVis * 16);
+      markRange(this.swanBeak.instanceMatrix, swanVis * 16);
     }
 
-    for (let i = 0; i < this.flags.length; i++) {
-      const fl = this.flags[i];
-      const dSq = (fl.mesh.position.x - actorPos.x) ** 2 + (fl.mesh.position.z - actorPos.z) ** 2;
-      fl.mesh.visible = dSq < 650.0 * 650.0;
-      if (!fl.mesh.visible || dSq > 480.0 * 480.0) continue;
-      const pos = fl.geo.attributes.position, base = fl.basePos;
-      for (let v = 0; v < pos.count; v++) {
-        const bx = base[v * 3], by = base[v * 3 + 1], frac = bx / (3.2 * fl.scale);
-        const wave = Math.sin(frac * 5.2 - this.elapsed * 5.6 + fl.phase) * 0.34 * frac;
-        pos.setXYZ(v, bx, by + wave * 0.12, wave);
-      }
-      pos.needsUpdate = true;
-    }
+    if (this._flagTimeUniform) this._flagTimeUniform.value = this.elapsed;
   }
 }

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 const HZ_W = 48;
 const HZ_H = 24;
 const GRID_CELL = 60.0;
+const _cmpOccD2 = (a, b) => a._occD2 - b._occD2;
 
 export class DublinOcclusionCuller {
   constructor(physics) {
@@ -40,9 +41,8 @@ export class DublinOcclusionCuller {
     this._near = camera.near;
     this._far = camera.far;
 
-    // Only engage building Hi-Z occlusion when camera is at street or low-rooftop level (< 42m)
-    // where dense Dublin street canyons actually block back-streets!
-    if (!this.physics || !this.physics.grid || this._camPos.y > 42.0) {
+    // Engage building Hi-Z occlusion at street & low-rooftop level (< 52m) where Dublin canyons block back-streets!
+    if (!this.physics || !this.physics.grid || this._camPos.y > 52.0) {
       this.active = false;
       return;
     }
@@ -85,6 +85,7 @@ export class DublinOcclusionCuller {
           if (d2 < 36.0 || d2 > rad * rad) continue;
           // Must be in front of camera
           if (dx * fx + dz * fz < -Math.max(bw, bd) * 0.5) continue;
+          b._occD2 = d2;
           cands.push(b);
         }
       }
@@ -95,12 +96,8 @@ export class DublinOcclusionCuller {
       return;
     }
 
-    // Sort closest occluders first & rasterize top 55 largest/closest solid building hulls
-    cands.sort((a, b) => {
-      const da = ((a.x0 + a.x1) * 0.5 - cx) ** 2 + ((a.z0 + a.z1) * 0.5 - cz) ** 2;
-      const db = ((b.x0 + b.x1) * 0.5 - cx) ** 2 + ((b.z0 + b.z1) * 0.5 - cz) ** 2;
-      return da - db;
-    });
+    // Sort closest occluders first using cached distance & static comparator (zero per-frame closures!)
+    cands.sort(_cmpOccD2);
 
     const m = this._vp.elements;
     const limit = Math.min(cands.length, 55);

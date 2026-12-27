@@ -99,6 +99,76 @@ export const TREX_RANKS = [
 ];
 
 const PIXEL_BURST_COLS = [0x00f5d4, 0xffd166, 0xff4fa3, 0x34d399, 0xffffff];
+const _TDUMMY = new THREE.Object3D();
+
+function markInstRange(attr, elemCount) {
+  if (!attr || elemCount <= 0) return;
+  if (typeof attr.clearUpdateRanges === 'function') {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, elemCount);
+  } else if (attr.updateRange) {
+    attr.updateRange.offset = 0;
+    attr.updateRange.count = elemCount;
+  }
+  attr.needsUpdate = true;
+}
+
+function makeBakedVoxelPbrMat() {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 1.0,
+    vertexColors: true,
+    flatShading: true,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `attribute vec2 aPbrRM;\nattribute vec3 aPbrEm;\nvarying vec2 vPbrRM;\nvarying vec3 vPbrEm;\n` +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvPbrRM = aPbrRM;\nvPbrEm = aPbrEm;`);
+    shader.fragmentShader =
+      `varying vec2 vPbrRM;\nvarying vec3 vPbrEm;\n` +
+      shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = vPbrRM.x;`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor = vPbrRM.y;`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vPbrEm;`);
+  };
+  mat.customProgramCacheKey = () => 'dub36_trex_baked_pbr';
+  return mat;
+}
+
+function mergeBakedVoxelParts(parts) {
+  const pos = [], nrm = [], col = [], rm = [], em = [];
+  const tmpC = new THREE.Color(), tmpE = new THREE.Color();
+  for (const part of parts) {
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    if (part.x || part.y || part.z) g.translate(part.x || 0, part.y || 0, part.z || 0);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const p = g.attributes.position.array;
+    const n = g.attributes.normal.array;
+    const vCnt = p.length / 3;
+    tmpC.setHex(part.color);
+    tmpE.setHex(part.emissive || 0x000000);
+    const ei = part.emissiveIntensity || 0;
+    const er = tmpE.r * ei, eg = tmpE.g * ei, eb = tmpE.b * ei;
+    const rVal = part.roughness ?? 0.5;
+    const mVal = part.metalness ?? 0.0;
+    for (let i = 0; i < p.length; i++) { pos.push(p[i]); nrm.push(n[i]); }
+    for (let i = 0; i < vCnt; i++) {
+      col.push(tmpC.r, tmpC.g, tmpC.b);
+      rm.push(rVal, mVal);
+      em.push(er, eg, eb);
+    }
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setAttribute('aPbrRM', new THREE.Float32BufferAttribute(rm, 2));
+  out.setAttribute('aPbrEm', new THREE.Float32BufferAttribute(em, 3));
+  out.computeBoundingSphere();
+  return out;
+}
 
 function makeVolumetricRelicBeamMat(hexColor, baseOpacity) {
   return new THREE.ShaderMaterial({
@@ -112,9 +182,15 @@ function makeVolumetricRelicBeamMat(hexColor, baseOpacity) {
       varying vec3 vWorldPos;
       void main() {
         vUv = uv;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vec4 lp = vec4(position, 1.0);
+        vec3 ln = normal;
+        #ifdef USE_INSTANCING
+          lp = instanceMatrix * lp;
+          ln = mat3(instanceMatrix) * ln;
+        #endif
+        vec4 wp = modelMatrix * lp;
         vWorldPos = wp.xyz;
-        vNormalW = normalize(mat3(modelMatrix) * normal);
+        vNormalW = normalize(mat3(modelMatrix) * ln);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }
     `,
@@ -181,14 +257,7 @@ export class TrexDiscoveryGame {
   }
 
   _initAssets() {
-    this._goldMat = new THREE.MeshStandardMaterial({
-      color: 0xffd166,
-      emissive: 0xffa800,
-      emissiveIntensity: 0.42,
-      roughness: 0.25,
-      metalness: 0.72,
-      flatShading: true,
-    });
+    this._bakedPbrMat = makeBakedVoxelPbrMat();
     this._aquaMat = new THREE.MeshStandardMaterial({
       color: 0x00f5d4,
       emissive: 0x00d9b8,
@@ -197,27 +266,35 @@ export class TrexDiscoveryGame {
       metalness: 0.35,
       flatShading: true,
     });
-    this._charcoalMat = new THREE.MeshStandardMaterial({
-      color: 0x3c4043,
-      roughness: 0.82,
-      metalness: 0.08,
-      flatShading: true,
-    });
-    this._cactusMat = new THREE.MeshStandardMaterial({
-      color: 0x22c55e,
-      emissive: 0x10b981,
-      emissiveIntensity: 0.24,
-      roughness: 0.72,
-      metalness: 0.05,
-      flatShading: true,
-    });
-    this._cactusTrimMat = new THREE.MeshStandardMaterial({
-      color: 0x166534,
-      roughness: 0.80,
-      flatShading: true,
-    });
+
+    const CHAR = { color: 0x3c4043, roughness: 0.82, metalness: 0.08 };
+    const GOLD = { color: 0xffd166, emissive: 0xffa800, emissiveIntensity: 0.42, roughness: 0.25, metalness: 0.72 };
+    const AQUA = { color: 0x00f5d4, emissive: 0x00d9b8, emissiveIntensity: 0.58, roughness: 0.22, metalness: 0.35 };
+    const CACT = { color: 0x22c55e, emissive: 0x10b981, emissiveIntensity: 0.24, roughness: 0.72, metalness: 0.05 };
+
+    this._emblemGeo = mergeBakedVoxelParts([
+      { geo: new THREE.BoxGeometry(2.8, 1.2, 2.0), y: -1.2, ...CHAR },
+      { geo: new THREE.BoxGeometry(1.1, 1.1, 1.1), y: 0.2, ...GOLD },
+      { geo: new THREE.BoxGeometry(2.6, 0.62, 0.72), y: 1.65, ...AQUA },
+      { geo: new THREE.BoxGeometry(4.2, 0.62, 0.72), y: 2.85, ...GOLD },
+      { geo: new THREE.BoxGeometry(5.6, 0.62, 0.72), y: 4.05, ...AQUA },
+    ]);
+    this._trophyBaseGeo = mergeBakedVoxelParts([
+      { geo: new THREE.BoxGeometry(3.2, 1.6, 3.2), y: 0.8, ...CHAR },
+      { geo: new THREE.BoxGeometry(0.55, 6.2, 0.55), y: 4.5, ...GOLD },
+    ]);
+    this._trophyCrownGeo = new THREE.OctahedronGeometry(1.5, 0);
+    this._cactusGeo = mergeBakedVoxelParts([
+      { geo: new THREE.BoxGeometry(1.05, 4.4, 1.05), y: 2.2, ...CACT },
+      { geo: new THREE.BoxGeometry(1.05, 0.85, 0.85), x: -0.95, y: 2.2, ...CACT },
+      { geo: new THREE.BoxGeometry(0.85, 1.75, 0.85), x: -1.35, y: 3.0, ...CACT },
+      { geo: new THREE.BoxGeometry(1.05, 0.85, 0.85), x: 0.95, y: 1.55, ...CACT },
+      { geo: new THREE.BoxGeometry(0.85, 1.65, 0.85), x: 1.35, y: 2.35, ...CACT },
+      { geo: new THREE.BoxGeometry(0.75, 0.45, 0.75), y: 4.65, ...GOLD },
+    ]);
 
     this._beamGeo = new THREE.CylinderGeometry(0.45, 1.55, 58, 16, 1, true);
+    this._beamGeo.translate(0, 29.0, 0);
     this._beamMat = makeVolumetricRelicBeamMat(0x00f5d4, 0.20);
     this._ringGeo = new THREE.RingGeometry(6.8, 7.9, 32);
     this._ringGeo.rotateX(-Math.PI / 2);
@@ -243,58 +320,14 @@ export class TrexDiscoveryGame {
     this._partMats = PIXEL_BURST_COLS.map((c) => new THREE.MeshBasicMaterial({ color: c }));
   }
 
-  /** Voxel Chrome Wi-Fi / Golden Relic emblem hovering over unclaimed Dublin landmarks. */
-  _makeRelicEmblem() {
-    const g = new THREE.Group();
-    // Base Chrome charcoal router/crystal block
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.2, 2.0), this._charcoalMat);
-    base.position.y = -1.2;
-    g.add(base);
-    // Glowing golden core cube
-    const dot = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), this._goldMat);
-    dot.position.y = 0.2;
-    g.add(dot);
-    // 3 stepped pixel Wi-Fi signal arcs above core (authentic retro Chrome Offline pixel art!)
-    const arc1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.62, 0.72), this._aquaMat);
-    arc1.position.y = 1.65;
-    const arc2 = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.62, 0.72), this._goldMat);
-    arc2.position.y = 2.85;
-    const arc3 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.62, 0.72), this._aquaMat);
-    arc3.position.y = 4.05;
-    g.add(arc1, arc2, arc3);
-    return g;
-  }
-
-  /** Permanent Golden Dino Trophy planted at claimed landmarks. */
-  _makeClaimedTrophy() {
-    const g = new THREE.Group();
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.6, 3.2), this._charcoalMat);
-    plinth.position.y = 0.8;
-    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.55, 6.2, 0.55), this._goldMat);
-    pole.position.y = 4.5;
-    const crown = new THREE.Mesh(new THREE.OctahedronGeometry(1.5, 0), this._aquaMat);
-    crown.position.y = 8.4;
-    g.add(plinth, pole, crown);
-    return g;
-  }
-
-  /** Iconic 3D Chrome Offline Pixel Cactus collectible! */
-  _makePixelCactus() {
-    const g = new THREE.Group();
-    const stem = new THREE.Mesh(new THREE.BoxGeometry(1.05, 4.4, 1.05), this._cactusMat);
-    stem.position.y = 2.2;
-    const lArm = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.85, 0.85), this._cactusMat);
-    lArm.position.set(-0.95, 2.2, 0);
-    const lUp = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.75, 0.85), this._cactusMat);
-    lUp.position.set(-1.35, 3.0, 0);
-    const rArm = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.85, 0.85), this._cactusMat);
-    rArm.position.set(0.95, 1.55, 0);
-    const rUp = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.65, 0.85), this._cactusMat);
-    rUp.position.set(1.35, 2.35, 0);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.75), this._goldMat);
-    cap.position.y = 4.65;
-    g.add(stem, lArm, lUp, rArm, rUp, cap);
-    return g;
+  _mkInst(geo, mat, cap) {
+    const m = new THREE.InstancedMesh(geo, mat, Math.max(1, cap));
+    m.frustumCulled = false;
+    m.matrixAutoUpdate = false;
+    m.count = 0;
+    m.visible = false;
+    this.group.add(m);
+    return m;
   }
 
   _buildRelics() {
@@ -307,7 +340,6 @@ export class TrexDiscoveryGame {
       const lm = byId.get(id);
       if (lm) chosen.push(lm);
     }
-    // Fallback if walkData changed ids
     if (chosen.length < 12) {
       for (const lm of (this.walkData?.landmarks || [])) {
         if (lm.discoverable && !chosen.includes(lm)) chosen.push(lm);
@@ -319,40 +351,21 @@ export class TrexDiscoveryGame {
       const lm = chosen[i];
       const wx = lm.pos[0], wz = lm.pos[2];
       const sy = this.physics ? this.physics.getSurfaceY(wx, wz, true) : gy + 0.14;
-      const g = new THREE.Group();
-      g.position.set(wx, sy, wz);
-
-      const beam = new THREE.Mesh(this._beamGeo, this._beamMat);
-      beam.position.y = 29.0;
-      g.add(beam);
-
-      const ring = new THREE.Mesh(this._ringGeo, this._ringMat);
-      ring.position.y = 0.28;
-      g.add(ring);
-
-      const emblem = this._makeRelicEmblem();
-      emblem.position.y = 7.2;
-      g.add(emblem);
-
-      const trophy = this._makeClaimedTrophy();
-      trophy.visible = false;
-      g.add(trophy);
-
-      this.group.add(g);
       this.relics.push({
         id: lm.id,
         title: lm.title,
         subtitle: lm.subtitle,
         pos: [wx, sy, wz],
         claimed: false,
-        group: g,
-        beam,
-        ring,
-        emblem,
-        trophy,
         phase: i * 0.73,
       });
     }
+    const rCap = this.relics.length;
+    this.beamInst = this._mkInst(this._beamGeo, this._beamMat, rCap);
+    this.ringInst = this._mkInst(this._ringGeo, this._ringMat, rCap);
+    this.emblemInst = this._mkInst(this._emblemGeo, this._bakedPbrMat, rCap);
+    this.trophyBaseInst = this._mkInst(this._trophyBaseGeo, this._bakedPbrMat, rCap);
+    this.trophyCrownInst = this._mkInst(this._trophyCrownGeo, this._aquaMat, rCap);
   }
 
   _buildCacti() {
@@ -402,23 +415,14 @@ export class TrexDiscoveryGame {
         wx = probe.x; wz = probe.z;
       }
       const sy = this.physics ? this.physics.getSurfaceY(wx, wz, true) : gy + 0.14;
-      const g = new THREE.Group();
-      g.position.set(wx, sy, wz);
-
-      const cactus = this._makePixelCactus();
-      const ring = new THREE.Mesh(this._cactusRingGeo, this._cactusRingMat);
-      ring.position.y = 0.16;
-      g.add(cactus, ring);
-      this.group.add(g);
-
       this.cacti.push({
         pos: [wx, sy, wz],
         collected: false,
-        group: g,
-        cactus,
         phase: i * 1.13,
       });
     }
+    this.cactusInst = this._mkInst(this._cactusGeo, this._bakedPbrMat, this.cacti.length);
+    this.cactusRingInst = this._mkInst(this._cactusRingGeo, this._cactusRingMat, this.cacti.length);
   }
 
   setVisible(vis) {
@@ -452,17 +456,8 @@ export class TrexDiscoveryGame {
     this.rankIdx = 0;
     this.victoryFired = false;
     this.stats = { cars: 0, trees: 0, props: 0, startled: 0, cacti: 0 };
-    for (const r of this.relics) {
-      r.claimed = false;
-      r.beam.visible = true;
-      r.ring.visible = true;
-      r.emblem.visible = true;
-      r.trophy.visible = false;
-    }
-    for (const c of this.cacti) {
-      c.collected = false;
-      c.group.visible = true;
-    }
+    for (const r of this.relics) r.claimed = false;
+    for (const c of this.cacti) c.collected = false;
   }
 
   _spawnPixelBurst(x, y, z, count = 26) {
@@ -521,10 +516,6 @@ export class TrexDiscoveryGame {
   _claimRelic(r, callbacks) {
     if (r.claimed) return;
     r.claimed = true;
-    r.beam.visible = false;
-    r.ring.visible = false;
-    r.emblem.visible = false;
-    r.trophy.visible = true;
     this.claimedCount += 1;
     this.chaosScore += 500;
     this._spawnPixelBurst(r.pos[0], r.pos[1], r.pos[2], 32);
@@ -581,53 +572,95 @@ export class TrexDiscoveryGame {
 
     const t = performance.now() * 0.001;
 
-    // 1. Update Relics (distance-culled for zero FPS overhead!)
+    // 1. Update GPU-Instanced Relics (74 landmarks collapsed into 5 instanced draw calls!)
+    let bCnt = 0, rCnt = 0, eCnt = 0, tCnt = 0;
     for (let i = 0; i < this.relics.length; i++) {
       const r = this.relics[i];
       const d = Math.hypot(rexPos.x - r.pos[0], rexPos.z - r.pos[2]);
       if (r.claimed) {
-        r.group.visible = d < 360;
-        if (r.group.visible) {
-          r.trophy.children[2].rotation.y = t * 1.4 + r.phase;
+        if (d < 360) {
+          _TDUMMY.position.set(r.pos[0], r.pos[1], r.pos[2]);
+          _TDUMMY.rotation.set(0, 0, 0);
+          _TDUMMY.scale.set(1, 1, 1);
+          _TDUMMY.updateMatrix();
+          this.trophyBaseInst.setMatrixAt(tCnt, _TDUMMY.matrix);
+          _TDUMMY.position.set(r.pos[0], r.pos[1] + 8.4, r.pos[2]);
+          _TDUMMY.rotation.set(0, t * 1.4 + r.phase, 0);
+          _TDUMMY.updateMatrix();
+          this.trophyCrownInst.setMatrixAt(tCnt, _TDUMMY.matrix);
+          tCnt++;
         }
         continue;
       }
-      r.group.visible = d < 560;
-      if (!r.group.visible) continue;
-      r.beam.visible = d < 460;
-      const near = d < 280;
-      r.emblem.visible = near;
-      r.ring.visible = near;
-      if (near) {
-        r.emblem.rotation.y = t * 1.7 + r.phase;
-        r.emblem.position.y = 7.2 + Math.sin(t * 2.6 + r.phase) * 1.15;
-        const sc = 1.0 + Math.sin(t * 3.4 + r.phase) * 0.09;
-        r.ring.scale.set(sc, sc, 1);
-      }
       if (d <= 18.5) {
         this._claimRelic(r, callbacks);
+        continue;
+      }
+      if (d >= 560) continue;
+      if (d < 460) {
+        _TDUMMY.position.set(r.pos[0], r.pos[1], r.pos[2]);
+        _TDUMMY.rotation.set(0, 0, 0);
+        _TDUMMY.scale.set(1, 1, 1);
+        _TDUMMY.updateMatrix();
+        this.beamInst.setMatrixAt(bCnt++, _TDUMMY.matrix);
+      }
+      if (d < 280) {
+        _TDUMMY.position.set(r.pos[0], r.pos[1] + 7.2 + Math.sin(t * 2.6 + r.phase) * 1.15, r.pos[2]);
+        _TDUMMY.rotation.set(0, t * 1.7 + r.phase, 0);
+        _TDUMMY.scale.set(1, 1, 1);
+        _TDUMMY.updateMatrix();
+        this.emblemInst.setMatrixAt(eCnt++, _TDUMMY.matrix);
+
+        const sc = 1.0 + Math.sin(t * 3.4 + r.phase) * 0.09;
+        _TDUMMY.position.set(r.pos[0], r.pos[1] + 0.28, r.pos[2]);
+        _TDUMMY.rotation.set(0, 0, 0);
+        _TDUMMY.scale.set(sc, 1, sc);
+        _TDUMMY.updateMatrix();
+        this.ringInst.setMatrixAt(rCnt++, _TDUMMY.matrix);
       }
     }
 
-    // 2. Update Chrome Pixel Cacti
+    // 2. Update GPU-Instanced Chrome Pixel Cacti (110+ cacti collapsed into 2 instanced draw calls!)
+    let cCnt = 0;
     for (let i = 0; i < this.cacti.length; i++) {
       const c = this.cacti[i];
       if (c.collected) continue;
       const d = Math.hypot(rexPos.x - c.pos[0], rexPos.z - c.pos[2]);
-      c.group.visible = d < 260;
-      if (!c.group.visible) continue;
-      c.cactus.rotation.y = t * 1.1 + c.phase;
-      c.cactus.position.y = Math.sin(t * 3.0 + c.phase) * 0.35;
       if (d <= 7.8) {
         c.collected = true;
-        c.group.visible = false;
         this.stats.cacti += 1;
         this.dashTimer = Math.max(this.dashTimer, 3.6);
         const pts = this._bumpCombo(75);
         this._spawnPixelBurst(c.pos[0], c.pos[1], c.pos[2], 12);
         if (callbacks?.onCactusCollect) callbacks.onCactusCollect(pts, this.stats.cacti, this.cacti.length);
+        continue;
       }
+      if (d >= 260) continue;
+      _TDUMMY.position.set(c.pos[0], c.pos[1] + Math.sin(t * 3.0 + c.phase) * 0.35, c.pos[2]);
+      _TDUMMY.rotation.set(0, t * 1.1 + c.phase, 0);
+      _TDUMMY.scale.set(1, 1, 1);
+      _TDUMMY.updateMatrix();
+      this.cactusInst.setMatrixAt(cCnt, _TDUMMY.matrix);
+      _TDUMMY.position.set(c.pos[0], c.pos[1] + 0.16, c.pos[2]);
+      _TDUMMY.rotation.set(0, 0, 0);
+      _TDUMMY.updateMatrix();
+      this.cactusRingInst.setMatrixAt(cCnt, _TDUMMY.matrix);
+      cCnt++;
     }
+
+    const commit = (im, cnt) => {
+      if (!im) return;
+      im.count = cnt;
+      im.visible = cnt > 0;
+      if (cnt > 0) markInstRange(im.instanceMatrix, cnt * 16);
+    };
+    commit(this.beamInst, bCnt);
+    commit(this.ringInst, rCnt);
+    commit(this.emblemInst, eCnt);
+    commit(this.trophyBaseInst, tCnt);
+    commit(this.trophyCrownInst, tCnt);
+    commit(this.cactusInst, cCnt);
+    commit(this.cactusRingInst, cCnt);
 
     // 3. Update Pixel Burst Particles
     for (let i = this.particles.length - 1; i >= 0; i--) {

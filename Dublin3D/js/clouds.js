@@ -242,28 +242,36 @@ export class DublinCloudManager {
         void main() {
           vUv = uv;
           vStorm = aStormWeight;
-          float cVis = step(aClusterNorm, uDensity);
+          if (aClusterNorm > uDensity) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vAlpha = 0.0; vShade = 0.5; vFogDepth = 0.0; vCloudWDir = vec3(0.0, 1.0, 0.0);
+            return;
+          }
           float wx = mod(aCloudPos.x + uWindOffset * aDriftMul - uX0, uXSpan) + uX0;
           vec3 center = vec3(wx, max(36.0, aCloudPos.y + uYOffset), aCloudPos.z);
-          vCloudWDir = normalize(center - cameraPosition);
           vec4 mvCenter = modelViewMatrix * vec4(center, 1.0);
-          float camDist = length(mvCenter.xyz);
           float viewDepth = -mvCenter.z;
+          float camDist = length(mvCenter.xyz);
+          if (viewDepth < 18.0 || camDist > 5200.0) {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            vAlpha = 0.0; vShade = 0.5; vFogDepth = 0.0; vCloudWDir = vec3(0.0, 1.0, 0.0);
+            return;
+          }
+          vCloudWDir = normalize(center - cameraPosition);
           vFogDepth = viewDepth;
-          cVis *= step(18.0, viewDepth);
 
           float ca = cos(aCloudMeta.x);
           float sa = sin(aCloudMeta.x);
           vec2 local = position.xy * aCloudScale;
           vec2 rotLocal = vec2(local.x * ca - local.y * sa, local.x * sa + local.y * ca);
-          mvCenter.xy += rotLocal * cVis;
+          mvCenter.xy += rotLocal;
           gl_Position = projectionMatrix * mvCenter;
 
           vShade = clamp(aCloudMeta.y + position.y * 0.45, 0.0, 1.0);
           float nearFade = smoothstep(5.0, 34.0, camDist);
           float depthFade = smoothstep(22.0, 72.0, viewDepth);
-          float farFade = 1.0 - smoothstep(2800.0, 5600.0, camDist);
-          vAlpha = aCloudMeta.z * nearFade * depthFade * farFade * cVis;
+          float farFade = 1.0 - smoothstep(2800.0, 5200.0, camDist);
+          vAlpha = aCloudMeta.z * nearFade * depthFade * farFade;
         }
       `,
       fragmentShader: `
@@ -297,8 +305,8 @@ export class DublinCloudManager {
           vec3 darkCol  = mix(uStormBotColor, uStormTopColor, smoothstep(0.24, 0.92, billow));
           vec3 col = mix(whiteCol, darkCol, stormAmt);
 
-          // Dramatic Henyey-Greenstein silver-lining rims on sunlit edges (especially striking around dark storm clouds!)
-          float cosT = max(dot(normalize(vCloudWDir), normalize(uSunDir)), 0.0);
+          // Dramatic Henyey-Greenstein silver-lining rims on sunlit edges (uSunDir pre-normalized!)
+          float cosT = max(dot(normalize(vCloudWDir), uSunDir), 0.0);
           float rimMask = 1.0 - tex.a * 0.62;
           float hg = pow(cosT, 5.5) * rimMask;
           col += uSunColor * hg * mix(0.46, 0.68, stormAmt);
@@ -310,10 +318,11 @@ export class DublinCloudManager {
       `,
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     });
 
     this.cloudMesh = new THREE.InstancedMesh(geo, this.cloudMat, TOTAL);
+    this.cloudMesh.matrixAutoUpdate = false;
     this.cloudMesh.frustumCulled = false;
     this.cloudMesh.renderOrder = 4;
     const idMat = new THREE.Matrix4();

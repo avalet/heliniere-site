@@ -124,12 +124,10 @@ vec2 dubFacadeRemap(vec2 uv) {
 
 const UNIFIED_AERIAL_FOG_GLSL = `
 {
-  vec3 dubToPt = vDubWorldPos - cameraPosition;
-  float dubDist = length(dubToPt);
-  vec3 dubDir = dubToPt / max(dubDist, 0.001);
-  float dubDistFog = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dubDist * dubDist);
+  vec3 dubDir = -dubToCam / max(dubCamD, 0.001);
+  float dubDistFog = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dubCamD * dubCamD);
   float dubAlt = max(0.0, vDubWorldPos.y - 2.4);
-  float dubHMist = (1.0 - exp(-dubDist * uDubHeightFogDensity)) * exp(-dubAlt * uDubHeightFogFalloff);
+  float dubHMist = (1.0 - exp(-dubCamD * uDubHeightFogDensity)) * exp(-dubAlt * uDubHeightFogFalloff);
   float dubFogAmt = clamp(max(dubDistFog, dubHMist * 0.72), 0.0, 0.96);
   float dubSunAmt = pow(max(dot(dubDir, normalize(uDubSunDir)), 0.0), 4.0);
   vec3 dubHazeCol = mix(uDubFogColor, mix(uDubSunColor, vec3(1.0, 0.68, 0.40), uDubGoldenFactor * 0.65), dubSunAmt * 0.34 * (1.0 - uDubNightFactor * 0.85));
@@ -275,7 +273,12 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       ${GLSL_SHARED_HELPERS}
     `;
     if (isFacade) fragHeader += FACADE_REMAP_GLSL;
-    shader.fragmentShader = fragHeader + shader.fragmentShader;
+    shader.fragmentShader = fragHeader + shader.fragmentShader.replace(
+      '#include <logdepthbuf_fragment>',
+      `#include <logdepthbuf_fragment>
+       vec3 dubToCam = cameraPosition - vDubWorldPos;
+       float dubCamD = length(dubToCam);`
+    );
 
     const FACADE_MAP_GLSL = `
       #ifdef USE_MAP
@@ -305,9 +308,11 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `${FACADE_MAP_GLSL}
          diffuseColor.rgb *= mix(0.94, 1.05, dubHid);
-         // Subtle sill water-spot grime & pavement splash imperfections
-         float dubGlassDust = smoothstep(0.55, 0.92, dubVnoise(vec2(dubS * 1.8, vDubWorldPos.y * 0.55))) * 0.09;
-         diffuseColor.rgb *= (1.0 - dubGlassDust);
+         // Subtle sill water-spot grime & pavement splash imperfections (distance-gated beyond sub-pixel range!)
+         if (dubCamD < 155.0) {
+           float dubGlassDust = smoothstep(0.55, 0.92, dubVnoise(vec2(dubS * 1.8, vDubWorldPos.y * 0.55))) * 0.09 * (1.0 - smoothstep(105.0, 155.0, dubCamD));
+           diffuseColor.rgb *= (1.0 - dubGlassDust);
+         }
          float dubSplashG = 1.0 - smoothstep(4.68, 5.6, vDubWorldPos.y);
          diffuseColor.rgb *= mix(1.0, 0.80, dubSplashG);`
       ).replace(
@@ -316,14 +321,13 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubRL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubPaneR = 1.0 - smoothstep(0.38, 0.64, dubRL);
          // Surface imperfection: faint water streaks & weathering vary pane roughness slightly
-         float dubGlassSmudge = dubVnoise(vec2(dubS * 1.1, vDubWorldPos.y * 0.85)) * 0.09;
+         float dubGlassSmudge = dubCamD < 145.0 ? (dubVnoise(vec2(dubS * 1.1, vDubWorldPos.y * 0.85)) * 0.09) : 0.045;
          roughnessFactor = mix(0.58, 0.055 + dubGlassSmudge, dubPaneR);`
       ).replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
            // Realistic architectural double-glazing thermal pillow warble per pane!
-           float dubCamD = distance(cameraPosition, vDubWorldPos);
            float dubWarbleF = 1.0 - smoothstep(45.0, 145.0, dubCamD);
            if (dubWarbleF > 0.01) {
              vec2 dubPaneUv = fract(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4)) - 0.5;
@@ -335,13 +339,13 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       ).replace(
         '#include <emissivemap_fragment>',
         `${FACADE_EMISSIVE_GLSL}
-         vec3 dubV = normalize(cameraPosition - vDubWorldPos);
+         vec3 dubV = dubToCam / max(dubCamD, 0.001);
          vec3 dubN = normalize(vDubWorldNormal);
          float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 3.4);
          float dubGL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubPaneM = 1.0 - smoothstep(0.36, 0.62, dubGL);
          // Procedural City Interior Parallax (virtual 3D office/apartment rooms shifting with camera angle!)
-         float dubParFade = (1.0 - smoothstep(130.0, 270.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.4, 7.2, vDubWorldPos.y);
+         float dubParFade = (1.0 - smoothstep(130.0, 270.0, dubCamD)) * smoothstep(5.4, 7.2, vDubWorldPos.y);
          if (dubPaneM > 0.05 && dubParFade > 0.02) {
            vec3 dubRoom = dubInteriorParallax(vDubWorldPos, dubN, dubV, 3.2, 3.6, uDubNightFactor, uDubGoldenFactor);
            totalEmissiveRadiance += dubRoom * dubPaneM * dubParFade * (1.0 - dubFr * 0.62) * 0.78;
@@ -356,17 +360,25 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `${FACADE_MAP_GLSL}
          diffuseColor.rgb *= mix(vec3(0.89, 0.91, 0.94), vec3(1.07, 1.03, 0.98), dubHid);
-         // Photoscanned micro-weathering grain + fine mineral efflorescence & plaster spalling
-         float dubMGrain = dubFbm2(vec2(dubS * 0.55, vDubWorldPos.y * 0.58));
-         float dubMicroG = dubVnoise(vec2(dubS * 4.8, vDubWorldPos.y * 5.2));
+         // Photoscanned micro-weathering grain + fine mineral efflorescence & plaster spalling (zero-visual-loss LOD!)
+         float dubMGrain = dubCamD < 340.0 ? dubFbm2(vec2(dubS * 0.55, vDubWorldPos.y * 0.58)) : 0.5;
+         float dubMicroG = 0.5;
+         if (dubCamD < 120.0) {
+           dubMicroG = mix(0.5, dubVnoise(vec2(dubS * 4.8, vDubWorldPos.y * 5.2)), 1.0 - smoothstep(78.0, 120.0, dubCamD));
+         }
          diffuseColor.rgb *= mix(0.92, 1.06, dubMGrain) * (0.95 + dubMicroG * 0.10);
          // Soot & rain runoff streaks from sills & parapets
-         float dubStreak = dubVnoise(vec2(dubS * 3.1, vDubWorldPos.y * 0.20 + dubHid * 9.0));
-         dubStreak = smoothstep(0.56, 0.95, dubStreak) * (0.6 + 0.4 * dubFbm2(vec2(dubS * 0.21, 3.0)));
-         diffuseColor.rgb *= 1.0 - dubStreak * 0.18;
+         if (dubCamD < 250.0) {
+           float dubStFade = 1.0 - smoothstep(175.0, 250.0, dubCamD);
+           float dubStreak = dubVnoise(vec2(dubS * 3.1, vDubWorldPos.y * 0.20 + dubHid * 9.0));
+           dubStreak = smoothstep(0.56, 0.95, dubStreak) * (0.6 + 0.4 * dubFbm2(vec2(dubS * 0.21, 3.0)));
+           diffuseColor.rgb *= 1.0 - dubStreak * 0.18 * dubStFade;
+         }
          // Subtle lime/salt efflorescence & mortar weathering
-         float dubSpall = smoothstep(0.76, 0.91, dubFbm2(vec2(dubS * 1.4 + 9.2, vDubWorldPos.y * 1.1)));
-         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.12 + vec3(0.03), dubSpall * 0.24);
+         if (dubCamD < 135.0) {
+           float dubSpall = smoothstep(0.76, 0.91, dubFbm2(vec2(dubS * 1.4 + 9.2, vDubWorldPos.y * 1.1))) * (1.0 - smoothstep(90.0, 135.0, dubCamD));
+           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.12 + vec3(0.03), dubSpall * 0.24);
+         }
          // Damp splash zone & mossy kerb grime at pavement level
          float dubSplash = 1.0 - smoothstep(4.68, 6.0, vDubWorldPos.y);
          diffuseColor.rgb *= mix(vec3(1.0), vec3(0.73, 0.75, 0.69), dubSplash);`
@@ -377,15 +389,14 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubMx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b));
          float dubSat = (dubMx - min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b))) / max(dubMx, 1e-3);
          float dubWin = (1.0 - smoothstep(0.08, 0.17, dubML)) * (1.0 - smoothstep(0.30, 0.50, dubSat));
-         float dubDampR = dubVnoise(vec2(dubS * 0.8, vDubWorldPos.y * 0.7)) * 0.14;
+         float dubDampR = dubCamD < 130.0 ? (dubVnoise(vec2(dubS * 0.8, vDubWorldPos.y * 0.7)) * 0.14) : 0.07;
          roughnessFactor = mix(mix(0.92 - dubDampR, 0.52, uDubWetness), 0.12, dubWin);`
       ).replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
            // Photoscanned-grade brick/stone mortar micro-bump relief near street level (< 78m)!
-           float dubBldD = distance(cameraPosition, vDubWorldPos);
-           float dubBumpF = (1.0 - smoothstep(28.0, 78.0, dubBldD)) * (1.0 - dubWin);
+           float dubBumpF = (1.0 - smoothstep(28.0, 78.0, dubCamD)) * (1.0 - dubWin);
            if (dubBumpF > 0.01) {
              float b0 = dubVnoise(vec2(dubS * 6.5, vDubWorldPos.y * 12.5));
              float bx = dubVnoise(vec2(dubS * 6.5 + 0.12, vDubWorldPos.y * 12.5));
@@ -397,11 +408,11 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       ).replace(
         '#include <emissivemap_fragment>',
         `${FACADE_EMISSIVE_GLSL}
-         vec3 dubV = normalize(cameraPosition - vDubWorldPos);
+         vec3 dubV = dubToCam / max(dubCamD, 0.001);
          vec3 dubN = normalize(vDubWorldNormal);
          float dubFr = pow(1.0 - max(dot(dubN, dubV), 0.0), 4.0);
          // Procedural City Interior Parallax inside Georgian / Victorian masonry windows!
-         float dubParF = (1.0 - smoothstep(100.0, 210.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.5, 7.2, vDubWorldPos.y);
+         float dubParF = (1.0 - smoothstep(100.0, 210.0, dubCamD)) * smoothstep(5.5, 7.2, vDubWorldPos.y);
          if (dubWin > 0.12 && dubParF > 0.02) {
            vec3 dubRoomM = dubInteriorParallax(vDubWorldPos, dubN, dubV, 2.55, 3.25, uDubNightFactor, uDubGoldenFactor);
            totalEmissiveRadiance += dubRoomM * dubWin * dubParF * (1.0 - dubFr * 0.55) * 0.85;
@@ -413,16 +424,18 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `#include <map_fragment>
          float dubR1 = dubFbm2(vDubWorldPos.xz * 0.24);
-         float dubR2 = dubVnoise(vDubWorldPos.xz * 1.9);
-         float dubR3 = dubVnoise(vDubWorldPos.xz * 9.0);
+         float dubR2 = dubCamD < 185.0 ? mix(0.5, dubVnoise(vDubWorldPos.xz * 1.9), 1.0 - smoothstep(130.0, 185.0, dubCamD)) : 0.5;
+         float dubR3 = dubCamD < 88.0 ? mix(0.5, dubVnoise(vDubWorldPos.xz * 9.0), 1.0 - smoothstep(55.0, 88.0, dubCamD)) : 0.5;
          vec3 dubRoofBase = mix(vec3(0.085, 0.088, 0.094), vec3(0.19, 0.19, 0.185), dubR1);
          float dubSatL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          vec3 dubSatNeutral = vec3(dubSatL) * vec3(1.0, 0.99, 0.96);
          diffuseColor.rgb = mix(dubSatNeutral * 0.75, dubRoofBase, 0.55);
          float dubPond = smoothstep(0.62, 0.80, dubFbm2(vDubWorldPos.xz * 0.09 + 5.0));
          diffuseColor.rgb *= 1.0 - dubPond * 0.22;
-         float dubLichen = smoothstep(0.74, 0.86, dubFbm2(vDubWorldPos.xz * 0.6 + 17.0));
-         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.16, 0.08), dubLichen * 0.35);
+         if (dubCamD < 240.0) {
+           float dubLichen = smoothstep(0.74, 0.86, dubFbm2(vDubWorldPos.xz * 0.6 + 17.0)) * (1.0 - smoothstep(170.0, 240.0, dubCamD));
+           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.16, 0.08), dubLichen * 0.35);
+         }
          diffuseColor.rgb *= (0.90 + dubR1 * 0.10 + (dubR2 - 0.5) * 0.08 + (dubR3 - 0.5) * 0.06);`
       ).replace('#include <aomap_fragment>', indirectAO(0.85, 6.0));
     } else if (cat === 'slate') {
@@ -431,20 +444,28 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <map_fragment>
          {
            vec3 dubN = normalize(vDubWorldNormal);
-           float dubSin = sqrt(max(1.0 - dubN.y * dubN.y, 0.0));
-           vec3 dubT = normalize(cross(vec3(0.0, 1.0, 0.0), dubN + vec3(1e-4, 0.0, 0.0)));
-           float dubAlong = dot(vDubWorldPos, dubT) / 0.30;
-           float dubRowC = vDubWorldPos.y / max(dubSin, 0.25) / 0.23;
-           float dubRow = floor(dubRowC);
-           float dubCol = floor(dubAlong + mod(dubRow, 2.0) * 0.5);
-           float dubSlateH = dubHash21(vec2(dubRow, dubCol));
-           vec3 dubSlate = mix(vec3(0.050, 0.056, 0.066), vec3(0.105, 0.110, 0.122), dubSlateH);
-           float dubCourse = dubJoint(dubRowC + 0.5, 0.12);
-           float dubButt = dubJoint(dubAlong + mod(dubRow, 2.0) * 0.5 + 0.5, 0.05);
            float dubFlat = smoothstep(0.93, 0.99, dubN.y);
-           dubSlate *= 1.0 - (dubCourse * 0.45 + dubButt * 0.30) * (1.0 - dubFlat);
-           float dubMoss = smoothstep(0.70, 0.88, dubFbm2(vDubWorldPos.xz * 0.5 + vec2(dubRow * 0.05)));
-           dubSlate = mix(dubSlate, vec3(0.08, 0.095, 0.04), dubMoss * 0.45);
+           vec3 dubSlate = vec3(0.078, 0.083, 0.094);
+           float dubRow = 0.0;
+           if (dubCamD < 145.0) {
+             float dubSlFade = 1.0 - smoothstep(95.0, 145.0, dubCamD);
+             float dubSin = sqrt(max(1.0 - dubN.y * dubN.y, 0.0));
+             vec3 dubT = normalize(cross(vec3(0.0, 1.0, 0.0), dubN + vec3(1e-4, 0.0, 0.0)));
+             float dubAlong = dot(vDubWorldPos, dubT) / 0.30;
+             float dubRowC = vDubWorldPos.y / max(dubSin, 0.25) / 0.23;
+             dubRow = floor(dubRowC);
+             float dubCol = floor(dubAlong + mod(dubRow, 2.0) * 0.5);
+             float dubSlateH = dubHash21(vec2(dubRow, dubCol));
+             vec3 dubSlateDet = mix(vec3(0.050, 0.056, 0.066), vec3(0.105, 0.110, 0.122), dubSlateH);
+             float dubCourse = dubJoint(dubRowC + 0.5, 0.12);
+             float dubButt = dubJoint(dubAlong + mod(dubRow, 2.0) * 0.5 + 0.5, 0.05);
+             dubSlateDet *= 1.0 - (dubCourse * 0.45 + dubButt * 0.30) * (1.0 - dubFlat);
+             dubSlate = mix(dubSlate, dubSlateDet, dubSlFade);
+           }
+           if (dubCamD < 260.0) {
+             float dubMoss = smoothstep(0.70, 0.88, dubFbm2(vDubWorldPos.xz * 0.5 + vec2(dubRow * 0.05))) * (1.0 - smoothstep(185.0, 260.0, dubCamD));
+             dubSlate = mix(dubSlate, vec3(0.08, 0.095, 0.04), dubMoss * 0.45);
+           }
            diffuseColor.rgb = mix(dubSlate, diffuseColor.rgb * 0.35, dubFlat * 0.5);
          }`
       ).replace(
@@ -456,8 +477,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubC1 = dubFbm2(vDubWorldPos.xz * 0.7 + vDubWorldPos.y);
-         float dubC2 = dubVnoise(vDubWorldPos.xz * 6.0 + vDubWorldPos.y * 3.0);
+         float dubC1 = dubCamD < 260.0 ? dubFbm2(vDubWorldPos.xz * 0.7 + vDubWorldPos.y) : 0.5;
+         float dubC2 = dubCamD < 95.0 ? mix(0.5, dubVnoise(vDubWorldPos.xz * 6.0 + vDubWorldPos.y * 3.0), 1.0 - smoothstep(60.0, 95.0, dubCamD)) : 0.5;
          vec3 dubCop = mix(vec3(0.125, 0.123, 0.118), vec3(0.215, 0.21, 0.20), dubC1);
          dubCop *= 0.92 + dubC2 * 0.12;
          float dubVert = 1.0 - smoothstep(0.5, 0.9, abs(normalize(vDubWorldNormal).y));
@@ -474,14 +495,19 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <map_fragment>
          {
            vec3 dubN = normalize(vDubWorldNormal);
-           vec2 dubT = normalize(vec2(-dubN.z, dubN.x) + 1e-4);
-           float dubSA = dot(vDubWorldPos.xz, dubT);
-           float dubBRow = vDubWorldPos.y / 0.075;
-           float dubBCol = dubSA / 0.225 + mod(floor(dubBRow), 2.0) * 0.5;
-           float dubBH = dubHash21(vec2(floor(dubBRow), floor(dubBCol)));
-           vec3 dubBrick = mix(vec3(0.20, 0.075, 0.045), vec3(0.34, 0.14, 0.08), dubBH);
-           float dubMortar = max(dubJoint(dubBRow + 0.5, 0.14), dubJoint(dubBCol + 0.5, 0.06));
-           dubBrick = mix(dubBrick, vec3(0.30, 0.29, 0.27), dubMortar * 0.8);
+           vec3 dubBrick = vec3(0.27, 0.108, 0.062);
+           if (dubCamD < 120.0) {
+             float dubChFade = 1.0 - smoothstep(75.0, 120.0, dubCamD);
+             vec2 dubT = normalize(vec2(-dubN.z, dubN.x) + 1e-4);
+             float dubSA = dot(vDubWorldPos.xz, dubT);
+             float dubBRow = vDubWorldPos.y / 0.075;
+             float dubBCol = dubSA / 0.225 + mod(floor(dubBRow), 2.0) * 0.5;
+             float dubBH = dubHash21(vec2(floor(dubBRow), floor(dubBCol)));
+             vec3 dubBrickDet = mix(vec3(0.20, 0.075, 0.045), vec3(0.34, 0.14, 0.08), dubBH);
+             float dubMortar = max(dubJoint(dubBRow + 0.5, 0.14), dubJoint(dubBCol + 0.5, 0.06));
+             dubBrickDet = mix(dubBrickDet, vec3(0.30, 0.29, 0.27), dubMortar * 0.8);
+             dubBrick = mix(dubBrick, dubBrickDet, dubChFade);
+           }
            float dubSoot = smoothstep(0.0, 1.0, fract(vDubWorldPos.y * 0.5)) * 0.25;
            float dubTopFace = smoothstep(0.7, 0.95, dubN.y);
            diffuseColor.rgb = mix(dubBrick * (1.0 - dubSoot), vec3(0.16, 0.155, 0.15), dubTopFace);
@@ -491,8 +517,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubRdDist = distance(cameraPosition, vDubWorldPos);
-         float dubAgg = dubVnoise(vDubWorldPos.xz * 4.5);
+         float dubAgg = dubCamD < 115.0 ? mix(0.5, dubVnoise(vDubWorldPos.xz * 4.5), 1.0 - smoothstep(75.0, 115.0, dubCamD)) : 0.5;
          float dubMacro = dubFbm2(vDubWorldPos.xz * 0.09);
          float dubRdL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubDarkMask = 1.0 - smoothstep(0.24, 0.52, dubRdL);
@@ -501,7 +526,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          // Surface imperfections: bitumen patch repairs, sinuous tar-sealed cracks & tyre wear ruts!
          float dubPatch = smoothstep(0.69, 0.74, dubFbm2(vDubWorldPos.xz * 0.05 + 31.0));
          diffuseColor.rgb *= 1.0 - dubPatch * 0.13;
-         float dubNearRd = 1.0 - smoothstep(32.0, 88.0, dubRdDist);
+         float dubNearRd = 1.0 - smoothstep(32.0, 88.0, dubCamD);
          if (dubNearRd > 0.01) {
            // Dark tar-sealed asphalt fissure ribbons
            float crkF = abs(dubFbm2(vDubWorldPos.xz * 0.42 + vec2(dubVnoise(vDubWorldPos.xz * 1.4) * 0.6)) - 0.5);
@@ -510,22 +535,22 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float dubOil = smoothstep(0.79, 0.92, dubVnoise(vDubWorldPos.xz * 0.9 + 7.0)) * dubNearRd;
            diffuseColor.rgb *= 1.0 - dubOil * 0.20;
          }
-         float dubPuddle = smoothstep(0.40, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
+         // Compute puddle field ONCE and reuse in roughness, normal & planar reflection chunks (3x fewer FBM calls!)
+         float dubPuddle = uDubWetness > 0.02 ? (smoothstep(0.40, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness) : 0.0;
          diffuseColor.rgb *= mix(1.0, 0.68, max(uDubWetness * 0.45, dubPuddle));`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         float dubPR = smoothstep(0.40, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-         // Tyre wear tracks polish asphalt subtly along traffic paths
-         float dubTyrePolish = smoothstep(0.38, 0.68, dubFbm2(vDubWorldPos.xz * 0.16 + vec2(11.3, 4.1))) * 0.14;
+         // Tyre wear tracks polish asphalt subtly along traffic paths (cached dubPuddle!)
+         float dubTyrePolish = dubCamD < 160.0 ? (smoothstep(0.38, 0.68, dubFbm2(vDubWorldPos.xz * 0.16 + vec2(11.3, 4.1))) * 0.14 * (1.0 - smoothstep(110.0, 160.0, dubCamD))) : 0.04;
          float dubBaseR = clamp(roughnessFactor - dubTyrePolish, 0.40, 0.94);
-         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.34, uDubWetness), 0.032, dubPR);`
+         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.34, uDubWetness), 0.032, dubPuddle);`
       ).replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
            // Photoscanned tarmac aggregate micro-bump (smoothed flat inside liquid mirror puddles!)
-           float dubRdNF = (1.0 - smoothstep(22.0, 68.0, distance(cameraPosition, vDubWorldPos))) * (1.0 - dubPR * 0.92);
+           float dubRdNF = (1.0 - smoothstep(22.0, 68.0, dubCamD)) * (1.0 - dubPuddle * 0.92);
            if (dubRdNF > 0.01) {
              vec2 rp = vDubWorldPos.xz * 9.5;
              vec2 rn = vec2(dubVnoise(rp) - 0.5, dubVnoise(rp + vec2(17.3, 5.1)) - 0.5);
@@ -537,16 +562,18 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         `#include <emissivemap_fragment>
          // Planar-style mirrored wet-road reflections (sky + stretched streetlamps + facade reflections + rain ripples!)
          if (uDubWetness > 0.10 && vDubWorldNormal.y > 0.65) {
-           float dubP = smoothstep(0.38, 0.60, dubFbm2(vDubWorldPos.xz * 0.11 + vec2(3.1, 7.4))) * uDubWetness;
-           float dubSheet = max(dubP, uDubWetness * 0.34);
+           float dubSheet = max(dubPuddle, uDubWetness * 0.34);
            if (dubSheet > 0.02) {
-             vec3 dubV = normalize(cameraPosition - vDubWorldPos);
+             vec3 dubV = dubToCam / max(dubCamD, 0.001);
              float dubFr = 0.05 + 0.95 * pow(1.0 - max(dubV.y, 0.0), 3.4);
-             // Animated raindrop concentric ripple rings on puddles during Irish Rain
-             vec2 pCell = floor(vDubWorldPos.xz * 1.45);
-             float rPh = fract(uDubTime * 1.4 + dubHash21(pCell));
-             vec2 pUv = fract(vDubWorldPos.xz * 1.45) - 0.5;
-             float ring = smoothstep(0.06, 0.0, abs(length(pUv) - rPh * 0.42)) * (1.0 - rPh) * step(0.62, uDubWetness);
+             // Animated raindrop concentric ripple rings on puddles during Irish Rain (near-field where visible!)
+             float ring = 0.0;
+             if (uDubWetness >= 0.62 && dubCamD < 95.0) {
+               vec2 pCell = floor(vDubWorldPos.xz * 1.45);
+               float rPh = fract(uDubTime * 1.4 + dubHash21(pCell));
+               vec2 pUv = fract(vDubWorldPos.xz * 1.45) - 0.5;
+               ring = smoothstep(0.06, 0.0, abs(length(pUv) - rPh * 0.42)) * (1.0 - rPh) * (1.0 - smoothstep(60.0, 95.0, dubCamD));
+             }
 
              // Planar mirrored sky & golden/sun reflection along view ray
              vec3 dubRefDir = reflect(-dubV, vec3(0.0, 1.0, 0.0));
@@ -556,7 +583,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
 
              // Vertically-stretched planar streetlamp & warm Dublin building facade reflections!
              float lampGrid = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.24) * cos(vDubWorldPos.z * 0.24), 4.0);
-             float facadeBand = smoothstep(0.35, 0.78, dubFbm2(vDubWorldPos.xz * 0.06 + dubV.xz * 0.35));
+             float facadeBand = uDubGoldenFactor > 0.02 ? smoothstep(0.35, 0.78, dubFbm2(vDubWorldPos.xz * 0.06 + dubV.xz * 0.35)) : 0.0;
              vec3 cityPlanar = vec3(1.0, 0.74, 0.38) * (0.28 + lampGrid * 0.65) * mix(0.18, 0.68, uDubNightFactor)
                              + vec3(0.95, 0.58, 0.30) * facadeBand * uDubGoldenFactor * 0.32;
 
@@ -569,11 +596,10 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubFpDist = distance(cameraPosition, vDubWorldPos);
-         float dubFp = dubFbm2(vDubWorldPos.xz * 0.48);
-         float dubFp2 = dubVnoise(vDubWorldPos.xz * 2.6);
+         float dubFp = dubCamD < 260.0 ? dubFbm2(vDubWorldPos.xz * 0.48) : 0.5;
+         float dubFp2 = dubCamD < 120.0 ? mix(0.5, dubVnoise(vDubWorldPos.xz * 2.6), 1.0 - smoothstep(75.0, 120.0, dubCamD)) : 0.5;
          diffuseColor.rgb *= mix(0.91, 1.07, dubFp) * (0.94 + dubFp2 * 0.12);
-         float dubNear = 1.0 - smoothstep(25.0, 62.0, dubFpDist);
+         float dubNear = 1.0 - smoothstep(25.0, 62.0, dubCamD);
          if (dubNear > 0.01) {
            // Flattened chewing-gum flecks + hairline paving cracks
            vec2 dubGc = vDubWorldPos.xz * 5.0;
@@ -587,14 +613,14 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-         float dubFpPud = smoothstep(0.56, 0.74, dubFbm2(vDubWorldPos.xz * 0.18 + 9.2)) * uDubWetness;
+         float dubFpPud = uDubWetness > 0.02 ? (smoothstep(0.56, 0.74, dubFbm2(vDubWorldPos.xz * 0.18 + 9.2)) * uDubWetness) : 0.0;
          float dubFpBaseR = clamp(roughnessFactor, 0.46, 0.94);
          roughnessFactor = mix(mix(dubFpBaseR, dubFpBaseR * 0.44, uDubWetness), 0.08, dubFpPud);`
       ).replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
-           float dubFpNF = 1.0 - smoothstep(18.0, 56.0, distance(cameraPosition, vDubWorldPos));
+           float dubFpNF = 1.0 - smoothstep(18.0, 56.0, dubCamD);
            if (dubFpNF > 0.01) {
              vec2 fp = vDubWorldPos.xz * 8.0;
              vec2 fn = vec2(dubVnoise(fp) - 0.5, dubVnoise(fp + vec2(9.1, 14.3)) - 0.5);
@@ -606,7 +632,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubUG = dubFbm2(vDubWorldPos.xz * 0.18);
+         float dubUG = dubCamD < 360.0 ? dubFbm2(vDubWorldPos.xz * 0.18) : 0.5;
          float dubUGL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float isSatGreen = smoothstep(0.02, 0.14, diffuseColor.g - max(diffuseColor.r, diffuseColor.b));
          vec3 neutralStone = vec3(dubUGL * 0.96, dubUGL * 0.97, dubUGL * 0.99);
@@ -620,24 +646,31 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <map_fragment>',
         `#include <map_fragment>
          {
-           float dubDistG = distance(cameraPosition, vDubWorldPos);
            float dubG1 = dubFbm2(vDubWorldPos.xz * 0.028);
-           float dubG2 = dubFbm2(vDubWorldPos.xz * 0.13 + vec2(7.3, 2.9));
-           float dubG3 = dubFbm2(vDubWorldPos.xz * 0.75 + vec2(19.1, 4.7));
-           float dubG4 = dubVnoise(vDubWorldPos.xz * 4.8);
-           float dubG5 = dubVnoise(vDubWorldPos.xz * 14.0);
+           float dubG2 = dubCamD < 480.0 ? dubFbm2(vDubWorldPos.xz * 0.13 + vec2(7.3, 2.9)) : 0.5;
+           float dubG3 = dubCamD < 240.0 ? mix(0.5, dubFbm2(vDubWorldPos.xz * 0.75 + vec2(19.1, 4.7)), 1.0 - smoothstep(160.0, 240.0, dubCamD)) : 0.5;
            vec3 dubTurf = mix(vec3(0.048, 0.088, 0.028), vec3(0.104, 0.152, 0.048), dubG1);
            dubTurf = mix(dubTurf, vec3(0.138, 0.142, 0.060), smoothstep(0.54, 0.82, dubG2) * 0.55);
            dubTurf *= mix(0.84, 1.14, dubG3);
-           dubTurf *= mix(1.0, 0.86 + dubG4 * 0.24 + (dubG5 - 0.5) * 0.12, 1.0 - smoothstep(26.0, 95.0, dubDistG));
+           float dubNearGF = 1.0 - smoothstep(26.0, 95.0, dubCamD);
+           float dubG4 = 0.5;
+           if (dubNearGF > 0.005) {
+             dubG4 = dubVnoise(vDubWorldPos.xz * 4.8);
+             float dubG5 = dubVnoise(vDubWorldPos.xz * 14.0);
+             dubTurf *= mix(1.0, 0.86 + dubG4 * 0.24 + (dubG5 - 0.5) * 0.12, dubNearGF);
+           }
            ${isPitch ? `
            float dubStripe = step(0.5, fract(vDubWorldPos.x / 6.0));
            dubTurf = mix(vec3(0.055, 0.118, 0.038), vec3(0.088, 0.168, 0.054), dubStripe) * (0.92 + dubG4 * 0.12);` : `
-           float dubMud = smoothstep(0.75, 0.90, dubFbm2(vDubWorldPos.xz * 0.068 + vec2(21.0, 11.4)));
-           dubTurf = mix(dubTurf, vec3(0.085, 0.070, 0.046), dubMud * 0.54);
-           float dubMoss = smoothstep(0.68, 0.86, dubFbm2(vDubWorldPos.xz * 0.22 + vec2(3.7, 29.2)));
-           dubTurf = mix(dubTurf, vec3(0.038, 0.074, 0.024), dubMoss * 0.35);
-           float dubNearM = 1.0 - smoothstep(14.0, 28.0, dubDistG);
+           if (dubCamD < 420.0) {
+             float dubMud = smoothstep(0.75, 0.90, dubFbm2(vDubWorldPos.xz * 0.068 + vec2(21.0, 11.4)));
+             dubTurf = mix(dubTurf, vec3(0.085, 0.070, 0.046), dubMud * 0.54);
+           }
+           if (dubCamD < 280.0) {
+             float dubMoss = smoothstep(0.68, 0.86, dubFbm2(vDubWorldPos.xz * 0.22 + vec2(3.7, 29.2))) * (1.0 - smoothstep(200.0, 280.0, dubCamD));
+             dubTurf = mix(dubTurf, vec3(0.038, 0.074, 0.024), dubMoss * 0.35);
+           }
+           float dubNearM = 1.0 - smoothstep(14.0, 28.0, dubCamD);
            if (dubNearM > 0.01) {
              vec2 dubSp = vDubWorldPos.xz * 3.2;
              vec2 dubSi = floor(dubSp);
@@ -653,8 +686,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
-           float dubNf = 1.0 - smoothstep(18.0, 55.0, distance(cameraPosition, vDubWorldPos));
-           if (dubNf > 0.0) {
+           float dubNf = 1.0 - smoothstep(18.0, 55.0, dubCamD);
+           if (dubNf > 0.01) {
              vec2 dubGp = vDubWorldPos.xz * 7.0;
              vec2 dubGn = vec2(dubVnoise(dubGp) - 0.5, dubVnoise(dubGp + 13.1) - 0.5);
              normal = normalize(normal + (viewMatrix * vec4(dubGn.x * 0.55, 0.0, dubGn.y * 0.55, 0.0)).xyz * dubNf);
@@ -665,17 +698,20 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <map_fragment>',
         `#include <map_fragment>
-         float dubSt = dubFbm2(vDubWorldPos.xz * 0.42 + vec2(vDubWorldPos.y * 0.55));
+         float dubSt = dubCamD < 320.0 ? dubFbm2(vDubWorldPos.xz * 0.42 + vec2(vDubWorldPos.y * 0.55)) : 0.5;
          diffuseColor.rgb *= mix(0.84, 1.06, dubSt);
-         {
+         if (dubCamD < 155.0) {
+           float dubStF = 1.0 - smoothstep(105.0, 155.0, dubCamD);
            vec3 dubSN = normalize(vDubWorldNormal);
-           float dubVertS = 1.0 - smoothstep(0.55, 0.85, abs(dubSN.y));
-           vec2 dubST = normalize(vec2(-dubSN.z, dubSN.x) + 1e-4);
-           float dubSRow = vDubWorldPos.y / 0.36;
-           float dubSCol = dot(vDubWorldPos.xz, dubST) / 0.72 + mod(floor(dubSRow), 2.0) * 0.5;
-           float dubBlk = dubHash21(vec2(floor(dubSRow), floor(dubSCol)));
-           float dubSJ = max(dubJoint(dubSRow + 0.5, 0.06), dubJoint(dubSCol + 0.5, 0.03));
-           diffuseColor.rgb *= mix(1.0, (0.88 + dubBlk * 0.18) * (1.0 - dubSJ * 0.35), dubVertS);
+           float dubVertS = (1.0 - smoothstep(0.55, 0.85, abs(dubSN.y))) * dubStF;
+           if (dubVertS > 0.01) {
+             vec2 dubST = normalize(vec2(-dubSN.z, dubSN.x) + 1e-4);
+             float dubSRow = vDubWorldPos.y / 0.36;
+             float dubSCol = dot(vDubWorldPos.xz, dubST) / 0.72 + mod(floor(dubSRow), 2.0) * 0.5;
+             float dubBlk = dubHash21(vec2(floor(dubSRow), floor(dubSCol)));
+             float dubSJ = max(dubJoint(dubSRow + 0.5, 0.06), dubJoint(dubSCol + 0.5, 0.03));
+             diffuseColor.rgb *= mix(1.0, (0.88 + dubBlk * 0.18) * (1.0 - dubSJ * 0.35), dubVertS);
+           }
          }
          float dubWaterBand = smoothstep(2.3, 4.3, vDubWorldPos.y);
          diffuseColor.rgb *= mix(vec3(0.42, 0.48, 0.40), vec3(1.0), dubWaterBand);`
@@ -688,7 +724,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
-           float dubStNF = 1.0 - smoothstep(22.0, 72.0, distance(cameraPosition, vDubWorldPos));
+           float dubStNF = 1.0 - smoothstep(22.0, 72.0, dubCamD);
            if (dubStNF > 0.01) {
              vec2 sp = vec2(vDubWorldPos.x + vDubWorldPos.z, vDubWorldPos.y) * 5.5;
              vec2 sn = vec2(dubVnoise(sp) - 0.5, dubVnoise(sp + vec2(6.7, 11.2)) - 0.5);
@@ -712,7 +748,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
     );
   };
 
-  mat.customProgramCacheKey = () => `dub29_${cat}`;
+  mat.customProgramCacheKey = () => `dub36_${cat}`;
   mat.needsUpdate = true;
   return mat;
 }

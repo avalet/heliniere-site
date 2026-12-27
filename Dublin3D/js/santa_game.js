@@ -1,8 +1,42 @@
-// Santa Present Delivery Game Logic: 3D Snow, Sky Beacons, Drop Reticle, Physics Presents & Confetti!
+// Santa Present Delivery Game Logic (v36): GPU-Instanced Sky Beacons & Presents (1,740 meshes -> 6 draw calls!),
+// 3D Snow, Ballistic Drop Reticle, Momentum Presents & Confetti!
 import * as THREE from 'three';
 
 const GIFT_COLORS = [0xea4335, 0x22c55e, 0x3b82f6, 0xfacc15, 0xec4899];
 const RIBBON_COLORS = [0xfef08a, 0xffffff, 0xf4c430];
+const _DUMMY = new THREE.Object3D();
+const _COL = new THREE.Color();
+
+function mergeSimpleGeos(parts) {
+  const pos = [];
+  const nrm = [];
+  for (const part of parts) {
+    const g = part.geo.index ? part.geo.toNonIndexed() : part.geo.clone();
+    if (part.y) g.translate(0, part.y, 0);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const p = g.attributes.position.array;
+    const n = g.attributes.normal.array;
+    for (let i = 0; i < p.length; i++) { pos.push(p[i]); nrm.push(n[i]); }
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  out.computeBoundingSphere();
+  return out;
+}
+
+function markRange(attr, elemCount) {
+  if (!attr || elemCount <= 0) return;
+  if (typeof attr.clearUpdateRanges === 'function') {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, elemCount);
+  } else if (attr.updateRange) {
+    attr.updateRange.offset = 0;
+    attr.updateRange.count = elemCount;
+  }
+  attr.needsUpdate = true;
+}
 
 export class SantaDeliveryGame {
   constructor(scene, targets) {
@@ -34,10 +68,14 @@ export class SantaDeliveryGame {
   _initSharedPresentAssets() {
     this._boxMats = GIFT_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.35 }));
     this._ribMats = RIBBON_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.25, metalness: 0.55 }));
+    this._instBoxMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+    this._instRibMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.55 });
     this._unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
-    this._unitRib1Geo = new THREE.BoxGeometry(1.04, 1.04, 0.22);
-    this._unitRib2Geo = new THREE.BoxGeometry(0.22, 1.04, 1.04);
-    this._unitBowGeo = new THREE.TorusKnotGeometry(0.22, 0.06, 16, 5);
+    const r1 = new THREE.BoxGeometry(1.04, 1.04, 0.22);
+    const r2 = new THREE.BoxGeometry(0.22, 1.04, 1.04);
+    const bow = new THREE.TorusKnotGeometry(0.22, 0.06, 16, 5);
+    this._mergedRibGeo = mergeSimpleGeos([{ geo: r1 }, { geo: r2 }, { geo: bow, y: 0.56 }]);
+    r1.dispose(); r2.dispose(); bow.dispose();
     this._confettiGeo = new THREE.BoxGeometry(0.95, 0.95, 0.2);
     this._confettiMats = GIFT_COLORS.map((c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
   }
@@ -133,11 +171,8 @@ export class SantaDeliveryGame {
     const boxMat = this._boxMats[colIdx % this._boxMats.length];
     const ribMat = this._ribMats[colIdx % this._ribMats.length];
     const body = new THREE.Mesh(this._unitBoxGeo, boxMat);
-    const r1 = new THREE.Mesh(this._unitRib1Geo, ribMat);
-    const r2 = new THREE.Mesh(this._unitRib2Geo, ribMat);
-    const bow = new THREE.Mesh(this._unitBowGeo, ribMat);
-    bow.position.y = 0.56;
-    g.add(body, r1, r2, bow);
+    const rib = new THREE.Mesh(this._mergedRibGeo, ribMat);
+    g.add(body, rib);
     g.scale.setScalar(size);
     return g;
   }
@@ -154,9 +189,15 @@ export class SantaDeliveryGame {
         varying vec3 vWorldPos;
         void main() {
           vUv = uv;
-          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vec4 lp = vec4(position, 1.0);
+          vec3 ln = normal;
+          #ifdef USE_INSTANCING
+            lp = instanceMatrix * lp;
+            ln = mat3(instanceMatrix) * ln;
+          #endif
+          vec4 wp = modelMatrix * lp;
           vWorldPos = wp.xyz;
-          vNormalW = normalize(mat3(modelMatrix) * normal);
+          vNormalW = normalize(mat3(modelMatrix) * ln);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
@@ -187,8 +228,8 @@ export class SantaDeliveryGame {
   }
 
   _buildBeacons() {
-    const lmBeamGeo = new THREE.CylinderGeometry(0.45, 1.45, 42, 16, 1, true);
-    const hsBeamGeo = new THREE.CylinderGeometry(0.32, 1.05, 28, 14, 1, true);
+    const lmBeamGeo = new THREE.CylinderGeometry(0.45, 1.45, 42, 16, 1, true); lmBeamGeo.translate(0, 21.0, 0);
+    const hsBeamGeo = new THREE.CylinderGeometry(0.32, 1.05, 28, 14, 1, true); hsBeamGeo.translate(0, 14.0, 0);
     const lmRingGeo = new THREE.RingGeometry(5.0, 5.55, 28); lmRingGeo.rotateX(-Math.PI / 2);
     const hsRingGeo = new THREE.RingGeometry(3.8, 4.25, 24); hsRingGeo.rotateX(-Math.PI / 2);
     const lmBeamMat = this._makeVolumetricBeamMat(0xffd260, 0.16);
@@ -196,31 +237,109 @@ export class SantaDeliveryGame {
     const lmRingMat = new THREE.MeshBasicMaterial({ color: 0xffd260, side: THREE.DoubleSide, transparent: true, opacity: 0.36, depthWrite: false, blending: THREE.AdditiveBlending });
     const hsRingMat = new THREE.MeshBasicMaterial({ color: 0x2ee6a6, side: THREE.DoubleSide, transparent: true, opacity: 0.30, depthWrite: false, blending: THREE.AdditiveBlending });
 
+    let lmCap = 1, hsCap = 1;
     for (let i = 0; i < this.targets.length; i++) {
       const t = this.targets[i];
-      const g = new THREE.Group();
-      g.position.set(t.pos[0], t.pos[1], t.pos[2]);
-
-      const beam = new THREE.Mesh(t.is_landmark ? lmBeamGeo : hsBeamGeo, t.is_landmark ? lmBeamMat : hsBeamMat);
-      beam.position.y = (t.is_landmark ? 42 : 28) * 0.5;
-      g.add(beam);
-
-      const ring = new THREE.Mesh(t.is_landmark ? lmRingGeo : hsRingGeo, t.is_landmark ? lmRingMat : hsRingMat);
-      ring.position.y = 1.6;
-      g.add(ring);
-
-      const gift = this._makePresentMesh(t.is_landmark ? 3.2 : 2.3, i);
-      gift.position.y = 7.5;
-      g.add(gift);
-
-      const deliveredBox = this._makePresentMesh(t.is_landmark ? 3.8 : 2.6, i + 2);
-      deliveredBox.position.y = 1.4;
-      deliveredBox.visible = false;
-      g.add(deliveredBox);
-
-      this.group.add(g);
-      this.beacons.push({ group: g, beam, ring, gift, deliveredBox, target: t, phase: i * 0.8 });
+      if (t.is_landmark) lmCap++; else hsCap++;
+      this.beacons.push({
+        target: t,
+        phase: i * 0.8,
+        giftYaw: (i * 1.1) % (Math.PI * 2),
+        ringYaw: (i * 0.7) % (Math.PI * 2),
+        floatBoxHex: GIFT_COLORS[i % GIFT_COLORS.length],
+        floatRibHex: RIBBON_COLORS[i % RIBBON_COLORS.length],
+        delivBoxHex: GIFT_COLORS[(i + 2) % GIFT_COLORS.length],
+        delivRibHex: RIBBON_COLORS[(i + 2) % RIBBON_COLORS.length],
+      });
     }
+    const totCap = Math.max(1, this.targets.length);
+    const mkInst = (geo, mat, cap, withColor = false) => {
+      const m = new THREE.InstancedMesh(geo, mat, cap);
+      m.frustumCulled = false;
+      m.matrixAutoUpdate = false;
+      m.count = 0;
+      m.visible = false;
+      if (withColor) { _COL.setHex(0xffffff); m.setColorAt(0, _COL); }
+      this.group.add(m);
+      return m;
+    };
+    this.lmBeamInst = mkInst(lmBeamGeo, lmBeamMat, lmCap);
+    this.hsBeamInst = mkInst(hsBeamGeo, hsBeamMat, hsCap);
+    this.lmRingInst = mkInst(lmRingGeo, lmRingMat, lmCap);
+    this.hsRingInst = mkInst(hsRingGeo, hsRingMat, hsCap);
+    this.giftBoxInst = mkInst(this._unitBoxGeo, this._instBoxMat, totCap, true);
+    this.giftRibInst = mkInst(this._mergedRibGeo, this._instRibMat, totCap, true);
+  }
+
+  _syncBeaconInstances(focusX, focusZ, beamMaxD, nearMaxD, delivMaxD, dt = 0) {
+    let lmB = 0, hsB = 0, lmR = 0, hsR = 0, gCnt = 0;
+    for (let i = 0; i < this.beacons.length; i++) {
+      const b = this.beacons[i];
+      const t = b.target;
+      const d = Math.hypot(focusX - t.pos[0], focusZ - t.pos[2]);
+      if (t.delivered) {
+        if (d < delivMaxD) {
+          const sc = t.is_landmark ? 3.8 : 2.6;
+          _DUMMY.position.set(t.pos[0], t.pos[1] + 1.4, t.pos[2]);
+          _DUMMY.rotation.set(0, 0, 0);
+          _DUMMY.scale.setScalar(sc);
+          _DUMMY.updateMatrix();
+          this.giftBoxInst.setMatrixAt(gCnt, _DUMMY.matrix);
+          this.giftRibInst.setMatrixAt(gCnt, _DUMMY.matrix);
+          _COL.setHex(b.delivBoxHex); this.giftBoxInst.setColorAt(gCnt, _COL);
+          _COL.setHex(b.delivRibHex); this.giftRibInst.setColorAt(gCnt, _COL);
+          gCnt++;
+        }
+        continue;
+      }
+      if (d < beamMaxD) {
+        _DUMMY.position.set(t.pos[0], t.pos[1], t.pos[2]);
+        _DUMMY.rotation.set(0, 0, 0);
+        _DUMMY.scale.set(1, 1, 1);
+        _DUMMY.updateMatrix();
+        if (t.is_landmark) this.lmBeamInst.setMatrixAt(lmB++, _DUMMY.matrix);
+        else this.hsBeamInst.setMatrixAt(hsB++, _DUMMY.matrix);
+      }
+      if (d < nearMaxD) {
+        if (dt > 0) {
+          b.phase += dt * 2.5;
+          b.giftYaw += dt * 1.4;
+          b.ringYaw += dt * 0.8;
+        }
+        const gSc = t.is_landmark ? 3.2 : 2.3;
+        _DUMMY.position.set(t.pos[0], t.pos[1] + 7.5 + Math.sin(b.phase) * 1.4, t.pos[2]);
+        _DUMMY.rotation.set(0, b.giftYaw, 0);
+        _DUMMY.scale.setScalar(gSc);
+        _DUMMY.updateMatrix();
+        this.giftBoxInst.setMatrixAt(gCnt, _DUMMY.matrix);
+        this.giftRibInst.setMatrixAt(gCnt, _DUMMY.matrix);
+        _COL.setHex(b.floatBoxHex); this.giftBoxInst.setColorAt(gCnt, _COL);
+        _COL.setHex(b.floatRibHex); this.giftRibInst.setColorAt(gCnt, _COL);
+        gCnt++;
+
+        const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
+        _DUMMY.position.set(t.pos[0], t.pos[1] + 1.6, t.pos[2]);
+        _DUMMY.rotation.set(0, b.ringYaw, 0);
+        _DUMMY.scale.set(pulse, 1, pulse);
+        _DUMMY.updateMatrix();
+        if (t.is_landmark) this.lmRingInst.setMatrixAt(lmR++, _DUMMY.matrix);
+        else this.hsRingInst.setMatrixAt(hsR++, _DUMMY.matrix);
+      }
+    }
+    const commit = (im, cnt, hasCol = false) => {
+      im.count = cnt;
+      im.visible = cnt > 0;
+      if (cnt > 0) {
+        markRange(im.instanceMatrix, cnt * 16);
+        if (hasCol && im.instanceColor) markRange(im.instanceColor, cnt * 3);
+      }
+    };
+    commit(this.lmBeamInst, lmB);
+    commit(this.hsBeamInst, hsB);
+    commit(this.lmRingInst, lmR);
+    commit(this.hsRingInst, hsR);
+    commit(this.giftBoxInst, gCnt, true);
+    commit(this.giftRibInst, gCnt, true);
   }
 
   setVisible(vis) {
@@ -233,24 +352,12 @@ export class SantaDeliveryGame {
     this.snow.visible = vis;
   }
 
-  /** Hide faraway beacons & chimney smoke on the Main Menu (~500 fewer wasted draw calls!). */
+  /** Hide faraway beacons & chimney smoke on the Main Menu (ONLY 6 GPU-instanced draw calls!). */
   cullForTitle(focusPos) {
     if (!this.active || !focusPos) return;
     const fx = focusPos.x, fz = focusPos.z;
     this.reticle.visible = false;
-    for (let i = 0; i < this.beacons.length; i++) {
-      const b = this.beacons[i];
-      const d = Math.hypot(fx - b.target.pos[0], fz - b.target.pos[2]);
-      if (b.target.delivered) {
-        b.deliveredBox.visible = d < 320.0;
-        b.beam.visible = false; b.ring.visible = false; b.gift.visible = false;
-      } else {
-        b.beam.visible = d < 560.0;
-        const near = d < 320.0;
-        b.gift.visible = near;
-        b.ring.visible = near;
-      }
-    }
+    this._syncBeaconInstances(fx, fz, 560.0, 320.0, 320.0, 0);
     for (let i = 0; i < this.smokePuffs.length; i++) {
       const s = this.smokePuffs[i];
       const d = Math.hypot(fx - s.target.pos[0], fz - s.target.pos[2]);
@@ -266,13 +373,7 @@ export class SantaDeliveryGame {
     this.victoryFired = false;
     for (const p of this.fallingPresents) this.group.remove(p.mesh);
     this.fallingPresents = [];
-    for (const b of this.beacons) {
-      b.target.delivered = false;
-      b.beam.visible = true;
-      b.ring.visible = true;
-      b.gift.visible = true;
-      b.deliveredBox.visible = false;
-    }
+    for (const b of this.beacons) b.target.delivered = false;
   }
 
   dropPresent(originPos, santaVel) {
@@ -357,27 +458,13 @@ export class SantaDeliveryGame {
     predX = santaPos.x + vx0 * effT2;
     predZ = santaPos.z + vz0 * effT2;
 
-    // Animate target beacons & check lock against predicted ballistic landing spot!
+    // Animate GPU-instanced target beacons & check lock against predicted ballistic landing spot!
+    this._syncBeaconInstances(santaPos.x, santaPos.z, 1300.0, 520.0, 420.0, dt);
     let lockedTarget = null;
     let bestD = Infinity;
     for (const b of this.beacons) {
+      if (b.target.delivered) continue;
       const d = Math.hypot(santaPos.x - b.target.pos[0], santaPos.z - b.target.pos[2]);
-      if (b.target.delivered) {
-        b.deliveredBox.visible = d < 420.0;
-        continue;
-      }
-      b.beam.visible = d < 1300.0;
-      const near = d < 520.0;
-      b.gift.visible = near;
-      b.ring.visible = near;
-      if (near) {
-        b.phase += dt * 2.5;
-        b.gift.position.y = 7.5 + Math.sin(b.phase) * 1.4;
-        b.gift.rotation.y += dt * 1.4;
-        b.ring.rotation.z += dt * 0.8;
-        const pulse = 1.0 + Math.sin(b.phase * 1.5) * 0.09;
-        b.ring.scale.set(pulse, pulse, 1);
-      }
       // Only compute ballistic target lock for nearby chimneys (<620m) to save per-frame CPU!
       if (d < 620.0) {
         const tTgt = (vy0 + Math.sqrt(Math.max(0.01, vy0 * vy0 + 2 * GRAV * Math.max(0.2, startY - b.target.pos[1])))) / GRAV;
@@ -422,10 +509,6 @@ export class SantaDeliveryGame {
         if (dh <= (b.target.is_landmark ? 18.5 : 15.0) && p.mesh.position.y <= b.target.pos[1] + 6.5) {
           hit = true;
           b.target.delivered = true;
-          b.beam.visible = false;
-          b.ring.visible = false;
-          b.gift.visible = false;
-          b.deliveredBox.visible = true;
           this.deliveredCount += 1;
           this.combo += 1;
           this.comboTimer = 14.0;

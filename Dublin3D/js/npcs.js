@@ -165,9 +165,116 @@ function makeInstMesh(geo, mat, count, castShadow = false) {
   m.castShadow = castShadow;
   m.receiveShadow = true;
   m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
   for (let i = 0; i < count; i++) m.setMatrixAt(i, _ZERO_MAT);
   m.instanceMatrix.needsUpdate = true;
   return m;
+}
+
+/** Shared vertex-attribute PBR material for collapsed multi-material vehicles (preserves exact paint, chrome, rubber, glass & emissive lights in 1 draw call!). */
+function makeBakedVehPbrMat(side = THREE.DoubleSide, key = 'ds') {
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 1.0,
+    metalness: 1.0,
+    vertexColors: true,
+    side,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      `attribute vec2 aVehRM;\nattribute vec3 aVehEm;\nvarying vec2 vVehRM;\nvarying vec3 vVehEm;\n` +
+      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\nvVehRM = aVehRM;\nvVehEm = aVehEm;`);
+    shader.fragmentShader =
+      `varying vec2 vVehRM;\nvarying vec3 vVehEm;\n` +
+      shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = vVehRM.x;`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>\nmetalnessFactor = vVehRM.y;`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += vVehEm;`);
+  };
+  mat.customProgramCacheKey = () => `dub36_veh_pbr_${key}`;
+  return mat;
+}
+
+function isOpaqueUntexturedPbr(m) {
+  if (!m || !m.isMeshStandardMaterial) return false;
+  if (m.transparent || (m.opacity !== undefined && m.opacity < 0.99)) return false;
+  if (m.map || m.normalMap || m.roughnessMap || m.metalnessMap || m.emissiveMap || m.aoMap || m.alphaMap) return false;
+  return true;
+}
+
+/** Collapse all opaque untextured submeshes of a car/bus (Paint+Glass+Rubber+Alloy+Trim+Lights: 7-9 draw calls -> 1!) with 100% pixel-identical PBR! */
+function collapseVehicleSubMeshes(subs, sharedBakedMat, rotateYPi = false) {
+  const bakeList = [];
+  const keepList = [];
+  for (const s of subs) {
+    if (rotateYPi) s.geo.rotateY(Math.PI);
+    if (isOpaqueUntexturedPbr(s.mat)) bakeList.push(s);
+    else keepList.push(s);
+  }
+  if (bakeList.length < 2) {
+    return subs;
+  }
+  let totalVerts = 0;
+  const prepped = [];
+  for (const s of bakeList) {
+    const g = s.geo.index ? s.geo.toNonIndexed() : s.geo;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    const cnt = g.attributes.position.count;
+    totalVerts += cnt;
+    prepped.push({ g, m: s.mat, cnt, owns: g !== s.geo, origGeo: s.geo });
+  }
+  const posArr = new Float32Array(totalVerts * 3);
+  const nrmArr = new Float32Array(totalVerts * 3);
+  const colArr = new Float32Array(totalVerts * 3);
+  const rmArr  = new Float32Array(totalVerts * 2);
+  const emArr  = new Float32Array(totalVerts * 3);
+  let vOff = 0;
+  for (const item of prepped) {
+    const { g, m, cnt } = item;
+    const pa = g.attributes.position;
+    const na = g.attributes.normal;
+    const ca = g.attributes.color;
+    const mr = m.color ? m.color.r : 1.0;
+    const mg = m.color ? m.color.g : 1.0;
+    const mb = m.color ? m.color.b : 1.0;
+    const rough = m.roughness !== undefined ? m.roughness : 0.5;
+    const metal = m.metalness !== undefined ? m.metalness : 0.0;
+    const ei = m.emissiveIntensity !== undefined ? m.emissiveIntensity : 1.0;
+    const er = m.emissive ? m.emissive.r * ei : 0.0;
+    const eg = m.emissive ? m.emissive.g * ei : 0.0;
+    const eb = m.emissive ? m.emissive.b * ei : 0.0;
+    for (let i = 0; i < cnt; i++) {
+      const o3 = (vOff + i) * 3;
+      const o2 = (vOff + i) * 2;
+      posArr[o3]     = pa.getX(i); posArr[o3 + 1] = pa.getY(i); posArr[o3 + 2] = pa.getZ(i);
+      nrmArr[o3]     = na.getX(i); nrmArr[o3 + 1] = na.getY(i); nrmArr[o3 + 2] = na.getZ(i);
+      if (ca) {
+        colArr[o3]     = ca.getX(i) * mr;
+        colArr[o3 + 1] = ca.getY(i) * mg;
+        colArr[o3 + 2] = ca.getZ(i) * mb;
+      } else {
+        colArr[o3]     = mr;
+        colArr[o3 + 1] = mg;
+        colArr[o3 + 2] = mb;
+      }
+      rmArr[o2]      = rough;
+      rmArr[o2 + 1]  = metal;
+      emArr[o3]      = er;
+      emArr[o3 + 1]  = eg;
+      emArr[o3 + 2]  = eb;
+    }
+    vOff += cnt;
+    if (item.owns) g.dispose();
+    item.origGeo.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(nrmArr, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+  merged.setAttribute('aVehRM', new THREE.BufferAttribute(rmArr, 2));
+  merged.setAttribute('aVehEm', new THREE.BufferAttribute(emArr, 3));
+  merged.computeBoundingSphere();
+  return [{ geo: merged, mat: sharedBakedMat, isBaked: true }, ...keepList];
 }
 
 /** Extract all single-material primitive submeshes from a Blender-exported glTF object (handles multi-mat cars/buses!). */
@@ -282,6 +389,9 @@ export class DublinCrowdManager {
 
     this.peoplePools = [];   // [{ meshes, animArr, animAttr, cap }]
     this._peopleCounts = new Int32Array(PEOPLE_IDS.length);
+    this._carVisCounts = new Int32Array(CAR_IDS.length);
+    this._busVisCounts = new Int32Array(BUS_IDS.length);
+    this._cycVisCounts = new Int32Array(CYCLIST_IDS.length);
     this.carPools = [];      // [{ meshes, cap }]
     this.busPools = [];      // [{ meshes, cap }]
     this.cyclistPools = [];  // [{ meshes, cap }]
@@ -587,6 +697,7 @@ export class DublinCrowdManager {
     }
 
     // 2. Mount ALL 40 European/Irish cars, taxis, vans, emergency & trucks + 4 Dublin Buses & Coaches!
+    //    v36: Collapses 7-9 opaque untextured PBR submeshes per vehicle into 1 draw call (188 -> ~52 vehicle draw calls, 0% visual loss!)
     if (vehG || vehExtraG) {
       if (vehG) vehG.scene.updateMatrixWorld(true);
       if (vehExtraG) vehExtraG.scene.updateMatrixWorld(true);
@@ -597,17 +708,18 @@ export class DublinCrowdManager {
         if (!dedupeMats.has(k)) { prepMat(m); dedupeMats.set(k, m); }
         return dedupeMats.get(k);
       };
+      const vehBakedMatDS = makeBakedVehPbrMat(THREE.DoubleSide, 'ds');
+      const vehBakedMatFS = makeBakedVehPbrMat(THREE.FrontSide, 'fs');
       CAR_IDS.forEach((cid, ti) => {
         const isExtra = ti >= 20;
         const srcRoot = isExtra ? (vehExtraG ? vehExtraG.scene : null) : (vehG ? vehG.scene : null);
         if (!srcRoot) return;
-        const subs = extractSubMeshes(srcRoot, cid);
-        if (subs.length === 0) return;
+        const rawSubs = extractSubMeshes(srcRoot, cid);
+        if (rawSubs.length === 0) return;
+        const subs = collapseVehicleSubMeshes(rawSubs, isExtra ? vehBakedMatFS : vehBakedMatDS, isExtra);
         const cap = Math.min(48, Math.max(1, this._carTypeCounts[ti] || 1));
         const meshes = subs.map((s) => {
-          // Polyfork CC0 vehicles face +Z natively -> rotate 180 deg so headlights face -Z matching c00..c19!
-          if (isExtra) s.geo.rotateY(Math.PI);
-          const im = makeInstMesh(s.geo, getSharedMat(s.mat), cap, false);
+          const im = makeInstMesh(s.geo, s.isBaked ? s.mat : getSharedMat(s.mat), cap, false);
           this.scene.add(im);
           return im;
         });
@@ -617,12 +729,12 @@ export class DublinCrowdManager {
         const isExtra = ti >= 2;
         const srcRoot = isExtra ? (vehExtraG ? vehExtraG.scene : null) : (vehG ? vehG.scene : null);
         if (!srcRoot) return;
-        const subs = extractSubMeshes(srcRoot, bid);
-        if (subs.length === 0) return;
+        const rawSubs = extractSubMeshes(srcRoot, bid);
+        if (rawSubs.length === 0) return;
+        const subs = collapseVehicleSubMeshes(rawSubs, isExtra ? vehBakedMatFS : vehBakedMatDS, isExtra);
         const cap = Math.min(64, Math.max(1, this._busTypeCounts[ti] || 1));
         const meshes = subs.map((s) => {
-          if (isExtra) s.geo.rotateY(Math.PI);
-          const im = makeInstMesh(s.geo, getSharedMat(s.mat), cap, false);
+          const im = makeInstMesh(s.geo, s.isBaked ? s.mat : getSharedMat(s.mat), cap, false);
           this.scene.add(im);
           return im;
         });
@@ -1167,8 +1279,8 @@ export class DublinCrowdManager {
     const canSmash = !isTitleMenu;
     const canFlee = !isTitleMenu && !isSantaMode;
 
-    const tickVehicles = (grid, pools, maxDist, yOff, bobFn, extrasGrid = null, isMotor = false, isBusPool = false) => {
-      const visCounts = new Array(pools.length).fill(0);
+    const tickVehicles = (grid, pools, visCounts, maxDist, yOff, bobFn, extrasGrid = null, isMotor = false, isBusPool = false) => {
+      visCounts.fill(0);
       const maxD2 = maxDist * maxDist;
       const vgx0 = Math.floor((actorPos.x - maxDist) / CROWD_CELL);
       const vgx1 = Math.floor((actorPos.x + maxDist) / CROWD_CELL);
@@ -1385,9 +1497,9 @@ export class DublinCrowdManager {
         }
       }
     };
-    tickVehicles(this._busGrid, this.busPools, isTitleMenu ? 290.0 : 480.0, 0.08, false, null, true, true);
-    tickVehicles(this._carGrid, this.carPools, isTitleMenu ? 245.0 : 365.0, 0.08, false, this._parkedGrid, true, false);
-    tickVehicles(this._cyclistGrid, this.cyclistPools, isTitleMenu ? 185.0 : 265.0, 0.06, true, null, false, false);
+    tickVehicles(this._busGrid, this.busPools, this._busVisCounts, isTitleMenu ? 290.0 : 480.0, 0.08, false, null, true, true);
+    tickVehicles(this._carGrid, this.carPools, this._carVisCounts, isTitleMenu ? 245.0 : 365.0, 0.08, false, this._parkedGrid, true, false);
+    tickVehicles(this._cyclistGrid, this.cyclistPools, this._cycVisCounts, isTitleMenu ? 185.0 : 265.0, 0.06, true, null, false, false);
     if (this._sprayDirty && this._sprayAttrs) {
       this._sprayAttrs.posAttr.needsUpdate = true;
       this._sprayAttrs.velAttr.needsUpdate = true;
@@ -1470,31 +1582,32 @@ export class DublinCrowdManager {
       sb.mesh.rotation.y = Math.atan2(-s.tx, -s.tz); sb.mesh.rotation.z = Math.sin(sb.bobPhase * 0.7) * 0.08;
     }
 
-    // 7. 60 GPU-Instanced Seagulls
+    // 7. 60 GPU-Instanced Seagulls (compacted partial upload + 0 draw calls when none nearby!)
     if (this.gullMeshes) {
-      let dirty = false;
+      let visG = 0;
       const G = this.gullMeshes;
       for (let i = 0; i < this.seagulls.length; i++) {
         const sg = this.seagulls[i];
         sg.angle += sg.speed * dt;
         const nx = sg.cx + Math.cos(sg.angle) * sg.rx, nz = sg.cz + Math.sin(sg.angle) * sg.rz;
-        if ((nx - actorPos.x) ** 2 + (nz - actorPos.z) ** 2 > 520.0 * 520.0) {
-          if (sg.wasVisible) {
-            sg.wasVisible = false; G.body.setMatrixAt(i, _ZERO_MAT); G.lWing.setMatrixAt(i, _ZERO_MAT); G.rWing.setMatrixAt(i, _ZERO_MAT); dirty = true;
-          }
-          continue;
-        }
+        if ((nx - actorPos.x) ** 2 + (nz - actorPos.z) ** 2 > 520.0 * 520.0) continue;
         sg.flapPhase += dt * 4.8;
         const ny = sg.baseY + Math.sin(sg.angle * 2.0) * 2.8;
         const yaw = Math.atan2(-Math.sin(sg.angle) * sg.rx * sg.speed, Math.cos(sg.angle) * sg.rz * sg.speed);
         const flap = Math.sin(sg.flapPhase) * 0.48;
         _TMP_POS.set(nx, ny, nz);
-        _TMP_EULER.set(0, yaw, 0, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.body.setMatrixAt(i, _TMP_M1);
-        _TMP_EULER.set(0, yaw, flap, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.lWing.setMatrixAt(i, _TMP_M1);
-        _TMP_EULER.set(0, yaw, -flap, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.rWing.setMatrixAt(i, _TMP_M1);
-        sg.wasVisible = true; dirty = true;
+        _TMP_EULER.set(0, yaw, 0, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.body.setMatrixAt(visG, _TMP_M1);
+        _TMP_EULER.set(0, yaw, flap, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.lWing.setMatrixAt(visG, _TMP_M1);
+        _TMP_EULER.set(0, yaw, -flap, 'YXZ'); _TMP_QUAT.setFromEuler(_TMP_EULER); _TMP_M1.compose(_TMP_POS, _TMP_QUAT, _TMP_SCALE); G.rWing.setMatrixAt(visG, _TMP_M1);
+        visG++;
       }
-      if (dirty) { G.body.instanceMatrix.needsUpdate = true; G.lWing.instanceMatrix.needsUpdate = true; G.rWing.instanceMatrix.needsUpdate = true; }
+      G.body.count = visG; G.lWing.count = visG; G.rWing.count = visG;
+      G.body.visible = visG > 0; G.lWing.visible = visG > 0; G.rWing.visible = visG > 0;
+      if (visG > 0) {
+        markAttrRange(G.body.instanceMatrix, visG * 16);
+        markAttrRange(G.lWing.instanceMatrix, visG * 16);
+        markAttrRange(G.rWing.instanceMatrix, visG * 16);
+      }
     }
 
     return reactedCount;

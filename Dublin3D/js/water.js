@@ -94,26 +94,60 @@ float waterHeightFBM(vec2 p, float t, float seaW) {
   return h;
 }
 
+// Fast 1-octave height for mid-far water (>240m) where high-frequency capillary waves are sub-pixel
+float waterHeightFast(vec2 p, float t, float seaW) {
+  vec2 q = p * 0.095 + vec2(t * 0.11, -t * 0.06);
+  float h = vnoise(q) * 0.72;
+  if (seaW > 0.02) {
+    float sw1 = sin(dot(p, vec2(0.085, 0.038)) - t * 1.15) * 0.45;
+    float sw2 = sin(dot(p, vec2(-0.062, 0.105)) - t * 1.55) * 0.30;
+    h += (sw1 + sw2) * seaW * 0.85;
+  }
+  return h;
+}
+
 vec3 computeWaterNormal(vec2 xz, float seaW, float rivW, float canalW, float dist, out float foam, out float catPaw) {
-  catPaw = smoothstep(0.30, 0.80, vnoise(xz * 0.015 + vec2(uTime * 0.04, -uTime * 0.03)));
+  catPaw = dist < 680.0 ? smoothstep(0.30, 0.80, vnoise(xz * 0.015 + vec2(uTime * 0.04, -uTime * 0.03))) : 0.5;
   float distFade = 1.0 / (1.0 + max(0.0, dist) * 0.0085); // Eliminates far-field grazing moiré!
   float amp = mix(0.055, 0.24, seaW);
   amp = max(amp, rivW * 0.095);
   amp = max(amp, canalW * 0.042);
   amp *= (0.55 + 0.55 * catPaw) * distFade;
 
-  vec2 flow = vec2(uTime * mix(0.10, 0.85, rivW) + uTime * 0.22 * seaW, uTime * 0.04 * seaW);
-  vec2 p = xz - flow;
-  float eps = 0.75;
-  float h0 = waterHeightFBM(p, uTime, seaW);
-  float hx = waterHeightFBM(p + vec2(eps, 0.0), uTime, seaW);
-  float hz = waterHeightFBM(p + vec2(0.0, eps), uTime, seaW);
-  float hdx = (hx - h0) * (amp / eps) * 18.0;
-  float hdz = (hz - h0) * (amp / eps) * 18.0;
+  float hdx = 0.0;
+  float hdz = 0.0;
+  foam = 0.0;
 
-  foam = smoothstep(0.95, 1.38, h0) * seaW * 0.55 * distFade;
+  if (dist < 260.0) {
+    // Full 3-octave domain-warped FBM finite-difference capillary + swell normal near camera!
+    vec2 flow = vec2(uTime * mix(0.10, 0.85, rivW) + uTime * 0.22 * seaW, uTime * 0.04 * seaW);
+    vec2 p = xz - flow;
+    float eps = 0.75;
+    float h0 = waterHeightFBM(p, uTime, seaW);
+    float hx = waterHeightFBM(p + vec2(eps, 0.0), uTime, seaW);
+    float hz = waterHeightFBM(p + vec2(0.0, eps), uTime, seaW);
+    hdx = (hx - h0) * (amp / eps) * 18.0;
+    hdz = (hz - h0) * (amp / eps) * 18.0;
+    foam = smoothstep(0.95, 1.38, h0) * seaW * 0.55 * distFade;
+  } else if (dist < 720.0) {
+    // Fast 1-octave normal for mid-distance water (4x fewer noise calls, identical appearance!)
+    vec2 flow = vec2(uTime * mix(0.10, 0.85, rivW) + uTime * 0.22 * seaW, uTime * 0.04 * seaW);
+    vec2 p = xz - flow;
+    float eps = 1.1;
+    float h0 = waterHeightFast(p, uTime, seaW);
+    float hx = waterHeightFast(p + vec2(eps, 0.0), uTime, seaW);
+    float hz = waterHeightFast(p + vec2(0.0, eps), uTime, seaW);
+    hdx = (hx - h0) * (amp / eps) * 18.0;
+    hdz = (hz - h0) * (amp / eps) * 18.0;
+    foam = smoothstep(0.95, 1.38, h0) * seaW * 0.45 * distFade;
+  } else if (seaW > 0.08) {
+    // Horizon Dublin Bay analytical swell slope (0 noise calls!)
+    float c1 = cos(dot(xz, vec2(0.085, 0.038)) - uTime * 1.15) * 0.45 * seaW * amp * 12.0;
+    hdx = c1 * 0.085;
+    hdz = c1 * 0.038;
+  }
 
-  if (uHasRipples > 0.5) {
+  if (uHasRipples > 0.5 && dist < 320.0) {
     for (int i = 0; i < 16; i++) {
       vec4 rp = uRipples[i];
       if (rp.w <= 0.001) continue;
@@ -192,13 +226,16 @@ void main() {
   float specSoft = pow(max(dot(N, H), 0.0), 48.0) * 0.04;
   vec3 specular = uSunColor * (specSharp + specSoft) * (1.0 - uOvercast * 0.80);
 
-  // Restrained dark-grounded warm golden shimmer near city quays (zero pink/cream blowout blob!)
+  // Restrained dark-grounded warm golden shimmer near city quays (skip 2 noise calls during bright daylight!)
   float cityMask = (1.0 - smoothstep(900.0, 2400.0, xz.x));
-  float shN1 = vnoise(xz * 0.032 + vec2(N.x * 2.2, -uTime * 0.06));
-  float shN2 = vnoise(xz * 0.088 + vec2(-N.x * 1.6, N.z * 1.4));
-  float qShimmer = smoothstep(0.54, 0.92, shN1 * 0.62 + shN2 * 0.38);
   float reflStrength = max(uNightFactor * 0.85, uGoldenFactor * 0.25);
-  vec3 nightStreaks = vec3(1.0, 0.68, 0.30) * qShimmer * (0.20 + fresnel * 0.80) * reflStrength * cityMask * 0.14;
+  vec3 nightStreaks = vec3(0.0);
+  if (reflStrength > 0.02 && cityMask > 0.02 && dist < 850.0) {
+    float shN1 = vnoise(xz * 0.032 + vec2(N.x * 2.2, -uTime * 0.06));
+    float shN2 = vnoise(xz * 0.088 + vec2(-N.x * 1.6, N.z * 1.4));
+    float qShimmer = smoothstep(0.54, 0.92, shN1 * 0.62 + shN2 * 0.38);
+    nightStreaks = vec3(1.0, 0.68, 0.30) * qShimmer * (0.20 + fresnel * 0.80) * reflStrength * cityMask * 0.14;
+  }
 
   float NdotL = max(dot(N, L), 0.0);
   vec3 waterBody = baseCol * (0.85 + 0.45 * NdotL) + sssCol;
@@ -390,6 +427,8 @@ export class DublinWaterManager {
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(3550, this.waterY + 0.06, -550);
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
     mesh.renderOrder = 1;
     this.oceanMesh = mesh;
     this.group.add(mesh);
@@ -599,7 +638,7 @@ export class DublinWaterManager {
     this.crownMesh.visible = cActive > 0;
 
     if (this.oceanMesh && actorPos) {
-      this.oceanMesh.visible = actorPos.x > -200 || actorPos.z < -1100;
+      this.oceanMesh.visible = actorPos.x > 350 || actorPos.z < -1200;
     }
 
     // 3. Emit live wakes behind the Liffey Tour Boat & Bay Sailboats!

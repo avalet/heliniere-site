@@ -131,8 +131,8 @@ async function loadDedicatedParkMask(meta) {
   }
 }
 
-/** Build a diverging multi-blade grass clump geometry (each blade is slender & gracefully arched!). */
-function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut) {
+/** Build a diverging multi-blade grass clump geometry (full 3-tri arched near blades, 1-tri crisp mid blades!). */
+function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut, singleTri = false) {
   const positions = [];
   const colors = [];
   const normals = [];
@@ -143,7 +143,6 @@ function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut) {
   const cTip = [0.168, 0.214, 0.074];
 
   for (let b = 0; b < numBlades; b++) {
-    const baseV = b * 5;
     const ang = (b / numBlades) * Math.PI * 2 + (b % 2) * 0.37;
     const ca = Math.cos(ang), sa = Math.sin(ang);
     const tx = -sa, tz = ca;
@@ -152,22 +151,35 @@ function makeClumpGeometry(numBlades, halfWidth, spreadR, archOut) {
     const hScale = 0.78 + 0.38 * ((b * 0.754 + 0.2) % 1);
     const lean = archOut * (0.65 + 0.55 * ((b * 0.382) % 1));
     const w0 = halfWidth;
-    const w1 = halfWidth * 0.58;
 
-    positions.push(
-      ox - tx * w0, 0.0, oz - tz * w0,
-      ox + tx * w0, 0.0, oz + tz * w0,
-      ox + ca * lean * 0.35 - tx * w1, 0.52 * hScale, oz + sa * lean * 0.35 - tz * w1,
-      ox + ca * lean * 0.35 + tx * w1, 0.52 * hScale, oz + sa * lean * 0.35 + tz * w1,
-      ox + ca * lean, 1.0 * hScale, oz + sa * lean
-    );
-    colors.push(
-      ...cBot, ...cBot,
-      ...cMid, ...cMid,
-      ...cTip
-    );
-    for (let k = 0; k < 5; k++) normals.push(0, 1, 0);
-    indices.push(baseV, baseV + 1, baseV + 2, baseV + 2, baseV + 1, baseV + 3, baseV + 2, baseV + 3, baseV + 4);
+    if (singleTri) {
+      const baseV = b * 3;
+      positions.push(
+        ox - tx * w0, 0.0, oz - tz * w0,
+        ox + tx * w0, 0.0, oz + tz * w0,
+        ox + ca * lean, 1.0 * hScale, oz + sa * lean
+      );
+      colors.push(...cBot, ...cBot, ...cTip);
+      for (let k = 0; k < 3; k++) normals.push(0, 1, 0);
+      indices.push(baseV, baseV + 1, baseV + 2);
+    } else {
+      const baseV = b * 5;
+      const w1 = halfWidth * 0.58;
+      positions.push(
+        ox - tx * w0, 0.0, oz - tz * w0,
+        ox + tx * w0, 0.0, oz + tz * w0,
+        ox + ca * lean * 0.35 - tx * w1, 0.52 * hScale, oz + sa * lean * 0.35 - tz * w1,
+        ox + ca * lean * 0.35 + tx * w1, 0.52 * hScale, oz + sa * lean * 0.35 + tz * w1,
+        ox + ca * lean, 1.0 * hScale, oz + sa * lean
+      );
+      colors.push(
+        ...cBot, ...cBot,
+        ...cMid, ...cMid,
+        ...cTip
+      );
+      for (let k = 0; k < 5; k++) normals.push(0, 1, 0);
+      indices.push(baseV, baseV + 1, baseV + 2, baseV + 2, baseV + 1, baseV + 3, baseV + 2, baseV + 3, baseV + 4);
+    }
   }
 
   const geo = new THREE.InstancedBufferGeometry();
@@ -257,6 +269,7 @@ export class DublinGrassField {
 
     this._shared = {
       uGrassFocus: { value: new THREE.Vector3() },
+      uGrassCamFwd: { value: new THREE.Vector2(0, -1) },
       uGrassGroundY: { value: this.groundY + 0.012 },
       uGrassTime: { value: 0 },
       uGrassMask: { value: info.tex },
@@ -318,6 +331,7 @@ export class DublinGrassField {
       shader.vertexShader = `
         attribute vec4 aBlade;
         uniform vec3 uGrassFocus;
+        uniform vec2 uGrassCamFwd;
         uniform float uGrassTile;
         uniform float uGrassR;
         uniform float uGrassGroundY;
@@ -330,38 +344,62 @@ export class DublinGrassField {
           vec2 gWxz = aBlade.xy + floor((uGrassFocus.xz - aBlade.xy) / uGrassTile + 0.5) * uGrassTile;
           vec2 gUv = (gWxz - uGrassMaskMin) / uGrassMaskSize;
           float gPark = texture2D(uGrassMask, gUv).r;
-          float gTone = fract(sin(dot(floor(gWxz * 0.18), vec2(37.2, 91.7))) * 43758.5453);
-          vec3 gTint = mix(vec3(0.88, 0.96, 0.86), vec3(1.14, 1.10, 0.84), gTone);
-          float gFlw = step(0.955, aBlade.w) * step(0.74, position.y) * smoothstep(0.70, 0.92, gPark);
-          vec3 gFlwCol = aBlade.z > 0.45 ? vec3(0.94, 0.93, 0.86) : vec3(0.96, 0.79, 0.16);
-          vColor = mix(vColor * mix(0.84, 1.24, aBlade.z) * gTint, gFlwCol, gFlw * 0.84);
+          float gBehind = dot(gWxz - cameraPosition.xz, uGrassCamFwd);
+          bool gCull = (gPark < 0.30 || gBehind < -9.0);
+          if (!gCull) {
+            float gTone = fract(sin(dot(floor(gWxz * 0.18), vec2(37.2, 91.7))) * 43758.5453);
+            vec3 gTint = mix(vec3(0.88, 0.96, 0.86), vec3(1.14, 1.10, 0.84), gTone);
+            float gFlw = step(0.955, aBlade.w) * step(0.74, position.y) * smoothstep(0.70, 0.92, gPark);
+            vec3 gFlwCol = aBlade.z > 0.45 ? vec3(0.94, 0.93, 0.86) : vec3(0.96, 0.79, 0.16);
+            vColor = mix(vColor * mix(0.84, 1.24, aBlade.z) * gTint, gFlwCol, gFlw * 0.84);
+          }
         `)
         .replace('#include <begin_vertex>', `
-          float gEdgeJit = (fract(sin(dot(floor(gWxz * 0.14), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 8.0;
-          float gDist = length(gWxz - uGrassFocus.xz) + gEdgeJit;
-          float gFade = 1.0 - smoothstep(uGrassR * 0.52, uGrassR * 0.98, gDist);
-          float gClump = fract(sin(dot(floor(gWxz * 0.48), vec2(12.9898, 78.233))) * 43758.5453);
-          float gIsLush = smoothstep(0.60, 0.86, gPark);
-          float gH = mix(0.12, mix(0.19, 0.42, aBlade.z) * mix(0.78, 1.35, gClump), gIsLush);
-          gH *= smoothstep(0.32, 0.52, gPark) * gFade;
-          float gAng = aBlade.w * 6.2831853;
-          float gc = cos(gAng), gs = sin(gAng);
-          float gScXZ = gH > 0.006 ? mix(0.85, 1.28, aBlade.z) : 0.0;
-          vec2 localXZ = vec2(position.x * gc - position.z * gs, position.x * gs + position.z * gc) * gScXZ;
-          float gGust = sin(uGrassTime * 1.7 + gWxz.x * 0.19 + gWxz.y * 0.13) * 0.55
-                      + sin(uGrassTime * 3.5 + gWxz.x * 0.65 - gWxz.y * 0.42) * 0.22;
-          float gBend = gGust * 0.15 * position.y * position.y * (gH / 0.30);
-          vec3 transformed = vec3(
-            gWxz.x + localXZ.x + gBend,
-            uGrassGroundY + position.y * gH,
-            gWxz.y + localXZ.y + gBend * 0.42
-          );
+          vec3 transformed = vec3(gWxz.x, uGrassGroundY, gWxz.y);
+          float gH = 0.0;
+          if (!gCull) {
+            float gEdgeJit = (fract(sin(dot(floor(gWxz * 0.14), vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 8.0;
+            float gDist = length(gWxz - uGrassFocus.xz) + gEdgeJit;
+            float gFade = 1.0 - smoothstep(uGrassR * 0.52, uGrassR * 0.98, gDist);
+            float gClump = fract(sin(dot(floor(gWxz * 0.48), vec2(12.9898, 78.233))) * 43758.5453);
+            float gIsLush = smoothstep(0.60, 0.86, gPark);
+            gH = mix(0.12, mix(0.19, 0.42, aBlade.z) * mix(0.78, 1.35, gClump), gIsLush);
+            gH *= smoothstep(0.32, 0.52, gPark) * gFade;
+            if (gH > 0.006) {
+              float gAng = aBlade.w * 6.2831853;
+              float gc = cos(gAng), gs = sin(gAng);
+              float gScXZ = mix(0.85, 1.28, aBlade.z);
+              vec2 localXZ = vec2(position.x * gc - position.z * gs, position.x * gs + position.z * gc) * gScXZ;
+              float gGust = sin(uGrassTime * 1.7 + gWxz.x * 0.19 + gWxz.y * 0.13) * 0.55
+                          + sin(uGrassTime * 3.5 + gWxz.x * 0.65 - gWxz.y * 0.42) * 0.22;
+              float gBend = gGust * 0.15 * position.y * position.y * (gH / 0.30);
+              transformed = vec3(
+                gWxz.x + localXZ.x + gBend,
+                uGrassGroundY + position.y * gH,
+                gWxz.y + localXZ.y + gBend * 0.42
+              );
+            } else {
+              gCull = true;
+            }
+          }
+        `)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_BATCHING
+            mvPosition = batchingMatrix * mvPosition;
+          #endif
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = gCull ? vec4(2.0, 2.0, 2.0, 1.0) : (projectionMatrix * mvPosition);
         `);
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', UPWARD_NORMAL_FIX);
     };
-    mat.customProgramCacheKey = () => 'dub29_grass_near';
+    mat.customProgramCacheKey = () => 'dub36_grass_near';
 
     this.nearMesh = new THREE.Mesh(base, mat);
+    this.nearMesh.matrixAutoUpdate = false;
     this.nearMesh.frustumCulled = false;
     this.nearMesh.receiveShadow = true;
     this.nearMesh.castShadow = false;
@@ -376,7 +414,7 @@ export class DublinGrassField {
     this.midMaxCount = count;
     const tile = radius * 2.0;
 
-    const base = makeClumpGeometry(3, 0.048, 0.23, 0.23);
+    const base = makeClumpGeometry(3, 0.048, 0.23, 0.23, true);
     const tuft = new Float32Array(count * 4);
     let seed = 88421;
     const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -399,6 +437,7 @@ export class DublinGrassField {
       shader.vertexShader = `
         attribute vec4 aTuft;
         uniform vec3 uGrassFocus;
+        uniform vec2 uGrassCamFwd;
         uniform float uTuftTile;
         uniform float uTuftR;
         uniform float uGrassGroundY;
@@ -411,34 +450,57 @@ export class DublinGrassField {
           vec2 tWxz = aTuft.xy + floor((uGrassFocus.xz - aTuft.xy) / uTuftTile + 0.5) * uTuftTile;
           vec2 tUv = (tWxz - uGrassMaskMin) / uGrassMaskSize;
           float tPark = texture2D(uGrassMask, tUv).r;
-          float tPatch = fract(sin(dot(floor(tWxz * 0.12), vec2(17.1, 63.7))) * 43758.5453);
-          vec3 tTint = mix(vec3(0.88, 0.96, 0.84), vec3(1.16, 1.12, 0.80), tPatch);
-          float isFlw = step(0.91, aTuft.w) * step(0.75, position.y);
-          vec3 flwCol = aTuft.z < 0.48 ? vec3(0.94, 0.93, 0.86) : (aTuft.z < 0.82 ? vec3(0.96, 0.80, 0.18) : vec3(0.84, 0.56, 0.76));
-          vColor = mix(vColor * mix(0.86, 1.18, aTuft.z) * tTint, flwCol, isFlw * 0.78);
+          float tBehind = dot(tWxz - cameraPosition.xz, uGrassCamFwd);
+          bool tCull = (tPark < 0.62 || tBehind < -12.0);
+          if (!tCull) {
+            float tPatch = fract(sin(dot(floor(tWxz * 0.12), vec2(17.1, 63.7))) * 43758.5453);
+            vec3 tTint = mix(vec3(0.88, 0.96, 0.84), vec3(1.16, 1.12, 0.80), tPatch);
+            float isFlw = step(0.91, aTuft.w) * step(0.75, position.y);
+            vec3 flwCol = aTuft.z < 0.48 ? vec3(0.94, 0.93, 0.86) : (aTuft.z < 0.82 ? vec3(0.96, 0.80, 0.18) : vec3(0.84, 0.56, 0.76));
+            vColor = mix(vColor * mix(0.86, 1.18, aTuft.z) * tTint, flwCol, isFlw * 0.78);
+          }
         `)
         .replace('#include <begin_vertex>', `
-          float tLush = smoothstep(0.64, 0.88, tPark);
-          float tDist = length(tWxz - uGrassFocus.xz);
-          float tInner = smoothstep(14.0, 28.0, tDist);
-          float tOuter = 1.0 - smoothstep(uTuftR * 0.55, uTuftR * 0.98, tDist);
-          float tH = mix(0.24, 0.48, aTuft.z) * tLush * tInner * tOuter;
-          float tScXZ = tH > 0.008 ? mix(0.92, 1.38, aTuft.w) : 0.0;
-          float tAng = aTuft.w * 6.2831853;
-          float tc = cos(tAng), ts = sin(tAng);
-          vec2 localXZ = vec2(position.x * tc - position.z * ts, position.x * ts + position.z * tc) * tScXZ;
-          float tWind = sin(uGrassTime * 1.45 + tWxz.x * 0.14 + tWxz.y * 0.11) * 0.12 * position.y;
-          vec3 transformed = vec3(
-            tWxz.x + localXZ.x + tWind,
-            uGrassGroundY + position.y * tH,
-            tWxz.y + localXZ.y + tWind * 0.45
-          );
+          vec3 transformed = vec3(tWxz.x, uGrassGroundY, tWxz.y);
+          if (!tCull) {
+            float tLush = smoothstep(0.64, 0.88, tPark);
+            float tDist = length(tWxz - uGrassFocus.xz);
+            float tInner = smoothstep(14.0, 28.0, tDist);
+            float tOuter = 1.0 - smoothstep(uTuftR * 0.55, uTuftR * 0.98, tDist);
+            float tH = mix(0.24, 0.48, aTuft.z) * tLush * tInner * tOuter;
+            if (tH > 0.008) {
+              float tScXZ = mix(0.92, 1.38, aTuft.w);
+              float tAng = aTuft.w * 6.2831853;
+              float tc = cos(tAng), ts = sin(tAng);
+              vec2 localXZ = vec2(position.x * tc - position.z * ts, position.x * ts + position.z * tc) * tScXZ;
+              float tWind = sin(uGrassTime * 1.45 + tWxz.x * 0.14 + tWxz.y * 0.11) * 0.12 * position.y;
+              transformed = vec3(
+                tWxz.x + localXZ.x + tWind,
+                uGrassGroundY + position.y * tH,
+                tWxz.y + localXZ.y + tWind * 0.45
+              );
+            } else {
+              tCull = true;
+            }
+          }
+        `)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_BATCHING
+            mvPosition = batchingMatrix * mvPosition;
+          #endif
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = tCull ? vec4(2.0, 2.0, 2.0, 1.0) : (projectionMatrix * mvPosition);
         `);
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', UPWARD_NORMAL_FIX);
     };
-    mat.customProgramCacheKey = () => 'dub29_grass_mid';
+    mat.customProgramCacheKey = () => 'dub36_grass_mid';
 
     this.midMesh = new THREE.Mesh(base, mat);
+    this.midMesh.matrixAutoUpdate = false;
     this.midMesh.frustumCulled = false;
     this.midMesh.receiveShadow = true;
     this.midMesh.castShadow = false;
@@ -477,6 +539,7 @@ export class DublinGrassField {
       shader.vertexShader = `
         attribute vec4 aFol;
         uniform vec3 uGrassFocus;
+        uniform vec2 uGrassCamFwd;
         uniform float uFolTile;
         uniform float uFolR;
         uniform float uGrassGroundY;
@@ -489,38 +552,60 @@ export class DublinGrassField {
           vec2 fWxz = aFol.xy + floor((uGrassFocus.xz - aFol.xy) / uFolTile + 0.5) * uFolTile;
           vec2 fUv = (fWxz - uGrassMaskMin) / uGrassMaskSize;
           float fPark = texture2D(uGrassMask, fUv).r;
-          // Organic patchiness: ferns & wildflowers cluster naturally in botanical beds!
-          float fBed = fract(sin(dot(floor(fWxz * 0.15), vec2(27.4, 83.1))) * 43758.5453);
-          vec3 fernCol = mix(vec3(0.75, 0.96, 0.72), vec3(1.12, 1.15, 0.76), fBed);
-          // 24% of foliage clusters bloom with Irish daisies, buttercups, lavender & wild bluebells!
-          float isBloom = step(0.76, aFol.w) * step(0.45, position.y);
-          vec3 bloomCol = aFol.z < 0.35 ? vec3(0.95, 0.94, 0.88)
-                        : (aFol.z < 0.68 ? vec3(0.96, 0.78, 0.16)
-                        : (aFol.z < 0.86 ? vec3(0.72, 0.50, 0.88) : vec3(0.92, 0.44, 0.58)));
-          vColor = mix(vColor * mix(0.82, 1.24, aFol.z) * fernCol, bloomCol, isBloom * 0.78);
+          float fBehind = dot(fWxz - cameraPosition.xz, uGrassCamFwd);
+          bool fCull = (fPark < 0.66 || fBehind < -10.0);
+          if (!fCull) {
+            // Organic patchiness: ferns & wildflowers cluster naturally in botanical beds!
+            float fBed = fract(sin(dot(floor(fWxz * 0.15), vec2(27.4, 83.1))) * 43758.5453);
+            vec3 fernCol = mix(vec3(0.75, 0.96, 0.72), vec3(1.12, 1.15, 0.76), fBed);
+            // 24% of foliage clusters bloom with Irish daisies, buttercups, lavender & wild bluebells!
+            float isBloom = step(0.76, aFol.w) * step(0.45, position.y);
+            vec3 bloomCol = aFol.z < 0.35 ? vec3(0.95, 0.94, 0.88)
+                          : (aFol.z < 0.68 ? vec3(0.96, 0.78, 0.16)
+                          : (aFol.z < 0.86 ? vec3(0.72, 0.50, 0.88) : vec3(0.92, 0.44, 0.58)));
+            vColor = mix(vColor * mix(0.82, 1.24, aFol.z) * fernCol, bloomCol, isBloom * 0.78);
+          }
         `)
         .replace('#include <begin_vertex>', `
-          float fDist = length(fWxz - uGrassFocus.xz);
-          float fFade = 1.0 - smoothstep(uFolR * 0.58, uFolR * 0.98, fDist);
-          float fBedM = smoothstep(0.36, 0.72, fract(sin(dot(floor(fWxz * 0.11), vec2(19.3, 61.7))) * 43758.5453));
-          float fMask = smoothstep(0.68, 0.90, fPark) * fFade * mix(0.45, 1.0, fBedM);
-          float fSc = mix(0.48, 1.22, aFol.z) * fMask;
-          float fAng = aFol.w * 6.2831853;
-          float fc = cos(fAng), fs = sin(fAng);
-          float fActive = step(0.05, fSc);
-          vec2 localXZ = vec2(position.x * fc - position.z * fs, position.x * fs + position.z * fc) * fSc * fActive;
-          float fGust = sin(uGrassTime * 1.55 + fWxz.x * 0.16 + fWxz.y * 0.14) * 0.08 * position.y;
-          vec3 transformed = vec3(
-            fWxz.x + localXZ.x + fGust,
-            uGrassGroundY + position.y * fSc * 0.88 * fActive,
-            fWxz.y + localXZ.y + fGust * 0.5
-          );
+          vec3 transformed = vec3(fWxz.x, uGrassGroundY, fWxz.y);
+          if (!fCull) {
+            float fDist = length(fWxz - uGrassFocus.xz);
+            float fFade = 1.0 - smoothstep(uFolR * 0.58, uFolR * 0.98, fDist);
+            float fBedM = smoothstep(0.36, 0.72, fract(sin(dot(floor(fWxz * 0.11), vec2(19.3, 61.7))) * 43758.5453));
+            float fMask = smoothstep(0.68, 0.90, fPark) * fFade * mix(0.45, 1.0, fBedM);
+            float fSc = mix(0.48, 1.22, aFol.z) * fMask;
+            if (fSc >= 0.05) {
+              float fAng = aFol.w * 6.2831853;
+              float fc = cos(fAng), fs = sin(fAng);
+              vec2 localXZ = vec2(position.x * fc - position.z * fs, position.x * fs + position.z * fc) * fSc;
+              float fGust = sin(uGrassTime * 1.55 + fWxz.x * 0.16 + fWxz.y * 0.14) * 0.08 * position.y;
+              transformed = vec3(
+                fWxz.x + localXZ.x + fGust,
+                uGrassGroundY + position.y * fSc * 0.88,
+                fWxz.y + localXZ.y + fGust * 0.5
+              );
+            } else {
+              fCull = true;
+            }
+          }
+        `)
+        .replace('#include <project_vertex>', `
+          vec4 mvPosition = vec4( transformed, 1.0 );
+          #ifdef USE_BATCHING
+            mvPosition = batchingMatrix * mvPosition;
+          #endif
+          #ifdef USE_INSTANCING
+            mvPosition = instanceMatrix * mvPosition;
+          #endif
+          mvPosition = modelViewMatrix * mvPosition;
+          gl_Position = fCull ? vec4(2.0, 2.0, 2.0, 1.0) : (projectionMatrix * mvPosition);
         `);
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', UPWARD_NORMAL_FIX);
     };
-    mat.customProgramCacheKey = () => 'dub29_park_foliage_rosettes';
+    mat.customProgramCacheKey = () => 'dub36_park_foliage_rosettes';
 
     this.foliageMesh = new THREE.Mesh(base, mat);
+    this.foliageMesh.matrixAutoUpdate = false;
     this.foliageMesh.frustumCulled = false;
     this.foliageMesh.receiveShadow = true;
     this.foliageMesh.castShadow = false;
@@ -529,18 +614,28 @@ export class DublinGrassField {
     this.scene.add(this.foliageMesh);
   }
 
-  update(elapsed, focus, camPos) {
+  update(elapsed, focus, camPos, camFwd = null) {
     if (!this.ready) return;
     this._shared.uGrassTime.value = elapsed;
     const camY = camPos ? camPos.y : 20.0;
     let fx = focus ? focus.x : 0;
     let fz = focus ? focus.z : 0;
+    let fwdX = 0, fwdZ = -1;
+    if (camFwd) {
+      const fl = Math.hypot(camFwd.x, camFwd.z);
+      if (fl > 0.01) { fwdX = camFwd.x / fl; fwdZ = camFwd.z / fl; }
+    } else if (camPos && focus) {
+      const dx = focus.x - camPos.x, dz = focus.z - camPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.1) { fwdX = dx / d; fwdZ = dz / d; }
+    }
+    this._shared.uGrassCamFwd.value.set(fwdX, fwdZ);
     if (camPos && focus) {
       const dx = focus.x - camPos.x, dz = focus.z - camPos.z;
       const d = Math.hypot(dx, dz);
-      const step = Math.min(18.0, d * 0.55);
-      fx = d > 0.1 ? camPos.x + (dx / d) * step : camPos.x;
-      fz = d > 0.1 ? camPos.z + (dz / d) * step : camPos.z;
+      const step = Math.min(26.0, d * 0.65 + 10.0);
+      fx = camPos.x + fwdX * step;
+      fz = camPos.z + fwdZ * step;
     }
     this._shared.uGrassFocus.value.set(fx, 0, fz);
 

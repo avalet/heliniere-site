@@ -46,6 +46,7 @@ function makeInst(geo, mat, items, yOff = 0.095) {
   if (!items || items.length === 0) return null;
   const m = new THREE.InstancedMesh(geo, mat, items.length);
   m.frustumCulled = false;
+  m.matrixAutoUpdate = false;
   m.receiveShadow = true;
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
@@ -99,6 +100,8 @@ export class DublinRoadDetails {
         ch.castShadow = castShadow;
         ch.receiveShadow = true;
         ch.frustumCulled = true;
+        ch.matrixAutoUpdate = false;
+        ch.updateMatrix();
         const m = ch.material;
         if (m) {
           for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
@@ -287,7 +290,7 @@ export class DublinRoadDetails {
   update(actorPos, cameraY = 20.0, isTitleMenu = false, occluder = null) {
     const now = performance.now();
     if (!occluder && this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 140) return;
-    if (occluder && this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 45) return;
+    if (occluder && this._lastMenuMode === isTitleMenu && now - this._lastCullTs < 60) return;
     this._lastCullTs = now;
     this._lastMenuMode = isTitleMenu;
 
