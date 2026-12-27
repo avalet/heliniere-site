@@ -84,6 +84,8 @@ export class DomaineCareer {
     this.unlockedAchievements = new Set();
     this.offersAccepted = { wedding: 0, rental: 0, harvest: 0, film: 0 };
     this.portfolio = [];
+    this.activePropertyName = "";
+    this.lastEstimatedValue = 0;
 
     // Transient runtime trackers
     this.activeConstructions = []; // [{ uid, obj, scaffold, remaining, total, baseScale }]
@@ -100,6 +102,22 @@ export class DomaineCareer {
   }
 
   get isCareer() { return this.mode === "career"; }
+
+  get hasOngoingCareer() {
+    return this.hasPickedParcel || this.portfolio.length > 0 || this.builtCount > 0 || this.totalEarned > 0 || this.landAppreciation > 0;
+  }
+
+  get ownedCount() {
+    return (this.hasPickedParcel && this.parcelCostPaid > 0) ? 1 : 0;
+  }
+
+  recordEstateValue(name, estimatedPrice) {
+    if (!this.isCareer) return;
+    if (this.ownedCount > 0 && name) this.activePropertyName = name;
+    if (this.ownedCount > 0 && typeof estimatedPrice === "number" && estimatedPrice > 0) {
+      this.lastEstimatedValue = Math.round(estimatedPrice);
+    }
+  }
 
   getRankInfo(estimatedPrice = 0) {
     let cur = PRESTIGE_RANKS[0];
@@ -137,6 +155,8 @@ export class DomaineCareer {
     this.pendingOffer = null;
     this.offerCooldown = 24;
     this.hasPickedParcel = true;
+    this.activePropertyName = parcelDef.name || "";
+    this.lastEstimatedValue = price;
     this.save();
     return { ok: true, remaining: this.balance };
   }
@@ -153,9 +173,13 @@ export class DomaineCareer {
     this.unlockedAchievements = new Set();
     this.offersAccepted = { wedding: 0, rental: 0, harvest: 0, film: 0 };
     this.portfolio = [];
+    this.activePropertyName = "";
+    this.lastEstimatedValue = 0;
     this.pendingOffer = null;
     this.offerCooldown = 24;
     this.hasPickedParcel = false;
+    this.activePropertyName = "";
+    this.lastEstimatedValue = 0;
     this.save();
   }
 
@@ -415,6 +439,8 @@ export class DomaineCareer {
     this.constructionSpent = 0;
     this.landAppreciation = 0;
     this.pendingOffer = null;
+    this.activePropertyName = "";
+    this.lastEstimatedValue = 0;
     this.save();
     return { soldPrice, profit, newBalance: this.balance };
   }
@@ -435,6 +461,8 @@ export class DomaineCareer {
         offersAccepted: this.offersAccepted,
         portfolio: this.portfolio,
         hasPickedParcel: this.hasPickedParcel,
+        activePropertyName: this.activePropertyName,
+        lastEstimatedValue: this.lastEstimatedValue,
       }));
     } catch { /* ignore storage quota errors */ }
   }
@@ -457,6 +485,8 @@ export class DomaineCareer {
       if (d.offersAccepted) this.offersAccepted = { ...this.offersAccepted, ...d.offersAccepted };
       if (Array.isArray(d.portfolio)) this.portfolio = d.portfolio;
       if (typeof d.hasPickedParcel === "boolean") this.hasPickedParcel = d.hasPickedParcel;
+      if (typeof d.activePropertyName === "string") this.activePropertyName = d.activePropertyName;
+      if (typeof d.lastEstimatedValue === "number") this.lastEstimatedValue = d.lastEstimatedValue;
     } catch { /* ignore corrupt cache */ }
   }
 }

@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="stylesheet" href="./style.css?v=16b" />
   <script type="importmap">
   {
     "imports": {
@@ -129,6 +129,7 @@
         <button type="button" id="msd-mode-play" class="ms-btn active">🎨 Bac à sable</button>
         <button type="button" id="msd-mode-career" class="ms-btn">🏆 Carrière</button>
       </div>
+      <div id="mob-career-summary" class="career-summary-card career-summary-mob hidden"></div>
       <div class="msd-row-preset">
         <button type="button" id="msd-prev" class="msd-arrow" aria-label="Domaine précédent">‹</button>
         <span id="msd-preset-name" class="msd-name">Château de la Loire</span>
@@ -152,7 +153,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.6</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.6b</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -162,6 +163,7 @@
         <button type="button" id="btn-mode-career" class="ms-btn">🏆 Carrière</button>
       </div>
       <p id="mode-hint" class="mode-hint">Liberté totale • 528 éléments débloqués • Coût 0 €</p>
+      <div id="menu-career-summary" class="career-summary-card hidden"></div>
 
       <nav class="menu-nav" aria-label="Options du domaine">
         <button type="button" id="btn-play" class="m-item is-primary is-selected">
@@ -238,6 +240,7 @@
         </div>
         <button type="button" id="btn-drawer-close" class="drawer-close">&times;</button>
       </div>
+      <div id="drawer-career-summary" class="career-summary-card hidden" style="margin-bottom:10px;"></div>
       <div class="drawer-plot-bar">
         <span>Taille du terrain :</span>
         <div class="plot-btn-grp">
@@ -588,6 +591,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=16a"></script>
+  <script type="module" src="./js/main.js?v=16b"></script>
 </body>
 </html>

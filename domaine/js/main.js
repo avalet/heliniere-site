@@ -23,7 +23,7 @@ import {
   generateGeminiRenderAndAppraisal,
 } from "./valuation.js?v=16";
 import { createDomainePdfFile } from "./pdfExport.js?v=16";
-import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=15e";
+import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=16b";
 import { DomainePerfMonitor } from "./perfMonitor.js?v=16";
 
 const SLIDES = [
@@ -207,6 +207,7 @@ function refreshValuation(checkAch = false) {
   app.cachedValuation = val;
 
   if (career.isCareer) {
+    career.recordEstateValue(preset.name, val.estimatedPrice);
     const rankInfo = career.getRankInfo(val.estimatedPrice);
     updateLiveMoneyHud();
     $("hud-budget").title = `Solde : ${formatEuro(career.balance)} (+${formatEuro(Math.round(career.lastDividendPerSec * 60))}/min) • Valeur : ${formatEuro(val.estimatedPrice)} (+${formatEuro(career.lastAppreciationPerMin)}/min plus-value)`;
@@ -768,6 +769,52 @@ function rebuildDesktopGhost() {
 }
 
 // ---------------- UI SYNC ----------------
+function confirmAndResetCareer() {
+  if (!window.confirm("Recommencer la carrière à zéro ? Votre solde, vos propriétés et vos succès seront réinitialisés.")) return;
+  career.resetCareer();
+  $("career-drawer").classList.add("hidden");
+  syncMenuLabels();
+  syncHudLabels();
+  renderPresetDrawer();
+  $("preset-drawer").classList.remove("hidden");
+  showCareerToast("↺ Nouvelle carrière lancée — choisissez votre première parcelle !");
+}
+
+function renderCareerSummaryInto(el) {
+  if (!el) return;
+  if (!career.isCareer || !career.hasOngoingCareer) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+  const owned = career.ownedCount;
+  const soldCount = career.portfolio.length;
+  const activeVal = owned > 0 ? (career.lastEstimatedValue || career.parcelCostPaid || 0) : 0;
+  const propText = owned > 0
+    ? `${owned} active${soldCount > 0 ? ` (+${soldCount} vend.)` : ""}`
+    : `${soldCount} vendue(s)`;
+  const subLabel = owned > 0 && career.activePropertyName
+    ? `Bien actuel : ${career.activePropertyName}`
+    : (soldCount > 0 ? `${soldCount} vente(s) réalisée(s)` : "Carrière en cours");
+
+  el.innerHTML = `
+    <div class="csc-grid">
+      <div class="csc-stat"><small>Solde</small><strong>${formatEuro(career.balance, true)}</strong></div>
+      <div class="csc-stat"><small>Valeur</small><strong>${activeVal > 0 ? formatEuro(activeVal, true) : "—"}</strong></div>
+      <div class="csc-stat"><small>Propriétés</small><strong>${propText}</strong></div>
+    </div>
+    <div class="csc-foot">
+      <span>${subLabel}</span>
+      <button type="button" class="csc-reset-btn">↺ Recommencer à zéro</button>
+    </div>
+  `;
+  el.querySelector(".csc-reset-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    confirmAndResetCareer();
+  });
+  el.classList.remove("hidden");
+}
+
 function syncMenuLabels() {
   const preset = ESTATE_PRESETS[app.presetIndex];
   const plot = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
@@ -778,8 +825,14 @@ function syncMenuLabels() {
   $("msd-mode-play").classList.toggle("active", !isCar);
   $("msd-mode-career").classList.toggle("active", isCar);
   $("mode-hint").textContent = isCar
-    ? `Budget de départ ${formatEuro(CAREER_STARTER_BUDGET)} • Achats, offres, saisons, succès & plus-value`
+    ? (career.hasOngoingCareer
+        ? "Carrière en cours — poursuivez votre domaine ou repartez à zéro"
+        : `Budget de départ ${formatEuro(CAREER_STARTER_BUDGET)} • Achats, offres, saisons, succès & plus-value`)
     : "Liberté totale • 528 éléments débloqués • Coût 0 €";
+
+  renderCareerSummaryInto($("menu-career-summary"));
+  renderCareerSummaryInto($("mob-career-summary"));
+  renderCareerSummaryInto($("drawer-career-summary"));
 
   $("val-preset").textContent = preset.name;
   $("menu-subtitle").textContent = `${preset.name} — ${preset.subtitle}`;
@@ -1550,13 +1603,7 @@ $("btn-sr-ok").addEventListener("click", () => $("season-report-modal").classLis
 $("sr-backdrop").addEventListener("click", () => $("season-report-modal").classList.add("hidden"));
 $("btn-cd-close").addEventListener("click", () => $("career-drawer").classList.add("hidden"));
 $("career-drawer-backdrop").addEventListener("click", () => $("career-drawer").classList.add("hidden"));
-$("btn-career-reset").addEventListener("click", () => {
-  career.resetCareer();
-  $("career-drawer").classList.add("hidden");
-  $("preset-drawer").classList.remove("hidden");
-  renderPresetDrawer();
-  showCareerToast("Carrière réinitialisée — choisissez votre nouvelle parcelle !");
-});
+$("btn-career-reset").addEventListener("click", confirmAndResetCareer);
 
 $("btn-ai-close").addEventListener("click", () => $("ai-render-modal").classList.add("hidden"));
 $("ai-modal-backdrop").addEventListener("click", () => $("ai-render-modal").classList.add("hidden"));

@@ -1449,6 +1449,72 @@ html, body {
   align-self: flex-start;
 }
 .ai-hidden-opt:hover { color: var(--sage); }
+
+/* ==================== Ongoing Career Summary Card ==================== */
+.career-summary-card {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 252, 244, 0.96);
+  border: 1px solid rgba(184, 138, 68, 0.42);
+  font-size: 11.5px;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.career-summary-mob {
+  margin: 4px 0 6px;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+.csc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.csc-stat {
+  background: var(--cream);
+  border-radius: 8px;
+  padding: 5px 6px;
+  text-align: center;
+}
+.csc-stat small {
+  display: block;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.csc-stat strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--sage);
+  font-variant-numeric: tabular-nums;
+}
+.csc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.csc-reset-btn {
+  border: 1px solid rgba(163, 40, 32, 0.3);
+  background: #fdf2f0;
+  color: #8c2d23;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.csc-reset-btn:hover { background: #fae2de; }
 .ab-gold {
   background: linear-gradient(135deg, #a67c37 0%, #c59b4f 100%);
   color: #fffdf7;
