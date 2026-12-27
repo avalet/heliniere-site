@@ -8,6 +8,10 @@ export const BF_WEAPONS = {
     fullName: 'M416 CARBINE',
     modeLabel: 'AUTO',
     auto: true,
+    noAmmo: false,
+    canAim: true,
+    dmgBody: 34,
+    dmgHead: 100,
     magSize: 30,
     reserveMax: 120,
     rpm: 750,
@@ -28,10 +32,14 @@ export const BF_WEAPONS = {
   },
   mk14: {
     id: 'mk14',
-    name: 'MK14 EBR',
+    name: 'MK14',
     fullName: 'MK14 EBR DMR',
     modeLabel: 'SEMI',
     auto: false,
+    noAmmo: false,
+    canAim: true,
+    dmgBody: 85,
+    dmgHead: 220,
     magSize: 10,
     reserveMax: 40,
     rpm: 230,
@@ -56,6 +64,10 @@ export const BF_WEAPONS = {
     fullName: 'M9 TACTICAL',
     modeLabel: 'SEMI',
     auto: false,
+    noAmmo: false,
+    canAim: true,
+    dmgBody: 40,
+    dmgHead: 110,
     magSize: 15,
     reserveMax: 60,
     rpm: 380,
@@ -74,9 +86,44 @@ export const BF_WEAPONS = {
     muzzleY: 0.022,
     range: 160,
   },
+  knife: {
+    id: 'knife',
+    name: 'KNIFE',
+    fullName: 'KARAMBIT',
+    modeLabel: 'MELEE',
+    auto: false,
+    noAmmo: true,
+    canAim: false,
+    dmgBody: 75,
+    dmgHead: 140,
+    magSize: 0,
+    reserveMax: 0,
+    rpm: 150,
+    reloadTime: 0,
+    hipSpread: 0,
+    moveSpread: 0,
+    adsSpread: 0,
+    recoilPitch: 0.008,
+    recoilYaw: 0,
+    recoilKick: 0.02,
+    adsFov: 68,
+    hasScope: false,
+    hipPos: [0.22, -0.20, -0.34],
+    adsPos: [0.22, -0.20, -0.34],
+    muzzleZ: -0.24,
+    muzzleY: 0,
+    range: 3.6,
+  },
 };
 
-export const WEAPON_ORDER = ['m416', 'mk14', 'm9'];
+export const WEAPON_ORDER = ['m416', 'm9', 'mk14', 'knife'];
+
+export const WEAPON_DIR_MAP = {
+  up: 'm416',
+  left: 'm9',
+  right: 'mk14',
+  down: 'knife',
+};
 
 function makeBrushedMetalBump() {
   const c = document.createElement('canvas');
@@ -347,6 +394,32 @@ function buildM9() {
   return root;
 }
 
+function buildKnife() {
+  const root = new THREE.Group();
+  const bladeMat = pbrMat(0xbcc6d0, 0.16, 0.96, 0.002);
+  const handleMat = pbrMat(0x1f2428, 0.72, 0.25, 0.002);
+  const ringMat = pbrMat(0x3a424a, 0.34, 0.85, 0.002);
+
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.036, 0.115), handleMat);
+  handle.rotation.x = 0.28;
+  handle.position.set(0, -0.012, 0.01);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.006, 8, 14), ringMat);
+  ring.rotation.y = Math.PI * 0.5;
+  ring.position.set(0, -0.042, 0.075);
+  const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.028, 0.105), bladeMat);
+  blade1.rotation.x = -0.32;
+  blade1.position.set(0, 0.024, -0.075);
+  const blade2 = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.095, 4), bladeMat);
+  blade2.rotation.x = -Math.PI * 0.5 - 0.65;
+  blade2.scale.set(0.32, 1, 1);
+  blade2.position.set(0, 0.058, -0.145);
+
+  const handR = buildGlovedArm(1, 0.010, -0.030, 0.035);
+  root.add(handle, ring, blade1, blade2, handR);
+  root.rotation.set(0.1, -0.25, -0.18);
+  return root;
+}
+
 export class BattlefieldWeaponSystem {
   constructor(worldScene, worldCamera, audio) {
     this.worldScene = worldScene;
@@ -370,7 +443,9 @@ export class BattlefieldWeaponSystem {
       m416: buildM416(),
       mk14: buildMK14(),
       m9: buildM9(),
+      knife: buildKnife(),
     };
+    this.slashTimer = 0;
     for (const id of WEAPON_ORDER) {
       this.models[id].visible = false;
       this.weaponPivot.add(this.models[id]);
@@ -413,6 +488,7 @@ export class BattlefieldWeaponSystem {
     this.swayY = 0;
     this.bobPhase = 0;
     this.sprintBlend = 0;
+    this.combatRaiseTimer = 0;
     this.hitmarkerTimer = 0;
 
     // Pooled World FX: tracers, impact sparks, concrete dust puffs, bullet hole decals & brass shells
@@ -478,33 +554,54 @@ export class BattlefieldWeaponSystem {
     return this.ammo[this.currentId];
   }
 
+  get reloadProgress() {
+    if (!this.reloading) return 0;
+    const def = this.getDef();
+    if (!def.reloadTime) return 1;
+    return Math.max(0, Math.min(1, 1 - this.reloadTimer / def.reloadTime));
+  }
+
+  get needsReload() {
+    const def = this.getDef();
+    const am = this.getAmmo();
+    return !def.noAmmo && am.mag < def.magSize && am.reserve > 0;
+  }
+
+  setAim(on) {
+    if (!this.getDef().canAim) { this.aiming = false; return; }
+    this.aiming = !!on;
+  }
+
+  toggleAim() {
+    if (!this.getDef().canAim) { this.aiming = false; return false; }
+    this.aiming = !this.aiming;
+    return this.aiming;
+  }
+
   isScoped() {
     return this.getDef().hasScope && this.adsAmount > 0.72;
   }
 
   equip(id, silent = false) {
-    if (!BF_WEAPONS[id]) return;
-    if (this.currentId === id && !silent) return;
+    if (!BF_WEAPONS[id]) return false;
+    if (this.currentId === id && !silent) return false;
     this.currentId = id;
     this.reloading = false;
     this.reloadTimer = 0;
+    this.aiming = false;
     this.fireCooldown = silent ? 0 : 0.22;
     for (const wid of WEAPON_ORDER) {
       this.models[wid].visible = wid === id;
     }
     const def = this.getDef();
     this.muzzleFlash.position.set(0, def.muzzleY, def.muzzleZ);
-    if (!silent && this.audio) this.audio.playUiTick();
-  }
-
-  cycleWeapon(dir = 1) {
-    const idx = WEAPON_ORDER.indexOf(this.currentId);
-    const next = WEAPON_ORDER[(idx + dir + WEAPON_ORDER.length) % WEAPON_ORDER.length];
-    this.equip(next);
+    if (!silent && this.audio) this.audio.playEquip();
+    return true;
   }
 
   startReload() {
     const def = this.getDef();
+    if (def.noAmmo) return false;
     const am = this.getAmmo();
     if (this.reloading || am.mag >= def.magSize || am.reserve <= 0) return false;
     this.reloading = true;
@@ -519,10 +616,31 @@ export class BattlefieldWeaponSystem {
     this.swayY = THREE.MathUtils.clamp(this.swayY + dy * 0.00038, -0.032, 0.032);
   }
 
-  tryFire(rayTargets, playerSpeed, playerPos, onRecoil, onImpactCallbacks) {
+  tryFire(rayTargets, playerSpeed, playerPos, onRecoil, onImpactCallbacks, soldiers = null, onSoldierHit = null) {
     if (this.reloading || this.fireCooldown > 0) return false;
     const def = this.getDef();
     const am = this.getAmmo();
+
+    // Melee Knife Slash
+    if (def.noAmmo) {
+      this.combatRaiseTimer = 0.55;
+      this.sprintBlend = 0;
+      this.fireCooldown = 60.0 / def.rpm;
+      this.slashTimer = 0.24;
+      this.kickZ = 0.08;
+      if (this.audio) this.audio.playKnifeSlash();
+      this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.worldCamera);
+      if (soldiers) {
+        const sHit = soldiers.raycastSoldiers(this.raycaster.ray.origin, this.raycaster.ray.direction, def.range);
+        if (sHit) {
+          const dmg = sHit.part === 'head' ? def.dmgHead : def.dmgBody;
+          this._spawnBlood(sHit.point, sHit.part === 'head');
+          if (onSoldierHit) onSoldierHit(sHit.soldier, sHit.part, dmg, sHit.point, def);
+        }
+      }
+      return true;
+    }
+
     if (am.mag <= 0) {
       this.fireCooldown = 0.24;
       if (am.reserve > 0) this.startReload();
@@ -531,6 +649,8 @@ export class BattlefieldWeaponSystem {
     }
 
     am.mag -= 1;
+    this.combatRaiseTimer = 0.55;
+    this.sprintBlend = 0;
     this.fireCooldown = 60.0 / def.rpm;
     this.flashTimer = 0.048;
     this.kickZ = def.recoilKick;
@@ -550,7 +670,6 @@ export class BattlefieldWeaponSystem {
       onRecoil(rYaw, rPitch);
     }
 
-    // Spawn spinning ejected brass shell casing in viewmodel space
     this._spawnShell();
 
     // Real 3D ballistics raycast with spread
@@ -565,8 +684,17 @@ export class BattlefieldWeaponSystem {
     this.raycaster.far = def.range;
 
     const hits = rayTargets && rayTargets.length ? this.raycaster.intersectObjects(rayTargets, true) : [];
+    const worldDist = hits.length > 0 ? hits[0].distance : def.range;
+    const sHit = soldiers ? soldiers.raycastSoldiers(this.raycaster.ray.origin, this.raycaster.ray.direction, worldDist) : null;
+
     let endPt = this.worldCamera.position.clone().addScaledVector(this.raycaster.ray.direction, Math.min(120, def.range));
-    if (hits.length > 0) {
+    if (sHit) {
+      endPt.copy(sHit.point);
+      const isHead = sHit.part === 'head';
+      const dmg = isHead ? def.dmgHead : def.dmgBody;
+      this._spawnBlood(sHit.point, isHead);
+      if (onSoldierHit) onSoldierHit(sHit.soldier, sHit.part, dmg, sHit.point, def);
+    } else if (hits.length > 0) {
       const h = hits[0];
       endPt.copy(h.point);
       const nm = ((h.object && h.object.name) || '').toLowerCase();
@@ -576,30 +704,46 @@ export class BattlefieldWeaponSystem {
         this._spawnImpact(h.point, normal, isMetal);
       }
       if (this.audio) this.audio.playImpact(isMetal);
-      if (onImpactCallbacks) {
-        onImpactCallbacks(h.point, playerPos);
-      }
+      if (onImpactCallbacks) onImpactCallbacks(h.point, playerPos);
     }
 
-    // Spawn fast glowing tracer from slightly below-right of muzzle to hit point
     const startPt = this.worldCamera.position.clone();
     this._tmpDir.set(this.aiming ? 0 : 0.14, this.aiming ? -0.05 : -0.11, -0.45).applyQuaternion(this.worldCamera.quaternion);
     startPt.add(this._tmpDir);
-    this._spawnTracer(startPt, endPt);
+    this._spawnTracer(startPt, endPt, sHit && sHit.part === 'head' ? 0xfbbf24 : 0xffdf8c);
 
-    if (am.mag === 0 && am.reserve > 0) {
-      // Auto-reload feel like Battlefield after short beat
-      setTimeout(() => { if (!this.reloading && this.getAmmo().mag === 0) this.startReload(); }, 180);
-    }
+    if (onImpactCallbacks) onImpactCallbacks(endPt, playerPos);
     return true;
   }
 
-  _spawnTracer(start, end) {
+  spawnEnemyTracer(start, end) {
+    this._spawnTracer(start, end, 0xff8a3d);
+  }
+
+  _spawnBlood(point, isHead) {
+    const col = isHead ? 0xfbbf24 : 0xdc2626;
+    for (let i = 0; i < (isHead ? 7 : 5); i++) {
+      const m = new THREE.Mesh(this._dustGeo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.85, depthWrite: false }));
+      m.position.copy(point);
+      m.scale.setScalar(0.35 + Math.random() * 0.45);
+      this.worldScene.add(m);
+      this.dustPuffs.push({
+        mesh: m,
+        vx: (Math.random() - 0.5) * 3.8,
+        vy: 0.8 + Math.random() * 2.8,
+        vz: (Math.random() - 0.5) * 3.8,
+        age: 0,
+        life: 0.28 + Math.random() * 0.16,
+      });
+    }
+  }
+
+  _spawnTracer(start, end, color = 0xffdf8c) {
     const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-    const mat = new THREE.LineBasicMaterial({ color: 0xffdf8c, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending });
+    const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.88, blending: THREE.AdditiveBlending });
     const line = new THREE.Line(geo, mat);
     this.worldScene.add(line);
-    this.tracers.push({ line, geo, mat, age: 0, life: 0.065 });
+    this.tracers.push({ line, geo, mat, age: 0, life: 0.08 });
   }
 
   _spawnShell() {
@@ -663,9 +807,11 @@ export class BattlefieldWeaponSystem {
     this.decals.push(decal);
   }
 
-  update(dt, playerSpeed, isSprinting, grounded, baseFov = 68, rayTargets, playerPos, onRecoil, onImpactCallbacks) {
+  update(dt, playerSpeed, isSprinting, grounded, baseFov = 68, rayTargets, playerPos, onRecoil, onImpactCallbacks, soldiers = null, onSoldierHit = null) {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     this.hitmarkerTimer = Math.max(0, this.hitmarkerTimer - dt);
+    this.slashTimer = Math.max(0, this.slashTimer - dt);
+    this.combatRaiseTimer = Math.max(0, this.combatRaiseTimer - dt);
 
     // Reload timer
     if (this.reloading) {
@@ -683,14 +829,17 @@ export class BattlefieldWeaponSystem {
 
     // Continuous fire for full-auto M416
     if (this.firing && this.getDef().auto) {
-      this.tryFire(rayTargets, playerSpeed, playerPos, onRecoil, onImpactCallbacks);
+      this.tryFire(rayTargets, playerSpeed, playerPos, onRecoil, onImpactCallbacks, soldiers, onSoldierHit);
     }
 
-    // Smooth ADS + FOV zoom
-    const wantAds = this.aiming && !this.reloading && !isSprinting;
+    // Smooth ADS + FOV zoom (allow aiming & shooting cleanly while running!)
+    const wantAds = this.aiming && !this.reloading;
+    const inCombatStance = this.firing || this.combatRaiseTimer > 0 || this.aiming;
+    const wantSprintPose = isSprinting && !inCombatStance && !this.reloading;
     this.adsAmount += ((wantAds ? 1 : 0) - this.adsAmount) * Math.min(1, dt * 14);
     const def = this.getDef();
-    const targetFov = THREE.MathUtils.lerp(baseFov + (isSprinting ? 5.5 : 0), def.adsFov, this.adsAmount);
+    const sprintFovBoost = wantSprintPose ? 4.5 : 0;
+    const targetFov = THREE.MathUtils.lerp(baseFov + sprintFovBoost, def.adsFov, this.adsAmount);
     if (Math.abs(this.worldCamera.fov - targetFov) > 0.04) {
       this.worldCamera.fov += (targetFov - this.worldCamera.fov) * Math.min(1, dt * 14);
       this.worldCamera.updateProjectionMatrix();
@@ -718,7 +867,8 @@ export class BattlefieldWeaponSystem {
     this.swayY += (0 - this.swayY) * Math.min(1, dt * 10);
     this.kickZ += (0 - this.kickZ) * Math.min(1, dt * 16);
     this.kickPitch += (0 - this.kickPitch) * Math.min(1, dt * 14);
-    this.sprintBlend += ((isSprinting && !wantAds ? 1 : 0) - this.sprintBlend) * Math.min(1, dt * 9);
+    const sprintRate = wantSprintPose ? 8 : 24;
+    this.sprintBlend += ((wantSprintPose ? 1 : 0) - this.sprintBlend) * Math.min(1, dt * sprintRate);
 
     // Reload dip & cant
     let relDip = 0, relRoll = 0, relPitch = 0;
@@ -730,18 +880,19 @@ export class BattlefieldWeaponSystem {
       relPitch = -0.35 * curve;
     }
 
+    const slashAmt = this.slashTimer > 0 ? Math.sin((this.slashTimer / 0.24) * Math.PI) : 0;
     const isPortrait = this.vmCamera.aspect < 0.85;
     const hipOffX = isPortrait ? -0.10 : 0.0;
     const hipOffZ = isPortrait ? -0.06 : 0.0;
-    const px = THREE.MathUtils.lerp(def.hipPos[0] + hipOffX, def.adsPos[0], this.adsAmount) + bobX + this.swayX * (1 - this.adsAmount * 0.65) - this.sprintBlend * 0.06;
-    const py = THREE.MathUtils.lerp(def.hipPos[1], def.adsPos[1], this.adsAmount) - bobY + this.swayY * (1 - this.adsAmount * 0.65) - this.sprintBlend * 0.03 + relDip;
-    const pz = THREE.MathUtils.lerp(def.hipPos[2] + hipOffZ, def.adsPos[2], this.adsAmount) + this.kickZ;
+    const px = THREE.MathUtils.lerp(def.hipPos[0] + hipOffX, def.adsPos[0], this.adsAmount) + bobX + this.swayX * (1 - this.adsAmount * 0.65) - this.sprintBlend * 0.06 - slashAmt * 0.16;
+    const py = THREE.MathUtils.lerp(def.hipPos[1], def.adsPos[1], this.adsAmount) - bobY + this.swayY * (1 - this.adsAmount * 0.65) - this.sprintBlend * 0.03 + relDip + slashAmt * 0.04;
+    const pz = THREE.MathUtils.lerp(def.hipPos[2] + hipOffZ, def.adsPos[2], this.adsAmount) + this.kickZ - slashAmt * 0.08;
 
     this.weaponPivot.position.set(px, py, pz);
     this.weaponPivot.rotation.set(
-      this.kickPitch * 1.8 + relPitch - this.sprintBlend * 0.14,
-      this.sprintBlend * 0.46 + this.swayX * 0.6,
-      this.sprintBlend * 0.24 + relRoll - this.swayX * 0.4
+      this.kickPitch * 1.8 + relPitch - this.sprintBlend * 0.10 - slashAmt * 0.45,
+      this.sprintBlend * 0.36 + this.swayX * 0.6 + slashAmt * 0.72,
+      this.sprintBlend * 0.20 + relRoll - this.swayX * 0.4 + slashAmt * 0.52
     );
 
     // Update FX pools

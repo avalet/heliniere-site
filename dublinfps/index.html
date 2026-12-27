@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=2" />
+  <link rel="stylesheet" href="./style.css?v=4" />
   <script type="importmap">
   {
     "imports": {
@@ -25,12 +25,12 @@
 <body>
   <canvas id="game-canvas"></canvas>
 
-  <!-- ==================== LOADING SCREEN (DUBLIN 4 SCENES ONLY) ==================== -->
+  <!-- ==================== LOADING SCREEN ==================== -->
   <div id="loading-screen" class="bf-loading" aria-label="Loading Dublin FPS">
     <div id="load-bg" class="bf-load-bg" style="background-image:url('../Dublin3D/assets/opening/scene_aviva_google.jpg')"></div>
     <div class="bf-load-scrim"></div>
     <div class="bf-load-brand">
-      <span class="bf-kicker">DUBLIN 4 &bull; TACTICAL STREET BUILD</span>
+      <span class="bf-kicker">DUBLIN 4 &bull; TACTICAL STREET COMBAT</span>
       <h1 class="bf-logo">DUBLIN<span>FPS</span></h1>
     </div>
     <div class="bf-loader-box">
@@ -39,17 +39,17 @@
         <span id="load-pct" class="bf-pct">0%</span>
       </div>
       <div class="bf-bar-track"><div id="load-bar" class="bf-bar-fill"></div></div>
-      <div id="load-status" class="bf-status">Initializing Dublin 4 sector &amp; photorealistic shaders…</div>
+      <div id="load-status" class="bf-status">Deploying Dublin 4 sector &amp; hostile squad…</div>
     </div>
   </div>
 
-  <!-- ==================== DEPLOY / MAIN MENU OVER LIVE 3D DUBLIN 4 ==================== -->
+  <!-- ==================== DEPLOY / MAIN MENU ==================== -->
   <div id="title-screen" class="bf-title hidden" aria-label="Dublin FPS Deploy Menu">
     <div class="bf-title-scrim"></div>
     <header class="bf-header">
       <div class="bf-kicker">SECTOR 04 &bull; SOUTH LIFFEY &amp; GRAND CANAL DOCK</div>
       <h1 class="bf-title-word">DUBLIN<span>FPS</span></h1>
-      <div class="bf-title-sub">Photorealistic Street Edition &bull; Other Districts Locked</div>
+      <div class="bf-title-sub">Soldiers Only &bull; Dublin 4 Unlocked &bull; Outer Districts Locked</div>
     </header>
 
     <nav class="bf-menu" aria-label="Deploy options">
@@ -83,17 +83,19 @@
     </nav>
 
     <div class="bf-title-foot">
-      <span><b>[CLICK]</b> LOCK &amp; FIRE</span>
+      <span><b>[WASD]</b> RUN (SHIFT WALK)</span>
+      <span><b>[DRAG / CLICK]</b> AIM &amp; FIRE</span>
       <span><b>[RMB]</b> ADS</span>
-      <span><b>[1-3]</b> WEAPONS</span>
-      <span><b>[C / Z]</b> STANCE</span>
-      <span><b>[M]</b> MAP</span>
+      <span><b>[1-4]</b> WEAPONS</span>
+      <span><b>[SPACE/C]</b> STANCE</span>
     </div>
   </div>
 
+  <!-- Screen Flashes -->
+  <div id="damage-flash" class="damage-flash"></div>
+
   <!-- ==================== IN-GAME BATTLEFIELD HUD ==================== -->
   <div id="hud" class="bf-hud hidden">
-    <!-- Red perimeter vignette when nearing/hitting locked edge -->
     <div id="boundary-vignette" class="bf-boundary-vignette" aria-hidden="true"></div>
 
     <!-- Sniper Scope Overlay (MK14 EBR ADS) -->
@@ -106,13 +108,20 @@
       </div>
     </div>
 
-    <!-- Dynamic 4-Tick Tactical Crosshair -->
+    <!-- Center Dynamic Crosshair + Hitmarker -->
     <div id="crosshair" class="bf-crosshair" aria-hidden="true">
       <i class="ch-t"></i>
       <i class="ch-b"></i>
       <i class="ch-l"></i>
       <i class="ch-r"></i>
       <i class="ch-dot"></i>
+      <div id="hitmarker" class="hitmarker"></div>
+    </div>
+
+    <!-- Center Reload Progress Bar -->
+    <div id="reload-bar-wrap" class="reload-bar-wrap hidden">
+      <div class="reload-bar-track"><div id="reload-bar-fill" class="reload-bar-fill"></div></div>
+      <div class="reload-bar-txt">RELOADING…</div>
     </div>
 
     <!-- Top Left: Tactical Dublin 4 Minimap -->
@@ -132,12 +141,16 @@
       <div id="stream-chip" class="bf-stream-chip hidden">STREAMING VISTA…</div>
     </div>
 
-    <!-- Top Right: Compact Utility Buttons -->
-    <div class="bf-util-row">
-      <button type="button" id="btn-hud-sky" class="bf-util-btn" title="Cycle Sky [T]">SUN</button>
-      <button type="button" id="btn-hud-weather" class="bf-util-btn" title="Cycle Weather [B]">CLD</button>
-      <button type="button" id="btn-hud-map" class="bf-util-btn" title="Tactical Map [M]">MAP</button>
-      <button type="button" id="btn-hud-menu" class="bf-util-btn" title="Deploy Menu">MENU</button>
+    <!-- Top Right: Utility Buttons + Kill Feed -->
+    <div class="bf-top-right">
+      <div class="bf-util-row">
+        <button type="button" id="btn-touch-toggle" class="bf-util-btn" title="Toggle Touch Controls">📱</button>
+        <button type="button" id="btn-hud-sky" class="bf-util-btn" title="Cycle Sky [T]">SUN</button>
+        <button type="button" id="btn-hud-weather" class="bf-util-btn" title="Cycle Weather [B]">CLD</button>
+        <button type="button" id="btn-hud-map" class="bf-util-btn" title="Tactical Map [M]">MAP</button>
+        <button type="button" id="btn-hud-menu" class="bf-util-btn" title="Deploy Menu">MENU</button>
+      </div>
+      <div id="kill-feed" class="kill-feed"></div>
     </div>
 
     <!-- Restricted Sector Warning Banner -->
@@ -159,13 +172,20 @@
         <button type="button" id="btn-toggle-ctrl" title="Toggle [H]">− [H]</button>
       </div>
       <div class="pc-rows">
-        <div><kbd>WASD</kbd> Move &bull; <kbd>Shift</kbd> Sprint</div>
-        <div><kbd>LMB</kbd> Fire &bull; <kbd>RMB</kbd> ADS</div>
-        <div><kbd>R</kbd> Reload &bull; <kbd>1-3</kbd> Weapon</div>
-        <div><kbd>Space</kbd> Jump &bull; <kbd>C</kbd>/<kbd>Z</kbd> Stance</div>
-        <div><kbd>M</kbd> Map &bull; <kbd>F</kbd> Mouse Lock</div>
+        <div><kbd>WASD</kbd> Run &bull; <kbd>Shift</kbd> Walk</div>
+        <div><kbd>Drag/Click</kbd> Aim &amp; Fire &bull; <kbd>RMB</kbd> ADS</div>
+        <div><kbd>Space</kbd>/<kbd>X</kbd> Jump/Up &bull; <kbd>C</kbd>/<kbd>Ctrl</kbd> Crouch/Kneel</div>
+        <div><kbd>R</kbd> Reload &bull; <kbd>1-4</kbd> Weapons</div>
+        <div><kbd>M</kbd> Map &bull; <kbd>F</kbd> Pointer Lock &bull; <kbd>T</kbd> Sky</div>
       </div>
     </aside>
+
+    <!-- Bottom Center (Desktop): Vitals Pill Bar -->
+    <div class="vitals-bar pc-only">
+      <div class="vital-pill hp"><span class="v-lbl">HP</span><span id="hp-val" class="v-num">100</span></div>
+      <div class="vital-pill armor"><span class="v-lbl">AR</span><span id="armor-val" class="v-num">100</span></div>
+      <div class="vital-pill kills"><span class="v-lbl">KILLS</span><span id="kills-val" class="v-num">0</span></div>
+    </div>
 
     <!-- Bottom Right (Desktop): Battlefield Weapon, Ammo & Loadout Strip -->
     <div class="bf-ammo-dock pc-only">
@@ -182,31 +202,120 @@
       <div class="bf-weapon-name" id="hud-weapon-name">M416 CARBINE</div>
       <div class="bf-loadout-strip">
         <button type="button" class="bf-slot is-active" data-wid="m416">1 M416</button>
-        <button type="button" class="bf-slot" data-wid="mk14">2 MK14</button>
-        <button type="button" class="bf-slot" data-wid="m9">3 M9</button>
+        <button type="button" class="bf-slot" data-wid="m9">2 M9</button>
+        <button type="button" class="bf-slot" data-wid="mk14">3 MK14</button>
+        <button type="button" class="bf-slot" data-wid="knife">4 KNIFE</button>
       </div>
     </div>
 
-    <!-- Mobile Touch Controls (Zero-Overlap Safe Portrait Layout) -->
-    <div id="touch-ui" class="bf-touch-ui hidden">
-      <div id="joy-zone" class="bf-joy-zone">
-        <div class="bf-joy-ring">
-          <span class="bf-joy-sprint-lbl">SPRINT</span>
-          <div id="joy-knob" class="bf-joy-knob"></div>
+    <!-- ==================== TOUCH CONTROLS (EXACT avalet.github.io/dublinfps PORT) ==================== -->
+    <div id="touch-ui" class="touch-ui hidden">
+      <!-- Big Left Dual-Ring Movement Joystick (Inner = WALK, Outer = RUN) -->
+      <div id="move-joy" class="move-joy">
+        <div class="joy-outer-ring">
+          <span class="ring-lbl outer-lbl">RUN</span>
+          <div class="joy-inner-ring">
+            <span class="ring-lbl inner-lbl">WALK</span>
+          </div>
+          <div id="move-knob" class="move-knob"></div>
+        </div>
+        <div id="move-state-badge" class="move-state-badge">IDLE</div>
+      </div>
+
+      <!-- Compact Mobile Vitals & Ammo Strip (clear of both joysticks) -->
+      <div class="bf-mob-vitals">
+        <div class="mv-row">
+          <span class="mv-hp">HP <b id="mob-hp">100</b></span>
+          <span class="mv-ar">AR <b id="mob-ar">100</b></span>
+          <span class="mv-kl">☠ <b id="mob-kills">0</b></span>
+        </div>
+        <div class="mv-ammo">
+          <span id="mob-weapon-code">M416</span>
+          <strong id="mob-mag">30</strong><span id="mob-reserve">/120</span>
         </div>
       </div>
 
-      <div class="bf-mob-ammo">
-        <span id="mob-weapon-code">M416</span>
-        <strong id="mob-mag">30</strong><span id="mob-reserve">/120</span>
+      <!-- Contextual Reload Button (SVG Ring, visible when ammo < magSize & reserve > 0) -->
+      <button id="btn-reload" class="ctx-btn reload-btn hidden" aria-label="Reload">
+        <svg class="reload-svg" viewBox="0 0 72 72">
+          <circle class="rs-bg" cx="36" cy="36" r="32"></circle>
+          <circle id="reload-ring-fg" class="rs-fg" cx="36" cy="36" r="32"></circle>
+        </svg>
+        <span id="reload-btn-txt" class="reload-btn-txt">↻<small>RLD</small></span>
+      </button>
+
+      <!-- Universal Aim / ADS Button -->
+      <button id="btn-aim" class="ctx-btn aim-btn" aria-label="Aim">
+        <span>⌖<small>AIM</small></span>
+      </button>
+
+      <!-- Left & Right Hold-to-Fire Buttons (auto-switch to RELOAD at 0 ammo) -->
+      <button id="btn-fire-left" class="ctx-btn fire-btn fire-btn-left" aria-label="Fire Left">
+        <span class="fire-btn-lbl">◎<small>FIRE</small></span>
+      </button>
+      <button id="btn-fire-right" class="ctx-btn fire-btn fire-btn-right" aria-label="Fire Right">
+        <span class="fire-btn-lbl">◎<small>FIRE</small></span>
+      </button>
+
+      <!-- Vertical Up/Down Stance & Jump Joystick -->
+      <div id="stance-joy" class="stance-joy">
+        <div class="st-options">
+          <div id="st-up-opt" class="st-opt st-up">
+            <span class="st-opt-ico">▲</span>
+            <span id="st-up-lbl" class="st-opt-name">JUMP</span>
+          </div>
+          <div id="st-down-opt" class="st-opt st-down">
+            <span class="st-opt-ico">▼</span>
+            <span id="st-down-lbl" class="st-opt-name">CROUCH</span>
+          </div>
+        </div>
+        <div id="stance-knob" class="stance-knob">
+          <span class="st-arrows">▲▼</span>
+          <span id="stance-lbl" class="st-lbl">STAND</span>
+          <div id="stance-dots" class="st-dots" data-stance="stand">
+            <i></i><i></i><i></i>
+          </div>
+        </div>
       </div>
 
-      <button type="button" id="t-stance" class="bf-tbtn t-stance">STAND</button>
-      <button type="button" id="t-aim" class="bf-tbtn t-aim">AIM</button>
-      <button type="button" id="t-jump" class="bf-tbtn t-jump">JMP</button>
-      <button type="button" id="t-reload" class="bf-tbtn t-reload">RLD</button>
-      <button type="button" id="t-fire" class="bf-tbtn t-fire">FIRE</button>
-      <button type="button" id="t-weapon" class="bf-tbtn t-weapon">M416</button>
+      <!-- Right-Side 4-Way Radial Weapon Joystick -->
+      <div id="weapon-joy" class="weapon-joy">
+        <div class="w-options">
+          <div class="w-opt w-up" data-dir="up" data-weapon="m416">
+            <span class="w-opt-ico">▲</span>
+            <span class="w-opt-name">M416</span>
+          </div>
+          <div class="w-opt w-left" data-dir="left" data-weapon="m9">
+            <span class="w-opt-ico">◀</span>
+            <span class="w-opt-name">M9</span>
+          </div>
+          <div class="w-opt w-right" data-dir="right" data-weapon="mk14">
+            <span class="w-opt-ico">▶</span>
+            <span class="w-opt-name">MK14</span>
+          </div>
+          <div class="w-opt w-down" data-dir="down" data-weapon="knife">
+            <span class="w-opt-ico">▼</span>
+            <span class="w-opt-name">KNIFE</span>
+          </div>
+        </div>
+        <div id="weapon-knob" class="weapon-knob">
+          <span id="weapon-knob-lbl">M416</span>
+          <small>HOLD</small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KIA Redeploy Modal -->
+  <div id="kia-modal" class="bf-modal hidden" role="dialog" aria-label="Eliminated">
+    <div class="bf-modal-card bf-kia-card">
+      <div class="bf-kicker" style="color:#ef4444">KILLED IN ACTION</div>
+      <h2 id="kia-title" style="font-size:38px;margin:6px 0">ELIMINATED</h2>
+      <div class="kia-stats">
+        <div><span>KILLS</span><b id="kia-kills">0</b></div>
+        <div><span>HEADSHOTS</span><b id="kia-hs">0</b></div>
+      </div>
+      <button type="button" id="btn-redeploy" class="bf-item is-primary" style="justify-content:center;margin-top:16px">REDEPLOY IN DUBLIN 4</button>
     </div>
   </div>
 
@@ -244,6 +353,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=2"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

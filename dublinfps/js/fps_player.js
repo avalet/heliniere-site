@@ -1,12 +1,15 @@
-// Battlefield-Style First-Person Player Controller (Dublin 4 Street Physics + Boundary Clamp)
+// Dublin 4 FPS Player Controller — Exact avalet.github.io/dublinfps Stances, Speeds & Combat Vitals
 import * as THREE from 'three';
 import { clampToDublin4, getDublin4SectorName } from './dublin4_lock.js';
 
 export const STANCES = {
-  stand:  { id: 'stand',  label: 'STAND',  eyeH: 1.72, bodyH: 1.85, speed: 4.8 },
-  crouch: { id: 'crouch', label: 'CROUCH', eyeH: 1.12, bodyH: 1.25, speed: 2.8 },
-  prone:  { id: 'prone',  label: 'PRONE',  eyeH: 0.58, bodyH: 0.72, speed: 1.5 },
+  stand:  { id: 'stand',  label: 'STAND',  eyeH: 1.70, bodyH: 1.85, speedMult: 1.0,  quietMult: 1.0 },
+  crouch: { id: 'crouch', label: 'CROUCH', eyeH: 1.15, bodyH: 1.28, speedMult: 0.60, quietMult: 0.55 },
+  kneel:  { id: 'kneel',  label: 'KNEEL',  eyeH: 0.78, bodyH: 0.90, speedMult: 0.42, quietMult: 0.32 },
 };
+
+const WALK_SPEED = 4.4;
+const RUN_SPEED = 8.8;
 
 export class BattlefieldFPSPlayer {
   constructor(physics, perimeter, audio, groundY = 4.68) {
@@ -30,11 +33,35 @@ export class BattlefieldFPSPlayer {
     this.landingDip = 0;
     this.headBobPhase = 0;
 
+    // Combat Vitals (HP / Armor + out-of-combat regen)
+    this.hp = 100;
+    this.armor = 100;
+    this.sinceDamage = 10;
+
     // Boundary telemetry
     this.nearEdgeDist = 100;
     this.boundaryClamped = false;
     this.sectorName = getDublin4SectorName(this.pos.x, this.pos.z);
     this._lastBeepTs = 0;
+  }
+
+  resetVitals() {
+    this.hp = 100;
+    this.armor = 100;
+    this.sinceDamage = 10;
+  }
+
+  takeDamage(amount) {
+    if (amount <= 0) return false;
+    let rem = amount;
+    if (this.armor > 0) {
+      const absorb = Math.min(this.armor, Math.round(amount * 0.45));
+      this.armor -= absorb;
+      rem -= absorb;
+    }
+    this.hp = Math.max(0, this.hp - rem);
+    this.sinceDamage = 0;
+    return this.hp <= 0;
   }
 
   teleport(x, z, yaw = 0) {
@@ -52,52 +79,71 @@ export class BattlefieldFPSPlayer {
     this.sectorName = getDublin4SectorName(this.pos.x, this.pos.z);
   }
 
+  stepStanceUpOrJump() {
+    if (this.stance === 'stand') {
+      this.jump();
+    } else if (this.stance === 'crouch') {
+      this.stance = 'stand';
+      if (this.audio) this.audio.playFootstep(false, false);
+    } else {
+      this.stance = 'crouch';
+      if (this.audio) this.audio.playFootstep(false, false);
+    }
+    return this.stance;
+  }
+
+  stepStanceDown() {
+    if (this.stance === 'stand') {
+      this.stance = 'crouch';
+      if (this.audio) this.audio.playFootstep(false, false);
+    } else if (this.stance === 'crouch') {
+      this.stance = 'kneel';
+      if (this.audio) this.audio.playFootstep(false, false);
+    }
+    return this.stance;
+  }
+
   cycleStance() {
     if (this.stance === 'stand') this.stance = 'crouch';
-    else if (this.stance === 'crouch') this.stance = 'prone';
+    else if (this.stance === 'crouch') this.stance = 'kneel';
     else this.stance = 'stand';
     if (this.audio) this.audio.playUiTick();
     return this.stance;
   }
 
-  toggleCrouch() {
-    this.stance = this.stance === 'crouch' ? 'stand' : 'crouch';
-    if (this.audio) this.audio.playUiTick();
-  }
-
-  toggleProne() {
-    this.stance = this.stance === 'prone' ? 'stand' : 'prone';
-    if (this.audio) this.audio.playUiTick();
-  }
-
   jump() {
-    if (this.stance !== 'stand') {
-      this.stance = 'stand';
-      return;
-    }
     if (!this.grounded) return;
-    this.velY = 7.4;
+    this.velY = 5.9;
     this.grounded = false;
+    if (this.audio) this.audio.playFootstep(true, this.inWater);
   }
 
   applyLook(dYaw, dPitch) {
     this.yaw -= dYaw;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dPitch, -1.32, 1.32);
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dPitch, -1.28, 1.28);
   }
 
   update(dt, input, isAds, camera) {
+    // Gentle out-of-combat health regeneration
+    this.sinceDamage += dt;
+    if (this.sinceDamage > 5.5 && this.hp > 0 && this.hp < 100) {
+      this.hp = Math.min(100, this.hp + dt * 10);
+    }
+
     const st = STANCES[this.stance];
     const inLen = Math.hypot(input.right, input.forward);
-    const normF = inLen > 1 ? input.forward / inLen : input.forward;
-    const normR = inLen > 1 ? input.right / inLen : input.right;
+    const moveMag = input.analogMag !== undefined ? input.analogMag : Math.min(1, inLen);
+    const normF = inLen > 0.01 ? input.forward / inLen : 0;
+    const normR = inLen > 0.01 ? input.right / inLen : 0;
 
-    const wantSprint = input.sprint && !isAds && this.stance === 'stand' && normF > 0.35 && inLen > 0.2;
-    this.sprinting = wantSprint;
+    const wantRun = Boolean(input.run) && moveMag > 0.25 && this.stance === 'stand' && !isAds;
+    this.sprinting = wantRun;
 
-    let moveSpd = st.speed;
-    if (wantSprint) moveSpd = 7.9;
-    else if (isAds) moveSpd = Math.min(moveSpd, 2.6);
-    if (this.inWater) moveSpd *= 0.65;
+    const baseSpd = wantRun ? RUN_SPEED : WALK_SPEED;
+    const aimSlow = isAds ? 0.68 : 1.0;
+    const waterSlow = this.inWater ? 0.65 : 1.0;
+    const analogScale = wantRun ? 1.0 : Math.min(1.0, moveMag / 0.45);
+    const moveSpd = baseSpd * st.speedMult * aimSlow * waterSlow * (inLen > 0.05 ? analogScale : 0);
 
     const fwdX = -Math.sin(this.yaw);
     const fwdZ = -Math.cos(this.yaw);
@@ -106,7 +152,7 @@ export class BattlefieldFPSPlayer {
 
     const tgtVx = (fwdX * normF + rightX * normR) * moveSpd;
     const tgtVz = (fwdZ * normF + rightZ * normR) * moveSpd;
-    const accel = this.grounded ? 14.0 : 4.2;
+    const accel = this.grounded ? 15.0 : 4.2;
     this.vel.x += (tgtVx - this.vel.x) * Math.min(1, dt * accel);
     this.vel.z += (tgtVz - this.vel.z) * Math.min(1, dt * accel);
 
@@ -115,7 +161,6 @@ export class BattlefieldFPSPlayer {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
 
-    // Prevent dropping off deep quay walls into Liffey/Grand Canal Basin
     if (this.physics && this.physics.getWaterInfo) {
       const wi = this.physics.getWaterInfo(this.pos.x, this.pos.z);
       if (wi.inWater && (wi.type === 'river_liffey' || wi.type === 'grand_canal' || wi.type === 'royal_canal')) {
@@ -128,11 +173,9 @@ export class BattlefieldFPSPlayer {
       }
     }
 
-    // Smooth wall-sliding against Dublin buildings & Battlefield perimeter barricades
     if (this.physics) this.physics.resolveBuildingCollision(this.pos, 0.44, this.pos.y, this.pos.y + st.bodyH);
     if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, 0.44);
 
-    // Hard clamp strictly to Dublin 4 playable zone
     const boundRes = clampToDublin4(this.pos, 2.0);
     this.boundaryClamped = boundRes.clamped;
     this.nearEdgeDist = boundRes.nearEdgeDist;
@@ -145,7 +188,6 @@ export class BattlefieldFPSPlayer {
       }
     }
 
-    // Vertical gravity & arched bridge deck height tracking
     const targetGY = this.physics
       ? (this.inWater ? Math.max(this.groundY - 0.85, this.physics.waterY - 0.25) : this.physics.getSurfaceY(this.pos.x, this.pos.z, false))
       : (this.groundY + 0.14);
@@ -153,11 +195,11 @@ export class BattlefieldFPSPlayer {
     if (this.grounded && targetGY < this.pos.y && this.pos.y - targetGY < 0.72) {
       this.pos.y = targetGY;
     }
-    this.velY -= 22.0 * dt;
+    this.velY -= 16.5 * dt;
     this.pos.y += this.velY * dt;
     if (this.pos.y <= targetGY) {
-      if (!this.grounded && this.velY < -3.5) {
-        this.landingDip = Math.min(0.24, Math.abs(this.velY) * 0.025);
+      if (!this.grounded && this.velY < -3.0) {
+        this.landingDip = Math.min(0.20, Math.abs(this.velY) * 0.024);
         if (this.audio) this.audio.playFootstep(true, this.inWater);
       }
       this.pos.y = targetGY;
@@ -166,23 +208,21 @@ export class BattlefieldFPSPlayer {
     }
 
     this.speed = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ) / Math.max(0.001, dt);
-    this.eyeHeight += (st.eyeH - this.eyeHeight) * Math.min(1, dt * 11);
+    this.eyeHeight += (st.eyeH - this.eyeHeight) * Math.min(1, dt * 12);
     this.landingDip *= Math.max(0, 1 - dt * 10);
 
-    // Subtle FPS walk head bob & footstep audio cadence
     let bobY = 0;
-    if (this.grounded && this.speed > 0.6) {
-      const stride = this.sprinting ? 2.15 : (this.stance === 'stand' ? 1.55 : 1.05);
+    if (this.grounded && this.speed > 0.5) {
+      const stride = this.sprinting ? 2.25 : 1.65;
       this.stepAccum += this.speed * dt;
-      this.headBobPhase += dt * (this.sprinting ? 12.2 : 8.4) * Math.min(1, this.speed / 4.8);
-      bobY = Math.sin(this.headBobPhase) * (isAds ? 0.006 : (this.sprinting ? 0.055 : 0.032));
+      this.headBobPhase += dt * (this.sprinting ? 12.2 : 7.8) * Math.min(1, this.speed / 4.8);
+      bobY = Math.sin(this.headBobPhase) * (isAds ? 0.005 : (this.sprinting ? 0.045 : 0.020));
       if (this.stepAccum >= stride) {
         this.stepAccum = 0;
         if (this.audio) this.audio.playFootstep(this.sprinting, this.inWater);
       }
     }
 
-    // Apply camera transform (Euler YXZ)
     camera.position.set(this.pos.x, this.pos.y + this.eyeHeight + bobY - this.landingDip, this.pos.z);
     camera.rotation.order = 'YXZ';
     camera.rotation.y = this.yaw;

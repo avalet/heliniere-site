@@ -280,4 +280,77 @@ export class BattlefieldAudio {
     osc.connect(g); g.connect(this.ctx.destination);
     osc.start(t); osc.stop(t + 0.17);
   }
+
+  playEquip() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520, t);
+    osc.frequency.exponentialRampToValueAtTime(240, t + 0.06);
+    g.gain.setValueAtTime(0.075, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.08);
+  }
+
+  playKnifeSlash() {
+    if (!this._ready() || !this._noiseBuf) return;
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this._noiseBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1800, t);
+    f.frequency.exponentialRampToValueAtTime(600, t + 0.14);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.16, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    s.start(t); s.stop(t + 0.16);
+  }
+
+  playHitmarker(isHeadshot = false) {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = isHeadshot ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isHeadshot ? 1950 : 1200, t);
+    osc.frequency.exponentialRampToValueAtTime(isHeadshot ? 2600 : 720, t + 0.06);
+    g.gain.setValueAtTime(isHeadshot ? 0.16 : 0.11, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + (isHeadshot ? 0.09 : 0.055));
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.10);
+  }
+
+  playPlayerHurt() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(48, t + 0.14);
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.17);
+  }
+
+  playEnemyShot(dist = 20) {
+    if (!this._ready() || !this._noiseBuf) return;
+    const vol = Math.max(0.04, Math.min(0.20, 0.22 - dist * 0.0022));
+    const t = this.ctx.currentTime;
+    const s = this.ctx.createBufferSource();
+    s.buffer = this._noiseBuf;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.setValueAtTime(1180, t); f.frequency.exponentialRampToValueAtTime(300, t + 0.11);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+    s.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    s.start(t); s.stop(t + 0.13);
+  }
 }

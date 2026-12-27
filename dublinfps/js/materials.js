@@ -322,13 +322,12 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
-           // Realistic architectural double-glazing thermal pillow warble per pane!
+           // Realistic architectural double-glazing thermal pillow warble per pane (smooth sine, no fract jump!)
            float dubCamD = distance(cameraPosition, vDubWorldPos);
-           float dubWarbleF = 1.0 - smoothstep(45.0, 145.0, dubCamD);
+           float dubWarbleF = 1.0 - smoothstep(18.0, 58.0, dubCamD);
            if (dubWarbleF > 0.01) {
-             vec2 dubPaneUv = fract(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4)) - 0.5;
-             float dubPSeed = dubHash21(floor(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4)));
-             vec3 dubWOff = vec3(dubPaneUv.x * (dubPSeed - 0.5) * 0.09, dubPaneUv.y * 0.06, 0.0);
+             vec2 dubPaneWave = sin(vec2(dubS / 1.65, (vDubWorldPos.y - 4.68) / 3.4) * 6.2831853);
+             vec3 dubWOff = vec3(dubPaneWave.x * 0.032, dubPaneWave.y * 0.022, 0.0);
              normal = normalize(normal + dubWOff * dubWarbleF);
            }
          }`
@@ -358,8 +357,9 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          diffuseColor.rgb *= mix(vec3(0.89, 0.91, 0.94), vec3(1.07, 1.03, 0.98), dubHid);
          // Photoscanned micro-weathering grain + fine mineral efflorescence & plaster spalling
          float dubMGrain = dubFbm2(vec2(dubS * 0.55, vDubWorldPos.y * 0.58));
+         float dubMasonryNear = 1.0 - smoothstep(14.0, 42.0, distance(cameraPosition, vDubWorldPos));
          float dubMicroG = dubVnoise(vec2(dubS * 4.8, vDubWorldPos.y * 5.2));
-         diffuseColor.rgb *= mix(0.92, 1.06, dubMGrain) * (0.95 + dubMicroG * 0.10);
+         diffuseColor.rgb *= mix(0.92, 1.06, dubMGrain) * mix(1.0, 0.96 + dubMicroG * 0.08, dubMasonryNear);
          // Soot & rain runoff streaks from sills & parapets (Tip 14 independent-UV grunge)
          float dubStreak = dubVnoise(vec2(dubS * 3.1, vDubWorldPos.y * 0.20 + dubHid * 9.0));
          dubStreak = smoothstep(0.50, 0.92, dubStreak) * (0.65 + 0.35 * dubFbm2(vec2(dubS * 0.21, 3.0)));
@@ -383,15 +383,14 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
          {
-           // Photoscanned-grade brick/stone mortar micro-bump relief near street level (< 82m)!
+           // Distance-filtered brick/stone mortar micro-bump relief near street level (< 36m, zero shimmering!)
            float dubBldD = distance(cameraPosition, vDubWorldPos);
-           float dubBumpF = (1.0 - smoothstep(26.0, 82.0, dubBldD)) * (1.0 - dubWin);
+           float dubBumpF = (1.0 - smoothstep(10.0, 36.0, dubBldD)) * (1.0 - dubWin);
            if (dubBumpF > 0.01) {
-             float b0 = dubVnoise(vec2(dubS * 6.5, vDubWorldPos.y * 12.5));
-             float bx = dubVnoise(vec2(dubS * 6.5 + 0.12, vDubWorldPos.y * 12.5));
-             float by = dubVnoise(vec2(dubS * 6.5, vDubWorldPos.y * 12.5 + 0.12));
-             float fineG = dubVnoise(vec2(dubS * 22.0, vDubWorldPos.y * 28.0)) - 0.5;
-             vec3 dubGrad = vec3((b0 - bx) * 0.56 + fineG * 0.14, (b0 - by) * 0.62 + fineG * 0.14, 0.0);
+             float b0 = dubVnoise(vec2(dubS * 4.5, vDubWorldPos.y * 8.5));
+             float bx = dubVnoise(vec2(dubS * 4.5 + 0.12, vDubWorldPos.y * 8.5));
+             float by = dubVnoise(vec2(dubS * 4.5, vDubWorldPos.y * 8.5 + 0.12));
+             vec3 dubGrad = vec3((b0 - bx) * 0.30, (b0 - by) * 0.34, 0.0);
              normal = normalize(normal + dubGrad * dubBumpF);
            }
          }`

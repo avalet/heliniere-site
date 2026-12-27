@@ -298,9 +298,8 @@ export class DublinParksManager {
     this.gyms = (this.data.gyms || []).filter((p) => inD4(p[0], p[1]));
     this.picnics = (this.data.picnics || []).filter((p) => inD4(p[0], p[1]));
 
-    this.exercisers = (this.data.exercisers || []).filter((e) => inD4(e[0], e[1])).map((e) => ({
-      x: e[0], z: e[1], yaw: e[2], pose: e[3], phase: e[4],
-    }));
+    // Civilian park exercisers removed (soldiers only!)
+    this.exercisers = [];
 
     this.dogs = (this.data.dogs || []).filter((d) => inD4(d.cx, d.cz)).map((d) => ({
       cx: d.cx, cz: d.cz, rx: d.rx, rz: d.rz,

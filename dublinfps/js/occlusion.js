@@ -40,12 +40,10 @@ export class DublinOcclusionCuller {
     this._near = camera.near;
     this._far = camera.far;
 
-    // Only engage building Hi-Z occlusion when camera is at street or low-rooftop level (< 42m)
-    // where dense Dublin street canyons actually block back-streets!
-    if (!this.physics || !this.physics.grid || this._camPos.y > 42.0) {
-      this.active = false;
-      return;
-    }
+    // Disable software Hi-Z depth culling to prevent stale 2-frame chunk popping while moving;
+    // keep exact Three.js frustum culling only (Dublin 4 loads only 3 full tiles + border shells).
+    this.active = false;
+    return;
 
     // Rebuild depth buffer every 2nd frame for ultra-low CPU overhead (still conservative!)
     this._frameTick++;

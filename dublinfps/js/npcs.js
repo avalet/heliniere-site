@@ -342,8 +342,8 @@ export class DublinCrowdManager {
       return npcPaths[idx % npcPaths.length];
     };
 
-    // Bustling Dublin 4 pedestrians across ALL 21 diverse humans strictly on D4 footpaths, plazas & parks!
-    const TOTAL_PEOPLE = 1400;
+    // Civilian pedestrians removed — replaced with killable military soldiers in fps_soldiers.js!
+    const TOTAL_PEOPLE = 0;
     const typeCounts = new Array(PEOPLE_IDS.length).fill(0);
     for (let i = 0; i < TOTAL_PEOPLE; i++) {
       if (npcPaths.length === 0) break;
@@ -390,9 +390,9 @@ export class DublinCrowdManager {
         phase: Math.random() * Math.PI * 2, panicTimer: 0, cheerTimer: 0, fleeX: 0, fleeZ: 0, wasVisible: false,
       });
     }
-    // 1b. Dedicated Park Runners / Joggers + Pitch Football Kickabout Players!
+    // Skip civilian joggers & kickabout players (soldiers only!)
     const JOGGER_TYPES = [20, 4, 7, 10, 0];
-    if (this.parksData && this.parksData.joggers) {
+    if (false && this.parksData && this.parksData.joggers) {
       for (const jg of this.parksData.joggers) {
         if (!jg.pts || jg.pts.length < 2) continue;
         samplePolyline(jg.pts, jg.phase || 0.2, s);
@@ -410,7 +410,7 @@ export class DublinCrowdManager {
         });
       }
     }
-    if (this.parksData && this.parksData.kickabouts) {
+    if (false && this.parksData && this.parksData.kickabouts) {
       for (const kb of this.parksData.kickabouts) {
         if (!inD4(kb.cx, kb.cz, 90)) continue;
         for (let pi = 0; pi < (kb.players || []).length; pi++) {
@@ -496,8 +496,8 @@ export class DublinCrowdManager {
     }
     this._carTypeCounts = carCounts;
 
-    // 4. Dublin 4 Cyclists strictly along D4 bike-only & greenway corridors
-    const TOTAL_CYCLISTS = 96;
+    // Skip civilian cyclists (soldiers only!)
+    const TOTAL_CYCLISTS = 0;
     const cycCounts = [0, 0, 0];
     if (cyclePaths.length > 0) {
       for (let i = 0; i < TOTAL_CYCLISTS; i++) {
@@ -540,9 +540,9 @@ export class DublinCrowdManager {
     const loadCarriageBuf = Promise.resolve(null);
 
     const [peopleG, vehG, cycG, luasG, carriageBuf] = await Promise.all([
-      loadGLB('../Dublin3D/assets/models/dublin_people_21diverse.glb?v=30'),
+      Promise.resolve(null), // Civilian crowd disabled — loaded directly by fps_soldiers.js
       loadGLB('../Dublin3D/assets/models/dublin_vehicles_20cars_buses.glb'),
-      loadGLB('../Dublin3D/assets/models/dublin_cyclists_3types.glb'),
+      Promise.resolve(null), // Civilian cyclists disabled
       loadGLB('../Dublin3D/assets/models/luas_tram.glb'),
       loadCarriageBuf,
     ]);

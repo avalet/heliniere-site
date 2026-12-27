@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BattlefieldAudio } from './audio.js';
-import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER } from './fps_weapons.js';
+import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js';
 import { BattlefieldFPSPlayer, STANCES } from './fps_player.js';
+import { Dublin4SoldierManager } from './fps_soldiers.js';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -28,6 +29,8 @@ import { DublinParksManager } from './parks.js';
 import { DublinOcclusionCuller } from './occlusion.js';
 import { Dublin4StreetRealism } from './street_realism.js';
 
+const RELOAD_RING_CIRC = 201.06;
+
 // ---------------------------------------------------------------------------
 // DOM References
 // ---------------------------------------------------------------------------
@@ -50,18 +53,24 @@ const menuWeatherLabel = document.getElementById('menu-weather-label');
 const btnMenuAudio = document.getElementById('btn-menu-audio');
 const menuAudioLabel = document.getElementById('menu-audio-label');
 
+const damageFlash = document.getElementById('damage-flash');
 const hud = document.getElementById('hud');
 const boundaryVignette = document.getElementById('boundary-vignette');
 const boundaryWarning = document.getElementById('boundary-warning');
 const scopeOverlay = document.getElementById('scope-overlay');
 const crosshair = document.getElementById('crosshair');
+const hitmarker = document.getElementById('hitmarker');
+const reloadBarWrap = document.getElementById('reload-bar-wrap');
+const reloadBarFill = document.getElementById('reload-bar-fill');
 const compassStrip = document.getElementById('compass-strip');
 const sectorLabel = document.getElementById('sector-label');
 const streamChip = document.getElementById('stream-chip');
+const killFeedEl = document.getElementById('kill-feed');
 const toastEl = document.getElementById('toast');
 const toastTitle = document.getElementById('toast-title');
 const toastSub = document.getElementById('toast-sub');
 
+const btnTouchToggle = document.getElementById('btn-touch-toggle');
 const btnHudSky = document.getElementById('btn-hud-sky');
 const btnHudWeather = document.getElementById('btn-hud-weather');
 const btnHudMap = document.getElementById('btn-hud-map');
@@ -69,6 +78,9 @@ const btnHudMenu = document.getElementById('btn-hud-menu');
 
 const pcControls = document.getElementById('pc-controls');
 const btnToggleCtrl = document.getElementById('btn-toggle-ctrl');
+const hpVal = document.getElementById('hp-val');
+const armorVal = document.getElementById('armor-val');
+const killsVal = document.getElementById('kills-val');
 const hudStance = document.getElementById('hud-stance');
 const hudFireMode = document.getElementById('hud-fire-mode');
 const hudReloadFlag = document.getElementById('hud-reload-flag');
@@ -77,18 +89,42 @@ const hudReserve = document.getElementById('hud-reserve');
 const hudWeaponName = document.getElementById('hud-weapon-name');
 const loadoutBtns = [...document.querySelectorAll('.bf-slot')];
 
+// Touch UI (avalet.github.io/dublinfps exact controls)
 const touchUi = document.getElementById('touch-ui');
-const joyZone = document.getElementById('joy-zone');
-const joyKnob = document.getElementById('joy-knob');
+const moveJoy = document.getElementById('move-joy');
+const moveKnob = document.getElementById('move-knob');
+const moveStateBadge = document.getElementById('move-state-badge');
+const mobHp = document.getElementById('mob-hp');
+const mobAr = document.getElementById('mob-ar');
+const mobKills = document.getElementById('mob-kills');
 const mobWeaponCode = document.getElementById('mob-weapon-code');
 const mobMag = document.getElementById('mob-mag');
 const mobReserve = document.getElementById('mob-reserve');
-const tStance = document.getElementById('t-stance');
-const tAim = document.getElementById('t-aim');
-const tJump = document.getElementById('t-jump');
-const tReload = document.getElementById('t-reload');
-const tFire = document.getElementById('t-fire');
-const tWeapon = document.getElementById('t-weapon');
+const btnReload = document.getElementById('btn-reload');
+const reloadRingFg = document.getElementById('reload-ring-fg');
+const reloadBtnTxt = document.getElementById('reload-btn-txt');
+const btnAim = document.getElementById('btn-aim');
+const btnFireLeft = document.getElementById('btn-fire-left');
+const btnFireRight = document.getElementById('btn-fire-right');
+const fireBtns = [btnFireLeft, btnFireRight].filter(Boolean);
+const stanceJoy = document.getElementById('stance-joy');
+const stanceKnob = document.getElementById('stance-knob');
+const stanceLbl = document.getElementById('stance-lbl');
+const stanceDots = document.getElementById('stance-dots');
+const stUpOpt = document.getElementById('st-up-opt');
+const stDownOpt = document.getElementById('st-down-opt');
+const stUpLbl = document.getElementById('st-up-lbl');
+const stDownLbl = document.getElementById('st-down-lbl');
+const weaponJoy = document.getElementById('weapon-joy');
+const weaponKnob = document.getElementById('weapon-knob');
+const weaponKnobLbl = document.getElementById('weapon-knob-lbl');
+const wOpts = [...document.querySelectorAll('.w-opt')];
+
+const kiaModal = document.getElementById('kia-modal');
+const kiaTitle = document.getElementById('kia-title');
+const kiaKills = document.getElementById('kia-kills');
+const kiaHs = document.getElementById('kia-hs');
+const btnRedeploy = document.getElementById('btn-redeploy');
 
 const minimapWrap = document.getElementById('minimap-wrap');
 const minimapCanvas = document.getElementById('minimap');
@@ -104,7 +140,7 @@ const btnCloseBigmap = document.getElementById('btn-close-bigmap');
 const bigmapHint = document.getElementById('bigmap-hint');
 
 // ---------------------------------------------------------------------------
-// Presets (Default: Crisp Photorealistic Daylight + Cloudy Irish Sky)
+// Presets (Default: Daylight + Cloudy; Blue Hour available via [T])
 // ---------------------------------------------------------------------------
 const TIME_PRESETS = [
   {
@@ -154,9 +190,8 @@ const WEATHER_PRESETS = [
 
 const urlParams = new URLSearchParams(window.location.search);
 const qaMode = urlParams.get('qa') === '1';
-const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
+let touchMode = window.matchMedia('(pointer: coarse)').matches;
 
-// Build Compass Strip DOM once (0..360 repeated for seamless scrolling)
 const COMPASS_LABELS = [
   { d: 0, t: 'N', c: true }, { d: 30, t: '30' }, { d: 60, t: '60' },
   { d: 90, t: 'E', c: true }, { d: 120, t: '120' }, { d: 150, t: '150' },
@@ -166,9 +201,7 @@ const COMPASS_LABELS = [
 if (compassStrip) {
   let html = '';
   for (let rep = -1; rep <= 1; rep++) {
-    for (const item of COMPASS_LABELS) {
-      html += `<span class="${item.c ? 'card' : ''}">${item.t}</span>`;
-    }
+    for (const item of COMPASS_LABELS) html += `<span class="${item.c ? 'card' : ''}">${item.t}</span>`;
   }
   compassStrip.innerHTML = html;
 }
@@ -177,7 +210,7 @@ if (compassStrip) {
 // Three.js Engine
 // ---------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchDevice ? 1.35 : 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchMode ? 1.35 : 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -191,23 +224,22 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-// Main world camera: near=0.35 for razor-sharp street Z precision, far=8500 for mountains & sea
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.35, 8500);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.75, 8500);
 const hemiLight = new THREE.HemisphereLight(0xa3b8d0, 0x5e554a, 0.68);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight(0xfff0d4, 3.15);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(isTouchDevice ? 1024 : 2048, isTouchDevice ? 1024 : 2048);
+sunLight.shadow.mapSize.set(touchMode ? 1024 : 2048, touchMode ? 1024 : 2048);
 sunLight.shadow.camera.near = 14;
 sunLight.shadow.camera.far = 360;
-const shadowHalf = 68; // Tight FPS shadow frustum for ultra-crisp street-level shadows!
+const shadowHalf = 105;
 sunLight.shadow.camera.left = -shadowHalf;
 sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf;
 sunLight.shadow.camera.bottom = -shadowHalf;
-sunLight.shadow.bias = -0.00042;
-sunLight.shadow.normalBias = 0.045;
+sunLight.shadow.bias = -0.00055;
+sunLight.shadow.normalBias = 0.075;
 scene.add(sunLight);
 scene.add(sunLight.target);
 
@@ -227,6 +259,7 @@ let occluder = null;
 let streaming = null;
 let perimeter = null;
 let player = null;
+let soldiers = null;
 let crowd = null;
 let treeMgr = null;
 let cityDetails = null;
@@ -237,45 +270,32 @@ let grassField = null;
 let parksMgr = null;
 let streetRealism = null;
 
-let loadedEmissives = [];
-let facadeEmissives = [];
-let floodlitEmissives = [];
-let stalkEmissives = [];
-let waterMaterials = [];
-
+let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
 let state = 'loading';
-let timeIdx = 0;
-let weatherIdx = 0;
-let audioOn = true;
-let minimapMode = 'sat';
-let minimapImgSat = null;
-let minimapImgOsm = null;
-let bigmapRect = null;
-let titleAngle = 0.35;
-let lastMinimapTs = 0;
-let shadowTick = 0;
-let _shadowDirty = true;
-let toastTimer = null;
+let timeIdx = 0, weatherIdx = 0, audioOn = true;
+let killsCount = 0, hsCount = 0;
+let hitmarkerTimer = 0, damageFlashAlpha = 0;
+let minimapMode = 'sat', minimapImgSat = null, minimapImgOsm = null, bigmapRect = null;
+let titleAngle = 0.35, lastMinimapTs = 0, shadowTick = 0, _shadowDirty = true, _lastShadowX = 1e9, _lastShadowZ = 1e9, toastTimer = null;
 let baseFogDensity = TIME_PRESETS[0].fogDensity;
 const _baseFogColor = new THREE.Color(TIME_PRESETS[0].fog);
 const _cloudMistCol = new THREE.Color(0xdde8f2);
 const _camFwd = new THREE.Vector3();
 const _crowdEnvFx = { wetness: 0.28, sprayTint: new THREE.Color(0xc8d8e6) };
 const _sprayPale = new THREE.Color(0xdce8f4);
-const _shDir = new THREE.Vector3();
-const _shRight = new THREE.Vector3();
-const _shUp = new THREE.Vector3();
-const _shWorldUp = new THREE.Vector3(0, 1, 0);
-const _shTarget = new THREE.Vector3();
-const _zeroVel = new THREE.Vector3();
+const _shDir = new THREE.Vector3(), _shRight = new THREE.Vector3(), _shUp = new THREE.Vector3();
+const _shWorldUp = new THREE.Vector3(0, 1, 0), _shTarget = new THREE.Vector3(), _zeroVel = new THREE.Vector3();
 
-// Input state
+// Input state (exact avalet.github.io/dublinfps model!)
 const keys = {};
 let mouseLocked = false;
-let isDraggingLook = false;
-let lastPX = 0, lastPY = 0;
-let joyActive = false, joyId = null, joyVec = { x: 0, y: 0 };
-let touchLookId = null, touchLX = 0, touchLY = 0;
+let mouseDown = false, mouseMoved = 0, mouseStartT = 0, mouseLastX = 0, mouseLastY = 0;
+const activeLookTouches = new Map();
+let primaryLookId = null, lastTapTime = 0, lastTapX = 0, lastTapY = 0;
+let moveJoyId = null, moveJoyMouse = false, moveVec = { x: 0, y: 0, mag: 0 }, prevJoyRunning = false;
+let stanceJoyId = null, stanceJoyMouse = false, stanceJoyOpen = false, stanceJoyOriginY = 0, stanceSelectedDir = null;
+let weaponJoyId = null, weaponJoyMouse = false, weaponJoyOpen = false, weaponJoyOrigin = { x: 0, y: 0 }, weaponSelectedDir = null;
+const activeFirePointers = new Map();
 let fetchedTileUrls = new Set();
 
 function showToast(title, sub = '') {
@@ -284,13 +304,25 @@ function showToast(title, sub = '') {
   toastSub.textContent = sub;
   toastEl.classList.remove('hidden');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2600);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2400);
+}
+
+function pushKillFeed(killer, weaponName, victim, isHeadshot = false, killerIsPlayer = true) {
+  if (!killFeedEl) return;
+  const el = document.createElement('div');
+  el.className = 'kill-item' + (isHeadshot ? ' hs' : '');
+  const hs = isHeadshot ? ' ⌖HS' : '';
+  el.innerHTML = killerIsPlayer
+    ? `<span class="k-ct">${killer}</span><span class="k-w">[${weaponName}${hs}]</span><span class="k-t">${victim}</span>`
+    : `<span class="k-t">${killer}</span><span class="k-w">[${weaponName}]</span><span class="k-ct">${victim}</span>`;
+  killFeedEl.prepend(el);
+  while (killFeedEl.children.length > 4) killFeedEl.removeChild(killFeedEl.lastChild);
+  setTimeout(() => el.remove(), 5500);
 }
 
 function syncWaterToAtmosphere() {
   if (!waterMgr) return;
-  const su = atmosphere.sharedUniforms;
-  const wu = waterMgr.uniforms;
+  const su = atmosphere.sharedUniforms, wu = waterMgr.uniforms;
   wu.uSunDir.value.copy(su.uSunDir.value);
   wu.uSunColor.value.copy(su.uSunColor.value);
   wu.uSkyTop.value.copy(su.uSkyTop.value);
@@ -307,9 +339,7 @@ function syncWaterToAtmosphere() {
 function applyTimeAndWeather(tIdx, wIdx) {
   timeIdx = (tIdx + TIME_PRESETS.length) % TIME_PRESETS.length;
   weatherIdx = (wIdx + WEATHER_PRESETS.length) % WEATHER_PRESETS.length;
-  const p = TIME_PRESETS[timeIdx];
-  const w = WEATHER_PRESETS[weatherIdx];
-
+  const p = TIME_PRESETS[timeIdx], w = WEATHER_PRESETS[weatherIdx];
   atmosphere.applyTimeAndWeather(p, w);
   scene.background.copy(atmosphere.sharedUniforms.uSkyHorizon.value);
   _baseFogColor.copy(atmosphere.sharedUniforms.uFogColor.value);
@@ -355,12 +385,12 @@ function syncShadows(tx, tz, force = false) {
   const sunDist = _shDir.length();
   _shDir.divideScalar(Math.max(sunDist, 0.001));
   _shRight.crossVectors(_shWorldUp, _shDir);
-  if (_shRight.lengthSq() < 1e-5) _shRight.set(1, 0, 0);
-  else _shRight.normalize();
+  if (_shRight.lengthSq() < 1e-5) _shRight.set(1, 0, 0); else _shRight.normalize();
   _shUp.crossVectors(_shDir, _shRight).normalize();
-
   const mapSz = sunLight.shadow.mapSize.x || 2048;
-  const texelWorld = ((shadowHalf * 2.0) / mapSz) * 4.0;
+  const texelWorld = (shadowHalf * 2.0) / mapSz;
+  _lastShadowX = tx;
+  _lastShadowZ = tz;
   _shTarget.set(tx, 6.0, tz);
   const u = Math.round(_shTarget.dot(_shRight) / texelWorld) * texelWorld;
   const v = Math.round(_shTarget.dot(_shUp) / texelWorld) * texelWorld;
@@ -380,55 +410,162 @@ function getWorldRaycastTargets() {
   const list = [];
   if (perimeter) list.push(...perimeter.getRaycastTargets());
   if (streetRealism) list.push(...streetRealism.getRaycastTargets());
-  if (streaming) {
-    for (const ch of streaming.chunks) {
-      if (ch.mesh && ch.mesh.visible) list.push(ch.mesh);
-    }
-  }
+  if (streaming) for (const ch of streaming.chunks) if (ch.mesh && ch.mesh.visible) list.push(ch.mesh);
   if (roadDetails && roadDetails.group) list.push(roadDetails.group);
   return list;
 }
 
-function renderSpawnList() {
-  if (!spawnList) return;
-  spawnList.innerHTML = '';
-  d4Landmarks.forEach((lm, idx) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'bf-spawn-item';
-    b.innerHTML = `<div><strong>${lm.title}</strong><small>${lm.subtitle || 'Dublin 4 Sector'}</small></div><span class="bf-spawn-badge">${selectedSpawnLm && selectedSpawnLm.id === lm.id ? 'ACTIVE' : 'DEPLOY'}</span>`;
-    b.addEventListener('click', () => {
-      selectedSpawnIdx = idx;
-      selectedSpawnLm = lm;
-      if (menuSpawnLabel) menuSpawnLabel.textContent = lm.title.split('(')[0].trim();
-      spawnDrawer.classList.add('hidden');
-      if (player) player.teleport(lm.pos[0], lm.pos[2], lm.yaw || 0);
-      renderSpawnList();
-      audio.playUiTick();
-    });
-    spawnList.appendChild(b);
-  });
+// ---------------------------------------------------------------------------
+// Combat Callbacks
+// ---------------------------------------------------------------------------
+function onSoldierHit(soldier, part, dmg, _pt, def) {
+  if (!soldiers) return;
+  const res = soldiers.damageSoldier(soldier, dmg, part);
+  const isHs = part === 'head';
+  audio.playHitmarker(isHs);
+  hitmarkerTimer = 0.18;
+  if (hitmarker) {
+    hitmarker.classList.toggle('hs', isHs);
+    hitmarker.style.opacity = '1';
+  }
+  if (res.killed) {
+    killsCount += 1;
+    if (res.headshot) hsCount += 1;
+    pushKillFeed('YOU', def.name, soldier.name, res.headshot, true);
+    updateHud();
+  }
 }
 
+function onSoldierShot(soldier, start, end, hitsPlayer, dmg) {
+  weapons.spawnEnemyTracer(start, end);
+  if (player) audio.playEnemyShot(Math.hypot(soldier.pos.x - player.pos.x, soldier.pos.z - player.pos.z));
+  if (hitsPlayer && player && state === 'playing') {
+    damageFlashAlpha = 0.72;
+    audio.playPlayerHurt();
+    const dead = player.takeDamage(dmg);
+    if (dead) {
+      pushKillFeed(soldier.name, 'RIFLE', 'YOU', false, false);
+      state = 'kia';
+      activeFirePointers.clear();
+      for (const fb of fireBtns) fb.classList.remove('firing');
+      weapons.firing = false;
+      if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+      mouseLocked = false;
+      if (kiaTitle) kiaTitle.textContent = `ELIMINATED BY ${soldier.name}`;
+      if (kiaKills) kiaKills.textContent = String(killsCount);
+      if (kiaHs) kiaHs.textContent = String(hsCount);
+      if (kiaModal) kiaModal.classList.remove('hidden');
+    }
+  }
+}
+
+function fireCurrentWeapon() {
+  if (state !== 'playing' || !player) return;
+  audio.unlock();
+  weapons.tryFire(
+    getWorldRaycastTargets(),
+    player.speed,
+    player.pos,
+    (ry, rp) => player.applyLook(ry, -rp),
+    (pt) => { if (soldiers) soldiers.alertAt(pt, 62); },
+    soldiers,
+    onSoldierHit
+  );
+  updateHud();
+}
+
+function selectWeapon(id) {
+  if (!BF_WEAPONS[id]) return;
+  weapons.equip(id);
+  if (menuWeaponLabel) menuWeaponLabel.textContent = weapons.getDef().fullName;
+  updateHud();
+}
+
+function updateStanceUI() {
+  if (!player || !stanceLbl || !stanceDots) return;
+  stanceLbl.textContent = STANCES[player.stance].label;
+  stanceDots.dataset.stance = player.stance;
+  if (player.stance === 'stand') { stUpLbl.textContent = 'JUMP'; stDownLbl.textContent = 'CROUCH'; stDownOpt.classList.remove('disabled'); }
+  else if (player.stance === 'crouch') { stUpLbl.textContent = 'STAND'; stDownLbl.textContent = 'KNEEL'; stDownOpt.classList.remove('disabled'); }
+  else { stUpLbl.textContent = 'CROUCH'; stDownLbl.textContent = 'LOW'; stDownOpt.classList.add('disabled'); }
+}
+
+function setTouchMode(on) {
+  touchMode = !!on;
+  touchUi.classList.toggle('hidden', !touchMode);
+  if (btnTouchToggle) btnTouchToggle.classList.toggle('active', touchMode);
+}
+
+// ---------------------------------------------------------------------------
+// HUD & Minimap (Red Dots for Live Soldiers!)
+// ---------------------------------------------------------------------------
 function updateHud() {
   if (!player) return;
   const def = weapons.getDef();
   const am = weapons.getAmmo();
-  if (hudMag) hudMag.textContent = String(am.mag);
-  if (hudReserve) hudReserve.textContent = String(am.reserve);
+  const magTxt = def.noAmmo ? '∞' : String(am.mag);
+  const resTxt = def.noAmmo ? '' : String(am.reserve);
+
+  if (hpVal) {
+    hpVal.textContent = String(Math.ceil(player.hp));
+    hpVal.parentElement.classList.toggle('low', player.hp <= 30);
+  }
+  if (armorVal) armorVal.textContent = String(Math.ceil(player.armor));
+  if (killsVal) killsVal.textContent = String(killsCount);
+  if (hudMag) hudMag.textContent = magTxt;
+  if (hudReserve) hudReserve.textContent = def.noAmmo ? '—' : resTxt;
   if (hudWeaponName) hudWeaponName.textContent = def.fullName;
   if (hudFireMode) hudFireMode.textContent = def.modeLabel;
   if (hudStance) hudStance.textContent = STANCES[player.stance].label;
   if (hudReloadFlag) hudReloadFlag.classList.toggle('hidden', !weapons.reloading);
   loadoutBtns.forEach((el) => el.classList.toggle('is-active', el.dataset.wid === weapons.currentId));
 
+  if (mobHp) mobHp.textContent = String(Math.ceil(player.hp));
+  if (mobAr) mobAr.textContent = String(Math.ceil(player.armor));
+  if (mobKills) mobKills.textContent = String(killsCount);
   if (mobWeaponCode) mobWeaponCode.textContent = def.name;
-  if (mobMag) mobMag.textContent = String(am.mag);
-  if (mobReserve) mobReserve.textContent = `/${am.reserve}`;
-  if (tWeapon) tWeapon.textContent = def.name;
-  if (tStance) tStance.textContent = STANCES[player.stance].label;
-  if (tAim) tAim.classList.toggle('is-active', weapons.aiming);
+  if (mobMag) mobMag.textContent = magTxt;
+  if (mobReserve) mobReserve.textContent = def.noAmmo ? '' : `/${resTxt}`;
+  if (weaponKnobLbl) weaponKnobLbl.textContent = def.name;
+  for (const el of wOpts) el.classList.toggle('current', el.dataset.weapon === def.id);
 
+  // Contextual Reload Button & SVG progress ring
+  const showReload = weapons.needsReload || weapons.reloading;
+  if (btnReload) {
+    btnReload.classList.toggle('hidden', !showReload);
+    if (showReload) {
+      const urgent = !def.noAmmo && am.mag <= Math.max(1, Math.floor(def.magSize * 0.25));
+      btnReload.classList.toggle('urgent', urgent && !weapons.reloading);
+      if (weapons.reloading) {
+        const p = weapons.reloadProgress;
+        reloadRingFg.style.strokeDashoffset = String(RELOAD_RING_CIRC * (1 - p));
+        reloadBtnTxt.innerHTML = `${Math.round(p * 100)}%`;
+        reloadBarWrap.classList.remove('hidden');
+        reloadBarFill.style.width = `${Math.round(p * 100)}%`;
+      } else {
+        reloadRingFg.style.strokeDashoffset = String(RELOAD_RING_CIRC);
+        reloadBtnTxt.innerHTML = am.mag === 0 ? '!<small>RLD</small>' : '↻<small>RLD</small>';
+        reloadBarWrap.classList.add('hidden');
+      }
+    } else if (reloadBarWrap) reloadBarWrap.classList.add('hidden');
+  }
+
+  // Left & Right Fire buttons switch to RELOAD mode when out of ammo
+  const outOfAmmo = !def.noAmmo && am.mag === 0;
+  for (const fb of fireBtns) {
+    fb.classList.toggle('reload-mode', outOfAmmo || weapons.reloading);
+    const lbl = fb.querySelector('.fire-btn-lbl');
+    if (lbl) {
+      if (weapons.reloading) lbl.innerHTML = `${Math.round(weapons.reloadProgress * 100)}%<small>RLD</small>`;
+      else if (outOfAmmo) lbl.innerHTML = '↻<small>RELOAD</small>';
+      else lbl.innerHTML = def.noAmmo ? '⚔<small>SLASH</small>' : '◎<small>FIRE</small>';
+    }
+  }
+
+  if (btnAim) {
+    btnAim.classList.toggle('hidden', !def.canAim);
+    btnAim.classList.toggle('active', weapons.aiming);
+  }
   const scoped = weapons.isScoped();
   if (scopeOverlay) scopeOverlay.classList.toggle('hidden', !scoped);
   if (crosshair) {
@@ -436,33 +573,22 @@ function updateHud() {
     const gap = Math.round(6 + player.speed * 1.4 + weapons.kickZ * 120);
     crosshair.style.setProperty('--ch-gap', `${gap}px`);
   }
-
   if (sectorLabel) sectorLabel.textContent = player.sectorName;
-
-  // Battlefield compass scroll (yaw=0 faces -Z North)
   if (compassStrip) {
     let headingDeg = (-player.yaw * 180) / Math.PI;
     headingDeg = ((headingDeg % 360) + 360) % 360;
-    const pxPerDeg = 44 / 30;
-    const offset = -(headingDeg * pxPerDeg) - (12 * 44);
-    compassStrip.style.transform = `translateX(${offset.toFixed(1)}px)`;
+    compassStrip.style.transform = `translateX(${(-(headingDeg * (44 / 30)) - 12 * 44).toFixed(1)}px)`;
   }
-
-  // Restricted sector warning when near or touching locked border
   const warnAmt = player.boundaryClamped ? 1.0 : Math.max(0, 1 - player.nearEdgeDist / 16.0);
   if (boundaryVignette) boundaryVignette.style.opacity = (warnAmt * 0.85).toFixed(2);
   if (boundaryWarning) boundaryWarning.classList.toggle('hidden', !player.boundaryClamped && player.nearEdgeDist > 8.0);
 }
 
-// ---------------------------------------------------------------------------
-// Minimap & Big Tactical Map (Cyan = Dublin 4, Hatched Red = Locked Sectors)
-// ---------------------------------------------------------------------------
 function traceD4Poly(ctx, toPx) {
   ctx.beginPath();
   DUBLIN4_POLYGON.forEach(([x, z], i) => {
     const [px, py] = toPx(x, z);
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   });
   ctx.closePath();
 }
@@ -475,116 +601,71 @@ function drawMinimap() {
   const ctx = minimapCtx, w = minimapCanvas.width, h = minimapCanvas.height;
   ctx.clearRect(0, 0, w, h);
   const b = walkData.bounds;
-  const worldW = Math.max(1, b.x_max - b.x_min);
-  const worldH = Math.max(1, b.z_max - b.z_min);
-  const spanM = 620.0;
-  const vx0 = player.pos.x - spanM * 0.5;
-  const vz0 = player.pos.z - spanM * 0.5;
-
+  const worldW = Math.max(1, b.x_max - b.x_min), worldH = Math.max(1, b.z_max - b.z_min);
+  const spanM = 480.0, vx0 = player.pos.x - spanM * 0.5, vz0 = player.pos.z - spanM * 0.5;
   const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
   if (img && img.complete && img.naturalWidth > 0) {
-    const sx = ((vx0 - b.x_min) / worldW) * img.naturalWidth;
-    const sy = ((vz0 - b.z_min) / worldH) * img.naturalHeight;
-    const sw = (spanM / worldW) * img.naturalWidth;
-    const sh = (spanM / worldH) * img.naturalHeight;
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-  } else {
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, w, h);
-  }
+    ctx.drawImage(img, ((vx0 - b.x_min) / worldW) * img.naturalWidth, ((vz0 - b.z_min) / worldH) * img.naturalHeight, (spanM / worldW) * img.naturalWidth, (spanM / worldH) * img.naturalHeight, 0, 0, w, h);
+  } else { ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, w, h); }
 
   const toPx = (x, z) => [((x - vx0) / spanM) * w, ((z - vz0) / spanM) * h];
-
-  // Shade outside locked zones subtle red
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, w, h);
-  DUBLIN4_POLYGON.slice().reverse().forEach(([x, z], i) => {
-    const [px, py] = toPx(x, z);
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  });
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(185, 28, 28, 0.36)';
-  ctx.fill('evenodd');
-  ctx.restore();
+  ctx.beginPath(); ctx.rect(0, 0, w, h);
+  DUBLIN4_POLYGON.slice().reverse().forEach(([x, z], i) => { const [px, py] = toPx(x, z); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+  ctx.closePath(); ctx.fillStyle = 'rgba(185, 28, 28, 0.36)'; ctx.fill('evenodd'); ctx.restore();
+  traceD4Poly(ctx, toPx); ctx.lineWidth = 2; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
 
-  traceD4Poly(ctx, toPx);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#38bdf8';
-  ctx.stroke();
+  // Live red enemy soldier markers!
+  if (soldiers) {
+    for (const s of soldiers.getAliveSoldiers()) {
+      const [sx, sy] = toPx(s.pos.x, s.pos.z);
+      if (sx < 0 || sx > w || sy < 0 || sy > h) continue;
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath(); ctx.arc(sx, sy, 3.8, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
 
-  // Player arrow
   const [px, py] = toPx(player.pos.x, player.pos.z);
   const ang = Math.atan2(-Math.cos(player.yaw), -Math.sin(player.yaw));
   ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 20, ang - 0.5, ang + 0.5); ctx.closePath();
   ctx.fillStyle = 'rgba(56, 189, 248, 0.32)'; ctx.fill();
   ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2);
-  ctx.fillStyle = '#f59e0b'; ctx.fill();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.fillStyle = '#f59e0b'; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff'; ctx.stroke();
 }
 
 function drawBigMap() {
   if (!walkData || !bigmapCtx) return;
   const wrap = bigmapCanvas.parentElement;
-  const cw = Math.max(120, wrap.clientWidth);
-  const ch = Math.max(120, wrap.clientHeight);
+  const cw = Math.max(120, wrap.clientWidth), ch = Math.max(120, wrap.clientHeight);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   if (bigmapCanvas.width !== Math.round(cw * dpr) || bigmapCanvas.height !== Math.round(ch * dpr)) {
-    bigmapCanvas.width = Math.round(cw * dpr);
-    bigmapCanvas.height = Math.round(ch * dpr);
+    bigmapCanvas.width = Math.round(cw * dpr); bigmapCanvas.height = Math.round(ch * dpr);
   }
-  const ctx = bigmapCtx;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const ctx = bigmapCtx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#08101a'; ctx.fillRect(0, 0, cw, ch);
-
-  // Frame nicely around Dublin 4 + surrounding border vista districts
   const vb = { x0: -900, x1: 2800, z0: -1200, z1: 2450 };
   const vw = vb.x1 - vb.x0, vh = vb.z1 - vb.z0;
   const scale = Math.min(cw / vw, ch / vh);
-  const rw = vw * scale, rh = vh * scale;
-  const ox = (cw - rw) * 0.5, oy = (ch - rh) * 0.5;
+  const rw = vw * scale, rh = vh * scale, ox = (cw - rw) * 0.5, oy = (ch - rh) * 0.5;
   bigmapRect = { ox, oy, rw, rh, vb };
-
-  const b = walkData.bounds;
-  const worldW = Math.max(1, b.x_max - b.x_min);
-  const worldH = Math.max(1, b.z_max - b.z_min);
+  const b = walkData.bounds, worldW = Math.max(1, b.x_max - b.x_min), worldH = Math.max(1, b.z_max - b.z_min);
   const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
   if (img && img.complete && img.naturalWidth > 0) {
-    const sx = ((vb.x0 - b.x_min) / worldW) * img.naturalWidth;
-    const sy = ((vb.z0 - b.z_min) / worldH) * img.naturalHeight;
-    const sw = (vw / worldW) * img.naturalWidth;
-    const sh = (vh / worldH) * img.naturalHeight;
-    ctx.drawImage(img, sx, sy, sw, sh, ox, oy, rw, rh);
+    ctx.drawImage(img, ((vb.x0 - b.x_min) / worldW) * img.naturalWidth, ((vb.z0 - b.z_min) / worldH) * img.naturalHeight, (vw / worldW) * img.naturalWidth, (vh / worldH) * img.naturalHeight, ox, oy, rw, rh);
   }
-
   const toPx = (x, z) => [ox + ((x - vb.x0) / vw) * rw, oy + ((z - vb.z0) / vh) * rh];
+  ctx.save(); ctx.beginPath(); ctx.rect(ox, oy, rw, rh);
+  DUBLIN4_POLYGON.slice().reverse().forEach(([x, z], i) => { const [px, py] = toPx(x, z); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); });
+  ctx.closePath(); ctx.fillStyle = 'rgba(127, 29, 29, 0.56)'; ctx.fill('evenodd'); ctx.restore();
+  traceD4Poly(ctx, toPx); ctx.lineWidth = 3; ctx.strokeStyle = '#38bdf8'; ctx.stroke();
 
-  // Hatch locked outer districts in dark red
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(ox, oy, rw, rh);
-  DUBLIN4_POLYGON.slice().reverse().forEach(([x, z], i) => {
-    const [px, py] = toPx(x, z);
-    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  });
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(127, 29, 29, 0.56)';
-  ctx.fill('evenodd');
-  ctx.restore();
-
-  traceD4Poly(ctx, toPx);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#38bdf8';
-  ctx.stroke();
-
-  // Locked sector label
-  ctx.font = '800 13px "Barlow Condensed", sans-serif';
-  ctx.fillStyle = '#fca5a5';
-  const [lx1, ly1] = toPx(-520, -450);
-  ctx.fillText('LOCKED SECTORS', lx1, ly1);
-  const [lx2, ly2] = toPx(1650, -350);
-  ctx.fillText('LOCKED VISTA', lx2, ly2);
-
-  // Dublin 4 landmarks (clean non-overlapping curated labels)
+  if (soldiers) {
+    for (const s of soldiers.getAliveSoldiers()) {
+      const [sx, sy] = toPx(s.pos.x, s.pos.z);
+      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(sx, sy, 3.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
   const MAP_LABEL_SPEC = {
     capital_dock: { text: 'Capital Dock', dx: 8, dy: 4 },
     ringsend_bridge: { text: 'Ringsend', dx: 8, dy: 4 },
@@ -602,76 +683,149 @@ function drawBigMap() {
   for (const lm of d4Landmarks) {
     const [mx, my] = toPx(lm.pos[0], lm.pos[2]);
     ctx.beginPath(); ctx.arc(mx, my, 4.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#38bdf8'; ctx.fill();
-    ctx.lineWidth = 1.2; ctx.strokeStyle = '#08101a'; ctx.stroke();
+    ctx.fillStyle = '#38bdf8'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = '#08101a'; ctx.stroke();
     const spec = MAP_LABEL_SPEC[lm.id];
     if (spec) {
       const tw = ctx.measureText(spec.text).width;
       const lx = mx + spec.dx, ly = my + spec.dy;
-      ctx.fillStyle = 'rgba(6, 12, 20, 0.80)';
-      ctx.fillRect(lx - 3, ly - 11, tw + 6, 15);
-      ctx.fillStyle = '#f8fafc';
-      ctx.fillText(spec.text, lx, ly);
+      ctx.fillStyle = 'rgba(6, 12, 20, 0.80)'; ctx.fillRect(lx - 3, ly - 11, tw + 6, 15);
+      ctx.fillStyle = '#f8fafc'; ctx.fillText(spec.text, lx, ly);
     }
   }
-
-  // Player dot
   if (player) {
     const [px, py] = toPx(player.pos.x, player.pos.z);
     ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2);
-    ctx.fillStyle = '#f59e0b'; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.fillStyle = '#f59e0b'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
   }
 }
 
-function openBigMap() {
-  if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
-  mouseLocked = false;
-  bigmapModal.classList.remove('hidden');
-  audio.playUiTick();
-  requestAnimationFrame(drawBigMap);
-}
-
-function closeBigMap() {
-  bigmapModal.classList.add('hidden');
+function renderSpawnList() {
+  if (!spawnList) return;
+  spawnList.innerHTML = '';
+  d4Landmarks.forEach((lm, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bf-spawn-item';
+    b.innerHTML = `<div><strong>${lm.title}</strong><small>${lm.subtitle || 'Dublin 4 Sector'}</small></div><span class="bf-spawn-badge">${selectedSpawnLm && selectedSpawnLm.id === lm.id ? 'ACTIVE' : 'DEPLOY'}</span>`;
+    b.addEventListener('click', () => {
+      selectedSpawnIdx = idx; selectedSpawnLm = lm;
+      if (menuSpawnLabel) menuSpawnLabel.textContent = lm.title.split('(')[0].trim();
+      spawnDrawer.classList.add('hidden');
+      if (player) player.teleport(lm.pos[0], lm.pos[2], lm.yaw || 0);
+      renderSpawnList(); audio.playUiTick();
+    });
+    spawnList.appendChild(b);
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Input Wiring
+// Input Handlers — EXACT avalet.github.io/dublinfps Controls Port
 // ---------------------------------------------------------------------------
+function getLookSens() {
+  if (weapons.isScoped()) return 0.0018;
+  if (weapons.aiming) return 0.0028;
+  return 0.0046;
+}
+
 function requestLock() {
-  if (isTouchDevice || state !== 'playing') return;
+  if (touchMode || state !== 'playing') return;
   if (canvas.requestPointerLock) {
-    try {
-      const res = canvas.requestPointerLock();
-      if (res && typeof res.catch === 'function') res.catch(() => {});
-    } catch (_) {}
+    try { const r = canvas.requestPointerLock(); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (_) {}
   }
 }
+document.addEventListener('pointerlockchange', () => { mouseLocked = document.pointerLockElement === canvas; });
 
-document.addEventListener('pointerlockchange', () => {
-  mouseLocked = document.pointerLockElement === canvas;
+// Multi-touch look + quick double-tap to fire
+canvas.addEventListener('touchstart', (e) => {
+  if (state !== 'playing') return;
+  audio.unlock();
+  for (const t of e.changedTouches) {
+    activeLookTouches.set(t.identifier, { startX: t.clientX, startY: t.clientY, lastX: t.clientX, lastY: t.clientY, startT: performance.now(), moved: 0 });
+    if (primaryLookId === null) primaryLookId = t.identifier;
+  }
+}, { passive: true });
+canvas.addEventListener('touchmove', (e) => {
+  if (state !== 'playing' || !player) return;
+  const sens = getLookSens();
+  for (const t of e.changedTouches) {
+    const info = activeLookTouches.get(t.identifier);
+    if (!info) continue;
+    const dx = t.clientX - info.lastX, dy = t.clientY - info.lastY;
+    info.moved += Math.hypot(dx, dy); info.lastX = t.clientX; info.lastY = t.clientY;
+    if (t.identifier === primaryLookId) {
+      player.applyLook(dx * sens, dy * sens);
+      weapons.addTurnSway(dx, dy);
+    }
+  }
+}, { passive: true });
+function endLookTouch(e) {
+  for (const t of e.changedTouches) {
+    const info = activeLookTouches.get(t.identifier);
+    if (info) {
+      const now = performance.now();
+      if (state === 'playing' && info.moved < 16 && now - info.startT < 260) {
+        if (now - lastTapTime <= 350 && Math.hypot(info.lastX - lastTapX, info.lastY - lastTapY) < 95) {
+          lastTapTime = 0; fireCurrentWeapon();
+        } else { lastTapTime = now; lastTapX = info.lastX; lastTapY = info.lastY; }
+      }
+      activeLookTouches.delete(t.identifier);
+    }
+    if (t.identifier === primaryLookId) primaryLookId = activeLookTouches.size > 0 ? activeLookTouches.keys().next().value : null;
+  }
+}
+canvas.addEventListener('touchend', endLookTouch, { passive: true });
+canvas.addEventListener('touchcancel', endLookTouch, { passive: true });
+
+// Desktop Mouse: drag to look, quick click to fire, RMB toggles ADS (+ optional [F] pointer lock)
+canvas.addEventListener('mousedown', (e) => {
+  if (state !== 'playing') return;
+  audio.unlock();
+  if (e.button === 2) { weapons.toggleAim(); updateHud(); return; }
+  if (e.button !== 0) return;
+  if (mouseLocked) { weapons.firing = true; fireCurrentWeapon(); return; }
+  mouseDown = true; mouseMoved = 0; mouseStartT = performance.now(); mouseLastX = e.clientX; mouseLastY = e.clientY;
 });
+window.addEventListener('mousemove', (e) => {
+  if (state !== 'playing' || !player) return;
+  const sens = getLookSens() * 0.9;
+  if (mouseLocked) {
+    const mx = THREE.MathUtils.clamp(e.movementX || 0, -120, 120);
+    const my = THREE.MathUtils.clamp(e.movementY || 0, -120, 120);
+    player.applyLook(mx * sens, my * sens); weapons.addTurnSway(mx, my);
+    return;
+  }
+  if (!mouseDown) return;
+  const dx = e.clientX - mouseLastX, dy = e.clientY - mouseLastY;
+  mouseMoved += Math.hypot(dx, dy); mouseLastX = e.clientX; mouseLastY = e.clientY;
+  player.applyLook(dx * sens, dy * sens); weapons.addTurnSway(dx, dy);
+});
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 0) {
+    weapons.firing = false;
+    if (mouseDown && !mouseLocked && state === 'playing' && mouseMoved < 10 && performance.now() - mouseStartT < 280) {
+      fireCurrentWeapon();
+    }
+    mouseDown = false;
+  }
+});
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+// Keyboard (Run by default, hold Shift to Walk — exact avalet.github.io/dublinfps!)
 window.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (state !== 'playing') {
-    if (state === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
-      e.preventDefault();
-      deployNow();
-    }
+    if (state === 'title' && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); deployNow(); }
     return;
   }
-  if (e.code === 'Digit1') weapons.equip('m416');
-  else if (e.code === 'Digit2') weapons.equip('mk14');
-  else if (e.code === 'Digit3') weapons.equip('m9');
-  else if (e.code === 'KeyR') weapons.startReload();
-  else if (e.code === 'Space') { e.preventDefault(); if (player) player.jump(); }
-  else if (e.code === 'KeyC' || e.code === 'ControlLeft') { if (player) player.toggleCrouch(); }
-  else if (e.code === 'KeyZ') { if (player) player.toggleProne(); }
-  else if (e.code === 'KeyM') {
-    if (bigmapModal.classList.contains('hidden')) openBigMap(); else closeBigMap();
-  } else if (e.code === 'KeyT') applyTimeAndWeather(timeIdx + 1, weatherIdx);
+  if (e.code === 'KeyR') { weapons.startReload(); updateHud(); }
+  else if (e.code === 'Digit1') selectWeapon('m416');
+  else if (e.code === 'Digit2') selectWeapon('m9');
+  else if (e.code === 'Digit3') selectWeapon('mk14');
+  else if (e.code === 'Digit4') selectWeapon('knife');
+  else if (e.code === 'Space') { e.preventDefault(); if (player) { player.stepStanceUpOrJump(); updateStanceUI(); } }
+  else if (e.code === 'KeyX') { if (player) { player.stepStanceUpOrJump(); updateStanceUI(); } }
+  else if (e.code === 'KeyC' || e.code === 'ControlLeft') { if (player) { player.stepStanceDown(); updateStanceUI(); } }
+  else if (e.code === 'KeyM') { if (bigmapModal.classList.contains('hidden')) openBigMap(); else closeBigMap(); }
+  else if (e.code === 'KeyT') applyTimeAndWeather(timeIdx + 1, weatherIdx);
   else if (e.code === 'KeyB') applyTimeAndWeather(timeIdx, weatherIdx + 1);
   else if (e.code === 'KeyH' && pcControls) pcControls.classList.toggle('is-collapsed');
   else if (e.code === 'KeyF') requestLock();
@@ -679,131 +833,143 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
-canvas.addEventListener('mousedown', (e) => {
-  if (state !== 'playing') return;
-  audio.unlock();
-  if (e.button === 0) {
-    if (!mouseLocked && !isTouchDevice) requestLock();
-    weapons.firing = true;
-    weapons.tryFire(
-      getWorldRaycastTargets(),
-      player ? player.speed : 0,
-      player ? player.pos : null,
-      (ry, rp) => { if (player) player.applyLook(ry, -rp); },
-      (pt) => { if (crowd) crowd.scareRadius(pt, 22); }
-    );
-    isDraggingLook = true;
-    lastPX = e.clientX;
-    lastPY = e.clientY;
-  } else if (e.button === 2) {
-    weapons.aiming = true;
-  }
-});
-window.addEventListener('mouseup', (e) => {
-  if (e.button === 0) { weapons.firing = false; isDraggingLook = false; }
-  if (e.button === 2) weapons.aiming = false;
-});
-canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-window.addEventListener('mousemove', (e) => {
-  if (state !== 'playing' || !player) return;
-  const sens = weapons.aiming ? 0.0018 : 0.0032;
-  if (mouseLocked) {
-    const mx = THREE.MathUtils.clamp(e.movementX || 0, -120, 120);
-    const my = THREE.MathUtils.clamp(e.movementY || 0, -120, 120);
-    player.applyLook(mx * sens, my * sens);
-    weapons.addTurnSway(mx, my);
-  } else if (isDraggingLook) {
-    const dx = e.clientX - lastPX, dy = e.clientY - lastPY;
-    lastPX = e.clientX; lastPY = e.clientY;
-    player.applyLook(dx * sens, dy * sens);
-    weapons.addTurnSway(dx, dy);
-  }
-});
-canvas.addEventListener('wheel', (e) => {
-  if (state !== 'playing') return;
-  weapons.cycleWeapon(e.deltaY > 0 ? 1 : -1);
-}, { passive: true });
-
-// Mobile Touch Look & Buttons (Pointer Events)
-canvas.addEventListener('touchstart', (e) => {
-  if (state !== 'playing') return;
-  audio.unlock();
-  for (const t of e.changedTouches) {
-    if (touchLookId === null && t.clientX > window.innerWidth * 0.28) {
-      touchLookId = t.identifier;
-      touchLX = t.clientX; touchLY = t.clientY;
-    }
-  }
-}, { passive: true });
-canvas.addEventListener('touchmove', (e) => {
-  if (state !== 'playing' || !player) return;
-  const sens = weapons.aiming ? 0.0028 : 0.0052;
-  for (const t of e.changedTouches) {
-    if (t.identifier === touchLookId) {
-      const dx = t.clientX - touchLX, dy = t.clientY - touchLY;
-      touchLX = t.clientX; touchLY = t.clientY;
-      player.applyLook(dx * sens, dy * sens);
-      weapons.addTurnSway(dx, dy);
-    }
-  }
-}, { passive: true });
-const endTouchLook = (e) => {
-  for (const t of e.changedTouches) if (t.identifier === touchLookId) touchLookId = null;
-};
-canvas.addEventListener('touchend', endTouchLook, { passive: true });
-canvas.addEventListener('touchcancel', endTouchLook, { passive: true });
-
-function updateJoy(cx, cy) {
-  const r = joyZone.getBoundingClientRect();
-  let dx = cx - (r.left + r.width / 2);
-  let dy = cy - (r.top + r.height / 2);
-  const maxR = 44;
-  const d = Math.hypot(dx, dy);
-  if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
-  joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-  joyVec.x = dx / maxR;
-  joyVec.y = dy / maxR;
+// Left Dual-Ring Movement Joystick (touch + mouse)
+function updateMoveJoy(cx, cy) {
+  const rect = moveJoy.getBoundingClientRect();
+  let dx = cx - (rect.left + rect.width / 2), dy = cy - (rect.top + rect.height / 2);
+  const maxR = rect.width * 0.44, dist = Math.hypot(dx, dy);
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  moveKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  const mag = Math.min(1, dist / maxR);
+  moveVec.x = dist > 4 ? dx / maxR : 0; moveVec.y = dist > 4 ? dy / maxR : 0; moveVec.mag = mag;
+  const runNow = mag > 0.56, walkNow = mag > 0.10 && !runNow;
+  moveJoy.classList.toggle('is-running', runNow);
+  moveJoy.classList.toggle('is-walking', walkNow);
+  moveStateBadge.textContent = runNow ? 'RUN' : walkNow ? 'WALK' : 'IDLE';
+  if (runNow !== prevJoyRunning && (runNow || walkNow) && navigator.vibrate) navigator.vibrate(8);
+  prevJoyRunning = runNow;
 }
-joyZone.addEventListener('pointerdown', (e) => {
-  e.stopPropagation(); audio.unlock();
-  joyActive = true; joyId = e.pointerId;
-  joyZone.setPointerCapture(e.pointerId);
-  updateJoy(e.clientX, e.clientY);
-});
-joyZone.addEventListener('pointermove', (e) => {
-  if (!joyActive || e.pointerId !== joyId) return;
-  updateJoy(e.clientX, e.clientY);
-});
-const resetJoy = () => {
-  joyActive = false; joyId = null; joyVec.x = 0; joyVec.y = 0;
-  joyKnob.style.transform = 'translate(-50%, -50%)';
-};
-joyZone.addEventListener('pointerup', resetJoy);
-joyZone.addEventListener('pointercancel', resetJoy);
+function resetMoveJoy() {
+  moveJoyId = null; moveVec.x = 0; moveVec.y = 0; moveVec.mag = 0; prevJoyRunning = false;
+  moveKnob.style.transform = 'translate(-50%, -50%)';
+  moveJoy.classList.remove('is-running', 'is-walking'); moveStateBadge.textContent = 'IDLE';
+}
+moveJoy.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (moveJoyId === null) { const t = e.changedTouches[0]; moveJoyId = t.identifier; updateMoveJoy(t.clientX, t.clientY); } }, { passive: false });
+moveJoy.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === moveJoyId) updateMoveJoy(t.clientX, t.clientY); }, { passive: false });
+moveJoy.addEventListener('touchend', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === moveJoyId) resetMoveJoy(); });
+moveJoy.addEventListener('touchcancel', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === moveJoyId) resetMoveJoy(); });
+moveJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); audio.unlock(); moveJoyMouse = true; updateMoveJoy(e.clientX, e.clientY); });
+window.addEventListener('mousemove', (e) => { if (moveJoyMouse) updateMoveJoy(e.clientX, e.clientY); });
+window.addEventListener('mouseup', () => { if (moveJoyMouse) { moveJoyMouse = false; resetMoveJoy(); } });
 
-tFire.addEventListener('pointerdown', (e) => {
+// Vertical Up/Down Stance & Jump Joystick
+function openStanceJoy(y) {
+  const rect = stanceJoy.getBoundingClientRect();
+  stanceJoyOriginY = rect.top + rect.height / 2; stanceJoyOpen = true; stanceSelectedDir = null;
+  updateStanceUI(); stanceJoy.classList.add('open'); updateStanceJoy(y);
+}
+function updateStanceJoy(y) {
+  if (!stanceJoyOpen) return;
+  const dy = y - stanceJoyOriginY;
+  stanceKnob.style.transform = `translate(0, ${Math.max(-24, Math.min(24, dy))}px)`;
+  const dir = Math.abs(dy) >= 16 ? (dy < 0 ? 'up' : 'down') : null;
+  if (dir !== stanceSelectedDir) {
+    stanceSelectedDir = dir;
+    if (dir && navigator.vibrate) navigator.vibrate(6);
+    stUpOpt.classList.toggle('selected', dir === 'up');
+    stDownOpt.classList.toggle('selected', dir === 'down' && player && player.stance !== 'kneel');
+  }
+}
+function closeStanceJoy() {
+  if (!stanceJoyOpen) return;
+  if (player) {
+    if (stanceSelectedDir === 'up') player.stepStanceUpOrJump();
+    else if (stanceSelectedDir === 'down') player.stepStanceDown();
+    updateStanceUI();
+  }
+  stanceJoyOpen = false; stanceJoyId = null; stanceJoyMouse = false; stanceSelectedDir = null;
+  stanceJoy.classList.remove('open'); stanceKnob.style.transform = 'translate(0, 0)';
+  stUpOpt.classList.remove('selected'); stDownOpt.classList.remove('selected');
+}
+stanceJoy.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (stanceJoyId === null) { const t = e.changedTouches[0]; stanceJoyId = t.identifier; openStanceJoy(t.clientY); } }, { passive: false });
+stanceJoy.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === stanceJoyId) updateStanceJoy(t.clientY); }, { passive: false });
+stanceJoy.addEventListener('touchend', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === stanceJoyId) closeStanceJoy(); });
+stanceJoy.addEventListener('touchcancel', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === stanceJoyId) closeStanceJoy(); });
+stanceJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); audio.unlock(); stanceJoyMouse = true; openStanceJoy(e.clientY); });
+window.addEventListener('mousemove', (e) => { if (stanceJoyMouse) updateStanceJoy(e.clientY); });
+window.addEventListener('mouseup', () => { if (stanceJoyMouse) closeStanceJoy(); });
+
+// Right 4-Way Radial Weapon Joystick
+function openWeaponJoy(x, y) {
+  const rect = weaponJoy.getBoundingClientRect();
+  weaponJoyOrigin.x = rect.left + rect.width / 2; weaponJoyOrigin.y = rect.top + rect.height / 2;
+  weaponJoyOpen = true; weaponSelectedDir = null; weaponJoy.classList.add('open'); updateWeaponJoy(x, y);
+}
+function updateWeaponJoy(x, y) {
+  if (!weaponJoyOpen) return;
+  const dx = x - weaponJoyOrigin.x, dy = y - weaponJoyOrigin.y, d = Math.hypot(dx, dy);
+  const maxR = 32;
+  weaponKnob.style.transform = `translate(${d > maxR ? (dx / d) * maxR : dx}px, ${d > maxR ? (dy / d) * maxR : dy}px)`;
+  const dir = d >= 18 ? (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down')) : null;
+  if (dir !== weaponSelectedDir) {
+    weaponSelectedDir = dir;
+    if (dir && navigator.vibrate) navigator.vibrate(6);
+    for (const el of wOpts) el.classList.toggle('selected', el.dataset.dir === dir);
+  }
+}
+function closeWeaponJoy() {
+  if (!weaponJoyOpen) return;
+  if (weaponSelectedDir && WEAPON_DIR_MAP[weaponSelectedDir]) selectWeapon(WEAPON_DIR_MAP[weaponSelectedDir]);
+  weaponJoyOpen = false; weaponJoyId = null; weaponJoyMouse = false; weaponSelectedDir = null;
+  weaponJoy.classList.remove('open'); weaponKnob.style.transform = 'translate(0, 0)';
+  for (const el of wOpts) el.classList.remove('selected');
+}
+weaponJoy.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (weaponJoyId === null) { const t = e.changedTouches[0]; weaponJoyId = t.identifier; openWeaponJoy(t.clientX, t.clientY); } }, { passive: false });
+weaponJoy.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === weaponJoyId) updateWeaponJoy(t.clientX, t.clientY); }, { passive: false });
+weaponJoy.addEventListener('touchend', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === weaponJoyId) closeWeaponJoy(); });
+weaponJoy.addEventListener('touchcancel', (e) => { e.stopPropagation(); for (const t of e.changedTouches) if (t.identifier === weaponJoyId) closeWeaponJoy(); });
+weaponJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); audio.unlock(); weaponJoyMouse = true; openWeaponJoy(e.clientX, e.clientY); });
+window.addEventListener('mousemove', (e) => { if (weaponJoyMouse) updateWeaponJoy(e.clientX, e.clientY); });
+window.addEventListener('mouseup', () => { if (weaponJoyMouse) closeWeaponJoy(); });
+
+// Reload, Aim & Left/Right Hold-to-Fire Buttons (Pointer Events)
+const trigReload = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); weapons.startReload(); updateHud(); };
+btnReload.addEventListener('touchstart', trigReload, { passive: false });
+btnReload.addEventListener('click', trigReload);
+const trigAim = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); weapons.toggleAim(); updateHud(); };
+btnAim.addEventListener('touchstart', trigAim, { passive: false });
+btnAim.addEventListener('click', trigAim);
+
+function pressFireBtn(btn, e) {
   e.preventDefault(); e.stopPropagation(); audio.unlock();
-  tFire.classList.add('is-active');
-  weapons.firing = true;
-  weapons.tryFire(
-    getWorldRaycastTargets(),
-    player ? player.speed : 0,
-    player ? player.pos : null,
-    (ry, rp) => { if (player) player.applyLook(ry, -rp); },
-    null
-  );
-});
-const endFire = () => { tFire.classList.remove('is-active'); weapons.firing = false; };
-tFire.addEventListener('pointerup', endFire);
-tFire.addEventListener('pointercancel', endFire);
-tAim.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); weapons.aiming = !weapons.aiming; audio.playUiTick(); });
-tJump.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (player) player.jump(); });
-tReload.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); weapons.startReload(); });
-tStance.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (player) player.cycleStance(); });
-tWeapon.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); weapons.cycleWeapon(1); });
+  if (state !== 'playing') return;
+  const def = weapons.getDef(), am = weapons.getAmmo();
+  if (!def.noAmmo && am.mag === 0) { weapons.startReload(); updateHud(); return; }
+  if (btn.setPointerCapture) { try { btn.setPointerCapture(e.pointerId); } catch (_) {} }
+  activeFirePointers.set(e.pointerId, btn);
+  btn.classList.add('firing');
+  fireCurrentWeapon();
+}
+function releaseFireBtn(e) {
+  if (e && e.stopPropagation) e.stopPropagation();
+  if (e && activeFirePointers.has(e.pointerId)) {
+    const b = activeFirePointers.get(e.pointerId);
+    activeFirePointers.delete(e.pointerId);
+    if (b) b.classList.remove('firing');
+  }
+}
+for (const fb of fireBtns) {
+  fb.addEventListener('pointerdown', (e) => pressFireBtn(fb, e));
+  fb.addEventListener('pointerup', releaseFireBtn);
+  fb.addEventListener('pointercancel', releaseFireBtn);
+  fb.addEventListener('lostpointercapture', releaseFireBtn);
+}
+window.addEventListener('blur', () => { activeFirePointers.clear(); for (const fb of fireBtns) fb.classList.remove('firing'); });
 
-loadoutBtns.forEach((btn) => btn.addEventListener('click', () => weapons.equip(btn.dataset.wid)));
+// UI buttons
+loadoutBtns.forEach((btn) => btn.addEventListener('click', () => selectWeapon(btn.dataset.wid)));
 btnToggleCtrl?.addEventListener('click', () => pcControls.classList.toggle('is-collapsed'));
+btnTouchToggle?.addEventListener('click', () => setTouchMode(!touchMode));
 btnHudSky?.addEventListener('click', () => applyTimeAndWeather(timeIdx + 1, weatherIdx));
 btnHudWeather?.addEventListener('click', () => applyTimeAndWeather(timeIdx, weatherIdx + 1));
 btnHudMap?.addEventListener('click', openBigMap);
@@ -811,81 +977,71 @@ minimapWrap?.addEventListener('click', openBigMap);
 btnHudMenu?.addEventListener('click', () => {
   if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
   mouseLocked = false;
-  hud.classList.add('hidden');
-  titleScreen.classList.remove('hidden');
-  state = 'title';
+  hud.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title';
 });
-
 btnDeploy?.addEventListener('click', deployNow);
+btnRedeploy?.addEventListener('click', () => {
+  kiaModal.classList.add('hidden');
+  if (player) { player.resetVitals(); if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0); }
+  if (soldiers && player) soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
+  state = 'playing'; updateStanceUI(); updateHud();
+});
 btnMenuSpawn?.addEventListener('click', () => {
   if (!d4Landmarks.length) return;
   selectedSpawnIdx = (selectedSpawnIdx + 1) % d4Landmarks.length;
   selectedSpawnLm = d4Landmarks[selectedSpawnIdx];
   menuSpawnLabel.textContent = selectedSpawnLm.title.split('(')[0].trim();
   if (player) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
-  renderSpawnList();
-  audio.playUiTick();
+  renderSpawnList(); audio.playUiTick();
 });
 btnMenuList?.addEventListener('click', () => { spawnDrawer.classList.remove('hidden'); audio.playUiTick(); });
 btnCloseSpawn?.addEventListener('click', () => spawnDrawer.classList.add('hidden'));
 btnMenuWeapon?.addEventListener('click', () => {
-  weapons.cycleWeapon(1);
-  menuWeaponLabel.textContent = weapons.getDef().fullName;
+  const idx = WEAPON_ORDER.indexOf(weapons.currentId);
+  selectWeapon(WEAPON_ORDER[(idx + 1) % WEAPON_ORDER.length]);
 });
 btnMenuSky?.addEventListener('click', () => applyTimeAndWeather(timeIdx + 1, weatherIdx));
 btnMenuWeather?.addEventListener('click', () => applyTimeAndWeather(timeIdx, weatherIdx + 1));
-btnMenuAudio?.addEventListener('click', () => {
-  audioOn = !audioOn;
-  audio.setMuted(!audioOn);
-  menuAudioLabel.textContent = audioOn ? 'On' : 'Off';
-});
+btnMenuAudio?.addEventListener('click', () => { audioOn = !audioOn; audio.setMuted(!audioOn); menuAudioLabel.textContent = audioOn ? 'On' : 'Off'; });
 btnCloseBigmap?.addEventListener('click', closeBigMap);
-btnBigmapStyle?.addEventListener('click', () => {
-  minimapMode = minimapMode === 'sat' ? 'osm' : 'sat';
-  btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP';
-  drawBigMap();
-});
+btnBigmapStyle?.addEventListener('click', () => { minimapMode = minimapMode === 'sat' ? 'osm' : 'sat'; btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP'; drawBigMap(); });
 bigmapCanvas?.addEventListener('click', (e) => {
   if (!bigmapRect || !player) return;
   const r = bigmapCanvas.getBoundingClientRect();
-  const px = e.clientX - r.left, py = e.clientY - r.top;
-  const { ox, oy, rw, rh, vb } = bigmapRect;
-  const wx = vb.x0 + ((px - ox) / rw) * (vb.x1 - vb.x0);
-  const wz = vb.z0 + ((py - oy) / rh) * (vb.z1 - vb.z0);
-  if (!isInsideDublin4(wx, wz)) {
-    bigmapHint.textContent = 'SECTOR LOCKED — DUBLIN 4 ONLY!';
-    audio.playBoundaryBeep();
-    return;
-  }
-  player.teleport(wx, wz, player.yaw);
-  closeBigMap();
-  showToast('REDEPLOYED', player.sectorName);
+  const wx = bigmapRect.vb.x0 + ((e.clientX - r.left - bigmapRect.ox) / bigmapRect.rw) * (bigmapRect.vb.x1 - bigmapRect.vb.x0);
+  const wz = bigmapRect.vb.z0 + ((e.clientY - r.top - bigmapRect.oy) / bigmapRect.rh) * (bigmapRect.vb.z1 - bigmapRect.vb.z0);
+  if (!isInsideDublin4(wx, wz)) { bigmapHint.textContent = 'SECTOR LOCKED — DUBLIN 4 ONLY!'; audio.playBoundaryBeep(); return; }
+  player.teleport(wx, wz, player.yaw); closeBigMap(); showToast('REDEPLOYED', player.sectorName);
 });
 
+function openBigMap() {
+  if (document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+  mouseLocked = false; bigmapModal.classList.remove('hidden'); audio.playUiTick(); requestAnimationFrame(drawBigMap);
+}
+function closeBigMap() { bigmapModal.classList.add('hidden'); }
+
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
+  camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
   weapons.resize(window.innerWidth, window.innerHeight);
   renderer.setSize(window.innerWidth, window.innerHeight);
   postfx.resize(window.innerWidth, window.innerHeight, renderer.getPixelRatio());
 });
 
 function deployNow() {
-  audio.unlock();
-  audio.playUiConfirm();
-  titleScreen.classList.add('hidden');
-  spawnDrawer.classList.add('hidden');
-  hud.classList.remove('hidden');
-  if (isTouchDevice) touchUi.classList.remove('hidden');
+  audio.unlock(); audio.playUiConfirm();
+  titleScreen.classList.add('hidden'); spawnDrawer.classList.add('hidden'); kiaModal.classList.add('hidden');
+  hud.classList.remove('hidden'); setTouchMode(touchMode);
   state = 'playing';
-  if (selectedSpawnLm && player) {
-    player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
+  if (player) {
+    player.resetVitals();
+    if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
+    if (soldiers && soldiers.soldiers.length === 0) soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
   }
-  _shadowDirty = true;
+  updateStanceUI(); updateHud(); _shadowDirty = true;
 }
 
 // ---------------------------------------------------------------------------
-// Init (Strictly Loads ONLY Dublin 4 Core + First-Row Border Vista Shells!)
+// Init
 // ---------------------------------------------------------------------------
 async function init() {
   try {
@@ -900,11 +1056,7 @@ async function init() {
     const parksData = (pkResp && pkResp.ok) ? await pkResp.json() : null;
 
     if (roadNet && roadNet.semantic_meta) {
-      const meta = {
-        ...roadNet.semantic_meta,
-        url: roadNet.semantic_meta.url.replace(/^\.\//, '../Dublin3D/'),
-      };
-      await semanticMap.load(meta).catch((err) => console.warn('semanticMap warn:', err));
+      await semanticMap.load({ ...roadNet.semantic_meta, url: roadNet.semantic_meta.url.replace(/^\.\//, '../Dublin3D/') }).catch(() => {});
     }
     if (roadNet && roadNet.void_colliders) walkData.void_colliders = roadNet.void_colliders;
     if (roadNet && roadNet.extra_bridges) walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
@@ -926,63 +1078,42 @@ async function init() {
     function setupCityMaterial(m) {
       if (!m || seenMatUuids.has(m.uuid)) return null;
       seenMatUuids.add(m.uuid);
-      for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) {
-        if (m[tk]) m[tk].anisotropy = maxAniso;
-      }
-      const p = TIME_PRESETS[timeIdx];
-      const mn = (m.name || '').toLowerCase();
-      if (mn.includes('water') && !mn.includes('waterways') && !mn.includes('poolwater')) {
-        return waterMgr.getWaterMaterial();
-      }
-      if (mn.includes('mat_facade_') && m.emissiveMap) {
-        m.emissive.setHex(0xffffff); m.emissiveIntensity = p.windowGlow; facadeEmissives.push(m);
-      } else if (mn.includes('bolands_sign') || mn.includes('bolands_mural') || mn.includes('aviva_sign') || mn.includes('rds_sign')) {
-        m.emissiveIntensity = p.stalkBoost; stalkEmissives.push(m);
-      } else if (mn.includes('portland_floodlit') || mn.includes('boardwalk_led') || mn.includes('bolands_cafe_indigo') || mn.includes('dart_gcd_sign')) {
-        m.emissiveIntensity = p.id === 'night' ? 0.85 : 0.05; floodlitEmissives.push(m);
-      } else if (mn.includes('lamp_bulb') || mn.includes('skybridge_yellowglow') || mn.includes('warm_window_glow')) {
-        m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m);
-      } else if (mn.includes('skybridge_tealglass') || mn.includes('aviva_polycarb')) {
-        m.transparent = true; m.opacity = mn.includes('aviva_polycarb') ? 0.78 : 0.62; m.depthWrite = false;
-      }
+      for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (m[tk]) m[tk].anisotropy = maxAniso;
+      const p = TIME_PRESETS[timeIdx], mn = (m.name || '').toLowerCase();
+      if (mn.includes('water') && !mn.includes('waterways') && !mn.includes('poolwater')) return waterMgr.getWaterMaterial();
+      if (mn.includes('mat_facade_') && m.emissiveMap) { m.emissive.setHex(0xffffff); m.emissiveIntensity = p.windowGlow; facadeEmissives.push(m); }
+      else if (mn.includes('bolands_sign') || mn.includes('bolands_mural') || mn.includes('aviva_sign') || mn.includes('rds_sign')) { m.emissiveIntensity = p.stalkBoost; stalkEmissives.push(m); }
+      else if (mn.includes('portland_floodlit') || mn.includes('boardwalk_led') || mn.includes('bolands_cafe_indigo') || mn.includes('dart_gcd_sign')) { m.emissiveIntensity = p.id === 'night' ? 0.85 : 0.05; floodlitEmissives.push(m); }
+      else if (mn.includes('lamp_bulb') || mn.includes('skybridge_yellowglow') || mn.includes('warm_window_glow')) { m.emissiveIntensity = p.emissiveBoost; loadedEmissives.push(m); }
+      else if (mn.includes('skybridge_tealglass') || mn.includes('aviva_polycarb')) { m.transparent = true; m.opacity = mn.includes('aviva_polycarb') ? 0.78 : 0.62; m.depthWrite = false; }
       enhanceCityMaterial(m, atmosphere.sharedUniforms, m.name || '');
     }
 
-    // Track fetched tile URLs for QA assertion
     const origLoad = loader.load.bind(loader);
     loader.load = (url, onLoad, onProgress, onError) => {
       if (typeof url === 'string' && url.includes('/tiles/')) fetchedTileUrls.add(url);
       return origLoad(url, onLoad, onProgress, onError);
     };
 
-    streaming = new CityStreamingManager(scene, loader, walkData.tiles || [], setupCityMaterial, (_done, _total, activeTile) => {
+    streaming = new CityStreamingManager(scene, loader, walkData.tiles || [], setupCityMaterial, (_d, _t, activeTile) => {
       if (!streamChip) return;
       if (activeTile) {
         streamChip.classList.remove('hidden');
         streamChip.textContent = `STREAMING ${activeTile.tier === 'border_vista' ? 'VISTA: ' : ''}${activeTile.name.split(',')[0].toUpperCase()}`;
-      } else {
-        streamChip.classList.add('hidden');
-      }
+      } else streamChip.classList.add('hidden');
     });
 
-    // Load initial D4 core tile (Google HQ) + immediate Ringsend tile in parallel
     const initialTiles = streaming.tiles.filter((t) => t.id === 'tile_google_hq' || t.id === 'tile_ringsend_aviva_3arena');
     const loadedBytes = new Array(initialTiles.length).fill(0);
     const totalBytes = initialTiles.map((t) => t.size_bytes || 24 * 1048576);
     const loadInitial = (tile, idx) => new Promise((resolve, reject) => {
-      loader.load(
-        tile.url,
-        (gltf) => { streaming.mountTile(gltf, tile, true); resolve(gltf); },
-        (xhr) => {
-          loadedBytes[idx] = xhr.loaded;
-          if (xhr.lengthComputable && xhr.total > 0) totalBytes[idx] = xhr.total;
-          const pct = Math.min(99, Math.round((loadedBytes.reduce((a, b) => a + b, 0) / Math.max(1, totalBytes.reduce((a, b) => a + b, 0))) * 100));
-          loadBar.style.width = `${pct}%`;
-          loadPct.textContent = `${pct}%`;
-          loadStatus.textContent = `Loading Dublin 4 core (${tile.name.split(',')[0]})…`;
-        },
-        reject
-      );
+      loader.load(tile.url, (gltf) => { streaming.mountTile(gltf, tile, true); resolve(gltf); }, (xhr) => {
+        loadedBytes[idx] = xhr.loaded;
+        if (xhr.lengthComputable && xhr.total > 0) totalBytes[idx] = xhr.total;
+        const pct = Math.min(99, Math.round((loadedBytes.reduce((a, b) => a + b, 0) / Math.max(1, totalBytes.reduce((a, b) => a + b, 0))) * 100));
+        loadBar.style.width = `${pct}%`; loadPct.textContent = `${pct}%`;
+        loadStatus.textContent = `Loading Dublin 4 (${tile.name.split(',')[0]})…`;
+      }, reject);
     });
 
     physics = new DublinPhysicsWorld(walkData);
@@ -990,20 +1121,19 @@ async function init() {
     perimeter = new Dublin4PerimeterBuilder(scene, physics, walkData.ground_y || 4.68, maxAniso);
     player = new BattlefieldFPSPlayer(physics, perimeter, audio, walkData.ground_y || 4.68);
     if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
+    soldiers = new Dublin4SoldierManager(scene, walkData, roadNet, physics, walkData.ground_y || 4.68);
 
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
     crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap, parksData);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
     const allTrees = [...(walkData.trees || []), ...((parksData && parksData.extra_trees) || [])];
     treeMgr = new BreakableTreeManager(scene, allTrees, walkData.ground_y || 4.68);
-    grassField = new DublinGrassField(scene, semanticMap, walkData.ground_y || 4.68, isTouchDevice);
+    grassField = new DublinGrassField(scene, semanticMap, walkData.ground_y || 4.68, touchMode);
     parksMgr = new DublinParksManager(scene, parksData, physics, walkData.ground_y || 4.68, walkData.water_y || 2.4);
-
-    const grassMeta = parksData && parksData.grass_mask_meta
-      ? { ...parksData.grass_mask_meta, url: parksData.grass_mask_meta.url.replace(/^\.\//, '../Dublin3D/') }
-      : null;
+    const grassMeta = parksData && parksData.grass_mask_meta ? { ...parksData.grass_mask_meta, url: parksData.grass_mask_meta.url.replace(/^\.\//, '../Dublin3D/') } : null;
 
     await Promise.all([
+      soldiers.loadModels(loader),
       treeMgr.loadSpecies(loader, maxAniso, atmosphere.sharedUniforms),
       crowd.loadModels(loader, maxAniso),
       roadDetails.loadSSOT(loader, maxAniso, (m, nm) => enhanceCityMaterial(m, atmosphere.sharedUniforms, nm)),
@@ -1012,54 +1142,47 @@ async function init() {
       ...initialTiles.map((t, i) => loadInitial(t, i)),
     ]);
 
+    soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
     streetRealism = new Dublin4StreetRealism(scene, walkData, roadNet, physics, maxAniso);
     applyTimeAndWeather(0, 0);
 
-    loadBar.style.width = '100%';
-    loadPct.textContent = '100%';
-    loadStatus.textContent = 'Dublin 4 Ready — Deploying…';
+    loadBar.style.width = '100%'; loadPct.textContent = '100%'; loadStatus.textContent = 'Dublin 4 Combat Zone Ready!';
 
-    // Expose deterministic QA hook
     window.__DUBLIN_FPS_QA__ = {
       deploy: () => deployNow(),
       teleport: (x, z, yaw = 0) => { if (player) { player.teleport(x, z, yaw); _shadowDirty = true; } },
-      setAim: (on) => { weapons.aiming = !!on; if (on) weapons.adsAmount = 1; },
-      equip: (id) => weapons.equip(id),
-      fireOne: () => weapons.tryFire(getWorldRaycastTargets(), 0, player.pos, null, null),
-      openMap: () => openBigMap(),
-      closeMap: () => closeBigMap(),
+      equip: (id) => selectWeapon(id),
+      setTouchMode: (on) => setTouchMode(on),
       setSkyWeather: (si, wi) => applyTimeAndWeather(si, wi),
+      fireOne: () => fireCurrentWeapon(),
+      drainAmmoToZero: () => { const am = weapons.getAmmo(); am.mag = 0; updateHud(); },
+      killFirstSoldier: () => {
+        const s = soldiers && soldiers.getAliveSoldiers()[0];
+        if (s) { onSoldierHit(s, 'head', 200, s.pos, weapons.getDef()); return { killed: s.name, killsCount }; }
+        return null;
+      },
       getStats: () => ({
         state,
-        pos: player ? [player.pos.x, player.pos.y, player.pos.z] : null,
-        sector: player ? player.sectorName : '',
-        clamped: player ? player.boundaryClamped : false,
-        nearEdge: player ? Math.round(player.nearEdgeDist) : 0,
+        civilianCount: crowd ? crowd.npcs.length : 0,
+        cyclistCount: crowd ? crowd.cyclists.length : 0,
+        soldierCount: soldiers ? soldiers.soldiers.length : 0,
+        aliveSoldiers: soldiers ? soldiers.getAliveSoldiers().length : 0,
+        kills: killsCount,
+        headshots: hsCount,
         weapon: weapons.currentId,
         ammo: weapons.getAmmo(),
-        loadedTiles: streaming ? Array.from(streaming.loadedTileIds) : [],
-        fetchedTiles: Array.from(fetchedTileUrls),
+        stance: player ? player.stance : '',
+        sprintBlend: weapons ? weapons.sprintBlend : 0,
+        leakedCheck: Array.from(fetchedTileUrls),
         allowedFullTiles: Array.from(FULL_D4_TILES),
         allowedBorderTiles: Array.from(BORDER_VISTA_TILES),
-        fps: streaming ? Math.round(streaming.rollingFps) : 0,
         calls: postfx ? postfx.lastSceneCalls : 0,
-        streetLayers: streetRealism ? streetRealism._layers.map((l) => l.cap) : [],
-        lightAnchors: streetRealism ? streetRealism.lightAnchors.length : 0,
       }),
     };
 
-    if (qaMode) {
-      loadingScreen.classList.add('hidden');
-      deployNow();
-      return;
-    }
-
-    setTimeout(() => {
-      loadingScreen.classList.add('hidden');
-      titleScreen.classList.remove('hidden');
-      state = 'title';
-    }, 240);
+    if (qaMode) { loadingScreen.classList.add('hidden'); deployNow(); return; }
+    setTimeout(() => { loadingScreen.classList.add('hidden'); titleScreen.classList.remove('hidden'); state = 'title'; }, 240);
   } catch (err) {
     console.error(err);
     loadStatus.textContent = `Load error: ${err.message}`;
@@ -1079,10 +1202,9 @@ function animate() {
 
   if (state === 'title' && walkData && player) {
     titleAngle += dt * 0.14;
-    const focusX = player.pos.x;
-    const focusZ = player.pos.z;
-    camera.position.set(focusX + Math.cos(titleAngle) * 32, (walkData.ground_y || 4.68) + 14.5, focusZ + Math.sin(titleAngle) * 32);
-    camera.lookAt(focusX, (walkData.ground_y || 4.68) + 5.2, focusZ);
+    const fx = player.pos.x, fz = player.pos.z;
+    camera.position.set(fx + Math.cos(titleAngle) * 32, (walkData.ground_y || 4.68) + 14.5, fz + Math.sin(titleAngle) * 32);
+    camera.lookAt(fx, (walkData.ground_y || 4.68) + 5.2, fz);
     camera.getWorldDirection(_camFwd);
     if (occluder) occluder.beginFrame(camera);
     _crowdEnvFx.wetness = atmosphere.sharedUniforms.uWetness.value;
@@ -1096,44 +1218,51 @@ function animate() {
     if (roadDetails) roadDetails.update(player.pos, camera.position.y, true, occluder);
     if (waterMgr) waterMgr.update(dt, elapsed, player.pos, crowd);
     if (perimeter) perimeter.update(elapsed, player.pos, atmosphere.sharedUniforms.uNightFactor.value);
-    if (cloudMgr) {
-      const cRes = cloudMgr.update(dt, camera.position, player.pos);
-      scene.fog.density = baseFogDensity + cRes.immersion * 0.004;
-      scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, cRes.immersion * 0.7);
-    }
+    if (cloudMgr) { const cRes = cloudMgr.update(dt, camera.position, player.pos); scene.fog.density = baseFogDensity + cRes.immersion * 0.004; scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, cRes.immersion * 0.7); }
     if (streaming) streaming.update(dt, player.pos, _zeroVel, 0, camera.position.y, renderer, true, occluder);
     atmosphere.update(elapsed, camera.position);
-    if ((shadowTick++ % 16) === 0 || _shadowDirty) syncShadows(focusX, focusZ, true);
+    if ((shadowTick++ % 16) === 0 || _shadowDirty) syncShadows(fx, fz, true);
     _fxOpts.speedNorm = 0; _fxOpts.isTitleMenu = true; _fxOpts.isAds = false; _fxOpts.viewmodelPass = null;
     postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, 0, _cloudMistCol, 0, _fxOpts);
     return;
   }
 
   if (state === 'playing' && walkData && player) {
-    let inF = 0, inR = 0;
-    if (keys.KeyW || keys.ArrowUp) inF += 1;
-    if (keys.KeyS || keys.ArrowDown) inF -= 1;
-    if (keys.KeyD || keys.ArrowRight) inR += 1;
-    if (keys.KeyA || keys.ArrowLeft) inR -= 1;
-    if (joyActive) { inF -= joyVec.y; inR += joyVec.x; }
-    const wantSprint = Boolean(keys.ShiftLeft || keys.ShiftRight || (joyActive && Math.hypot(joyVec.x, joyVec.y) > 0.78));
+    let inF = 0, inR = 0, wantRun = false, analogMag;
+    if (moveJoyId !== null || moveJoyMouse) {
+      if (moveVec.mag > 0.10) { inR = moveVec.x; inF = -moveVec.y; wantRun = moveVec.mag > 0.56; analogMag = moveVec.mag; }
+    } else {
+      if (keys.KeyW || keys.ArrowUp) inF += 1;
+      if (keys.KeyS || keys.ArrowDown) inF -= 1;
+      if (keys.KeyD || keys.ArrowRight) inR += 1;
+      if (keys.KeyA || keys.ArrowLeft) inR -= 1;
+      const len = Math.hypot(inF, inR);
+      if (len > 0.05) { wantRun = !(keys.ShiftLeft || keys.ShiftRight); analogMag = Math.min(1, len); }
+    }
 
-    player.update(dt, { forward: inF, right: inR, sprint: wantSprint }, weapons.aiming, camera);
+    player.update(dt, { forward: inF, right: inR, run: wantRun, analogMag }, weapons.aiming, camera);
+
+    // Continuous hold-to-fire from left/right fire buttons
+    if (activeFirePointers.size > 0) {
+      const def = weapons.getDef(), am = weapons.getAmmo();
+      if (!def.noAmmo && am.mag === 0) {
+        activeFirePointers.clear();
+        for (const fb of fireBtns) fb.classList.remove('firing');
+      } else {
+        fireCurrentWeapon();
+      }
+    }
+
     weapons.update(
-      dt,
-      player.speed,
-      player.sprinting,
-      player.grounded,
-      68,
-      getWorldRaycastTargets(),
-      player.pos,
+      dt, player.speed, player.sprinting, player.grounded, 68,
+      getWorldRaycastTargets(), player.pos,
       (ry, rp) => player.applyLook(ry, -rp),
-      (pt) => { if (crowd) crowd.scareRadius(pt, 22); }
+      (pt) => { if (soldiers) soldiers.alertAt(pt, 62); },
+      soldiers, onSoldierHit
     );
 
-    if (physics && physics.getNearestWaterInfo) {
-      audio.updateWaterAmbience(physics.getNearestWaterInfo(player.pos.x, player.pos.z, 135), 2.0);
-    }
+    if (soldiers) soldiers.update(dt, player.pos, player.eyeHeight, player.speed, player.sprinting, onSoldierShot);
+    if (physics && physics.getNearestWaterInfo) audio.updateWaterAmbience(physics.getNearestWaterInfo(player.pos.x, player.pos.z, 135), 2.0);
 
     camera.getWorldDirection(_camFwd);
     if (occluder) occluder.beginFrame(camera);
@@ -1148,23 +1277,19 @@ function animate() {
     if (roadDetails) roadDetails.update(player.pos, camera.position.y, false, occluder);
     if (waterMgr) waterMgr.update(dt, elapsed, player.pos, crowd);
     if (perimeter) perimeter.update(elapsed, player.pos, atmosphere.sharedUniforms.uNightFactor.value);
-    if (cloudMgr) {
-      const cRes = cloudMgr.update(dt, camera.position, player.pos);
-      scene.fog.density = baseFogDensity + cRes.immersion * 0.004;
-      scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, cRes.immersion * 0.7);
-    }
+    if (cloudMgr) { const cRes = cloudMgr.update(dt, camera.position, player.pos); scene.fog.density = baseFogDensity + cRes.immersion * 0.004; scene.fog.color.copy(_baseFogColor).lerp(cRes.mistColor, cRes.immersion * 0.7); }
     if (streaming) streaming.update(dt, player.pos, player.vel, Math.max(8, player.speed), camera.position.y, renderer, false, occluder);
     atmosphere.update(elapsed, camera.position);
 
-    const isMoving = player.speed > 0.3;
-    if ((shadowTick++ % (isMoving ? 3 : 14)) === 0 || _shadowDirty) syncShadows(player.pos.x, player.pos.z, true);
+    if (hitmarkerTimer > 0) { hitmarkerTimer -= dt; if (hitmarkerTimer <= 0 && hitmarker) hitmarker.style.opacity = '0'; }
+    damageFlashAlpha = Math.max(0, damageFlashAlpha - dt * 2.2);
+    if (damageFlash) damageFlash.style.opacity = damageFlashAlpha.toFixed(2);
 
-    updateHud();
-    drawMinimap();
+    if (_shadowDirty || Math.hypot(player.pos.x - _lastShadowX, player.pos.z - _lastShadowZ) >= 8.0) syncShadows(player.pos.x, player.pos.z, true);
+    updateHud(); drawMinimap();
 
-    _fxOpts.speedNorm = Math.min(1, player.speed / 8.0);
-    _fxOpts.isTitleMenu = false;
-    _fxOpts.isAds = weapons.adsAmount > 0.35;
+    _fxOpts.speedNorm = Math.min(1, player.speed / 8.8);
+    _fxOpts.isTitleMenu = false; _fxOpts.isAds = weapons.adsAmount > 0.35;
     _fxOpts.viewmodelPass = () => weapons.renderViewmodel(renderer);
     postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, 0, _cloudMistCol, 0, _fxOpts);
     return;

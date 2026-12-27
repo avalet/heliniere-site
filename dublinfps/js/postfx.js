@@ -169,14 +169,8 @@ void main() {
   float puddle = smoothstep(0.36, 0.60, fbm2(wp.xz * 0.11 + vec2(3.1, 7.4)));
   float wetRoadAmt = isGround * notGrass * uWetness * mix(0.32, 1.0, puddle);
 
-  // Vertical glass facades & dark windows (excludes bright sunlit plaster & warm saturated brick!)
-  float isWall = 1.0 - smoothstep(0.18, 0.42, abs(nWorld.y));
-  float maxC = max(baseCol.r, max(baseCol.g, baseCol.b));
-  float minC = min(baseCol.r, min(baseCol.g, baseCol.b));
-  float sat = (maxC - minC) / max(maxC, 0.001);
-  float isCoolOrDark = (1.0 - smoothstep(0.16, 0.48, baseLuma)) * (1.0 - smoothstep(0.26, 0.48, sat))
-                     + smoothstep(0.02, 0.10, baseCol.b - baseCol.r) * (1.0 - smoothstep(0.35, 0.72, baseLuma));
-  float windowAmt = isWall * smoothstep(uGroundY + 1.0, uGroundY + 3.0, wp.y) * clamp(isCoolOrDark, 0.0, 1.0) * 0.42;
+  // Keep SSR strictly on horizontal water and wet road puddles (building glass uses flicker-free analytical sky + envMap)
+  float windowAmt = 0.0;
 
   float reflWeight = max(isWater * 0.68, max(wetRoadAmt * 0.64, windowAmt * 0.56)) * fresnel;
   reflWeight *= (1.0 - smoothstep(260.0, 500.0, linDist));
@@ -489,9 +483,9 @@ void main() {
 
   // Blend Screen-Space Reflections (SSR) cleanly on water, wet roads & glossy windows!
   if (uHasDepth > 0.5) {
-    // 4-tap bilateral-friendly SSAO contact shadow multiply (skipped on sky & viewmodel depth!)
+    // 4-tap bilateral-friendly SSAO contact shadow multiply (after viewmodel clearDepth(), ONLY viewmodel has dCenter < 0.99985)
     float dCenter = texture2D(tDepth, vUv).r;
-    if (dCenter < 0.99985) {
+    if (dCenter >= 0.99985) {
       vec2 aOff = uTexel * 2.0;
       float ao = (
         texture2D(tSSAO, vUv + vec2(-aOff.x, -aOff.y)).r +
@@ -499,7 +493,7 @@ void main() {
         texture2D(tSSAO, vUv + vec2(-aOff.x,  aOff.y)).r +
         texture2D(tSSAO, vUv + vec2( aOff.x,  aOff.y)).r
       ) * 0.25;
-      hdr *= mix(1.0, clamp(ao, 0.25, 1.0), 0.56);
+      hdr *= mix(1.0, clamp(ao, 0.35, 1.0), 0.36);
     }
     vec4 ssr = texture2D(tSSR, vUv);
     if (ssr.a > 0.004) {
@@ -555,21 +549,6 @@ void main() {
   float hMask = smoothstep(0.32, 1.15, dot(col, vec3(0.2126, 0.7152, 0.0722)));
   col = mix(darkPass, brightPass, hMask);
   col = toneMapACESFilmic(col);
-
-  // Tip 17: Camera-Raw Local Clarity / Micro-Contrast (4-tap clamped high-pass sharpening, skipped on sky)
-  {
-    float dCl = uHasDepth > 0.5 ? texture2D(tDepth, vUv).r : 0.5;
-    if (dCl < 0.9998) {
-      vec3 n1 = texture2D(tScene, vUv + vec2(uTexel.x * 1.5, 0.0)).rgb;
-      vec3 n2 = texture2D(tScene, vUv - vec2(uTexel.x * 1.5, 0.0)).rgb;
-      vec3 n3 = texture2D(tScene, vUv + vec2(0.0, uTexel.y * 1.5)).rgb;
-      vec3 n4 = texture2D(tScene, vUv - vec2(0.0, uTexel.y * 1.5)).rgb;
-      float locAvg = dot((n1 + n2 + n3 + n4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
-      float curL = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
-      float hp = clamp((curL - locAvg) * 0.26, -0.06, 0.06);
-      col = clamp(col + vec3(hp), 0.0, 1.0);
-    }
-  }
 
   // Restrained photographic saturation & gentle filmic toe
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -948,12 +927,7 @@ export class DublinPostFX {
     if (camJump > 42.0) {
       this._prevViewProj.copy(this._curViewProj);
     }
-    const speedNorm = fxOpts && typeof fxOpts.speedNorm === 'number' ? fxOpts.speedNorm : 0.0;
-    const isMenu = !!(fxOpts && fxOpts.isTitleMenu);
-    const isAds = !!(fxOpts && fxOpts.isAds);
-    const motionBlurAmt = (hasDepth && !isMenu && !isAds && camJump <= 42.0)
-      ? Math.min(0.28, speedNorm * 0.25)
-      : 0.0;
+    const motionBlurAmt = 0.0;
 
     // 8. Final Composite: FXAA 3.11 + SSAO + Motion Blur + SSR + Bloom + God Rays + ACES Filmic + Dither -> Screen!
     this._quadMesh.material = this._compMat;
