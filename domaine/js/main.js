@@ -12,7 +12,7 @@ import {
 } from "./environment.js?v=14";
 import { ESTATE_PRESETS, CAREER_PARCELS } from "./presets.js?v=14";
 import { DomaineAudio } from "./audio.js?v=14";
-import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=15a";
+import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=15b";
 import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js?v=14";
 import { DomaineSimulation } from "./simulation.js?v=14";
 import { computeEstateValuation, buildRenderPrompt, generateGeminiRenderAndAppraisal } from "./valuation.js?v=14";
