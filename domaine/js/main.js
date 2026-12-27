@@ -957,10 +957,14 @@ function openAiRenderModal() {
   app.lastCaptureDataUrl = dataUrl;
   $("ai-capture-img").src = dataUrl;
   $("ai-gen-result-wrap").classList.add("hidden");
+  $("ai-dl-done").classList.add("hidden");
+  $("ai-inline-status").textContent = "";
   $("ai-gemini-status").textContent = "";
 
   const savedKey = localStorage.getItem("domaine_gemini_key") || "";
   $("ai-gemini-key").value = savedKey;
+  $("btn-ai-key-settings").classList.toggle("hidden", !savedKey);
+  $("btn-gemini-clear-key").classList.toggle("hidden", !savedKey);
 
   const preset = ESTATE_PRESETS[app.presetIndex];
   const val = refreshValuation(false);
@@ -981,20 +985,9 @@ function openAiRenderModal() {
     : `<span class="syn-badge">Ajoutez des styles assortis pour un bonus !</span>`;
 
   const promptText = buildRenderPrompt(val, preset.name, env);
-  $("ai-prompt-box").value = promptText;
   app.lastValuation = val;
   app.lastPreset = preset;
   app.lastPromptText = promptText;
-
-  // Reveal native 1-tap Share PDF button on phones/browsers supporting file share
-  let canSharePdf = false;
-  try {
-    if (navigator.canShare && typeof File === "function") {
-      const probe = new File([new Uint8Array([37, 80, 68, 70])], "probe.pdf", { type: "application/pdf" });
-      canSharePdf = Boolean(navigator.canShare({ files: [probe] }));
-    }
-  } catch { canSharePdf = false; }
-  $("btn-ai-share-pdf").classList.toggle("hidden", !canSharePdf);
 
   $("ai-render-modal").classList.remove("hidden");
 }
@@ -1411,7 +1404,7 @@ function triggerBlobDownload(blob, filename) {
 async function buildCurrentPdfExport() {
   const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
   const val = app.lastValuation || refreshValuation(false);
-  const promptText = $("ai-prompt-box").value || app.lastPromptText || buildRenderPrompt(val, preset.name, env);
+  const promptText = app.lastPromptText || buildRenderPrompt(val, preset.name, env);
   return createDomainePdfFile({
     dataUrl: app.lastCaptureDataUrl,
     presetId: preset.id,
@@ -1426,97 +1419,87 @@ async function buildCurrentPdfExport() {
   });
 }
 
+async function runInAppGeminiGeneration(key) {
+  const st = $("ai-inline-status");
+  const modalSt = $("ai-gemini-status");
+  const genBtn = $("btn-ai-generate-here");
+  const origLabel = genBtn.textContent;
+  genBtn.disabled = true;
+  genBtn.textContent = "⏳ Génération en cours…";
+  st.textContent = "Génération du rendu photoréaliste & de l'estimation…";
+  modalSt.textContent = "";
+  try {
+    const promptText = app.lastPromptText || buildRenderPrompt(app.lastValuation || refreshValuation(false), (app.lastPreset || ESTATE_PRESETS[app.presetIndex]).name, env);
+    const res = await generateGeminiRenderAndAppraisal(key, app.lastCaptureDataUrl, promptText);
+    if (res.imageDataUrl) $("ai-gen-img").src = res.imageDataUrl;
+    $("ai-gen-appraisal").textContent = res.appraisalText || "Estimation terminée.";
+    $("ai-gen-result-wrap").classList.remove("hidden");
+    st.textContent = "✓ Rendu généré avec succès !";
+  } catch (err) {
+    st.textContent = `Erreur : ${err.message}`;
+  } finally {
+    genBtn.disabled = false;
+    genBtn.textContent = origLabel;
+  }
+}
+
+function openGeminiConnectModal() {
+  const savedKey = localStorage.getItem("domaine_gemini_key") || "";
+  $("ai-gemini-key").value = savedKey;
+  $("ai-gemini-status").textContent = "";
+  $("btn-gemini-clear-key").classList.toggle("hidden", !savedKey);
+  $("gemini-connect-modal").classList.remove("hidden");
+}
+
 $("btn-ai-dl-pdf").addEventListener("click", async () => {
   const btn = $("btn-ai-dl-pdf");
   const orig = btn.textContent;
   btn.disabled = true;
-  btn.textContent = "⏳ Création du PDF…";
+  btn.textContent = "⏳ Préparation du PDF…";
   try {
     const { blob, filename } = await buildCurrentPdfExport();
     triggerBlobDownload(blob, filename);
-    showCareerToast("📄 Dossier PDF téléchargé — déposez-le dans Gemini ou ChatGPT !", 4800);
+    $("ai-dl-done").classList.remove("hidden");
   } catch (err) {
-    showCareerToast(`Erreur PDF : ${err.message}`);
+    $("ai-inline-status").textContent = `Erreur PDF : ${err.message}`;
   } finally {
     btn.disabled = false;
     btn.textContent = orig;
   }
 });
 
-$("btn-ai-share-pdf").addEventListener("click", async () => {
-  const btn = $("btn-ai-share-pdf");
-  const orig = btn.textContent;
-  btn.disabled = true;
-  btn.textContent = "⏳ Préparation…";
-  try {
-    const { blob, file, filename } = await buildCurrentPdfExport();
-    try {
-      await navigator.share({
-        files: [file],
-        title: "Domaine — Dossier IA",
-        text: "Lis ce PDF et exécute les instructions (rendu photoréaliste + estimation immobilière).",
-      });
-    } catch (shareErr) {
-      if (shareErr?.name !== "AbortError") {
-        triggerBlobDownload(blob, filename);
-        showCareerToast("📄 PDF téléchargé (partage indisponible ici).");
-      }
-    }
-  } catch (err) {
-    showCareerToast(`Erreur PDF : ${err.message}`);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = orig;
+$("btn-ai-generate-here").addEventListener("click", () => {
+  const savedKey = (localStorage.getItem("domaine_gemini_key") || "").trim();
+  if (!savedKey) {
+    openGeminiConnectModal();
+  } else {
+    runInAppGeminiGeneration(savedKey);
   }
 });
 
-$("btn-ai-dl-md").addEventListener("click", () => {
-  const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
-  const val = app.lastValuation || refreshValuation(false);
-  const promptText = $("ai-prompt-box").value || app.lastPromptText || buildRenderPrompt(val, preset.name, env);
-  const md = buildMarkdownBrief(val, preset.name, env, promptText);
-  const safeSlug = String(preset.id || "domaine").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "domaine";
-  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
-  triggerBlobDownload(blob, `domaine-${safeSlug}-brief-ia.md`);
-  showCareerToast("📝 Brief Markdown (.md) téléchargé !");
-});
+$("btn-ai-key-settings").addEventListener("click", openGeminiConnectModal);
+$("btn-gemini-modal-close").addEventListener("click", () => $("gemini-connect-modal").classList.add("hidden"));
+$("gemini-connect-backdrop").addEventListener("click", () => $("gemini-connect-modal").classList.add("hidden"));
 
-$("btn-ai-copy-prompt").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("ai-prompt-box").value); showCareerToast("📋 Prompt + détails copiés !"); }
-  catch { $("ai-prompt-box").select(); showCareerToast("Sélectionné — utilisez Ctrl+C"); }
-});
-$("btn-ai-dl-img").addEventListener("click", () => {
-  if (!app.lastCaptureDataUrl) return;
-  const a = document.createElement("a");
-  a.href = app.lastCaptureDataUrl;
-  a.download = `domaine-${ESTATE_PRESETS[app.presetIndex].id}.png`;
-  a.click();
-});
-$("btn-ai-copy-img").addEventListener("click", async () => {
-  if (!app.lastCaptureDataUrl) return;
-  try {
-    const blob = await (await fetch(app.lastCaptureDataUrl)).blob();
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-    showCareerToast("🖼️ Capture copiée dans le presse-papiers !");
-  } catch {
-    showCareerToast("Copie directe non supportée — utilisez Télécharger PNG");
-  }
-});
-$("btn-ai-run-gemini").addEventListener("click", async () => {
+$("btn-gemini-save-run").addEventListener("click", () => {
   const key = $("ai-gemini-key").value.trim();
-  const st = $("ai-gemini-status");
-  if (!key) { st.textContent = "Entrez une clé API Gemini."; return; }
-  localStorage.setItem("domaine_gemini_key", key);
-  st.textContent = "Génération du rendu IA & de l'estimation…";
-  try {
-    const res = await generateGeminiRenderAndAppraisal(key, app.lastCaptureDataUrl, $("ai-prompt-box").value);
-    if (res.imageDataUrl) $("ai-gen-img").src = res.imageDataUrl;
-    $("ai-gen-appraisal").textContent = res.appraisalText || "Estimation terminée.";
-    $("ai-gen-result-wrap").classList.remove("hidden");
-    st.textContent = "Terminé !";
-  } catch (err) {
-    st.textContent = `Erreur : ${err.message}`;
+  if (!key) {
+    $("ai-gemini-status").textContent = "Collez d'abord votre clé API Gemini.";
+    return;
   }
+  localStorage.setItem("domaine_gemini_key", key);
+  $("btn-ai-key-settings").classList.remove("hidden");
+  $("btn-gemini-clear-key").classList.remove("hidden");
+  $("gemini-connect-modal").classList.add("hidden");
+  runInAppGeminiGeneration(key);
+});
+
+$("btn-gemini-clear-key").addEventListener("click", () => {
+  localStorage.removeItem("domaine_gemini_key");
+  $("ai-gemini-key").value = "";
+  $("btn-ai-key-settings").classList.add("hidden");
+  $("btn-gemini-clear-key").classList.add("hidden");
+  $("ai-gemini-status").textContent = "Clé effacée.";
 });
 $("btn-sell-estate").addEventListener("click", () => {
   if (!career.isCareer) return;

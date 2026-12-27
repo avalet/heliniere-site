@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=15e" />
+  <link rel="stylesheet" href="./style.css?v=15f" />
   <script type="importmap">
   {
     "imports": {
@@ -152,7 +152,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.5e</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.5f</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -455,10 +455,6 @@
           <div class="ai-img-wrap">
             <img id="ai-capture-img" alt="Vue actuelle du domaine" />
           </div>
-          <div class="ai-img-btns">
-            <button type="button" id="btn-ai-copy-img" class="ab-btn">📋 Copier l'image</button>
-            <button type="button" id="btn-ai-dl-img" class="ab-btn">⬇ Télécharger PNG</button>
-          </div>
           <div id="ai-gen-result-wrap" class="ai-gen-result hidden">
             <h4>Rendu Photoréaliste Généré</h4>
             <img id="ai-gen-img" alt="Rendu IA photoréaliste" />
@@ -479,33 +475,48 @@
             </div>
           </div>
 
-          <div class="ai-export-card">
-            <div class="ai-export-head">✨ Envoyer à Gemini ou ChatGPT (1 seul fichier)</div>
-            <p class="ai-export-hint">Téléchargez ou partagez ce <strong>dossier PDF unique</strong> : il regroupe la capture 3D, le prompt et l'inventaire complet des essences &amp; matériaux. Glissez-le simplement dans Gemini ou ChatGPT !</p>
-            <div class="ai-export-primary">
-              <button type="button" id="btn-ai-dl-pdf" class="ab-btn ab-primary">📄 Télécharger le Dossier PDF (Image + Prompt)</button>
-              <button type="button" id="btn-ai-share-pdf" class="ab-btn ab-gold hidden">📤 Partager le PDF (Gemini / ChatGPT)</button>
-            </div>
-            <div class="ai-export-secondary">
-              <button type="button" id="btn-ai-dl-md" class="ab-btn">📝 Fichier .md (texte)</button>
-              <button type="button" id="btn-ai-copy-prompt" class="ab-btn">📋 Copier le texte</button>
-            </div>
+          <div class="ai-simple-actions">
+            <button type="button" id="btn-ai-dl-pdf" class="ab-btn ab-primary ai-big-btn">📄 Télécharger le dossier IA (PDF)</button>
+            <button type="button" id="btn-ai-generate-here" class="ab-btn ab-gold ai-big-btn">✨ Générer directement ici</button>
           </div>
 
-          <details class="ai-prompt-details">
-            <summary>Aperçu du prompt inclus dans le fichier</summary>
-            <textarea id="ai-prompt-box" class="ai-prompt-box" rows="5" readonly></textarea>
-          </details>
+          <div id="ai-dl-done" class="ai-dl-done hidden">
+            <strong>✓ Dossier PDF téléchargé !</strong>
+            <p>Déposez simplement ce fichier dans <strong>Gemini</strong>, <strong>ChatGPT</strong> ou votre IA préférée : il contient l'image, les essences, les matériaux et le prompt complet.</p>
+          </div>
 
-          <details class="ai-byok-box">
-            <summary>✨ Générer le rendu directement ici (Clé API Gemini optionnelle)</summary>
-            <div class="ai-byok-inner">
-              <input type="password" id="ai-gemini-key" placeholder="Collez votre clé Gemini (stockée localement)" />
-              <button type="button" id="btn-ai-run-gemini" class="ab-btn ab-primary">Générer</button>
-            </div>
-            <small id="ai-gemini-status" class="ai-gemini-status"></small>
-          </details>
+          <div id="ai-inline-status" class="ai-inline-status"></div>
+          <button type="button" id="btn-ai-key-settings" class="ai-key-link hidden">⚙ Gérer la clé API Gemini</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini API Setup Popup -->
+  <div id="gemini-connect-modal" class="preset-drawer hidden" role="dialog" aria-label="Connecter l'API Gemini">
+    <div class="drawer-backdrop" id="gemini-connect-backdrop"></div>
+    <div class="drawer-card modal-sm">
+      <div class="drawer-head">
+        <div>
+          <h2>Connecter l'API Gemini</h2>
+          <p class="drawer-sub">Pour générer le rendu photoréaliste directement dans Domaine</p>
+        </div>
+        <button type="button" id="btn-gemini-modal-close" class="drawer-close">&times;</button>
+      </div>
+      <ol class="gemini-steps">
+        <li>Ouvrez Google AI Studio :<br />
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="gemini-link">aistudio.google.com/apikey ↗</a>
+        </li>
+        <li>Connectez-vous avec votre compte Google et cliquez sur <strong>« Create API key »</strong>.</li>
+        <li>Copiez votre clé et collez-la ci-dessous (elle reste stockée <strong>localement sur votre appareil</strong>).</li>
+      </ol>
+      <div class="ai-byok-inner">
+        <input type="password" id="ai-gemini-key" placeholder="Collez votre clé Gemini (AIza…)" autocomplete="off" />
+        <button type="button" id="btn-gemini-save-run" class="ab-btn ab-primary">Connecter &amp; Générer</button>
+      </div>
+      <div class="gemini-modal-foot">
+        <small id="ai-gemini-status" class="ai-gemini-status"></small>
+        <button type="button" id="btn-gemini-clear-key" class="ai-key-link hidden">Effacer la clé enregistrée</button>
       </div>
     </div>
   </div>
@@ -550,6 +561,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=15e"></script>
+  <script type="module" src="./js/main.js?v=15f"></script>
 </body>
 </html>
