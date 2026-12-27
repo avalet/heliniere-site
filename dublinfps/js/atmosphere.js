@@ -250,6 +250,12 @@ void main() {
 `;
 
 export const ATMOS_PRESET_TUNING = {
+  bluehour: {
+    skyTop: 0x0a1e44, skyHorizon: 0x244c80, skyGround: 0x0d1522,
+    fog: 0x1b365a, fogDensity: 0.00044, heightFogDensity: 0.00054, heightFogFalloff: 0.068,
+    nightFactor: 0.72, goldenFactor: 0.14, overcast: 0.12,
+    bloomStrength: 0.34, exposure: 1.12,
+  },
   night: {
     skyTop: 0x051029, skyHorizon: 0x162d57, skyGround: 0x050a14,
     fog: 0x0f1f3d, fogDensity: 0.00046, heightFogDensity: 0.00058, heightFogFalloff: 0.068,
@@ -656,14 +662,15 @@ export class DublinAtmosphere {
     u.uOvercast.value = overMix;
     u.uSnowMix.value = wId === 'snow' ? 0.92 : (timePreset.id === 'night' ? 0.52 : 0.25);
 
-    // Realistic Dublin wetness (drives specular puddles, wet-road planar reflections & GPU tyre spray!)
-    let wet = 0.22;
-    if (isRain) wet = 0.96;
-    else if (isFog) wet = 0.48;
-    else if (timePreset.id === 'overcast') wet = 0.42;
-    else if (timePreset.id === 'night') wet = 0.34;
-    else if (wId === 'snow') wet = 0.28;
-    else if (isCloudy) wet = 0.28;
+    // Realistic Dublin wetness (drives two-layer puddle shader, wet reflections & GPU tyre spray!)
+    let wet = 0.28;
+    if (isRain) wet = 0.98;
+    else if (isFog) wet = 0.56;
+    else if (timePreset.id === 'bluehour') wet = 0.68;
+    else if (timePreset.id === 'overcast') wet = 0.52;
+    else if (timePreset.id === 'night') wet = 0.46;
+    else if (wId === 'snow') wet = 0.34;
+    else if (isCloudy) wet = 0.42;
     u.uWetness.value = wet;
 
     this.bloomStrength = t.bloomStrength * (isRain ? 1.12 : 1.0);

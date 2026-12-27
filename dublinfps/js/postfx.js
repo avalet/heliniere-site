@@ -510,6 +510,16 @@ void main() {
   vec3 bloom = texture2D(tBloom1, vUv).rgb * 0.58 + texture2D(tBloom2, vUv).rgb * 0.42;
   vec3 col = hdr + bloom * uBloomStrength;
 
+  // Tip 17: Subtle Anamorphic Horizontal Optical Lens Flare streaks from bright lights/billboards/sun!
+  vec3 streak = (
+    texture2D(tBloom2, vUv + vec2(-uTexel.x * 18.0, 0.0)).rgb +
+    texture2D(tBloom2, vUv + vec2( uTexel.x * 18.0, 0.0)).rgb +
+    texture2D(tBloom2, vUv + vec2(-uTexel.x * 42.0, 0.0)).rgb * 0.6 +
+    texture2D(tBloom2, vUv + vec2( uTexel.x * 42.0, 0.0)).rgb * 0.6
+  ) * 0.3125;
+  vec3 flareTint = mix(vec3(0.55, 0.85, 1.15), vec3(1.12, 0.84, 0.58), uGoldenFactor * 0.7);
+  col += streak * flareTint * mix(0.10, 0.28, uNightFactor);
+
   // Add Half-Res Volumetric Sun God Rays (with gentle 4-tap tent filter for silky shafts!)
   if (uHasDepth > 0.5) {
     vec2 gOff = uTexel * 1.5;
@@ -538,23 +548,45 @@ void main() {
     col = mix(col, uCloudMistColor, veil);
   }
 
-  // Exposure + ACES Filmic tone map (strictly LINEAR in -> LINEAR out)
+  // Tip 16: Dual-Exposure Bright/Dark Blend (anchor deep shadows while preserving crisp reflective highlights!)
   col *= uExposure;
+  vec3 brightPass = col * 1.16;
+  vec3 darkPass = pow(max(col, vec3(0.0)), vec3(1.10)) * 0.88;
+  float hMask = smoothstep(0.32, 1.15, dot(col, vec3(0.2126, 0.7152, 0.0722)));
+  col = mix(darkPass, brightPass, hMask);
   col = toneMapACESFilmic(col);
+
+  // Tip 17: Camera-Raw Local Clarity / Micro-Contrast (4-tap clamped high-pass sharpening, skipped on sky)
+  {
+    float dCl = uHasDepth > 0.5 ? texture2D(tDepth, vUv).r : 0.5;
+    if (dCl < 0.9998) {
+      vec3 n1 = texture2D(tScene, vUv + vec2(uTexel.x * 1.5, 0.0)).rgb;
+      vec3 n2 = texture2D(tScene, vUv - vec2(uTexel.x * 1.5, 0.0)).rgb;
+      vec3 n3 = texture2D(tScene, vUv + vec2(0.0, uTexel.y * 1.5)).rgb;
+      vec3 n4 = texture2D(tScene, vUv - vec2(0.0, uTexel.y * 1.5)).rgb;
+      float locAvg = dot((n1 + n2 + n3 + n4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
+      float curL = dot(hdr, vec3(0.2126, 0.7152, 0.0722));
+      float hp = clamp((curL - locAvg) * 0.26, -0.06, 0.06);
+      col = clamp(col + vec3(hp), 0.0, 1.0);
+    }
+  }
 
   // Restrained photographic saturation & gentle filmic toe
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.96 : 1.03);
+  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.98 : 1.05);
   col = pow(max(col, vec3(0.0)), vec3(1.03));
 
-  // Subtle mood color grade
+  // Split-toned warm-highlight / cool-shadow film grade (Tips 10 & 17)
   luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
   if (uNightFactor > 0.01) {
-    col = mix(col, col * vec3(0.88, 0.96, 1.12), (1.0 - luma) * 0.46 * uNightFactor);
-    col = mix(col, col * vec3(1.08, 1.00, 0.90), luma * 0.24 * uNightFactor);
+    col = mix(col, col * vec3(0.84, 0.94, 1.16), (1.0 - luma) * 0.52 * uNightFactor);
+    col = mix(col, col * vec3(1.12, 1.00, 0.86), luma * 0.30 * uNightFactor);
   } else if (uGoldenFactor > 0.01) {
-    col = mix(col, col * vec3(1.10, 0.97, 0.86), luma * 0.34 * uGoldenFactor);
-    col = mix(col, col * vec3(0.90, 0.94, 1.10), (1.0 - luma) * 0.28 * uGoldenFactor);
+    col = mix(col, col * vec3(1.12, 0.97, 0.84), luma * 0.36 * uGoldenFactor);
+    col = mix(col, col * vec3(0.88, 0.94, 1.12), (1.0 - luma) * 0.30 * uGoldenFactor);
+  } else {
+    col = mix(col, col * vec3(0.95, 0.98, 1.04), (1.0 - luma) * 0.16);
+    col = mix(col, col * vec3(1.03, 1.01, 0.97), luma * 0.14);
   }
 
   // Subtle cinematic lens vignette

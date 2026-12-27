@@ -26,6 +26,7 @@ import { DublinSemanticMap } from './semantic_map.js';
 import { DublinGrassField } from './grass.js';
 import { DublinParksManager } from './parks.js';
 import { DublinOcclusionCuller } from './occlusion.js';
+import { Dublin4StreetRealism } from './street_realism.js';
 
 // ---------------------------------------------------------------------------
 // DOM References
@@ -112,6 +113,13 @@ const TIME_PRESETS = [
     sunColor: 0xfff0d4, sunIntensity: 3.15, sunPos: [210, 145, -135],
     hemiSky: 0xa3b8d0, hemiGround: 0x5e554a, hemiIntensity: 0.68,
     exposure: 0.98, emissiveBoost: 0.45, stalkBoost: 1.15, windowGlow: 0.04, nightSkyOpacity: 0.0, waterColor: 0x0a3246,
+  },
+  {
+    id: 'bluehour', label: 'Blue Hour', short: 'BLU',
+    sky: 0x16386b, fog: 0x1f3f6b, fogDensity: 0.00044,
+    sunColor: 0x6ea4e8, sunIntensity: 1.25, sunPos: [-190, 62, 120],
+    hemiSky: 0x4f78b8, hemiGround: 0x24201c, hemiIntensity: 0.68,
+    exposure: 1.12, emissiveBoost: 1.85, stalkBoost: 1.55, windowGlow: 0.88, nightSkyOpacity: 0.62, waterColor: 0x061628,
   },
   {
     id: 'overcast', label: 'Overcast', short: 'OVC',
@@ -227,6 +235,7 @@ let waterMgr = null;
 let cloudMgr = null;
 let grassField = null;
 let parksMgr = null;
+let streetRealism = null;
 
 let loadedEmissives = [];
 let facadeEmissives = [];
@@ -326,6 +335,7 @@ function applyTimeAndWeather(tIdx, wIdx) {
   for (const m of stalkEmissives) m.emissiveIntensity = p.stalkBoost;
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
+  if (streetRealism) streetRealism.setTimeOfDay(p.id);
   if (waterMgr) waterMgr.setTimePreset(p);
   syncWaterToAtmosphere();
   if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
@@ -369,6 +379,7 @@ function syncShadows(tx, tz, force = false) {
 function getWorldRaycastTargets() {
   const list = [];
   if (perimeter) list.push(...perimeter.getRaycastTargets());
+  if (streetRealism) list.push(...streetRealism.getRaycastTargets());
   if (streaming) {
     for (const ch of streaming.chunks) {
       if (ch.mesh && ch.mesh.visible) list.push(ch.mesh);
@@ -1002,6 +1013,7 @@ async function init() {
     ]);
 
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
+    streetRealism = new Dublin4StreetRealism(scene, walkData, roadNet, physics, maxAniso);
     applyTimeAndWeather(0, 0);
 
     loadBar.style.width = '100%';
@@ -1032,6 +1044,8 @@ async function init() {
         allowedBorderTiles: Array.from(BORDER_VISTA_TILES),
         fps: streaming ? Math.round(streaming.rollingFps) : 0,
         calls: postfx ? postfx.lastSceneCalls : 0,
+        streetLayers: streetRealism ? streetRealism._layers.map((l) => l.cap) : [],
+        lightAnchors: streetRealism ? streetRealism.lightAnchors.length : 0,
       }),
     };
 
@@ -1075,6 +1089,7 @@ function animate() {
     _crowdEnvFx.sprayTint.copy(atmosphere.sharedUniforms.uFogColor.value).lerp(_sprayPale, 0.55);
     if (crowd) crowd.update(dt, player.pos, false, false, _camFwd, true, _zeroVel, _crowdEnvFx, null);
     if (cityDetails) cityDetails.update(dt, player.pos, camera.position.y, true);
+    if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, true);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);
@@ -1126,6 +1141,7 @@ function animate() {
     _crowdEnvFx.sprayTint.copy(atmosphere.sharedUniforms.uFogColor.value).lerp(_sprayPale, 0.55);
     if (crowd) crowd.update(dt, player.pos, false, false, _camFwd, false, player.vel, _crowdEnvFx, null);
     if (cityDetails) cityDetails.update(dt, player.pos, camera.position.y, false);
+    if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, false);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);

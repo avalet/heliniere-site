@@ -932,16 +932,17 @@ export class DublinCityDetails {
   }
 
   setTimeOfDay(presetId) {
+    const isEve = presetId === 'night' || presetId === 'bluehour';
     if (this.haloMat) {
-      this.haloMat.opacity = presetId === 'night' ? 0.38 : (presetId === 'golden' ? 0.22 : 0.0);
+      this.haloMat.opacity = presetId === 'night' ? 0.38 : (presetId === 'bluehour' ? 0.32 : (presetId === 'golden' ? 0.22 : 0.0));
       if (this.haloPoints) this.haloPoints.visible = this.haloMat.opacity > 0.02;
     }
-    if (this.lampBulbMat) this.lampBulbMat.emissiveIntensity = presetId === 'night' ? 3.8 : (presetId === 'golden' ? 2.0 : 0.25);
-    if (this.lampLedMat) this.lampLedMat.emissiveIntensity = presetId === 'night' ? 3.2 : (presetId === 'golden' ? 1.6 : 0.2);
-    if (this.shelterAdMat) this.shelterAdMat.emissiveIntensity = presetId === 'night' ? 1.35 : (presetId === 'golden' ? 0.85 : 0.32);
+    if (this.lampBulbMat) this.lampBulbMat.emissiveIntensity = isEve ? 3.6 : (presetId === 'golden' ? 2.0 : 0.25);
+    if (this.lampLedMat) this.lampLedMat.emissiveIntensity = isEve ? 3.0 : (presetId === 'golden' ? 1.6 : 0.2);
+    if (this.shelterAdMat) this.shelterAdMat.emissiveIntensity = isEve ? 1.35 : (presetId === 'golden' ? 0.85 : 0.32);
     if (this.plumeMat) {
-      this.plumeMat.color.setHex(presetId === 'night' ? 0x9cb4d6 : (presetId === 'golden' ? 0xffdfc4 : 0xeef4fa));
-      this.plumeMat.opacity = presetId === 'night' ? 0.16 : 0.24;
+      this.plumeMat.color.setHex(isEve ? 0x9cb4d6 : (presetId === 'golden' ? 0xffdfc4 : 0xeef4fa));
+      this.plumeMat.opacity = isEve ? 0.16 : 0.24;
     }
   }
 
