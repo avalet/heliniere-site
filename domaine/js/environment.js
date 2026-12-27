@@ -1,4 +1,4 @@
-/* Domaine — Dynamic 4-Season, Weather (Rain/Snow/Drought) & Lighting System */
+/* Domaine — Atmospheric GLSL Sky Dome, Sun/Moon, Twinkling Stars, Clouds, Rolling Hills & 4-Season/Weather System */
 import * as THREE from "three";
 
 export const SEASON_LIST = ["spring", "summer", "autumn", "winter"];
@@ -7,30 +7,90 @@ export const LIGHT_LIST = ["dawn", "midday", "goldenHour", "night"];
 
 export const SEASON_LABELS = { spring: "Printemps", summer: "Été", autumn: "Automne", winter: "Hiver" };
 export const WEATHER_LABELS = { none: "Clair", rain: "Pluie", snow: "Neige", drought: "Sécheresse" };
-export const LIGHT_LABELS = { dawn: "Aube", midday: "Zénith", goldenHour: "Heure dorée", night: "Nuit" };
+export const LIGHT_LABELS = { dawn: "Aube", midday: "Zénith", goldenHour: "Dorée", night: "Nuit" };
 
 const LIGHT_CONFIG = {
   dawn: {
-    sky: "#e8c8c0", fog: "#e5cfc7", fogDensity: 0.0055,
-    sunColor: "#ffd4b0", sunInt: 1.85, sunPos: [-48, 22, 40],
-    hemiSky: "#c8d0e8", hemiGround: "#6f6454", hemiInt: 0.85, exposure: 1.02,
+    zenith: "#5a74a3", mid: "#c79aa8", horizon: "#f7d4b8",
+    fog: "#ebd0c2", fogDensity: 0.0046,
+    sunColor: "#ffd4b0", sunDisc: "#fff0d8", sunInt: 1.9, sunPos: [-65, 22, 52],
+    hemiSky: "#c8d0e8", hemiGround: "#6f6454", hemiInt: 0.88, exposure: 1.03,
+    cloudColor: "#ffe9df", stars: 0.12, hillTint: "#5a7552",
   },
   midday: {
-    sky: "#a6cbe6", fog: "#cbe0ee", fogDensity: 0.0032,
-    sunColor: "#fff8e8", sunInt: 2.35, sunPos: [36, 72, 34],
-    hemiSky: "#d8edff", hemiGround: "#7b8a5f", hemiInt: 0.95, exposure: 1.04,
+    zenith: "#4c8fd1", mid: "#8dc0ea", horizon: "#ddecf6",
+    fog: "#d4e6f2", fogDensity: 0.0028,
+    sunColor: "#fff8e8", sunDisc: "#ffffff", sunInt: 2.35, sunPos: [42, 82, 40],
+    hemiSky: "#dceeff", hemiGround: "#7b8a5f", hemiInt: 0.96, exposure: 1.04,
+    cloudColor: "#ffffff", stars: 0.0, hillTint: "#587d48",
   },
   goldenHour: {
-    sky: "#e3b888", fog: "#e0c29c", fogDensity: 0.0044,
-    sunColor: "#ffc478", sunInt: 2.55, sunPos: [62, 24, 38],
-    hemiSky: "#c9d4e4", hemiGround: "#7c674a", hemiInt: 0.78, exposure: 1.05,
+    zenith: "#476591", mid: "#b99382", horizon: "#f5c58e",
+    fog: "#e8c8a2", fogDensity: 0.0036,
+    sunColor: "#ffc275", sunDisc: "#ffefd0", sunInt: 2.55, sunPos: [72, 24, 34],
+    hemiSky: "#cad8eb", hemiGround: "#7c674a", hemiInt: 0.85, exposure: 1.06,
+    cloudColor: "#ffe7c7", stars: 0.05, hillTint: "#5f7443",
   },
   night: {
-    sky: "#1d2f4d", fog: "#1e304d", fogDensity: 0.0048,
-    sunColor: "#b8d0f5", sunInt: 1.15, sunPos: [-34, 48, 32],
-    hemiSky: "#4d6fa6", hemiGround: "#2e3c34", hemiInt: 0.95, exposure: 1.2,
+    zenith: "#0c172a", mid: "#1a2d4b", horizon: "#2c4566",
+    fog: "#1d304c", fogDensity: 0.0044,
+    sunColor: "#b8d0f5", sunDisc: "#edf4ff", sunInt: 1.15, sunPos: [-48, 52, 34],
+    hemiSky: "#4d6fa6", hemiGround: "#2e3c34", hemiInt: 0.95, exposure: 1.18,
+    cloudColor: "#506785", stars: 1.0, hillTint: "#203329",
   },
 };
+
+const SKY_VERT = /* glsl */ `
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const SKY_FRAG = /* glsl */ `
+  uniform vec3 uZenith;
+  uniform vec3 uMid;
+  uniform vec3 uHorizon;
+  uniform vec3 uSunDir;
+  uniform vec3 uSunDisc;
+  uniform float uStars;
+  uniform float uTime;
+  varying vec3 vWorldPos;
+
+  float hash(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+
+  void main() {
+    vec3 dir = normalize(vWorldPos);
+    float h = clamp(dir.y, 0.0, 1.0);
+
+    // Three-stop smooth atmospheric gradient
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
+    col = mix(col, uZenith, smoothstep(0.22, 0.85, h));
+
+    // Soft sun / moon halo and disc
+    float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+    col += uSunDisc * pow(sunDot, 12.0) * 0.26;
+    col += uSunDisc * smoothstep(0.9965, 0.999, sunDot) * 0.95;
+
+    // Gentle twinkling stars at night & twilight
+    if (uStars > 0.01 && h > 0.08) {
+      vec3 cell = floor(dir * 165.0);
+      float s = hash(cell);
+      if (s > 0.992) {
+        float tw = 0.65 + 0.35 * sin(uTime * 2.1 + s * 90.0);
+        col += vec3(0.92, 0.95, 1.0) * tw * uStars * smoothstep(0.08, 0.38, h);
+      }
+    }
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
 
 export class DomaineEnvironment {
   constructor(scene, renderer, baseGroundMesh) {
@@ -41,16 +101,44 @@ export class DomaineEnvironment {
     this.weather = "none";
     this.lighting = "goldenHour";
 
+    // Atmospheric GLSL Sky Dome
+    this.skyMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uZenith: { value: new THREE.Color("#476591") },
+        uMid: { value: new THREE.Color("#b99382") },
+        uHorizon: { value: new THREE.Color("#f5c58e") },
+        uSunDir: { value: new THREE.Vector3(72, 24, 34).normalize() },
+        uSunDisc: { value: new THREE.Color("#ffefd0") },
+        uStars: { value: 0.05 },
+        uTime: { value: 0 },
+      },
+      vertexShader: SKY_VERT,
+      fragmentShader: SKY_FRAG,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+    });
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 20), this.skyMat);
+    scene.add(this.skyDome);
+
+    // Rolling French Countryside Hills & Distant Woodland Silhouette Ring
+    this.hillsGroup = this._buildHorizonHills();
+    scene.add(this.hillsGroup);
+
+    // Drifting Stylized Clouds
+    this.cloudsGroup = this._buildClouds();
+    scene.add(this.cloudsGroup);
+
     // Lights
-    this.hemi = new THREE.HemisphereLight("#c9d4e4", "#7c674a", 0.85);
+    this.hemi = new THREE.HemisphereLight("#cad8eb", "#7c674a", 0.85);
     scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight("#ffc478", 2.4);
-    this.sun.position.set(62, 24, 38);
+    this.sun = new THREE.DirectionalLight("#ffc275", 2.55);
+    this.sun.position.set(72, 24, 34);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.camera.near = 5;
-    this.sun.shadow.camera.far = 200;
+    this.sun.shadow.camera.far = 220;
     const d = 58;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
@@ -82,6 +170,69 @@ export class DomaineEnvironment {
     this.apply();
   }
 
+  _buildHorizonHills() {
+    const grp = new THREE.Group();
+    // Smooth wide outer ring of rolling countryside hills so no hard edge cuts across the sky
+    this.hillMat = new THREE.MeshStandardMaterial({ color: "#5f7443", roughness: 0.98 });
+    this.treeLineMat = new THREE.MeshStandardMaterial({ color: "#3d5936", roughness: 0.96 });
+
+    const ringGeo = new THREE.RingGeometry(74, 215, 72, 6);
+    ringGeo.rotateX(-Math.PI / 2);
+    const pos = ringGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const dist = Math.hypot(x, z);
+      const t = THREE.MathUtils.clamp((dist - 74) / 140, 0, 1);
+      const ang = Math.atan2(z, x);
+      const ridge = Math.sin(ang * 5 + 0.4) * 5.2 + Math.cos(ang * 9 - 0.7) * 2.8 + Math.sin(ang * 3) * 4.0;
+      const y = Math.pow(t, 1.35) * (10 + ridge) - 0.15;
+      pos.setY(i, y);
+    }
+    ringGeo.computeVertexNormals();
+    const ringMesh = new THREE.Mesh(ringGeo, this.hillMat);
+    ringMesh.receiveShadow = false;
+    grp.add(ringMesh);
+
+    // Distant woodland silhouette puffs circling just beyond the estate fence
+    for (let i = 0; i < 48; i++) {
+      const ang = (i / 48) * Math.PI * 2 + (Math.sin(i * 3.7) * 0.04);
+      const dist = 82 + (i % 4) * 6 + Math.sin(i * 1.9) * 4;
+      const h = 7.5 + (i % 5) * 1.8;
+      const r = 5.5 + (i % 3) * 2.2;
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), this.treeLineMat);
+      puff.scale.set(1.3, h / r * 0.72, 1.1);
+      puff.position.set(Math.cos(ang) * dist, h * 0.34, Math.sin(ang) * dist);
+      grp.add(puff);
+    }
+    return grp;
+  }
+
+  _buildClouds() {
+    const grp = new THREE.Group();
+    this.cloudMat = new THREE.MeshBasicMaterial({ color: "#ffe7c7", transparent: true, opacity: 0.78, fog: false });
+    this._cloudData = [];
+    for (let i = 0; i < 18; i++) {
+      const cg = new THREE.Group();
+      const puffs = 3 + (i % 3);
+      for (let p = 0; p < puffs; p++) {
+        const s = 6 + (p === 1 ? 4 : 0) + (i % 4) * 1.2;
+        const m = new THREE.Mesh(new THREE.SphereGeometry(s, 9, 7), this.cloudMat);
+        m.scale.set(1.6, 0.45, 0.9);
+        m.position.set((p - 1) * 7.5, (p === 1 ? 1.8 : 0), (p % 2) * 1.8);
+        cg.add(m);
+      }
+      const ang = (i / 18) * Math.PI * 2;
+      const radius = 125 + (i % 3) * 26;
+      const y = 44 + (i % 4) * 10;
+      cg.position.set(Math.cos(ang) * radius, y, Math.sin(ang) * radius);
+      cg.lookAt(0, y, 0);
+      grp.add(cg);
+      this._cloudData.push({ mesh: cg, ang, radius, y, speed: 0.008 + (i % 5) * 0.0025 });
+    }
+    return grp;
+  }
+
   setState({ season, weather, lighting }, placedRoot) {
     if (season) this.season = season;
     if (weather) this.weather = weather;
@@ -93,14 +244,33 @@ export class DomaineEnvironment {
     const cfg = LIGHT_CONFIG[this.lighting] || LIGHT_CONFIG.goldenHour;
     const overcast = this.weather === "rain" || this.weather === "snow";
 
-    const skyCol = new THREE.Color(cfg.sky);
+    const zCol = new THREE.Color(cfg.zenith);
+    const mCol = new THREE.Color(cfg.mid);
+    const hCol = new THREE.Color(cfg.horizon);
     const fogCol = new THREE.Color(cfg.fog);
+    const cCol = new THREE.Color(cfg.cloudColor);
+
     if (overcast && this.lighting !== "night") {
-      skyCol.lerp(new THREE.Color(this.weather === "snow" ? "#cfd8e0" : "#80909c"), 0.55);
-      fogCol.lerp(new THREE.Color(this.weather === "snow" ? "#d5dde5" : "#8594a0"), 0.6);
+      const ov = new THREE.Color(this.weather === "snow" ? "#cfd9e3" : "#7d8d9b");
+      zCol.lerp(ov, 0.65);
+      mCol.lerp(ov, 0.62);
+      hCol.lerp(ov, 0.55);
+      fogCol.lerp(ov, 0.62);
+      cCol.lerp(ov, 0.7);
     }
-    this.scene.background = skyCol;
-    this.scene.fog = new THREE.FogExp2(fogCol, cfg.fogDensity * (overcast ? 1.65 : 1.0));
+
+    this.skyMat.uniforms.uZenith.value.copy(zCol);
+    this.skyMat.uniforms.uMid.value.copy(mCol);
+    this.skyMat.uniforms.uHorizon.value.copy(hCol);
+    this.skyMat.uniforms.uSunDir.value.set(...cfg.sunPos).normalize();
+    this.skyMat.uniforms.uSunDisc.value.set(cfg.sunDisc);
+    this.skyMat.uniforms.uStars.value = overcast ? 0.0 : cfg.stars;
+
+    this.scene.background = fogCol;
+    this.scene.fog = new THREE.FogExp2(fogCol, cfg.fogDensity * (overcast ? 1.55 : 1.0));
+
+    this.cloudMat.color.copy(cCol);
+    this.cloudMat.opacity = this.lighting === "night" ? 0.35 : (overcast ? 0.88 : 0.76);
 
     this.sun.color.set(cfg.sunColor);
     this.sun.intensity = cfg.sunInt * (overcast ? 0.52 : 1.0);
@@ -111,17 +281,24 @@ export class DomaineEnvironment {
     this.hemi.intensity = cfg.hemiInt * (overcast ? 1.15 : 1.0);
     this.renderer.toneMappingExposure = cfg.exposure;
 
-    // Ground color response to Season / Snow / Drought
+    // Ground & rolling hill color response to Season / Snow / Drought
+    let gHex = "#6c9149";
+    if (this.season === "summer") gHex = "#638742";
+    else if (this.season === "autumn") gHex = "#788541";
+    else if (this.season === "winter") gHex = "#7c8c6e";
+    if (this.weather === "drought") gHex = "#b5a05a";
+    if (this.weather === "snow") gHex = "#ebf0f5";
+
     if (this.baseGroundMesh) {
-      let gHex = "#6c9149"; // spring
-      if (this.season === "summer") gHex = "#638742";
-      else if (this.season === "autumn") gHex = "#788541";
-      else if (this.season === "winter") gHex = "#7c8c6e";
-      if (this.weather === "drought") gHex = "#b5a05a";
-      if (this.weather === "snow") gHex = "#ebf0f5";
       this.baseGroundMesh.material.color.set(gHex);
       this.baseGroundMesh.material.roughness = this.weather === "rain" ? 0.48 : 0.94;
     }
+    const hillCol = new THREE.Color(cfg.hillTint);
+    if (this.season === "autumn") hillCol.lerp(new THREE.Color("#8a7440"), 0.42);
+    if (this.weather === "drought") hillCol.lerp(new THREE.Color("#aa9355"), 0.5);
+    if (this.weather === "snow") hillCol.lerp(new THREE.Color("#e8eff5"), 0.72);
+    this.hillMat.color.copy(hillCol);
+    this.treeLineMat.color.copy(hillCol).multiplyScalar(this.weather === "snow" ? 0.92 : 0.78);
 
     // Weather particles
     if (this.weather === "rain") {
@@ -193,6 +370,16 @@ export class DomaineEnvironment {
   }
 
   update(dt) {
+    this.skyMat.uniforms.uTime.value += dt;
+
+    // Slow peaceful cloud drift
+    for (let i = 0; i < this._cloudData.length; i++) {
+      const c = this._cloudData[i];
+      c.ang += c.speed * dt;
+      c.mesh.position.set(Math.cos(c.ang) * c.radius, c.y, Math.sin(c.ang) * c.radius);
+      c.mesh.lookAt(0, c.y, 0);
+    }
+
     if (!this.particles.visible) return;
     const attr = this.particles.geometry.getAttribute("position");
     const fallSpeed = this.weather === "rain" ? 32 : 4.2;

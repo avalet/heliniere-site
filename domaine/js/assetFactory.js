@@ -88,11 +88,13 @@ function shadow(obj, cast = true, recv = true) {
   return obj;
 }
 
-function addWindowGrid(group, w, d, h, cols, rows, lit = false) {
+function addWindowGrid(group, w, d, h, cols, rows, lit = false, shutterHex = "#6c7f6e") {
   const winMat = lit ? matPool.windowsNight : matPool.windowsDay;
   const wg = new THREE.PlaneGeometry(0.95, 1.48);
   const frameGeo = new THREE.BoxGeometry(1.06, 1.62, 0.08);
   const frameMat = new THREE.MeshStandardMaterial({ color: "#f1ebdd", roughness: 0.8 });
+  const shutterGeo = new THREE.BoxGeometry(0.32, 1.54, 0.06);
+  const shutterMat = new THREE.MeshStandardMaterial({ color: shutterHex, roughness: 0.78 });
 
   const faces = [
     { z: d / 2 + 0.03, ry: 0 },
@@ -113,6 +115,12 @@ function addWindowGrid(group, w, d, h, cols, rows, lit = false) {
         pane.rotation.y = face.ry;
         pane.userData.isWindow = true;
         group.add(pane);
+        // Classic French shutters flanking each window
+        for (const sgn of [-1, 1]) {
+          const sh = new THREE.Mesh(shutterGeo, shutterMat);
+          sh.position.set(x + sgn * 0.72, actualY, face.z + (face.ry === 0 ? 0.025 : -0.025));
+          group.add(sh);
+        }
       }
     }
   }
@@ -204,14 +212,24 @@ export function createAssetObject(item, envState = null) {
         cap.position.set(sgn * (w * 0.34), h + rh + 1.65, 0);
         g.add(cap);
       }
-      // Windows
+      // Windows + regional French shutters
       const rows = h > 6 ? 2 : 1;
       const cols = Math.max(3, Math.floor(w / 2.6));
-      addWindowGrid(g, w, d, h + 0.3, cols, rows, isNight);
-      // Entry door
+      const shutterCol = (p.stone === "provence" || p.stone === "ochre") ? "#7d9b85" : (p.stone === "schist" ? "#6c7680" : "#809096");
+      addWindowGrid(g, w, d, h + 0.3, cols, rows, isNight, shutterCol);
+      // Entry door + sculpted limestone pediment
       const door = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.35, 0.14), matPool.woodDark);
       door.position.set(0, 1.6, d / 2 + 0.04);
       g.add(door);
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.28, 0.36), new THREE.MeshStandardMaterial({ color: "#eee5d1", roughness: 0.78 }));
+      ped.position.set(0, 2.95, d / 2 + 0.12);
+      g.add(ped);
+      // Gilded roof cresting for château wings
+      if (item.kind === "chateau_wing") {
+        const crest = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 0.22, 0.08), matPool.gold);
+        crest.position.y = h + rh + 0.62;
+        g.add(crest);
+      }
       break;
     }
 
@@ -441,22 +459,34 @@ export function createAssetObject(item, envState = null) {
       const trunkMat = shape === "birch" ? matPool.birchTrunk : matPool.trunk;
 
       if (shape === "citrus_pot" || shape === "topiary_pot") {
-        // White Versailles planter box
-        const box = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.9, 0.95), new THREE.MeshStandardMaterial({ color: "#f2ede2", roughness: 0.72 }));
+        // White Versailles planter box with corner ball finials
+        const boxMat = new THREE.MeshStandardMaterial({ color: "#f3eee3", roughness: 0.7 });
+        const box = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.9, 0.96), boxMat);
         box.position.y = 0.45;
         g.add(box);
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.3, 8), trunkMat);
+        for (const sx of [-0.46, 0.46]) {
+          for (const sz of [-0.46, 0.46]) {
+            const fin = new THREE.Mesh(new THREE.SphereGeometry(0.08, 7, 7), boxMat);
+            fin.position.set(sx, 0.96, sz);
+            g.add(fin);
+          }
+        }
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 1.35, 8), trunkMat);
         trunk.position.y = 1.45;
         g.add(trunk);
-        const crown = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), leafMat);
-        crown.position.y = 2.1;
-        tagFoliage(crown, leafHex, autHex, true, p.bloom);
+        // Keep citrus foliage glossy evergreen (pass null bloomHex so spring does NOT turn the canopy orange!)
+        const citrusCrownMat = new THREE.MeshStandardMaterial({ color: leafHex, roughness: 0.68 });
+        const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 1), citrusCrownMat);
+        crown.position.y = 2.15;
+        tagFoliage(crown, leafHex, autHex, true, null);
         g.add(crown);
         if (shape === "citrus_pot" && p.bloom) {
-          for (let f = 0; f < 6; f++) {
-            const ang = (f / 6) * Math.PI * 2;
-            const fr = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 6), new THREE.MeshStandardMaterial({ color: p.bloom }));
-            fr.position.set(Math.cos(ang) * r * 0.85, 2.05 + (f % 2) * 0.25, Math.sin(ang) * r * 0.85);
+          const fruitMat = new THREE.MeshStandardMaterial({ color: p.bloom, roughness: 0.42 });
+          for (let f = 0; f < 9; f++) {
+            const ang = (f / 9) * Math.PI * 2;
+            const fy = 1.9 + (f % 3) * 0.24;
+            const fr = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 7), fruitMat);
+            fr.position.set(Math.cos(ang) * r * 0.86, fy, Math.sin(ang) * r * 0.86);
             g.add(fr);
           }
         }
@@ -501,12 +531,19 @@ export function createAssetObject(item, envState = null) {
           g.add(drape);
         }
       } else {
-        // Organic multi-puff crown (deciduous, blossom, oak, birch, olive)
-        const offsets = [[0, 0, 0, 1.0], [0.48, -0.14, 0.32, 0.72], [-0.45, -0.1, -0.28, 0.76], [0.2, 0.25, -0.35, 0.68]];
-        for (const [ox, oy, oz, sc] of offsets) {
-          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.68 * sc, 1), leafMat);
+        // Organic multi-puff crown with gentle top-lit tonal variation
+        const offsets = [
+          [0, 0.05, 0, 1.0, 1.06],
+          [0.48, -0.14, 0.32, 0.72, 0.92],
+          [-0.45, -0.1, -0.28, 0.76, 0.95],
+          [0.2, 0.28, -0.32, 0.68, 1.12],
+        ];
+        for (const [ox, oy, oz, sc, shade] of offsets) {
+          const baseCol = new THREE.Color(leafHex).multiplyScalar(shade);
+          const puffMat = new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.85 });
+          const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(r * 0.68 * sc, 1), puffMat);
           puff.position.set(ox * r, h * 0.66 + oy * r, oz * r);
-          tagFoliage(puff, leafHex, autHex, isEG, p.bloom);
+          tagFoliage(puff, `#${baseCol.getHexString()}`, autHex, isEG, p.bloom);
           g.add(puff);
         }
       }

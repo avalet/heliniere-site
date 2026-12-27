@@ -1,13 +1,13 @@
 /* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Mobile-First Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "./controls.js?v=4";
+import { OrbitControls } from "./controls.js?v=6";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js?v=4";
+import { createAssetObject } from "./assetFactory.js?v=6";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
   SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS,
-} from "./environment.js?v=4";
+} from "./environment.js?v=6";
 import { ESTATE_PRESETS } from "./presets.js";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js";
@@ -206,8 +206,7 @@ function enterMenuMode() {
   gridHelper.visible = false;
   exitStaging(false);
   clearSelection();
-  controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.55;
+  controls.autoRotate = false;
   syncMenuLabels();
 }
 
@@ -252,6 +251,22 @@ function setDockMinimized(minimized) {
 }
 
 // ---------------- ESTATE PRESET & OBJECT MANAGEMENT ----------------
+function applyPresetCamera(preset) {
+  const isPortrait = camera.aspect < 0.85;
+  const basePos = new THREE.Vector3(...preset.camera.pos);
+  const baseTarget = new THREE.Vector3(...preset.camera.target);
+  if (isPortrait) {
+    const offset = basePos.clone().sub(baseTarget).multiplyScalar(1.38);
+    baseTarget.y -= 2.4;
+    basePos.copy(baseTarget).add(offset);
+  }
+  camera.position.copy(basePos);
+  controls.target.copy(baseTarget);
+  controls._syncFromCamera();
+  controls.update();
+  app.heroBaseTheta = controls._targetSpherical.theta;
+}
+
 function loadPreset(idx) {
   app.presetIndex = (idx + ESTATE_PRESETS.length) % ESTATE_PRESETS.length;
   const preset = ESTATE_PRESETS[app.presetIndex];
@@ -271,10 +286,7 @@ function loadPreset(idx) {
   });
   env.applyToObjects(placedRoot);
 
-  camera.position.set(...preset.camera.pos);
-  controls.target.set(...preset.camera.target);
-  controls._syncFromCamera();
-  controls.update();
+  applyPresetCamera(preset);
 
   syncMenuLabels();
   syncHudLabels();
@@ -460,6 +472,13 @@ function syncMenuLabels() {
   $("val-weather").textContent = WEATHER_LABELS[env.weather];
   $("val-light").textContent = LIGHT_LABELS[env.lighting];
   $("val-audio").textContent = app.audio.musicEnabled ? "Actif" : "Muet";
+  // Mobile airy title screen labels
+  $("mhh-sub").textContent = preset.name;
+  $("msd-preset-name").textContent = preset.name;
+  $("msd-season").textContent = SEASON_LABELS[env.season];
+  $("msd-weather").textContent = WEATHER_LABELS[env.weather];
+  $("msd-light").textContent = LIGHT_LABELS[env.lighting];
+  $("mhh-audio").textContent = app.audio.musicEnabled ? "♫" : "♫̸";
   renderPresetDrawer();
 }
 
@@ -727,6 +746,17 @@ $("btn-weather").addEventListener("click", () => { app.audio.unlock(); app.audio
 $("btn-light").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepLight(1); });
 $("btn-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
 
+// Mobile editorial start menu controls
+$("mhh-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
+$("msd-prev").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex - 1); });
+$("msd-next").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1); });
+$("msd-list").addEventListener("click", () => { app.audio.unlock(); $("preset-drawer").classList.remove("hidden"); });
+$("msd-season").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepSeason(1); });
+$("msd-weather").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepWeather(1); });
+$("msd-light").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepLight(1); });
+$("msd-play").addEventListener("click", enterBuildMode);
+$("msd-replay").addEventListener("click", () => { app.audio.playTick(); startLoadingSequence(3200); });
+
 $("btn-hud-menu").addEventListener("click", () => { app.audio.playTick(); enterMenuMode(); });
 $("hud-season").addEventListener("click", () => { app.audio.playTick(); stepSeason(1); });
 $("hud-weather").addEventListener("click", () => { app.audio.playTick(); stepWeather(1); });
@@ -959,6 +989,9 @@ window.addEventListener("resize", () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  if (app.mode === "menu" || app.mode === "loading") {
+    applyPresetCamera(ESTATE_PRESETS[app.presetIndex]);
+  }
 });
 
 // ---------------- ANIMATION LOOP ----------------
@@ -967,6 +1000,11 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(0.05, clock.getDelta());
   const elapsed = clock.elapsedTime;
+
+  // Gentle heroic front 3/4 sinusoidal sway on Start Menu (never spins behind the château!)
+  if (app.mode === "menu" && !controls._dragging && app.heroBaseTheta !== undefined) {
+    controls._targetSpherical.theta = app.heroBaseTheta + Math.sin(elapsed * 0.22) * 0.42;
+  }
 
   controls.update();
   env.update(dt);

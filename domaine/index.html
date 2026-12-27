@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
   <script type="importmap">
   {
     "imports": {
@@ -62,7 +62,41 @@
 
   <!-- ==================== STAGE B: COZY BOTANICAL START MENU (C02 / C04) OVER LIVE 3D WORLD ==================== -->
   <div id="title-screen" class="title-screen hidden" aria-label="Menu principal Domaine">
-    <aside class="botanical-sidebar">
+    <!-- Mobile Floating Editorial Sky Header (zero opaque box!) -->
+    <div class="mob-hero-head mobile-only">
+      <div class="mhh-brand">
+        <span class="mhh-title">Domaine</span>
+        <span id="mhh-sub" class="mhh-sub">Château de la Loire</span>
+      </div>
+      <div class="mhh-icons">
+        <button type="button" id="mhh-audio" class="mhh-ico" aria-label="Musique">♫</button>
+        <a href="./catalogue.html" class="mhh-ico" aria-label="Catalogue">▤</a>
+      </div>
+    </div>
+
+    <!-- Mobile Compact Glass Bottom Dock (~28% height leaving 70%+ open 3D hero!) -->
+    <div class="mob-start-dock mobile-only">
+      <div class="msd-row-preset">
+        <button type="button" id="msd-prev" class="msd-arrow" aria-label="Domaine précédent">‹</button>
+        <span id="msd-preset-name" class="msd-name">Château de la Loire</span>
+        <button type="button" id="msd-next" class="msd-arrow" aria-label="Domaine suivant">›</button>
+        <button type="button" id="msd-list" class="msd-list-btn">Liste</button>
+      </div>
+      <div class="msd-row-env">
+        <button type="button" id="msd-season" class="msd-chip">Printemps</button>
+        <button type="button" id="msd-weather" class="msd-chip">Clair</button>
+        <button type="button" id="msd-light" class="msd-chip">Dorée</button>
+      </div>
+      <button type="button" id="msd-play" class="msd-cta">Entrer au Domaine</button>
+      <div class="msd-links">
+        <a href="./catalogue.html">Catalogue (5 700+) ↗</a>
+        <span>•</span>
+        <button type="button" id="msd-replay">Revoir l'intro</button>
+      </div>
+    </div>
+
+    <!-- Desktop Cozy Botanical Left Sidebar -->
+    <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
         <div class="lockup-eyebrow">Édition Extérieur • v1.0</div>
         <h1 class="lockup-title">Domaine</h1>
@@ -78,24 +112,24 @@
         <div class="m-compound">
           <button type="button" id="btn-preset" class="m-item">
             <i class="m-tick"></i>
-            <span>Domaine : <em id="val-preset">Château de la Loire</em> ◂▸</span>
+            <span>Domaine : <em id="val-preset">Château de la Loire</em> ‹ ›</span>
           </button>
           <button type="button" id="btn-preset-list" class="m-pill-mini" title="Liste [L]">Liste ☰</button>
         </div>
 
         <button type="button" id="btn-season" class="m-item">
           <i class="m-tick"></i>
-          <span>Saison : <em id="val-season">Printemps</em> ◂▸</span>
+          <span>Saison : <em id="val-season">Printemps</em> ‹ ›</span>
         </button>
 
         <button type="button" id="btn-weather" class="m-item">
           <i class="m-tick"></i>
-          <span>Météo : <em id="val-weather">Clair</em> ◂▸</span>
+          <span>Météo : <em id="val-weather">Clair</em> ‹ ›</span>
         </button>
 
         <button type="button" id="btn-light" class="m-item">
           <i class="m-tick"></i>
-          <span>Lumière : <em id="val-light">Heure dorée</em> ◂▸</span>
+          <span>Lumière : <em id="val-light">Dorée</em> ‹ ›</span>
         </button>
 
         <button type="button" id="btn-audio" class="m-item">
@@ -255,6 +289,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=4"></script>
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>
