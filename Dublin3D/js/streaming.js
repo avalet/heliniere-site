@@ -91,6 +91,14 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('heuston') ||
     nm.includes('wellington') ||
     nm.includes('smithfield') ||
+    nm.includes('phoenix') ||
+    nm.includes('aras') ||
+    nm.includes('papal') ||
+    nm.includes('magazine') ||
+    nm.includes('kilmainham') ||
+    nm.includes('zoo') ||
+    nm.includes('ashtown') ||
+    nm.includes('memorial') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||

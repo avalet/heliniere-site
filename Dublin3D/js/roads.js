@@ -87,8 +87,8 @@ export class DublinRoadDetails {
       loader.load(url, (g) => res(g), undefined, (err) => { console.warn('SSOT GLB warn:', url, err); res(null); });
     });
     return Promise.all([
-      loadGLB('./assets/models/dublin_roads_ssot.glb?v=28'),
-      loadGLB('./assets/models/dublin_void_fill.glb?v=28'),
+      loadGLB('./assets/models/dublin_roads_ssot.glb?v=32'),
+      loadGLB('./assets/models/dublin_void_fill.glb?v=32'),
     ]).then(([roadsG, voidsG]) => {
 
     const prepMesh = (root, castShadow) => {

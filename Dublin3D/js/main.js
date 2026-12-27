@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DinoAudio } from './audio.js?v=29';
-import { GoogleTRex } from './trex.js?v=27';
+import { DinoAudio } from './audio.js?v=32';
+import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=29d';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
+import { TrexDiscoveryGame } from './trex_game.js?v=32';
 import { DublinCrowdManager } from './npcs.js?v=30';
-import { CityStreamingManager } from './streaming.js?v=29';
+import { CityStreamingManager } from './streaming.js?v=32';
 import { DublinPhysicsWorld } from './physics.js?v=28';
 import { BreakableTreeManager } from './trees.js?v=26';
 import { DublinCityDetails } from './details.js?v=29';
-import { DublinRoadDetails } from './roads.js?v=29';
+import { DublinRoadDetails } from './roads.js?v=32';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=29b';
 import { DublinAtmosphere } from './atmosphere.js?v=29d';
@@ -17,7 +18,7 @@ import { DublinPostFX } from './postfx.js?v=29c';
 import { enhanceCityMaterial } from './materials.js?v=29';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=29';
-import { DublinParksManager } from './parks.js?v=29';
+import { DublinParksManager } from './parks.js?v=32';
 import { DublinOcclusionCuller } from './occlusion.js?v=29';
 
 // ---------------------------------------------------------------------------
@@ -58,6 +59,11 @@ const btnBackTitle = document.getElementById('btn-back-title');
 const hud = document.getElementById('hud');
 const streamChip = document.getElementById('stream-chip');
 const scorePill = document.getElementById('score-pill');
+const trexQuestPill = document.getElementById('trex-quest-pill');
+const trexRankBadge = document.getElementById('trex-rank-badge');
+const trexChaosTag = document.getElementById('trex-chaos-tag');
+const trexCompassArrow = document.getElementById('trex-compass-arrow');
+const trexNextLabel = document.getElementById('trex-next-label');
 const btnMouseLock = document.getElementById('btn-mouse-lock');
 const btnTime = document.getElementById('btn-time');
 const btnWeather = document.getElementById('btn-weather');
@@ -81,6 +87,8 @@ const btnBigmapStyle = document.getElementById('btn-bigmap-style');
 const btnCloseBigmap = document.getElementById('btn-close-bigmap');
 const bigmapHint = document.getElementById('bigmap-hint');
 const victoryModal = document.getElementById('victory-modal');
+const victoryKicker = document.getElementById('victory-kicker');
+const victoryTitle = document.getElementById('victory-title');
 const victoryScore = document.getElementById('victory-score');
 const btnReplaySanta = document.getElementById('btn-replay-santa');
 const btnVictoryMenu = document.getElementById('btn-victory-menu');
@@ -198,10 +206,15 @@ const VICE_SCENES = [
 
 const START_ZONES = [
   { id: 'barrow_skybridge', label: 'Barrow St / Google HQ' },
+  { id: 'heuston_station', label: 'Heuston Station' },
+  { id: 'dublin_zoo', label: 'Phoenix Park & Dublin Zoo' },
+  { id: 'aras_an_uachtarain', label: 'Áras an Uachtaráin' },
+  { id: 'kilmainham_gaol', label: 'Kilmainham Gaol & Fort' },
+  { id: 'guinness_storehouse', label: 'Guinness Storehouse' },
   { id: 'temple_bar_pub', label: "Temple Bar & Ha'penny" },
   { id: 'spire_gpo', label: "O'Connell St & Spire" },
-  { id: 'croke_park_stadium', label: 'Croke Park Stadium' },
   { id: 'grafton_street', label: "Grafton St & Green" },
+  { id: 'croke_park_stadium', label: 'Croke Park Stadium' },
   { id: 'aviva_stadium', label: 'Aviva Stadium (D4)' },
   { id: 'poolbeg_lighthouse', label: 'Poolbeg Lighthouse' },
   { id: 'clontarf_castle', label: 'Clontarf Castle' },
@@ -611,6 +624,8 @@ scene.add(trex.root);
 trex.root.visible = false;
 
 let santaGame = null;
+let trexGame = null;
+let lastQuestUiTs = 0;
 let crowd = null;
 let physics = null;
 let occluder = null;
@@ -630,8 +645,39 @@ const _crowdCallbacks = {
   onCrash: (isBus) => {
     audio.playCarCrash(isBus ? 1.35 : 1.0);
     shakeAmount = Math.max(shakeAmount, isBus ? 0.72 : 0.44);
+    if (playMode === 'trex' && trexGame) {
+      trexGame.recordSmash(isBus ? 'bus' : 'car');
+      syncTrexHudUI(true);
+    }
   },
   onHorn: () => audio.playCarHorn(),
+};
+const _trexCallbacks = {
+  onRelicClaim: (relic, done, total, rankedUp) => {
+    if (rankedUp) {
+      audio.playRankUp();
+      trex.setCrownVisible(!!rankedUp.crown);
+      showToast(`${rankedUp.badge} RANK UP: ${rankedUp.title.toUpperCase()}!`, `${relic.title} (${done}/${total}) • ${rankedUp.perk}`);
+    } else {
+      audio.playRelicClaim();
+      showToast(`🦖 RELIC ${done} / ${total} CLAIMED!`, `${relic.title} (+500 Chaos)`);
+    }
+    if (crowd) crowd.scareRadius(rexPos, trexGame ? trexGame.getRoarRadius() : 75.0);
+    syncTrexHudUI(true);
+  },
+  onCactusCollect: (pts, count, total) => {
+    audio.playDinoBlip();
+    showToast(`🌵 TURBO CACTUS! (+${pts})`, `3.5s Sprint Dash • ${count} / ${total} Pixel Cacti`);
+    syncTrexHudUI(true);
+  },
+  onVictory: (game) => {
+    audio.playVictoryFanfare();
+    if (victoryKicker) victoryKicker.textContent = 'DUBLIN IS BACK ONLINE • CHROME T-REX LEGEND';
+    if (victoryTitle) victoryTitle.textContent = `ALL ${game.relics.length} DUBLIN RELICS CLAIMED!`;
+    victoryScore.textContent = `Chaos Score: ${game.chaosScore.toLocaleString()} • Cars Smashed: ${game.stats.cars} • Trees: ${game.stats.trees} • Cacti: ${game.stats.cacti}`;
+    if (btnReplaySanta) btnReplaySanta.textContent = '🦖 RAMPAGE AGAIN';
+    victoryModal.classList.remove('hidden');
+  },
 };
 const _postFxOpts = { speedNorm: 0.0, isTitleMenu: false };
 let baseFogDensity = TIME_PRESETS[0].fogDensity;
@@ -808,6 +854,32 @@ function cyclePlayMode() {
   setPlayMode(playMode === 'santa' ? 'trex' : 'santa');
 }
 
+function syncTrexHudUI(force = false) {
+  if (playMode !== 'trex' || !trexGame) return;
+  const now = performance.now();
+  if (!force && now - lastQuestUiTs < 120) return;
+  lastQuestUiTs = now;
+  const rank = trexGame.getRank();
+  scorePill.textContent = `🦖 ${trexGame.claimedCount} / ${trexGame.relics.length} RELICS`;
+  if (trexRankBadge) trexRankBadge.textContent = `${rank.badge} ${rank.title}`;
+  if (trexChaosTag) {
+    const comboStr = trexGame.combo > 1 ? ` · x${trexGame.combo}` : '';
+    const dashStr = trexGame.dashTimer > 0 ? ' · 🌵DASH!' : '';
+    trexChaosTag.textContent = `${trexGame.chaosScore.toLocaleString()} CHAOS${comboStr}${dashStr}`;
+  }
+  if (trexQuestPill) trexQuestPill.classList.toggle('is-turbo', trexGame.dashTimer > 0);
+  const nearest = trexGame.getNearestUnclaimed(rexPos, camYaw);
+  if (nearest && trexCompassArrow && trexNextLabel) {
+    trexCompassArrow.textContent = nearest.arrow;
+    const distStr = nearest.dist >= 1000 ? `${(nearest.dist / 1000).toFixed(1)}km` : `${Math.round(nearest.dist)}m`;
+    const shortTitle = nearest.relic.title.split('(')[0].split('&')[0].trim();
+    trexNextLabel.textContent = `NEXT: ${shortTitle} · ${distStr}`;
+  } else if (trexCompassArrow && trexNextLabel) {
+    trexCompassArrow.textContent = '🏆';
+    trexNextLabel.textContent = 'ALL DUBLIN RELICS CLAIMED!';
+  }
+}
+
 function updatePcControlsUI() {
   if (!pcControlsList) return;
   const isSanta = playMode === 'santa';
@@ -824,14 +896,14 @@ function updatePcControlsUI() {
         { keys: ['Map'], desc: 'Click to Fast-Travel' },
       ]
     : [
-        { keys: ['W A S D'], desc: 'Stomp & Move' },
+        { keys: ['W A S D'], desc: 'Stomp & Explore' },
         { keys: ['Shift'], desc: 'Charge & Smash' },
-        { keys: ['Space'], desc: 'Giant Leap & Slam' },
-        { keys: ['R'], desc: 'Roar (Scare Traffic!)' },
+        { keys: ['Space'], desc: 'Super Leap / Slam' },
+        { keys: ['R'], desc: 'Roar / Claim Relic' },
         { keys: ['F'], desc: mouseLookLocked ? 'Free Look: ON (Esc)' : 'Lock Mouse Look', active: mouseLookLocked },
         { keys: ['Scroll'], desc: 'Zoom Camera' },
         { keys: ['T', 'B'], desc: 'Sky / Weather' },
-        { keys: ['Map'], desc: 'Click to Fast-Travel' },
+        { keys: ['Map'], desc: 'Relic Map & Jump' },
       ];
   pcControlsList.innerHTML = rows
     .map((r) => `
@@ -917,6 +989,11 @@ function setPlayMode(nextMode) {
     santaGame.setVisible(isSanta);
     santaGame.setSnowVisible(WEATHER_PRESETS[weatherIdx].snow);
   }
+  if (trexGame) {
+    trexGame.setVisible(isTrex);
+    trex.setCrownVisible(isTrex && !!trexGame.getRank().crown);
+  }
+  if (trexQuestPill) trexQuestPill.classList.toggle('hidden', !isTrex);
   btnTAction.textContent = isSanta ? '🎁' : '🦖';
   btnTDown.classList.toggle('hidden', !isSanta);
 
@@ -929,8 +1006,9 @@ function setPlayMode(nextMode) {
     audio.playJingleBell();
   } else {
     camDist = 40.0; camPitch = 0.28;
-    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar • F Free Look • H Controls';
-    scorePill.textContent = `🦖 ${visited.size} / ${walkData ? walkData.landmarks.length : 63}`;
+    desktopHints.textContent = 'WASD Stomp • Shift Charge • Space Leap • R Roar/Claim • F Free Look • H Controls';
+    if (trexGame) syncTrexHudUI(true);
+    else scorePill.textContent = `🦖 ${visited.size} / ${walkData ? walkData.landmarks.length : 84}`;
     audio.playRoar();
   }
   updatePcControlsUI();
@@ -947,11 +1025,18 @@ function doPrimaryAction() {
   } else {
     audio.playRoar();
     trex.triggerRoar();
-    shakeAmount = Math.max(shakeAmount, 0.85);
-    spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, 0xea4335, 36.0, 0.85);
+    const roarR = trexGame ? trexGame.getRoarRadius() : 68.0;
+    const isMega = roarR >= 100;
+    shakeAmount = Math.max(shakeAmount, isMega ? 1.15 : 0.85);
+    spawnRing(rexPos.x, rexPos.y + 1.0, rexPos.z, isMega ? 0xffd166 : 0xea4335, isMega ? 48.0 : 36.0, 0.85);
+    if (trexGame) trexGame.checkActionClaim(rexPos, 38.0, _trexCallbacks);
     if (crowd) {
-      const n = crowd.scareRadius(rexPos, 68.0);
-      if (n > 0) showToast('ROOOOAAR!', `Startled ${n} Dubliners across Dublin!`);
+      const n = crowd.scareRadius(rexPos, roarR);
+      if (n > 0) {
+        const pts = trexGame ? trexGame.recordRoar(n) : 0;
+        syncTrexHudUI(true);
+        showToast('ROOOOAAR!', pts > 0 ? `Startled ${n} Dubliners (+${pts} Chaos!)` : `Startled ${n} Dubliners across Dublin!`);
+      }
     }
   }
 }
@@ -959,14 +1044,15 @@ function doPrimaryAction() {
 function doJump() {
   if (playMode !== 'trex' || !grounded) return;
   audio.unlock();
-  rexVelY = 14.2;
+  const jMul = trexGame ? trexGame.getJumpMultiplier() : 1.0;
+  rexVelY = 14.2 * jMul;
   grounded = false;
 }
 
 function markVisited(lm) {
   if (!lm || !lm.discoverable || visited.has(lm.id)) return;
   visited.add(lm.id);
-  if (playMode !== 'santa') {
+  if (playMode !== 'santa' && !trexGame) {
     scorePill.textContent = `🦖 ${visited.size} / ${walkData.landmarks.length}`;
   }
   renderPlacesList();
@@ -1114,6 +1200,38 @@ function drawMinimap() {
       ctx.fill();
       if (!t.delivered) { ctx.lineWidth = 1; ctx.strokeStyle = '#fff'; ctx.stroke(); }
     }
+  } else if (playMode === 'trex' && trexGame) {
+    for (const c of trexGame.cacti) {
+      if (c.collected) continue;
+      const [cx, cy] = toPx(c.pos[0], c.pos[2]);
+      if (cx < -3 || cx > w + 3 || cy < -3 || cy > h + 3) continue;
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+    }
+    for (const r of trexGame.relics) {
+      const [rx, ry] = toPx(r.pos[0], r.pos[2]);
+      if (rx < -6 || rx > w + 6 || ry < -6 || ry > h + 6) continue;
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(Math.PI * 0.25);
+      const sz = r.claimed ? 3.0 : 4.2;
+      ctx.fillStyle = r.claimed ? '#22c55e' : '#00f5d4';
+      ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+      if (!r.claimed) { ctx.lineWidth = 1.2; ctx.strokeStyle = '#ffd166'; ctx.strokeRect(-sz, -sz, sz * 2, sz * 2); }
+      ctx.restore();
+    }
+    // Dashed aqua compass vector pointing toward nearest unclaimed Relic!
+    const nr = trexGame.getNearestUnclaimed(pos, camYaw);
+    if (nr) {
+      const [px0, py0] = toPx(pos.x, pos.z);
+      const [nx0, ny0] = toPx(nr.relic.pos[0], nr.relic.pos[2]);
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(0, 245, 212, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(px0, py0); ctx.lineTo(nx0, ny0); ctx.stroke();
+      ctx.restore();
+    }
   }
 
   const [px, py] = toPx(pos.x, pos.z);
@@ -1133,6 +1251,8 @@ const BIGMAP_FEATURED_IDS = new Set([
   '3arena', 'custom_house', 'wooden_bridge_bull',
   'four_courts', 'st_patricks_cathedral', 'guinness_storehouse', 'heuston_station',
   'phoenix_park_wellington', 'imma_kilmainham',
+  'dublin_zoo', 'aras_an_uachtarain', 'papal_cross', 'magazine_fort',
+  'war_memorial_gardens', 'kilmainham_gaol', 'ashtown_castle',
 ]);
 
 function openBigMap() {
@@ -1207,7 +1327,7 @@ function drawBigMap(hoverPx = null) {
   }
   const toPx = (wx, wz) => [ox + ((wx - b.x_min) / worldW) * rw, oy + ((wz - b.z_min) / worldH) * rh];
 
-  // Delivery beacons in Santa mode
+  // Delivery beacons in Santa mode / Chrome Relics in T-Rex mode
   if (playMode === 'santa' && santaGame) {
     for (const t of santaGame.targets) {
       const [tx, ty] = toPx(t.pos[0], t.pos[2]);
@@ -1215,6 +1335,18 @@ function drawBigMap(hoverPx = null) {
       ctx.arc(tx, ty, t.is_landmark ? 4.2 : 2.6, 0, Math.PI * 2);
       ctx.fillStyle = t.delivered ? '#22c55e' : (t.is_landmark ? '#facc15' : '#ef4444');
       ctx.fill();
+    }
+  } else if (playMode === 'trex' && trexGame) {
+    for (const r of trexGame.relics) {
+      const [rx, ry] = toPx(r.pos[0], r.pos[2]);
+      ctx.save();
+      ctx.translate(rx, ry);
+      ctx.rotate(Math.PI * 0.25);
+      const sz = r.claimed ? 3.5 : 5.2;
+      ctx.fillStyle = r.claimed ? '#22c55e' : '#00f5d4';
+      ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+      if (!r.claimed) { ctx.lineWidth = 1.6; ctx.strokeStyle = '#ffd166'; ctx.strokeRect(-sz, -sz, sz * 2, sz * 2); }
+      ctx.restore();
     }
   }
 
@@ -1243,8 +1375,15 @@ function drawBigMap(hoverPx = null) {
     st_patricks_cathedral: "St Patrick's",
     guinness_storehouse: 'Guinness',
     heuston_station: 'Heuston Stn',
-    phoenix_park_wellington: 'Phoenix Park',
+    phoenix_park_wellington: 'Wellington',
     imma_kilmainham: 'IMMA',
+    dublin_zoo: 'Dublin Zoo',
+    aras_an_uachtarain: 'Áras an Uachtaráin',
+    papal_cross: 'Papal Cross',
+    magazine_fort: 'Magazine Fort',
+    war_memorial_gardens: 'War Memorial',
+    kilmainham_gaol: 'Kilmainham Gaol',
+    ashtown_castle: 'Ashtown Castle',
   };
   ctx.font = 'bold 11px Outfit, sans-serif';
   ctx.textBaseline = 'middle';
@@ -1550,7 +1689,20 @@ if (btnToggleControls) {
 btnTime.addEventListener('click', () => applyTimePreset(timeIdx + 1));
 if (btnWeather) btnWeather.addEventListener('click', () => applyWeatherPreset(weatherIdx + 1));
 btnClosePlaces.addEventListener('click', () => placesDrawer.classList.add('hidden'));
-btnReplaySanta.addEventListener('click', () => { santaGame.reset(); victoryModal.classList.add('hidden'); scorePill.textContent = `🎁 0 / ${santaGame.targets.length}`; audio.playJingleBell(); });
+btnReplaySanta.addEventListener('click', () => {
+  victoryModal.classList.add('hidden');
+  if (playMode === 'trex' && trexGame) {
+    trexGame.reset();
+    trex.setCrownVisible(false);
+    syncTrexHudUI(true);
+    audio.playRoar();
+  } else if (santaGame) {
+    santaGame.reset();
+    scorePill.textContent = `🎁 0 / ${santaGame.targets.length}`;
+    audio.playJingleBell();
+  }
+});
+if (trexQuestPill) trexQuestPill.addEventListener('click', openBigMap);
 minimapWrap.addEventListener('click', openBigMap);
 if (btnCloseBigmap) btnCloseBigmap.addEventListener('click', closeBigMap);
 if (btnBigmapStyle) {
@@ -1607,9 +1759,9 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=28b'),
-      fetch('./data/road_network_ssot.json?v=28').catch(() => null),
-      fetch('./data/parks_living.json?v=28').catch(() => null),
+      fetch('./data/walk_data.json?v=32'),
+      fetch('./data/road_network_ssot.json?v=32').catch(() => null),
+      fetch('./data/parks_living.json?v=32').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
@@ -1623,8 +1775,8 @@ async function init() {
       walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
     }
     renderPlacesList();
-    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=28';
-    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=28';
+    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=32';
+    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=32';
 
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
@@ -1686,6 +1838,8 @@ async function init() {
         mn.includes('crokepark_sign') || mn.includes('crokepark_screen') ||
         mn.includes('clontarfcastle_sign') || mn.includes('clontarfbaths_sign') ||
         mn.includes('yachtclontarf_sign') || mn.includes('hero_guinnesssign') ||
+        mn.includes('heuston_sign') || mn.includes('heuston_clock') ||
+        mn.includes('dublinzoo_sign') || mn.includes('kilmainham_sign') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -1751,6 +1905,8 @@ async function init() {
     occluder = new DublinOcclusionCuller(physics);
     santaGame = new SantaDeliveryGame(scene, walkData.delivery_targets || []);
     santaGame.setVisible(true);
+    trexGame = new TrexDiscoveryGame(scene, walkData, physics);
+    trexGame.setVisible(false);
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
     crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap, parksData);
     roadDetails = new DublinRoadDetails(scene, walkData, physics, maxAniso, roadNet);
@@ -1838,6 +1994,10 @@ async function init() {
           grassNear: grassField && grassField.nearMesh ? grassField.nearMesh.visible : false,
           grassMid: grassField && grassField.midMesh ? grassField.midMesh.visible : false,
           grassFoliage: grassField && grassField.foliageMesh ? grassField.foliageMesh.visible : false,
+          trexRelics: trexGame ? `${trexGame.claimedCount}/${trexGame.relics.length}` : '0/0',
+          trexChaos: trexGame ? trexGame.chaosScore : 0,
+          trexRank: trexGame ? trexGame.getRank().title : '',
+          deerCount: parksMgr && parksMgr.deer ? parksMgr.deer.length : 0,
         }),
         setPreset: (skyId, weatherId) => {
           const si = TIME_PRESETS.findIndex((x) => x.id === skyId);
@@ -2067,7 +2227,10 @@ function updateSanta(dt) {
       },
       () => {
         audio.playVictoryFanfare();
+        if (victoryKicker) victoryKicker.textContent = 'NOLLAIG SHONA • MISSION PASSED';
+        if (victoryTitle) victoryTitle.textContent = `ALL ${santaGame.targets.length} PRESENTS DELIVERED!`;
         victoryScore.textContent = `All ${santaGame.targets.length} / ${santaGame.targets.length} presents delivered — Nollaig Shona, Dublin!`;
+        if (btnReplaySanta) btnReplaySanta.textContent = '🎅 DELIVER AGAIN';
         victoryModal.classList.remove('hidden');
       },
       waterMgr,
@@ -2135,7 +2298,8 @@ function updateTrex(dt) {
   const sprinting = keys.ShiftLeft || keys.ShiftRight;
   const rexWater = physics && physics.getWaterInfo ? physics.getWaterInfo(rexPos.x, rexPos.z) : { inWater: false };
   const inWat = rexWater.inWater;
-  const maxSpd = (sprinting ? 23.0 : 12.5) * (inWat ? 0.78 : 1.0);
+  const speedMul = trexGame ? trexGame.getSpeedMultiplier() : 1.0;
+  const maxSpd = (sprinting ? 23.0 : 12.5) * speedMul * (inWat ? 0.78 : 1.0);
   rexSpeed = mLen * maxSpd;
   if (physics && physics.getNearestWaterInfo) {
     audio.updateWaterAmbience(physics.getNearestWaterInfo(rexPos.x, rexPos.z, 135), rexPos.y - (walkData.water_y || 2.4));
@@ -2161,18 +2325,21 @@ function updateTrex(dt) {
     treeMgr.checkBreak(rexPos, _tmpVel, 3.2, rexPos.y, rexPos.y + 14.5, () => {
       audio.playTreeCrack();
       shakeAmount = Math.max(shakeAmount, 0.35);
+      if (trexGame) trexGame.recordSmash('tree');
     });
   }
   if (cityDetails) {
     cityDetails.checkPropSmash(rexPos, _tmpVel, 3.6, rexPos.y, rexPos.y + 14.5, (isMetal) => {
       audio.playPropSmash(isMetal);
       shakeAmount = Math.max(shakeAmount, 0.28);
+      if (trexGame) trexGame.recordSmash('prop');
     });
   }
   if (parksMgr) {
     parksMgr.checkParkPropSmash(rexPos, _tmpVel, 3.6, rexPos.y, rexPos.y + 14.5, (isMetal) => {
       audio.playPropSmash(isMetal);
       shakeAmount = Math.max(shakeAmount, 0.24);
+      if (trexGame) trexGame.recordSmash('prop');
     });
   }
 
@@ -2193,6 +2360,7 @@ function updateTrex(dt) {
       } else {
         audio.playSlam(); spawnRing(rexPos.x, targetGY, rexPos.z, 0xe8d9be, 26.0, 0.72);
       }
+      if (trexGame) trexGame.checkActionClaim(rexPos, 32.0, _trexCallbacks);
       if (crowd) crowd.scareRadius(rexPos, 56.0);
     }
     rexPos.y = targetGY; rexVelY = 0; grounded = true;
@@ -2237,6 +2405,10 @@ function updateTrex(dt) {
   if (cityDetails) cityDetails.update(dt, rexPos, camera.position.y, false);
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
+  if (trexGame) {
+    trexGame.update(dt, rexPos, _trexCallbacks);
+    syncTrexHudUI(false);
+  }
   if (streaming) streaming.update(dt, rexPos, _tmpVel, maxSpd, camera.position.y, renderer, false, occluder);
   updateLocalCityLightSmooth(dt, rexPos.x, rexPos.y + 14.0, rexPos.z);
   updateShockwaves(dt);

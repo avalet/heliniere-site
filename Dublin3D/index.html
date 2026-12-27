@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,700;0,800;0,900;1,900&family=Outfit:wght@500;600;700;800&family=Pacifico&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=31b" />
+  <link rel="stylesheet" href="./style.css?v=32" />
   <script type="importmap">
   {
     "imports": {
@@ -123,9 +123,19 @@
       <div id="stream-chip" class="mode-chip stream hidden">STREAMING DISTRICTS…</div>
     </div>
 
-    <!-- Top Right: Delivered Count Only & Essential Controls -->
+    <!-- Top Right: Score, T-Rex Discovery Compass & Essential Controls -->
     <div class="hud-top-right">
-      <div id="score-pill" class="hud-pill amber">🎁 0 / 90</div>
+      <div id="score-pill" class="hud-pill amber">🎁 0 / 118</div>
+      <button type="button" id="trex-quest-pill" class="hud-pill trex-quest hidden" title="Click to open Dublin Relic Map">
+        <div class="tq-top">
+          <span id="trex-rank-badge" class="tq-rank">🥚 OFFLINE HATCHLING</span>
+          <span id="trex-chaos-tag" class="tq-chaos">0 CHAOS</span>
+        </div>
+        <div class="tq-nav">
+          <span id="trex-compass-arrow" class="tq-arrow">↑</span>
+          <span id="trex-next-label" class="tq-next">NEXT: BARROW ST · 40m</span>
+        </div>
+      </button>
       <div class="hud-btn-row">
         <button id="btn-mouse-lock" class="hud-btn pc-only" title="Lock mouse to pan view without holding click [F] (Esc to release)">🔓 FREE LOOK</button>
         <button id="btn-time" class="hud-btn" title="Cycle Sky [T]">🌙 NIGHT</button>
@@ -180,7 +190,7 @@
   <div id="places-drawer" class="drawer hidden">
     <div class="drawer-header">
       <div>
-        <div class="drawer-kicker">16 STITCHED DISTRICTS &bull; 10.5 &times; 4.2 KM &bull; PHOENIX PARK TO DUBLIN BAY</div>
+        <div class="drawer-kicker">18 STITCHED DISTRICTS &bull; 12.5 &times; 4.2 KM &bull; PHOENIX PARK TO DUBLIN BAY</div>
         <h2 class="drawer-title">Landmarks &amp; Fast Travel</h2>
       </div>
       <button id="btn-close-places" class="hud-btn">✕</button>
@@ -196,7 +206,7 @@
     <div class="bigmap-card">
       <div class="drawer-header">
         <div>
-          <div class="drawer-kicker">INTERACTIVE DUBLIN WORLD MAP &bull; 10.5 &times; 4.2 KM</div>
+          <div class="drawer-kicker">INTERACTIVE DUBLIN WORLD MAP &bull; 12.5 &times; 4.2 KM</div>
           <h2 class="drawer-title">Click Anywhere to Jump</h2>
         </div>
         <div class="bigmap-head-btns">
@@ -214,9 +224,9 @@
   <!-- Victory Modal -->
   <div id="victory-modal" class="drawer hidden">
     <div class="victory-body">
-      <div class="brand-kicker">NOLLAIG SHONA &bull; MISSION PASSED</div>
-      <h2 class="victory-title">ALL 105 PRESENTS DELIVERED!</h2>
-      <p id="victory-score" class="victory-sub">All 105 / 105 presents delivered — Nollaig Shona, Dublin!</p>
+      <div id="victory-kicker" class="brand-kicker">NOLLAIG SHONA &bull; MISSION PASSED</div>
+      <h2 id="victory-title" class="victory-title">ALL 118 PRESENTS DELIVERED!</h2>
+      <p id="victory-score" class="victory-sub">All 118 / 118 presents delivered — Nollaig Shona, Dublin!</p>
       <div class="title-btn-group">
         <button id="btn-replay-santa" class="btn-primary">🎅 DELIVER AGAIN</button>
         <button id="btn-victory-menu" class="btn-secondary">MAIN MENU</button>
@@ -224,6 +234,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=31"></script>
+  <script type="module" src="./js/main.js?v=32"></script>
 </body>
 </html>

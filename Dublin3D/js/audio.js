@@ -601,6 +601,57 @@ export class DinoAudio {
     }
   }
 
+  playDinoBlip() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    // Iconic crisp 8-bit Chrome Offline Dino jump/score blip!
+    const notes = [587.33, 880.0];
+    notes.forEach((f, idx) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'square';
+      o.frequency.setValueAtTime(f, t + idx * 0.055);
+      g.gain.setValueAtTime(0.055, t + idx * 0.055);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.055 + 0.09);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(t + idx * 0.055); o.stop(t + idx * 0.055 + 0.10);
+    });
+  }
+
+  playRelicClaim() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, idx) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = idx % 2 === 0 ? 'square' : 'triangle';
+      o.frequency.setValueAtTime(f, t + idx * 0.065);
+      g.gain.setValueAtTime(0.06, t + idx * 0.065);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.065 + 0.22);
+      o.connect(g); g.connect(this.ctx.destination);
+      o.start(t + idx * 0.065); o.stop(t + idx * 0.065 + 0.24);
+    });
+  }
+
+  playRankUp() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1567.98];
+    notes.forEach((f, idx) => {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sawtooth';
+      const fl = this.ctx.createBiquadFilter();
+      fl.type = 'lowpass'; fl.frequency.value = 2600;
+      o.frequency.setValueAtTime(f, t + idx * 0.075);
+      g.gain.setValueAtTime(0.065, t + idx * 0.075);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + idx * 0.075 + 0.34);
+      o.connect(fl); fl.connect(g); g.connect(this.ctx.destination);
+      o.start(t + idx * 0.075); o.stop(t + idx * 0.075 + 0.36);
+    });
+  }
+
   toggleViceSynth() {
     if (this.muted) this.setMuted(false);
     if (this.synthOn) {

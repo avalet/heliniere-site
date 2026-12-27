@@ -60,6 +60,14 @@ export class GoogleTRex {
       roughness: 0.25,
       metalness: 0.0,
     });
+    this.crownGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xffd166,
+      emissive: 0xffa600,
+      emissiveIntensity: 0.38,
+      roughness: 0.22,
+      metalness: 0.82,
+      flatShading: true,
+    });
 
     this._buildModel();
 
@@ -122,6 +130,17 @@ export class GoogleTRex {
     const eyeMesh = makeMergedMesh(eyeGeos, this.eyeWhiteMat);
     eyeMesh.castShadow = false;
     this.head.add(eyeMesh);
+
+    // Unlockable Golden Voxel Crown (awarded at Rank 5: King of Phoenix Park!)
+    const crownGeos = [
+      voxelBox(11.5, 16.5, -1, -1, 4.6, 0, 0, headPivotY, headPivotZ),
+      voxelBox(11.5, 12.2, -2, -2, 4.6, 0, 0, headPivotY, headPivotZ),
+      voxelBox(13.6, 14.4, -2.4, -2, 4.6, 0, 0, headPivotY, headPivotZ),
+      voxelBox(15.8, 16.5, -2, -2, 4.6, 0, 0, headPivotY, headPivotZ),
+    ];
+    this.crownMesh = makeMergedMesh(crownGeos, this.crownGoldMat);
+    this.crownMesh.visible = false;
+    this.head.add(this.crownMesh);
 
     // -----------------------------------------------------------------------
     // 3. ARTICULATED PIXEL LOWER JAW (row 7, cols 14..17 — snaps open on Roar!)
@@ -225,6 +244,10 @@ export class GoogleTRex {
 
   triggerSlam() {
     this.slamBounce = 1.0;
+  }
+
+  setCrownVisible(vis) {
+    if (this.crownMesh) this.crownMesh.visible = !!vis;
   }
 
   /**

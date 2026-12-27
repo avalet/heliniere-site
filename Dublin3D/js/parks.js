@@ -334,6 +334,10 @@ export class DublinParksManager {
     this._hadEx = true;
     this._hadBalls = true;
 
+    // v32: Iconic Phoenix Park Fallow Deer Herds (48 graceful grazing/bounding fallow deer!)
+    this.deer = [];
+    this._buildPhoenixDeerHerds();
+
     // Pools
     this.bushPools = [];
     this.fenceIronPool = null;
@@ -435,6 +439,84 @@ export class DublinParksManager {
 
     this.ready = true;
     this._staticDirty = true;
+  }
+
+  _buildPhoenixDeerHerds() {
+    // 6 famous Phoenix Park grazing pastures (Fifteen Acres, Papal Cross, Aras South Lawn, Magazine Fort Slope, Wellington Meadow)
+    const herds = [
+      { cx: -6060, cz: -1620, r: 95, count: 10 },
+      { cx: -5740, cz: -1780, r: 85, count: 9 },
+      { cx: -6240, cz: -1860, r: 90, count: 8 },
+      { cx: -5480, cz: -1990, r: 70, count: 7 },
+      { cx: -5180, cz: -1090, r: 75, count: 7 },
+      { cx: -4540, cz: -1160, r: 65, count: 7 },
+    ];
+    const coatMat = new THREE.MeshStandardMaterial({ color: 0xb68652, roughness: 0.84, metalness: 0.02 });
+    const darkCoatMat = new THREE.MeshStandardMaterial({ color: 0x7c5a38, roughness: 0.86, metalness: 0.02 });
+    const rumpMat = new THREE.MeshStandardMaterial({ color: 0xf2ece0, roughness: 0.88 });
+    const antlerMat = new THREE.MeshStandardMaterial({ color: 0xd9cbb4, roughness: 0.72 });
+
+    const bodyGeo = new THREE.BoxGeometry(0.46, 0.50, 1.18);
+    const rumpGeo = new THREE.BoxGeometry(0.40, 0.36, 0.22);
+    const neckGeo = new THREE.BoxGeometry(0.24, 0.56, 0.28);
+    const headGeo = new THREE.BoxGeometry(0.24, 0.24, 0.42);
+    const legGeo  = new THREE.BoxGeometry(0.11, 0.72, 0.11);
+    const antGeo  = new THREE.BoxGeometry(0.05, 0.48, 0.05);
+
+    this.deerGroup = new THREE.Group();
+    this.deerGroup.name = 'PhoenixParkFallowDeer';
+    this.group.add(this.deerGroup);
+
+    let seed = 3209;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+
+    for (const h of herds) {
+      for (let i = 0; i < h.count; i++) {
+        const ang = rnd() * Math.PI * 2;
+        const rad = Math.sqrt(rnd()) * h.r;
+        const hx = h.cx + Math.cos(ang) * rad;
+        const hz = h.cz + Math.sin(ang) * rad;
+        const isBuck = (i % 3 === 0);
+        const mat = (i % 4 === 0) ? darkCoatMat : coatMat;
+
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(bodyGeo, mat); body.position.set(0, 0.88, 0); g.add(body);
+        const rump = new THREE.Mesh(rumpGeo, rumpMat); rump.position.set(0, 0.90, 0.58); g.add(rump);
+
+        const neckPivot = new THREE.Group();
+        neckPivot.position.set(0, 1.04, -0.46);
+        const neck = new THREE.Mesh(neckGeo, mat); neck.position.set(0, 0.24, -0.06); neck.rotation.x = 0.26; neckPivot.add(neck);
+        const head = new THREE.Mesh(headGeo, mat); head.position.set(0, 0.50, -0.22); neckPivot.add(head);
+        if (isBuck) {
+          const al = new THREE.Mesh(antGeo, antlerMat); al.position.set(-0.14, 0.76, -0.14); al.rotation.z = 0.38; neckPivot.add(al);
+          const ar = new THREE.Mesh(antGeo, antlerMat); ar.position.set( 0.14, 0.76, -0.14); ar.rotation.z = -0.38; neckPivot.add(ar);
+        }
+        g.add(neckPivot);
+
+        const legs = [];
+        const legOffsets = [[-0.16, -0.42], [0.16, -0.42], [-0.16, 0.42], [0.16, 0.42]];
+        for (const [lx, lz] of legOffsets) {
+          const lm = new THREE.Mesh(legGeo, mat);
+          lm.position.set(lx, 0.36, lz);
+          g.add(lm);
+          legs.push(lm);
+        }
+
+        const sc = isBuck ? 1.08 : 0.94;
+        g.scale.setScalar(sc);
+        g.position.set(hx, this.groundY, hz);
+        g.visible = false;
+        this.deerGroup.add(g);
+
+        this.deer.push({
+          group: g, neckPivot, legs,
+          hx, hz, x: hx, z: hz,
+          yaw: rnd() * Math.PI * 2,
+          phase: rnd() * 20,
+          fleeTimer: 0, fleeYaw: 0,
+        });
+      }
+    }
   }
 
   _placeWithSmash(item, x, z, yaw, baseScale = 1.0) {
@@ -827,6 +909,68 @@ export class DublinParksManager {
           im.visible = bCnt > 0;
           if (bCnt > 0) im.instanceMatrix.needsUpdate = true;
         }
+      }
+    }
+
+    // 5. v32: Iconic Phoenix Park Fallow Deer Herds (graze peacefully, bound away gracefully if T-Rex approaches!)
+    if (this.deer && this.deer.length) {
+      const deerR2 = 290.0 * 290.0;
+      for (let i = 0; i < this.deer.length; i++) {
+        const d = this.deer[i];
+        const dx = d.x - ax, dz = d.z - az;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > deerR2) {
+          d.group.visible = false;
+          continue;
+        }
+        d.group.visible = true;
+        d.phase += dt * (d.fleeTimer > 0 ? 10.5 : 2.1);
+
+        if (actorLow && dSq < 44.0 * 44.0 && d.fleeTimer <= 0) {
+          d.fleeTimer = 4.2;
+          d.fleeYaw = Math.atan2(-dx, -dz) + (((i * 7) % 5) - 2) * 0.18;
+        }
+        if (d.fleeTimer > 0) {
+          d.fleeTimer -= dt;
+          const spd = 8.4;
+          d.x += -Math.sin(d.fleeYaw) * spd * dt;
+          d.z += -Math.cos(d.fleeYaw) * spd * dt;
+          // Gently keep within pasture radius so herds stay in Phoenix Park
+          const hdx = d.x - d.hx, hdz = d.z - d.hz;
+          if (Math.hypot(hdx, hdz) > 125.0) {
+            d.fleeYaw = Math.atan2(hdx, hdz);
+          }
+          d.yaw = d.fleeYaw;
+          const hop = Math.abs(Math.sin(d.phase)) * 0.42;
+          d.group.position.set(d.x, this.groundY + hop, d.z);
+          d.neckPivot.rotation.x = -0.12;
+          const sw = Math.sin(d.phase) * 0.65;
+          d.legs[0].rotation.x = sw; d.legs[1].rotation.x = sw;
+          d.legs[2].rotation.x = -sw; d.legs[3].rotation.x = -sw;
+        } else {
+          // Gentle slow stroll or head-down grass grazing
+          const grazing = Math.sin(d.phase * 0.25 + i) > -0.25;
+          if (!grazing) {
+            const tx = d.hx + Math.cos(d.phase * 0.12 + i) * 18.0;
+            const tz = d.hz + Math.sin(d.phase * 0.10 + i) * 18.0;
+            const mx = tx - d.x, mz = tz - d.z;
+            const md = Math.hypot(mx, mz);
+            if (md > 0.3) {
+              d.x += (mx / md) * 1.45 * dt;
+              d.z += (mz / md) * 1.45 * dt;
+              d.yaw = Math.atan2(-mx, -mz);
+            }
+            const sw = Math.sin(d.phase * 1.8) * 0.32;
+            d.legs[0].rotation.x = sw; d.legs[1].rotation.x = -sw;
+            d.legs[2].rotation.x = -sw; d.legs[3].rotation.x = sw;
+            d.neckPivot.rotation.x = 0.08;
+          } else {
+            d.neckPivot.rotation.x = 0.85 + Math.sin(d.phase * 1.4) * 0.12;
+            for (let li = 0; li < 4; li++) d.legs[li].rotation.x *= 0.85;
+          }
+          d.group.position.set(d.x, this.groundY, d.z);
+        }
+        d.group.rotation.y = d.yaw;
       }
     }
   }

@@ -641,6 +641,75 @@ em.v-peach { font-style: normal; color: var(--vice-peach); }
   box-shadow: 0 8px 24px rgba(10, 2, 20, 0.48);
 }
 
+/* Chrome T-Rex Discovery & Rampage Live Compass Chip (T-Rex Mode Only) */
+.trex-quest {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  padding: 7px 12px;
+  max-width: 318px;
+  text-align: right;
+  font-family: var(--font-ui);
+  border: 1px solid rgba(0, 245, 212, 0.48);
+  border-right: 3px solid var(--vice-aqua);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+.trex-quest:hover {
+  border-color: var(--vice-aqua);
+  box-shadow: 0 10px 28px rgba(0, 245, 212, 0.24);
+}
+.trex-quest.is-turbo {
+  border-color: var(--vice-peach);
+  border-right-color: #ffd166;
+  box-shadow: 0 0 20px rgba(255, 209, 102, 0.44);
+}
+.tq-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+.tq-rank {
+  color: var(--vice-aqua);
+  text-transform: uppercase;
+}
+.tq-chaos {
+  color: var(--vice-peach);
+}
+.tq-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--vice-white);
+}
+.tq-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  background: rgba(0, 245, 212, 0.16);
+  border: 1px solid rgba(0, 245, 212, 0.65);
+  color: var(--vice-aqua);
+  font-size: 12px;
+  line-height: 1;
+}
+.tq-next {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 266px;
+}
+
 .hud-btn-row {
   display: flex;
   gap: 5px;
