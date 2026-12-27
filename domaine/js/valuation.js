@@ -130,7 +130,17 @@ export function computeEstateValuation(placedItems, biomeId, plotSizeId, terrain
   // Deduplicated French inventory list sorted by total value
   const grouped = [...idCounts.entries()].map(([id, cnt]) => {
     const def = getCatalogById(id);
-    return { id, cnt, name: def.name, cost: def.cost * cnt, tab: def.tab };
+    return {
+      id,
+      cnt,
+      name: def.name,
+      sub: def.sub || "",
+      tab: def.tab,
+      cost: (def.cost || 0) * cnt,
+      unitCost: def.cost || 0,
+      stone: def.params?.stone || null,
+      roof: def.params?.roof || null,
+    };
   }).sort((a, b) => b.cost - a.cost);
 
   const inventoryLines = grouped.slice(0, 28).map((g) => `${g.cnt}× ${g.name}`);
@@ -153,6 +163,7 @@ export function computeEstateValuation(placedItems, biomeId, plotSizeId, terrain
     netProfit,
     categoryTotals,
     inventoryLines,
+    groupedInventory: grouped,
     counts: { totalCount, uniqueCount, buildingCount, treeCount, plantCount, leisureCount, hasWater },
   };
 }
@@ -173,6 +184,104 @@ export function buildRenderPrompt(val, presetName, env) {
     ``,
     `Ensuite, en tant qu'agent immobilier de prestige français (type Barnes / Sotheby's International Realty), donne une estimation réaliste du prix de vente sur le marché français avec une brève justification (valeur indicative du jeu : ${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}).`,
   ].join("\n");
+}
+
+export function buildMarkdownBrief(val, presetName, env, promptText) {
+  const season = SEASON_LABELS[env.season] || env.season;
+  const weather = WEATHER_LABELS[env.weather] || env.weather;
+  const light = LIGHT_LABELS[env.lighting] || env.lighting;
+  const dateStr = new Date().toLocaleDateString("fr-FR");
+
+  const TAB_TITLES = {
+    structures: "Structures & Architecture",
+    trees: "Arbres & Sujets Centenaires",
+    plants: "Plantes, Massifs & Potager",
+    grounds: "Sols, Allées & Revêtements",
+    water: "Eau, Bassins & Piscines",
+    estate: "Vie du Domaine & Loisirs",
+    life: "Animaux & Véhicules",
+  };
+  const TAB_ORDER = ["structures", "trees", "plants", "grounds", "water", "estate", "life"];
+
+  const synergiesText = val.synergyBadges?.length
+    ? val.synergyBadges.map((s) => `${s.label} (${s.bonus})`).join(", ")
+    : "Aucune synergie active";
+
+  const lines = [
+    `# Domaine — Brief Architectural & Estimation IA`,
+    ``,
+    `> **Mission pour l'IA (Gemini / ChatGPT) :**`,
+    `> 1. Utilise ce dossier complet (et la capture d'écran 3D si jointe) pour produire une **photographie d'architecture ultra-photoréaliste** (style *Architectural Digest France*), en respectant **exactement** la composition, les volumes, les proportions, l'angle de vue, les matériaux, les essences botaniques et l'ambiance listés ci-dessous.`,
+    `> 2. En tant qu'**agent immobilier de prestige français** (type Barnes / Sotheby's International Realty), fournis une **estimation réaliste du prix de vente** sur le marché français avec justification, **3 points forts** et **2 aménagements à fort rendement**.`,
+    ``,
+    `## Fiche du Domaine`,
+    ``,
+    `| Critère | Détail |`,
+    `| :--- | :--- |`,
+    `| Domaine | ${presetName} |`,
+    `| Région / Biome | ${val.biome.name} |`,
+    `| Surface du terrain | ${val.plot.label} |`,
+    `| Saison | ${season} |`,
+    `| Météo | ${weather} |`,
+    `| Lumière | ${light} |`,
+    `| Date d'export | ${dateStr} |`,
+    `| Estimation indicative (jeu) | **${formatEuro(val.estimatedPrice)}** (${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}) |`,
+    `| Valeur terrain | ${formatEuro(val.baseLandValue)} |`,
+    `| Coût des éléments | ${formatEuro(val.itemsTotal)} |`,
+    `| Plus-value foncière | +${formatEuro(val.appreciationEur || 0)} |`,
+    `| Composition | ${val.counts.totalCount} éléments (${val.counts.uniqueCount} variétés uniques) |`,
+    `| Score de diversité | ${val.diversityScore}% |`,
+    `| Bonus harmonie & synergies | +${val.synergyBonusPct}% — ${synergiesText} |`,
+    ``,
+    `## Prompt de Rendu Photoréaliste`,
+    ``,
+    promptText,
+    ``,
+    `## Inventaire Complet des Espèces, Matériaux & Éléments`,
+    ``,
+  ];
+
+  const grouped = val.groupedInventory || [];
+  if (grouped.length === 0) {
+    lines.push(`*Terrain vierge — aucun élément construit.*`, ``);
+  } else {
+    const byTab = new Map();
+    for (const item of grouped) {
+      const k = item.tab || "estate";
+      if (!byTab.has(k)) byTab.set(k, []);
+      byTab.get(k).push(item);
+    }
+    for (const tabKey of TAB_ORDER) {
+      const items = byTab.get(tabKey);
+      if (!items || !items.length) continue;
+      const tabSubtotal = items.reduce((s, x) => s + (x.cost || 0), 0);
+      lines.push(`### ${TAB_TITLES[tabKey] || tabKey} (${formatEuro(tabSubtotal)})`, ``);
+      for (const it of items) {
+        const meta = [];
+        if (it.sub) meta.push(it.sub);
+        if (it.stone) meta.push(`pierre: ${it.stone}`);
+        if (it.roof) meta.push(`toit: ${it.roof}`);
+        const metaStr = meta.length ? ` *(${meta.join(", ")})*` : "";
+        lines.push(`- **${it.cnt}× ${it.name}**${metaStr} — ${formatEuro(it.cost)}`);
+      }
+      lines.push(``);
+    }
+  }
+
+  lines.push(
+    `## Consigne d'Estimation Immobilière`,
+    ``,
+    `Sur la base de la région (**${val.biome.name}**), de la surface (**${val.plot.label}**), de l'architecture et des aménagements extérieurs listés ci-dessus :`,
+    `1. Donne une **fourchette de prix de vente réaliste (€)** sur le marché français de prestige.`,
+    `2. Explique brièvement les facteurs de valorisation (emplacement, cohérence architecturale, parc, eau, loisirs).`,
+    `3. Liste **3 points forts** majeurs du domaine.`,
+    `4. Propose **2 aménagements prioritaires** pour maximiser la plus-value à la revente.`,
+    ``,
+    `---`,
+    `*Généré automatiquement par Domaine (heliniere.fr/domaine)*`,
+  );
+
+  return lines.join("\n");
 }
 
 export async function generateGeminiRenderAndAppraisal(apiKey, pngBase64, promptText) {

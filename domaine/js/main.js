@@ -15,7 +15,8 @@ import { DomaineAudio } from "./audio.js?v=14";
 import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=15b";
 import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js?v=14";
 import { DomaineSimulation } from "./simulation.js?v=14";
-import { computeEstateValuation, buildRenderPrompt, generateGeminiRenderAndAppraisal } from "./valuation.js?v=14";
+import { computeEstateValuation, buildRenderPrompt, buildMarkdownBrief, generateGeminiRenderAndAppraisal } from "./valuation.js?v=15c";
+import { createDomainePdfFile } from "./pdfExport.js?v=15c";
 import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=14";
 import { DomainePerfMonitor } from "./perfMonitor.js?v=14";
 
@@ -931,7 +932,22 @@ function openAiRenderModal() {
     ? val.synergyBadges.map((s) => `<span class="syn-badge">${s.label} ${s.bonus}</span>`).join("")
     : `<span class="syn-badge">Ajoutez des styles assortis pour un bonus !</span>`;
 
-  $("ai-prompt-box").value = buildRenderPrompt(val, preset.name, env);
+  const promptText = buildRenderPrompt(val, preset.name, env);
+  $("ai-prompt-box").value = promptText;
+  app.lastValuation = val;
+  app.lastPreset = preset;
+  app.lastPromptText = promptText;
+
+  // Reveal native 1-tap Share PDF button on phones/browsers supporting file share
+  let canSharePdf = false;
+  try {
+    if (navigator.canShare && typeof File === "function") {
+      const probe = new File([new Uint8Array([37, 80, 68, 70])], "probe.pdf", { type: "application/pdf" });
+      canSharePdf = Boolean(navigator.canShare({ files: [probe] }));
+    }
+  } catch { canSharePdf = false; }
+  $("btn-ai-share-pdf").classList.toggle("hidden", !canSharePdf);
+
   $("ai-render-modal").classList.remove("hidden");
 }
 
@@ -1333,6 +1349,90 @@ $("btn-career-reset").addEventListener("click", () => {
 
 $("btn-ai-close").addEventListener("click", () => $("ai-render-modal").classList.add("hidden"));
 $("ai-modal-backdrop").addEventListener("click", () => $("ai-render-modal").classList.add("hidden"));
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function buildCurrentPdfExport() {
+  const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
+  const val = app.lastValuation || refreshValuation(false);
+  const promptText = $("ai-prompt-box").value || app.lastPromptText || buildRenderPrompt(val, preset.name, env);
+  return createDomainePdfFile({
+    dataUrl: app.lastCaptureDataUrl,
+    presetId: preset.id,
+    presetName: preset.name,
+    val,
+    env,
+    seasonLabel: SEASON_LABELS[env.season] || env.season,
+    weatherLabel: WEATHER_LABELS[env.weather] || env.weather,
+    lightLabel: LIGHT_LABELS[env.lighting] || env.lighting,
+    formatEuroFn: formatEuro,
+    promptText,
+  });
+}
+
+$("btn-ai-dl-pdf").addEventListener("click", async () => {
+  const btn = $("btn-ai-dl-pdf");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ Création du PDF…";
+  try {
+    const { blob, filename } = await buildCurrentPdfExport();
+    triggerBlobDownload(blob, filename);
+    showCareerToast("📄 Dossier PDF téléchargé — déposez-le dans Gemini ou ChatGPT !", 4800);
+  } catch (err) {
+    showCareerToast(`Erreur PDF : ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
+
+$("btn-ai-share-pdf").addEventListener("click", async () => {
+  const btn = $("btn-ai-share-pdf");
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ Préparation…";
+  try {
+    const { blob, file, filename } = await buildCurrentPdfExport();
+    try {
+      await navigator.share({
+        files: [file],
+        title: "Domaine — Dossier IA",
+        text: "Lis ce PDF et exécute les instructions (rendu photoréaliste + estimation immobilière).",
+      });
+    } catch (shareErr) {
+      if (shareErr?.name !== "AbortError") {
+        triggerBlobDownload(blob, filename);
+        showCareerToast("📄 PDF téléchargé (partage indisponible ici).");
+      }
+    }
+  } catch (err) {
+    showCareerToast(`Erreur PDF : ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+});
+
+$("btn-ai-dl-md").addEventListener("click", () => {
+  const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
+  const val = app.lastValuation || refreshValuation(false);
+  const promptText = $("ai-prompt-box").value || app.lastPromptText || buildRenderPrompt(val, preset.name, env);
+  const md = buildMarkdownBrief(val, preset.name, env, promptText);
+  const safeSlug = String(preset.id || "domaine").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "domaine";
+  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+  triggerBlobDownload(blob, `domaine-${safeSlug}-brief-ia.md`);
+  showCareerToast("📝 Brief Markdown (.md) téléchargé !");
+});
+
 $("btn-ai-copy-prompt").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText($("ai-prompt-box").value); showCareerToast("📋 Prompt + détails copiés !"); }
   catch { $("ai-prompt-box").select(); showCareerToast("Sélectionné — utilisez Ctrl+C"); }
