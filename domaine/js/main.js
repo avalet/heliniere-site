@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "./controls.js?v=8";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js?v=8";
+import { createAssetObject } from "./assetFactory.js?v=9";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,

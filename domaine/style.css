@@ -36,7 +36,7 @@ html, body {
 }
 
 .hidden { display: none !important; }
-.mobile-only { display: none; }
+.mobile-only { display: none !important; }
 
 /* ==================== STAGE A: 2.5D PARALLAX DECK (/gta-style-menu) ==================== */
 .bg-deck {
@@ -797,7 +797,7 @@ html, body {
 /* ==================== MOBILE-FIRST LAYOUT (<= 768px) ==================== */
 @media (max-width: 768px) {
   .desktop-only { display: none !important; }
-  .mobile-only { display: flex; }
+  .mobile-only { display: flex !important; }
 
   /* Loading screen: subtle corner arch + single frosted bottom card */
   .bg-fg-arch {

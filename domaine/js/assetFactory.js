@@ -471,14 +471,16 @@ export function createAssetObject(item, envState = null) {
       addEntrancePortal(g, d, isNight);
 
       if (item.kind === "chateau_wing") {
-        const crest = new THREE.Mesh(new THREE.BoxGeometry(w * 0.48, 0.26, 0.08), matPool.gold);
-        crest.position.y = h + rh + 0.72;
-        g.add(crest);
-        for (const sx of [-1, 1]) {
-          const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.9, 6), matPool.gold);
-          sp.position.set(sx * (w * 0.24), h + rh + 1.1, 0);
-          g.add(sp);
-        }
+        // Ornamental gilded apex finial right on the hipped roof peak (no floating bar!)
+        const finialBase = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.45, 8), matPool.gold);
+        finialBase.position.y = h + rh + 0.78;
+        g.add(finialBase);
+        const finialOrb = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), matPool.gold);
+        finialOrb.position.y = h + rh + 1.15;
+        g.add(finialOrb);
+        const finialTip = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.06, 0.75, 6), matPool.gold);
+        finialTip.position.y = h + rh + 1.55;
+        g.add(finialTip);
       }
       break;
     }
