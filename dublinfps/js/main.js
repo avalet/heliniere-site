@@ -129,6 +129,8 @@ const stDownLbl = document.getElementById('st-down-lbl');
 const weaponJoy = document.getElementById('weapon-joy');
 const weaponKnob = document.getElementById('weapon-knob');
 const weaponKnobLbl = document.getElementById('weapon-knob-lbl');
+const weaponKnobAmmo = document.getElementById('weapon-knob-ammo');
+const btnJump = document.getElementById('btn-jump');
 const wOpts = [...document.querySelectorAll('.w-opt')];
 
 const kiaModal = document.getElementById('kia-modal');
@@ -535,6 +537,7 @@ function updateStanceUI() {
 function setTouchMode(on) {
   touchMode = !!on;
   touchUi.classList.toggle('hidden', !touchMode);
+  document.body.classList.toggle('is-touch-mode', touchMode);
   if (btnTouchToggle) btnTouchToggle.classList.toggle('active', touchMode);
 }
 
@@ -569,27 +572,27 @@ function updateHud() {
   if (mobMag) mobMag.textContent = magTxt;
   if (mobReserve) mobReserve.textContent = def.noAmmo ? '' : `/${resTxt}`;
   if (weaponKnobLbl) weaponKnobLbl.textContent = def.name;
+  if (weaponKnobAmmo) weaponKnobAmmo.textContent = def.noAmmo ? '∞' : `${am.mag}/${am.reserve}`;
   for (const el of wOpts) el.classList.toggle('current', el.dataset.weapon === def.id);
 
-  // Contextual Reload Button & SVG progress ring
+  // Reload button stays docked in its 2x2 emerald glass slot (dimmed when full, pulsing urgent when low!)
   const showReload = weapons.needsReload || weapons.reloading;
   if (btnReload) {
-    btnReload.classList.toggle('hidden', !showReload);
-    if (showReload) {
-      const urgent = !def.noAmmo && am.mag <= Math.max(1, Math.floor(def.magSize * 0.25));
-      btnReload.classList.toggle('urgent', urgent && !weapons.reloading);
-      if (weapons.reloading) {
-        const p = weapons.reloadProgress;
-        reloadRingFg.style.strokeDashoffset = String(RELOAD_RING_CIRC * (1 - p));
-        reloadBtnTxt.innerHTML = `${Math.round(p * 100)}%`;
-        reloadBarWrap.classList.remove('hidden');
-        reloadBarFill.style.width = `${Math.round(p * 100)}%`;
-      } else {
-        reloadRingFg.style.strokeDashoffset = String(RELOAD_RING_CIRC);
-        reloadBtnTxt.innerHTML = am.mag === 0 ? '!<small>RLD</small>' : '↻<small>RLD</small>';
-        reloadBarWrap.classList.add('hidden');
-      }
-    } else if (reloadBarWrap) reloadBarWrap.classList.add('hidden');
+    btnReload.classList.remove('hidden');
+    btnReload.classList.toggle('is-full', !showReload);
+    const urgent = showReload && !def.noAmmo && am.mag <= Math.max(1, Math.floor(def.magSize * 0.25));
+    btnReload.classList.toggle('urgent', urgent && !weapons.reloading);
+    if (weapons.reloading) {
+      const p = weapons.reloadProgress;
+      reloadRingFg.style.strokeDashoffset = String(248 * (1 - p));
+      reloadBtnTxt.innerHTML = `${Math.round(p * 100)}%`;
+      reloadBarWrap.classList.remove('hidden');
+      reloadBarFill.style.width = `${Math.round(p * 100)}%`;
+    } else {
+      reloadRingFg.style.strokeDashoffset = '248';
+      reloadBtnTxt.innerHTML = am.mag === 0 ? '!<small>RLD</small>' : '↻<small>RLD</small>';
+      if (reloadBarWrap) reloadBarWrap.classList.add('hidden');
+    }
   }
 
   // Left & Right Fire buttons switch to RELOAD mode when out of ammo
@@ -973,7 +976,18 @@ weaponJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventD
 window.addEventListener('mousemove', (e) => { if (weaponJoyMouse) updateWeaponJoy(e.clientX, e.clientY); });
 window.addEventListener('mouseup', () => { if (weaponJoyMouse) closeWeaponJoy(); });
 
-// Reload, Aim & Left/Right Hold-to-Fire Buttons (Pointer Events)
+// Reload, Aim, Jump & 1-Tap Weapon Cross Arm Listeners
+const trigJump = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (player) player.jump(); };
+if (btnJump) { btnJump.addEventListener('touchstart', trigJump, { passive: false }); btnJump.addEventListener('click', trigJump); }
+for (const opt of wOpts) {
+  const tapWeapon = (e) => {
+    e.preventDefault(); e.stopPropagation(); audio.unlock();
+    const wid = opt.dataset.weapon;
+    if (wid) selectWeapon(wid);
+  };
+  opt.addEventListener('touchstart', tapWeapon, { passive: false });
+  opt.addEventListener('click', tapWeapon);
+}
 const trigReload = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); weapons.startReload(); updateHud(); };
 btnReload.addEventListener('touchstart', trigReload, { passive: false });
 btnReload.addEventListener('click', trigReload);

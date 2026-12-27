@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@500;600;700&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=16" />
+  <link rel="stylesheet" href="./style.css?v=18" />
   <script type="importmap">
   {
     "imports": {
@@ -218,7 +218,7 @@
 
     <!-- ==================== TOUCH CONTROLS (EXACT avalet.github.io/dublinfps PORT) ==================== -->
     <div id="touch-ui" class="touch-ui hidden">
-      <!-- Big Left Dual-Ring Movement Joystick (Inner = WALK, Outer = RUN) -->
+      <!-- Square-styled movement joystick with NVG corner ticks (smooth analog touch inside!) -->
       <div id="move-joy" class="move-joy">
         <div class="joy-outer-ring">
           <span class="ring-lbl outer-lbl">RUN</span>
@@ -227,37 +227,38 @@
           </div>
           <div id="move-knob" class="move-knob"></div>
         </div>
+        <i class="joy-tick jt-tl"></i><i class="joy-tick jt-tr"></i><i class="joy-tick jt-bl"></i><i class="joy-tick jt-br"></i>
         <div id="move-state-badge" class="move-state-badge">IDLE</div>
       </div>
 
-      <!-- Compact Mobile Vitals & Ammo Strip (clear of both joysticks) -->
+      <!-- Compact Emerald Glass Vitals Strip (centered bottom below + swap cross!) -->
       <div class="bf-mob-vitals">
         <div class="mv-row">
           <span class="mv-hp">HP <b id="mob-hp">100</b></span>
           <span class="mv-ar">AR <b id="mob-ar">100</b></span>
-          <span class="mv-kl">☠ <b id="mob-kills">0</b></span>
-        </div>
-        <div class="mv-ammo">
-          <span id="mob-weapon-code">M416</span>
-          <strong id="mob-mag">30</strong><span id="mob-reserve">/120</span>
+          <span class="mv-kl">✕ <b id="mob-kills">0</b></span>
+          <span class="mv-ammo-inline"><span id="mob-weapon-code">M416</span> <strong id="mob-mag">30</strong><span id="mob-reserve">/120</span></span>
         </div>
       </div>
 
-      <!-- Contextual Reload Button (SVG Ring, visible when ammo < magSize & reserve > 0) -->
-      <button id="btn-reload" class="ctx-btn reload-btn hidden" aria-label="Reload">
+      <!-- Right-Side 2x2 Square Tactical Action Grid (RLD / AIM / JUMP / STAND) -->
+      <button id="btn-reload" class="ctx-btn reload-btn" aria-label="Reload">
         <svg class="reload-svg" viewBox="0 0 72 72">
-          <circle class="rs-bg" cx="36" cy="36" r="32"></circle>
-          <circle id="reload-ring-fg" class="rs-fg" cx="36" cy="36" r="32"></circle>
+          <rect class="rs-bg" x="3" y="3" width="66" height="66" rx="8"></rect>
+          <rect id="reload-ring-fg" class="rs-fg" x="3" y="3" width="66" height="66" rx="8"></rect>
         </svg>
         <span id="reload-btn-txt" class="reload-btn-txt">↻<small>RLD</small></span>
       </button>
 
-      <!-- Universal Aim / ADS Button -->
       <button id="btn-aim" class="ctx-btn aim-btn" aria-label="Aim">
         <span>⌖<small>AIM</small></span>
       </button>
 
-      <!-- Left & Right Hold-to-Fire Buttons (auto-switch to RELOAD at 0 ammo) -->
+      <button id="btn-jump" class="ctx-btn jump-btn" aria-label="Jump">
+        <span>▲<small>JUMP</small></span>
+      </button>
+
+      <!-- Symmetrical Mirrored Left & Right Horizontal FIRE Shoulder Bars -->
       <button id="btn-fire-left" class="ctx-btn fire-btn fire-btn-left" aria-label="Fire Left">
         <span class="fire-btn-lbl">◎<small>FIRE</small></span>
       </button>
@@ -265,7 +266,7 @@
         <span class="fire-btn-lbl">◎<small>FIRE</small></span>
       </button>
 
-      <!-- Vertical Up/Down Stance & Jump Joystick -->
+      <!-- Vertical Up/Down Stance Slot inside 2x2 Grid -->
       <div id="stance-joy" class="stance-joy">
         <div class="st-options">
           <div id="st-up-opt" class="st-opt st-up">
@@ -286,7 +287,7 @@
         </div>
       </div>
 
-      <!-- Right-Side 4-Way Radial Weapon Joystick -->
+      <!-- ALWAYS-VISIBLE Center + Weapon Swap Cross (1-tap arms + hold-flick hub!) -->
       <div id="weapon-joy" class="weapon-joy">
         <div class="w-options">
           <div class="w-opt w-up" data-dir="up" data-weapon="m416">
@@ -308,7 +309,7 @@
         </div>
         <div id="weapon-knob" class="weapon-knob">
           <span id="weapon-knob-lbl">M416</span>
-          <small>HOLD</small>
+          <small id="weapon-knob-ammo">30/120</small>
         </div>
       </div>
     </div>
@@ -375,6 +376,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=16"></script>
+  <script type="module" src="./js/main.js?v=18"></script>
 </body>
 </html>

@@ -457,3 +457,229 @@ html, body {
   .nvg-hero-wrap { height: 50vh; bottom: 210px; right: -4%; opacity: 0.9; }
   .nvg-cell { padding: 8px 10px; }
 }
+
+/* =========================================================================
+   EMERALD GLASS HOLO CONSOLE HUD (v17 — Approved User Layout!)
+   - Chamfered dark-emerald glass panels + #4dff91 phosphor borders + #ffb84d active accents
+   - Mirrored horizontal FIRE shoulder bars (identical L/R height & inset)
+   - Square-styled buttons + corner-bracket square movement joystick look (smooth analog touch inside!)
+   - Always-visible center + weapon swap cross (1-tap arms + hold-flick hub, active ammo inside hub!)
+   - Raised comfortably off bottom bezel / Android taskbar across Fold 6 Unfolded, Folded & PC
+   ========================================================================= */
+:root {
+  --nvg-bg: rgba(3, 14, 8, 0.80);
+  --nvg-green: #4dff91;
+  --nvg-amber: #ffb84d;
+  --nvg-cyan: #38bdf8;
+  --nvg-red: #ff5c5c;
+  --nvg-mono: 'Share Tech Mono', 'Rajdhani', monospace;
+}
+
+.bf-minimap-wrap {
+  border: 1.5px solid var(--nvg-green) !important;
+  border-radius: 0 !important;
+  background: var(--nvg-bg) !important;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.bf-mm-tag { background: rgba(2, 10, 6, 0.88) !important; color: var(--nvg-green) !important; font-family: var(--nvg-mono) !important; }
+.bf-compass { background: var(--nvg-bg) !important; border-color: rgba(77, 255, 145, 0.36) !important; border-radius: 0 !important; font-family: var(--nvg-mono) !important; }
+.bf-compass-caret { border-bottom-color: var(--nvg-green) !important; }
+.bf-sector-label { background: var(--nvg-bg) !important; border-bottom-color: var(--nvg-green) !important; border-radius: 0 !important; font-family: var(--nvg-mono) !important; }
+.bf-mission-pill { background: var(--nvg-bg) !important; border-left-color: var(--nvg-amber) !important; color: var(--nvg-amber) !important; border-radius: 0 !important; font-family: var(--nvg-mono) !important; }
+.bf-util-btn { background: var(--nvg-bg) !important; border-color: rgba(77, 255, 145, 0.38) !important; border-radius: 0 !important; color: #e4fff0 !important; font-family: var(--nvg-mono) !important; }
+.bf-util-btn.active, .bf-util-btn:hover { border-color: var(--nvg-green) !important; color: var(--nvg-green) !important; }
+.bf-crosshair .ch-dot { background: var(--nvg-green) !important; }
+
+/* PC Emerald Glass Styling */
+.bf-pc-controls { background: var(--nvg-bg) !important; border-color: rgba(77, 255, 145, 0.35) !important; border-radius: 0 !important; font-family: var(--nvg-mono) !important; }
+.pc-head { color: var(--nvg-green) !important; }
+.pc-rows kbd { background: rgba(77, 255, 145, 0.16) !important; color: var(--nvg-green) !important; }
+.vitals-bar .vital-pill { background: var(--nvg-bg) !important; border-color: rgba(77, 255, 145, 0.35) !important; border-radius: 0 !important; }
+.vital-pill.hp .v-num { color: var(--nvg-green) !important; }
+.bf-ammo-dock { background: var(--nvg-bg) !important; border-right: 3px solid var(--nvg-green) !important; font-family: var(--nvg-mono) !important; }
+.bf-weapon-name { color: var(--nvg-amber) !important; }
+.bf-slot { border-radius: 0 !important; border-color: rgba(77, 255, 145, 0.32) !important; background: rgba(3, 14, 8, 0.72) !important; font-family: var(--nvg-mono) !important; }
+.bf-slot.is-active { border-color: var(--nvg-amber) !important; background: rgba(255, 184, 77, 0.22) !important; color: #fff !important; }
+
+/* SQUARE-LOOK EMERALD GLASS MOVEMENT JOYSTICK (smooth circular analog math preserved inside!) */
+.move-joy {
+  left: max(22px, env(safe-area-inset-left)) !important;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)) !important;
+  width: 128px !important; height: 128px !important;
+}
+.joy-outer-ring {
+  border-radius: 10px !important;
+  background: rgba(3, 14, 8, 0.56) !important;
+  border: 2px solid rgba(77, 255, 145, 0.68) !important;
+  box-shadow: inset 0 0 18px rgba(77, 255, 145, 0.12), 0 8px 24px rgba(0, 0, 0, 0.45) !important;
+}
+.move-joy.is-running .joy-outer-ring { border-color: var(--nvg-amber) !important; box-shadow: 0 0 18px rgba(255, 184, 77, 0.42), inset 0 0 22px rgba(255, 184, 77, 0.22) !important; }
+.joy-inner-ring {
+  border-radius: 6px !important;
+  background: rgba(255, 184, 77, 0.06) !important;
+  border: 1.5px dashed rgba(255, 184, 77, 0.72) !important;
+}
+.move-joy.is-walking .joy-inner-ring { border-style: solid !important; border-color: var(--nvg-green) !important; background: rgba(77, 255, 145, 0.16) !important; }
+.move-knob {
+  width: 40px !important; height: 40px !important;
+  border-radius: 7px !important;
+  background: linear-gradient(135deg, rgba(228, 255, 240, 0.94), rgba(77, 255, 145, 0.72)) !important;
+  border: 2px solid #040a07 !important;
+  box-shadow: 0 0 14px rgba(77, 255, 145, 0.55) !important;
+}
+.move-joy.is-running .move-knob { background: linear-gradient(135deg, #fff, var(--nvg-amber)) !important; }
+.outer-lbl { color: var(--nvg-green) !important; top: 5px !important; font-family: var(--nvg-mono) !important; }
+.inner-lbl { color: var(--nvg-amber) !important; bottom: 4px !important; font-family: var(--nvg-mono) !important; }
+.move-state-badge { border-radius: 2px !important; background: var(--nvg-bg) !important; border-color: rgba(77, 255, 145, 0.35) !important; color: var(--nvg-green) !important; font-family: var(--nvg-mono) !important; top: -20px !important; }
+.joy-tick { position: absolute; width: 11px; height: 11px; border: 0 solid var(--nvg-amber); pointer-events: none; z-index: 4; }
+.jt-tl { top: -3px; left: -3px; border-top-width: 2px; border-left-width: 2px; }
+.jt-tr { top: -3px; right: -3px; border-top-width: 2px; border-right-width: 2px; }
+.jt-bl { bottom: -3px; left: -3px; border-bottom-width: 2px; border-left-width: 2px; }
+.jt-br { bottom: -3px; right: -3px; border-bottom-width: 2px; border-right-width: 2px; }
+
+/* SQUARE CHAMFERED EMERALD GLASS ACTION BUTTONS */
+.ctx-btn {
+  border-radius: 0 !important;
+  background: var(--nvg-bg) !important;
+  border: 1.5px solid rgba(77, 255, 145, 0.62) !important;
+  font-family: var(--nvg-mono) !important;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  box-shadow: inset 0 0 12px rgba(77, 255, 145, 0.14), 0 6px 18px rgba(0, 0, 0, 0.48) !important;
+}
+.ctx-btn span { font-size: 13px !important; line-height: 1.05 !important; }
+.ctx-btn small { font-size: 8px !important; color: #9cc9ad !important; letter-spacing: 0.12em !important; }
+
+/* SYMMETRICAL MIRRORED HORIZONTAL FIRE BARS (exact same height & inset on L and R!) */
+body.is-touch-mode .pc-only { display: none !important; }
+body.is-touch-mode .bf-mob-vitals { display: block !important; }
+.fire-btn-left, .fire-btn-right {
+  width: 128px !important; height: 48px !important;
+  bottom: max(248px, calc(env(safe-area-inset-bottom) + 234px)) !important;
+  background: rgba(153, 27, 27, 0.46) !important;
+  border: 2px solid var(--nvg-red) !important;
+  box-shadow: inset 0 0 14px rgba(255, 92, 92, 0.30), 0 0 16px rgba(255, 70, 70, 0.25) !important;
+}
+.fire-btn-left { left: max(22px, env(safe-area-inset-left)) !important; right: auto !important; }
+.fire-btn-right { right: max(22px, env(safe-area-inset-right)) !important; left: auto !important; }
+.fire-btn.firing { background: rgba(239, 68, 68, 0.78) !important; border-color: #fff !important; }
+.fire-btn.reload-mode { background: rgba(255, 184, 77, 0.32) !important; border-color: var(--nvg-amber) !important; }
+.fire-btn .fire-btn-lbl { display: flex !important; flex-direction: row !important; gap: 6px !important; align-items: center !important; font-size: 14px !important; letter-spacing: 0.12em !important; }
+.fire-btn .fire-btn-lbl small { font-size: 11px !important; color: #fff !important; margin-top: 0 !important; }
+
+/* RIGHT 2x2 SQUARE TACTICAL ACTION GRID (mirrors the 128x128 square movement joystick!) */
+.reload-btn {
+  right: max(88px, calc(env(safe-area-inset-right) + 66px)) !important;
+  bottom: max(158px, calc(env(safe-area-inset-bottom) + 144px)) !important;
+  width: 61px !important; height: 61px !important;
+  border-color: var(--nvg-amber) !important;
+  display: flex !important;
+}
+.reload-btn.is-full { opacity: 0.72; }
+.reload-svg .rs-bg { fill: none; stroke: rgba(255, 255, 255, 0.10); stroke-width: 4; }
+.reload-svg .rs-fg { fill: none; stroke: var(--nvg-green); stroke-width: 4; stroke-dasharray: 248; stroke-dashoffset: 248; }
+.aim-btn {
+  right: max(22px, env(safe-area-inset-right)) !important;
+  bottom: max(158px, calc(env(safe-area-inset-bottom) + 144px)) !important;
+  width: 61px !important; height: 61px !important;
+  border-color: var(--nvg-cyan) !important;
+}
+.aim-btn.active { background: rgba(2, 132, 199, 0.88) !important; border-color: #fff !important; }
+.jump-btn {
+  right: max(88px, calc(env(safe-area-inset-right) + 66px)) !important;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)) !important;
+  width: 61px !important; height: 61px !important;
+  border-color: #94a3b8 !important;
+}
+.stance-joy {
+  right: max(22px, env(safe-area-inset-right)) !important;
+  bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)) !important;
+  width: 61px !important; height: 61px !important;
+  margin-right: 0 !important; margin-bottom: 0 !important;
+}
+.stance-knob {
+  border-radius: 0 !important;
+  background: var(--nvg-bg) !important;
+  border: 1.5px solid var(--nvg-green) !important;
+  font-family: var(--nvg-mono) !important;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.st-dots[data-stance="stand"] i { background: var(--nvg-green) !important; }
+
+/* ALWAYS-VISIBLE CENTER + WEAPON SWAP CROSS (1-tap arms + hold-flick hub + live ammo inside hub!) */
+.weapon-joy {
+  left: 50% !important; right: auto !important;
+  transform: translateX(-50%) !important;
+  bottom: max(130px, calc(env(safe-area-inset-bottom) + 116px)) !important;
+  margin: 0 0 0 0 !important;
+  width: 68px !important; height: 48px !important;
+}
+.weapon-knob {
+  border-radius: 0 !important;
+  background: rgba(255, 184, 77, 0.24) !important;
+  border: 1.5px solid var(--nvg-amber) !important;
+  font-family: var(--nvg-mono) !important;
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+.weapon-knob span { font-size: 11px !important; color: #fff !important; }
+.weapon-knob small { font-size: 8px !important; color: var(--nvg-amber) !important; margin-top: 1px !important; letter-spacing: 0.04em !important; }
+.weapon-joy .w-options { pointer-events: auto !important; }
+.weapon-joy .w-opt {
+  opacity: 0.94 !important;
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  border-radius: 0 !important;
+  background: var(--nvg-bg) !important;
+  border: 1px solid rgba(77, 255, 145, 0.45) !important;
+  width: 60px !important; height: 34px !important;
+  margin-left: -30px !important; margin-top: -17px !important;
+  font-family: var(--nvg-mono) !important;
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+}
+.weapon-joy .w-opt .w-opt-ico { color: var(--nvg-green) !important; font-size: 8px !important; }
+.weapon-joy .w-opt .w-opt-name { font-size: 9px !important; color: #e4fff0 !important; }
+.weapon-joy .w-up    { transform: translate(0, -44px) scale(1) !important; }
+.weapon-joy .w-down  { transform: translate(0, 44px) scale(1) !important; }
+.weapon-joy .w-left  { transform: translate(-68px, 0) scale(1) !important; }
+.weapon-joy .w-right { transform: translate(68px, 0) scale(1) !important; }
+.weapon-joy .w-opt.current { border-color: var(--nvg-amber) !important; background: rgba(255, 184, 77, 0.24) !important; }
+.weapon-joy .w-opt.selected { border-color: #fff !important; background: rgba(77, 255, 145, 0.36) !important; }
+
+/* Bottom Centered Emerald Glass Vitals Strip */
+.bf-mob-vitals {
+  left: 50% !important; right: auto !important; transform: translateX(-50%) !important;
+  bottom: max(16px, env(safe-area-inset-bottom)) !important;
+  background: var(--nvg-bg) !important;
+  border: 1px solid rgba(77, 255, 145, 0.36) !important;
+  border-left: 2px solid var(--nvg-green) !important;
+  border-radius: 0 !important;
+  padding: 5px 12px !important;
+  font-family: var(--nvg-mono) !important;
+  white-space: nowrap !important;
+}
+.mv-row { gap: 10px !important; font-size: 11px !important; align-items: baseline !important; }
+.mv-hp b { color: var(--nvg-green) !important; }
+.mv-ar b { color: var(--nvg-cyan) !important; }
+.mv-kl b { color: var(--nvg-amber) !important; }
+.mv-ammo-inline { color: var(--nvg-amber); border-left: 1px solid rgba(77, 255, 145, 0.28); padding-left: 8px; }
+.mv-ammo-inline strong { color: #fff; font-size: 13px; margin-left: 3px; }
+
+/* Narrow Fold 6 Cover Screen (344x882) & Phone Portrait (<=520px) — Zero Overlap! */
+@media (max-width: 520px) and (orientation: portrait) {
+  .move-joy { width: 104px !important; height: 104px !important; left: 10px !important; bottom: 168px !important; }
+  .move-knob { width: 32px !important; height: 32px !important; }
+  .fire-btn-left, .fire-btn-right { width: 104px !important; height: 42px !important; bottom: 296px !important; }
+  .fire-btn-left { left: 10px !important; }
+  .fire-btn-right { right: 10px !important; }
+  .reload-btn { right: 64px !important; bottom: 222px !important; width: 50px !important; height: 50px !important; }
+  .aim-btn { right: 10px !important; bottom: 222px !important; width: 50px !important; height: 50px !important; }
+  .jump-btn { right: 64px !important; bottom: 168px !important; width: 50px !important; height: 50px !important; }
+  .stance-joy { right: 10px !important; bottom: 168px !important; width: 50px !important; height: 50px !important; }
+  .weapon-joy { bottom: 88px !important; width: 60px !important; height: 38px !important; }
+  .weapon-joy .w-opt { width: 52px !important; height: 28px !important; margin-left: -26px !important; margin-top: -14px !important; }
+  .weapon-joy .w-up { transform: translate(0, -35px) scale(1) !important; }
+  .weapon-joy .w-down { transform: translate(0, 35px) scale(1) !important; }
+  .weapon-joy .w-left { transform: translate(-58px, 0) scale(1) !important; }
+  .weapon-joy .w-right { transform: translate(58px, 0) scale(1) !important; }
+  .bf-mob-vitals { bottom: 12px !important; padding: 4px 8px !important; }
+  .mv-row { gap: 6px !important; font-size: 10px !important; }
+}
