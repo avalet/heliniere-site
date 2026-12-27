@@ -7,8 +7,8 @@
 //   - Patrols strictly inside DUBLIN4_POLYGON along sidewalks & streets (zero clipping into water/buildings)
 //   - Real headshot/bodyshot raycast hitboxes + building-occluded Line-of-Sight + combat strafe & bursts
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js';
-import { createArticulatedCharacter, updateArticulatedRig } from './char_rig.js?v=13';
+import { isInsideDublin4 } from './dublin4_lock.js?v=15';
+import { loadImportedHumanoids, createImportedCharacter, updateImportedCharacter, resetImportedCharacterPose } from './char_rig.js?v=15';
 
 const SOLDIER_CALLSIGNS = [
   'GHOST-1', 'GHOST-2', 'VIPER-4', 'ROOK-3', 'ATLAS-7', 'NOMAD-5', 'WRAITH',
@@ -216,9 +216,9 @@ export class Dublin4SoldierManager {
     this.waypoints = pts;
   }
 
-  async loadModels(_loader) {
-    // Articulated tactical rigs are built synchronously via char_rig.js (instant load, full limb/neck hierarchy!)
-    this.humanTemplates = [];
+  async loadModels(loader) {
+    // Load the user's real imported rigged humanoids (Soldier.glb + player_dublin.glb) from ../henrystreet/assets/!
+    await loadImportedHumanoids(loader);
   }
 
   _pickWaypointNear(x, z, minD = 32, maxD = 125) {
@@ -234,7 +234,7 @@ export class Dublin4SoldierManager {
   }
 
   _spawnSoldier(idx, x, z) {
-    const visual = createArticulatedCharacter('soldier', idx);
+    const visual = createImportedCharacter('soldier', idx) || buildFallbackSoldierVisual();
     const y = this.physics ? this.physics.getSurfaceY(x, z, false) : this.groundY;
     visual.root.position.set(x, y, z);
     this.group.add(visual.root);
@@ -403,8 +403,7 @@ export class Dublin4SoldierManager {
     const t = this._pickWaypointNear(nx, nz, 18, 48);
     s.targetX = t[0]; s.targetZ = t[1];
     s.visual.mf.visible = false;
-    s.visual.bodyGroup.rotation.x = 0;
-    s.visual.bodyGroup.position.y = 0;
+    resetImportedCharacterPose(s.visual);
     s.visual.root.visible = true;
     s.visual.root.position.copy(s.pos);
   }
@@ -574,14 +573,14 @@ export class Dublin4SoldierManager {
       s.aimBlend += (tgtAim - s.aimBlend) * Math.min(1, dt * 7.5);
       s.neckYaw += (tgtNeckYaw - s.neckYaw) * Math.min(1, dt * 6.5);
 
-      updateArticulatedRig(s.visual, {
-        phase: s.walkPhase,
-        speedNorm: s.speedNorm,
-        aimBlend: s.aimBlend,
-        neckYaw: s.neckYaw,
-        neckPitch: s.state === 'combat' ? 0 : Math.sin(nowT * 0.45 + s.scanSeed) * 0.08,
-        elapsed: nowT,
-      });
+      if (s.visual.isImported) {
+        updateImportedCharacter(s.visual, dt, {
+          speedNorm: s.speedNorm,
+          aimBlend: s.aimBlend,
+          neckYaw: s.neckYaw,
+          neckPitch: s.state === 'combat' ? 0 : Math.sin(nowT * 0.45 + s.scanSeed) * 0.08,
+        });
+      }
 
       s.visual.root.position.copy(s.pos);
       s.visual.root.rotation.y = s.yaw;

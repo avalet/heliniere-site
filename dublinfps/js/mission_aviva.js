@@ -3,7 +3,7 @@
 //   center = (529.30, 4.90, 568.90), size = 114.0m x 76.0m, yaw = +0.1920 rad (+11.0 deg)
 // STRICT DESIGN: NO GPS arrow, NO distance readout, NO minimap waypoint marker!
 import * as THREE from 'three';
-import { createArticulatedCharacter, updateArticulatedRig } from './char_rig.js?v=13';
+import { createImportedCharacter, updateImportedCharacter } from './char_rig.js?v=15';
 
 export const AVIVA_CENTER = { x: 529.30, y: 4.90, z: 568.90 };
 export const AVIVA_YAW = 0.1920; // Pitch long axis rotated +11 deg around +Y
@@ -186,7 +186,7 @@ export class AvivaMissionManager {
     const deckMat = new THREE.MeshStandardMaterial({ color: 0x3b2a22, roughness: 0.72, metalness: 0.14 });
     const trimMat = new THREE.MeshStandardMaterial({ color: 0xd4a438, roughness: 0.36, metalness: 0.82 });
     const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.28, roughness: 0.08, metalness: 0.35, depthWrite: false });
-    const coverMat = new THREE.MeshStandardMaterial({ color: 0x222933, roughness: 0.75, metalness: 0.25 });
+    const coverMat = new THREE.MeshStandardMaterial({ color: 0x2d323a, emissive: 0x10181a, emissiveIntensity: 0.45, roughness: 0.72, metalness: 0.25 });
 
     const deck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.65, 22.0), deckMat);
     deck.position.set(VIP_LOCAL.x - 1.5, VIP_LOCAL.y - 0.32, 0);
@@ -200,7 +200,11 @@ export class AvivaMissionManager {
     goldTop.position.set(VIP_LOCAL.x + 4.15, VIP_LOCAL.y + 1.18, 0);
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.45, 23.0), coverMat);
     canopy.position.set(VIP_LOCAL.x - 1.5, VIP_LOCAL.y + 4.6, 0);
-    this.group.add(railGlass, goldTop, canopy);
+    // Subtle emerald-jade architectural cove light strips under the VIP box canopy
+    const coveMat = new THREE.MeshBasicMaterial({ color: 0x6be0a8 });
+    const coveStrip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 20.5), coveMat);
+    coveStrip.position.set(VIP_LOCAL.x + 2.8, VIP_LOCAL.y + 4.35, 0);
+    this.group.add(railGlass, goldTop, canopy, coveStrip);
 
     // Tactical waist-high VIP sofas / cover planters
     for (const sz of [-6.0, 6.0]) {
@@ -228,6 +232,25 @@ export class AvivaMissionManager {
     ramp.rotation.x = Math.atan2(rampRise, rampLen);
     ramp.receiveShadow = true;
     this.group.add(ramp);
+  }
+
+  /** Keep player cleanly behind the VIP front glass balustrade and on the terrace. */
+  clampVIPBounds(pos) {
+    if (pos.y < AVIVA_CENTER.y + 12.0) return;
+    const loc = worldToLocal(pos.x, pos.z);
+    if (loc.x >= VIP_LOCAL.x - 8.5 && loc.x <= VIP_LOCAL.x + 5.2 && Math.abs(loc.z) <= 12.0) {
+      let lx = loc.x;
+      let lz = loc.z;
+      let changed = false;
+      if (lx > VIP_LOCAL.x + 3.15) { lx = VIP_LOCAL.x + 3.15; changed = true; }
+      if (lx < VIP_LOCAL.x - 6.6) { lx = VIP_LOCAL.x - 6.6; changed = true; }
+      if (lz > 10.2) { lz = 10.2; changed = true; }
+      if (changed) {
+        const w = localToWorld(lx, 0, lz);
+        pos.x = w.x;
+        pos.z = w.z;
+      }
+    }
   }
 
   /** Walkable surface height hook wired into player.extraSurfaceFn (lets player climb the ramp & stand in the VIP Box!). */
@@ -279,8 +302,9 @@ export class AvivaMissionManager {
   }
 
   _buildBossAndEscort() {
-    // 1. THE GANG LEADER (Crimson armored vest + charcoal wool trench coat + gold lapels + SMG, 320 HP!)
-    const bossRig = createArticulatedCharacter('boss', 0);
+    // 1. THE GANG LEADER (Imported MPFB2 player_dublin.glb in crimson armored suit + gold collar + SMG, 320 HP!)
+    const bossRig = createImportedCharacter('boss', 0);
+    if (!bossRig) return;
     bossRig.root.position.set(VIP_LOCAL.x + 1.8, VIP_LOCAL.y, 0);
     bossRig.root.rotation.y = -Math.PI * 0.5; // Facing out over pitch / toward player!
     this.group.add(bossRig.root);
@@ -307,7 +331,8 @@ export class AvivaMissionManager {
       { lx: VIP_LOCAL.x - 1.2, lz: -9.0, name: 'VIP GUARD-3' },
     ];
     guardSpots.forEach((gs, i) => {
-      const rig = createArticulatedCharacter('bodyguard', i);
+      const rig = createImportedCharacter('bodyguard', i);
+      if (!rig) return;
       rig.root.position.set(gs.lx, VIP_LOCAL.y, gs.lz);
       rig.root.rotation.y = -Math.PI * 0.5;
       this.group.add(rig.root);
@@ -521,13 +546,11 @@ export class AvivaMissionManager {
       }
 
       e.phase += dt * 1.4;
-      updateArticulatedRig(e.rig, {
-        phase: e.phase,
+      updateImportedCharacter(e.rig, dt, {
         speedNorm: 0,
         aimBlend: e.aimBlend,
         neckYaw: e.neckYaw,
         neckPitch: engaged ? 0 : -0.14,
-        elapsed,
       });
     }
   }

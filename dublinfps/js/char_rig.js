@@ -1,449 +1,355 @@
-// Articulated Hierarchical Character Rig for Dublin FPS (matches approved concept board!)
-// Skeleton: pelvis -> spine -> chest -> neck -> head
-//           chest  -> rShoulder/lShoulder -> upperArm -> elbow -> forearm -> hand (attached two-handed rifle/SMG!)
-//           pelvis -> lHip/rHip -> thigh -> knee -> shin -> boot
-// Supports:
-//   - Realistic bent-knee WALK cycle vs forward-leaning dynamic RUN stride
-//   - Natural two-handed weapon hold (low-ready patrol, tucked sprint carry, shouldered cheek-weld AIM/FIRE)
-//   - Independent cervical NECK look-around (scans left/right on patrol, tracks player/threat smoothly)
-//   - Variants: tactical soldier (4 dark urban/olive palettes), VIP bodyguard (dark navy-black), Gang Leader boss (charcoal trench coat + crimson armored vest + gold lapel + SMG)
+// Skinned Humanoid Loader & Animator for Dublin FPS
+// Reuses the user's OWN imported rigged GLBs already hosted in ../henrystreet/assets/ (0 MB added!):
+//   - Soldier.glb       (49-joint Mixamo Vanguard tactical soldier, clips: Idle, Walk, Run, TPose)
+//   - player_dublin.glb (53-joint MPFB2 realistic Dublin male, clips: Idle, Walk, Run, Jump, Duck, Punch)
+// Attaches real M416 / SMG meshes directly to RightHand / hand_r bone, drives AnimationMixer cross-fades
+// (Idle / Walk / Run), and applies additive procedural neck/head look-around + combat aim raise.
 import * as THREE from 'three';
 
-const PALETTES = [
-  { cloth: 0x3b4248, gear: 0x262b26, pants: 0x32383e, boot: 0x1d1c1a, helmet: 0x2b302a, accent: 0xdc2626 }, // Urban Slate
-  { cloth: 0x3e4738, gear: 0x272d24, pants: 0x343b30, boot: 0x1e1d19, helmet: 0x2c3326, accent: 0xdc2626 }, // Tactical Olive
-  { cloth: 0x30343a, gear: 0x1d2024, pants: 0x262a30, boot: 0x171718, helmet: 0x22262b, accent: 0xdc2626 }, // Dark Charcoal
-  { cloth: 0x4b473b, gear: 0x2c2922, pants: 0x3d3a30, boot: 0x1e1c17, helmet: 0x353229, accent: 0xdc2626 }, // Ranger Khaki
+const SOLDIER_URL = '../henrystreet/assets/characters/Soldier.glb';
+const BOSS_URL = '../henrystreet/assets/humans/player_dublin.glb';
+
+const SOLDIER_TINTS = [
+  { body: 0xc8d0c4, visor: 0xdc2626 }, // Tactical Olive-Slate
+  { body: 0xadb8c4, visor: 0xef4444 }, // Urban Grey-Blue
+  { body: 0x9aa09a, visor: 0xf59e0b }, // Charcoal Recon
+  { body: 0xcfc7b0, visor: 0xdc2626 }, // Ranger Khaki
 ];
+const BODYGUARD_TINT = { body: 0x5c687c, visor: 0x38bdf8 };
 
-const BODYGUARD_PALETTE = { cloth: 0x1c222c, gear: 0x12161d, pants: 0x181d25, boot: 0x101215, helmet: 0x181e26, accent: 0x38bdf8 };
-const BOSS_PALETTE = { cloth: 0x25282e, gear: 0x7a161c, pants: 0x191b1f, boot: 0x0e0f11, helmet: 0x24262b, accent: 0xd4a438 };
+let _cache = null;
+let _loadPromise = null;
 
-// Shared low-poly tactical geometries (fast GPU memory, crisp silhouettes!)
-let _GEO = null;
-function getGeo() {
-  if (_GEO) return _GEO;
-  _GEO = {
-    pelvis: new THREE.BoxGeometry(0.32, 0.16, 0.22),
-    torso: new THREE.BoxGeometry(0.34, 0.30, 0.22),
-    chest: new THREE.BoxGeometry(0.38, 0.30, 0.24),
-    vest: new THREE.BoxGeometry(0.41, 0.34, 0.28),
-    pouch: new THREE.BoxGeometry(0.085, 0.12, 0.06),
-    backpack: new THREE.BoxGeometry(0.28, 0.34, 0.13),
-    coatSkirt: new THREE.BoxGeometry(0.41, 0.48, 0.28),
-    neck: new THREE.CylinderGeometry(0.058, 0.068, 0.11, 8),
-    head: new THREE.SphereGeometry(0.118, 12, 10),
-    mask: new THREE.SphereGeometry(0.121, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55),
-    hair: new THREE.SphereGeometry(0.124, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    helmet: new THREE.SphereGeometry(0.138, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
-    headsetBand: new THREE.TorusGeometry(0.135, 0.011, 6, 12, Math.PI),
-    earcup: new THREE.BoxGeometry(0.045, 0.082, 0.065),
-    band: new THREE.TorusGeometry(0.136, 0.01, 6, 12),
-    upperArm: new THREE.CylinderGeometry(0.056, 0.048, 0.30, 8),
-    foreArm: new THREE.CylinderGeometry(0.046, 0.038, 0.28, 8),
-    elbowPad: new THREE.SphereGeometry(0.048, 8, 6),
-    hand: new THREE.BoxGeometry(0.068, 0.072, 0.082),
-    thigh: new THREE.CylinderGeometry(0.082, 0.068, 0.42, 8),
-    shin: new THREE.CylinderGeometry(0.065, 0.052, 0.40, 8),
-    kneePad: new THREE.BoxGeometry(0.095, 0.11, 0.06),
-    boot: new THREE.BoxGeometry(0.105, 0.11, 0.24),
-    lapel: new THREE.BoxGeometry(0.05, 0.24, 0.03),
-    // Weapons (origin at right-hand pistol grip, pointing -Z)
-    receiver: new THREE.BoxGeometry(0.052, 0.078, 0.38),
-    stock: new THREE.BoxGeometry(0.044, 0.095, 0.22),
-    barrel: new THREE.CylinderGeometry(0.012, 0.014, 0.30, 6),
-    mag: new THREE.BoxGeometry(0.028, 0.14, 0.065),
-    optic: new THREE.BoxGeometry(0.042, 0.046, 0.075),
-    foregrip: new THREE.CylinderGeometry(0.014, 0.013, 0.09, 6),
-    muzzleFlash: new THREE.SphereGeometry(0.075, 8, 6),
-  };
-  _GEO.barrel.rotateX(Math.PI * 0.5);
-  return _GEO;
+/** Zero-dependency SkeletonUtils.clone() equivalent for Three.js SkinnedMesh hierarchies. */
+function cloneSkinned(source) {
+  const sourceLookup = new Map();
+  const cloneLookup = new Map();
+  const clone = source.clone(true);
+
+  function parallelTraverse(a, b, cb) {
+    cb(a, b);
+    for (let i = 0; i < a.children.length; i++) {
+      parallelTraverse(a.children[i], b.children[i], cb);
+    }
+  }
+  parallelTraverse(source, clone, (srcNode, clNode) => {
+    sourceLookup.set(clNode, srcNode);
+    cloneLookup.set(srcNode, clNode);
+  });
+
+  clone.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    const srcMesh = sourceLookup.get(node);
+    const srcSkel = srcMesh.skeleton;
+    node.skeleton = srcSkel.clone();
+    node.bindMatrix.copy(srcMesh.bindMatrix);
+    node.skeleton.bones = srcSkel.bones.map((b) => cloneLookup.get(b));
+    node.bind(node.skeleton, node.bindMatrix);
+  });
+  return clone;
 }
 
-function makeMat(hex, rough = 0.84, metal = 0.06) {
-  return new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal });
-}
+function makeWeaponGeo(isSmg) {
+  const g = new THREE.Group();
+  const gunMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.34, metalness: 0.84 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: isSmg ? 0xd4a438 : 0xef4444 });
+  const s = isSmg ? 0.72 : 1.0;
 
-function buildWeaponMesh(isSmg, matGun, matAccent) {
-  const G = getGeo();
-  const wg = new THREE.Group();
-  const lenScale = isSmg ? 0.72 : 1.0;
-
-  const recv = new THREE.Mesh(G.receiver, matGun);
-  recv.scale.z = lenScale;
-  recv.position.set(0, 0.045, -0.09 * lenScale);
+  const recv = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.075, 0.36 * s), gunMat);
+  recv.position.set(0, 0.04, -0.09 * s);
   recv.castShadow = true;
 
-  const stock = new THREE.Mesh(G.stock, matGun);
-  stock.scale.z = isSmg ? 0.76 : 1.0;
-  stock.position.set(0, 0.032, 0.19 * (isSmg ? 0.82 : 1.0));
-  stock.castShadow = true;
+  const stock = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.09, 0.22 * (isSmg ? 0.78 : 1.0)), gunMat);
+  stock.position.set(0, 0.03, 0.17 * (isSmg ? 0.82 : 1.0));
 
-  const barrel = new THREE.Mesh(G.barrel, matGun);
-  barrel.scale.y = lenScale;
-  barrel.position.set(0, 0.052, -0.39 * lenScale);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.30 * s, 6), gunMat);
+  barrel.rotation.x = Math.PI * 0.5;
+  barrel.position.set(0, 0.05, -0.37 * s);
   barrel.castShadow = true;
 
-  const mag = new THREE.Mesh(G.mag, matGun);
+  const mag = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.135, 0.06), gunMat);
   mag.rotation.x = isSmg ? -0.22 : 0.18;
-  mag.position.set(0, -0.045, -0.10 * lenScale);
+  mag.position.set(0, -0.04, -0.10 * s);
 
-  const optic = new THREE.Mesh(G.optic, matGun);
-  optic.position.set(0, 0.105, -0.05 * lenScale);
+  const optic = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 0.07), gunMat);
+  optic.position.set(0, 0.098, -0.05 * s);
 
-  const fg = new THREE.Mesh(G.foregrip, matGun);
-  fg.position.set(0, -0.012, -0.24 * lenScale);
+  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.02), accentMat);
+  dot.position.set(0, 0.10, -0.018 * s);
 
-  const dot = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 0.022), new THREE.MeshBasicMaterial({ color: matAccent }));
-  dot.position.set(0, 0.108, -0.015 * lenScale);
-
-  const mf = new THREE.Mesh(G.muzzleFlash, new THREE.MeshBasicMaterial({ color: 0xffd166 }));
-  mf.position.set(0, 0.052, -0.56 * lenScale);
+  const mf = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+  mf.position.set(0, 0.05, -0.54 * s);
   mf.visible = false;
 
-  wg.add(recv, stock, barrel, mag, optic, fg, dot, mf);
-  return { group: wg, mf };
+  g.add(recv, stock, barrel, mag, optic, dot, mf);
+  return { group: g, mf };
+}
+
+function findClip(clips, name) {
+  if (!clips || !clips.length) return null;
+  const lo = name.toLowerCase();
+  return clips.find((c) => c.name.toLowerCase() === lo)
+    || clips.find((c) => c.name.toLowerCase().includes(lo))
+    || null;
+}
+
+/** Preload Soldier.glb and player_dublin.glb once in parallel. */
+export function loadImportedHumanoids(loader) {
+  if (_loadPromise) return _loadPromise;
+  const loadOne = (url) => new Promise((res) => {
+    loader.load(url, (gltf) => res(gltf), undefined, (err) => {
+      console.warn('Humanoid GLB load warning:', url, err);
+      res(null);
+    });
+  });
+  _loadPromise = Promise.all([loadOne(SOLDIER_URL), loadOne(BOSS_URL)]).then(([soldierGltf, bossGltf]) => {
+    _cache = { soldierGltf, bossGltf };
+    return _cache;
+  });
+  return _loadPromise;
 }
 
 /**
- * Create a fully articulated hierarchical character rig.
+ * Create a real rigged & animated humanoid character from imported GLBs.
  * @param {'soldier'|'bodyguard'|'boss'} role
  * @param {number} paletteIdx
  */
-export function createArticulatedCharacter(role = 'soldier', paletteIdx = 0) {
-  const G = getGeo();
-  const pal = role === 'boss'
-    ? BOSS_PALETTE
-    : (role === 'bodyguard' ? BODYGUARD_PALETTE : PALETTES[paletteIdx % PALETTES.length]);
+export function createImportedCharacter(role = 'soldier', paletteIdx = 0) {
+  const isBoss = role === 'boss';
+  const gltf = isBoss ? (_cache?.bossGltf || _cache?.soldierGltf) : (_cache?.soldierGltf || _cache?.bossGltf);
+  if (!gltf) return null;
 
-  const clothMat = makeMat(pal.cloth, role === 'boss' ? 0.88 : 0.82, 0.06);
-  const gearMat = makeMat(pal.gear, role === 'boss' ? 0.52 : 0.72, role === 'boss' ? 0.22 : 0.16);
-  const pantsMat = makeMat(pal.pants, 0.86, 0.04);
-  const bootMat = makeMat(pal.boot, 0.72, 0.12);
-  const skinMat = makeMat(role === 'boss' ? 0xcfa082 : 0xcfa384, 0.74, 0.02);
-  const maskMat = makeMat(0x1b1f22, 0.90, 0.04);
-  const helmetMat = makeMat(pal.helmet, 0.62, 0.24);
-  const gunMat = makeMat(0x191d22, 0.34, 0.82);
-  const goldMat = makeMat(0xd4a438, 0.32, 0.85);
-  const accentMat = new THREE.MeshBasicMaterial({ color: pal.accent });
-
+  const usingMixamo = gltf === _cache?.soldierGltf;
   const root = new THREE.Group();
-  const bodyGroup = new THREE.Group(); // Used for death fall / tilt
+  const bodyGroup = new THREE.Group();
   root.add(bodyGroup);
 
-  // Pelvis pivot (hip height ~0.94m)
-  const pelvis = new THREE.Group();
-  pelvis.position.set(0, 0.94, 0);
-  bodyGroup.add(pelvis);
+  const model = cloneSkinned(gltf.scene);
+  // Align forward to -Z: Mixamo Soldier.glb faces -Z natively; MPFB2 player_dublin.glb faces +Z so rotate PI!
+  model.rotation.y = usingMixamo ? 0 : Math.PI;
+  model.position.set(0, 0, 0);
 
-  const pelvisMesh = new THREE.Mesh(G.pelvis, pantsMat);
-  pelvisMesh.castShadow = true;
-  pelvis.add(pelvisMesh);
+  const materials = [];
+  const baseColors = [];
+  const tint = role === 'bodyguard' ? BODYGUARD_TINT : SOLDIER_TINTS[paletteIdx % SOLDIER_TINTS.length];
 
-  // Spine -> Chest
-  const spine = new THREE.Group();
-  spine.position.set(0, 0.08, 0);
-  pelvis.add(spine);
+  model.traverse((obj) => {
+    if (!obj.isMesh) return;
+    obj.castShadow = true;
+    obj.receiveShadow = true;
+    obj.frustumCulled = false; // Prevent skinned mesh disappearing when root is near edge
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const clonedMats = mats.map((src) => {
+      if (!src) return src;
+      const m = src.clone();
+      const mn = (m.name || '').toLowerCase();
+      if (isBoss) {
+        if (mn.includes('casualsuit')) {
+          m.color.setHex(0x8e1922); // Bold crimson Gang Leader armored suit!
+          m.emissive = new THREE.Color(0x280609);
+          m.emissiveIntensity = 0.35;
+          m.roughness = 0.56;
+          m.metalness = 0.16;
+        } else if (mn.includes('shoes')) {
+          m.color.setHex(0x141518);
+        }
+      } else if (usingMixamo) {
+        if (mn.includes('visor')) {
+          m.color.setHex(tint.visor);
+          m.emissive = new THREE.Color(tint.visor);
+          m.emissiveIntensity = role === 'bodyguard' ? 0.55 : 0.35;
+          m.roughness = 0.18;
+          m.metalness = 0.65;
+        } else if (mn.includes('body')) {
+          m.color.setHex(tint.body);
+          m.roughness = 0.72;
+          m.metalness = 0.24;
+        }
+      }
+      materials.push(m);
+      baseColors.push(m.color ? m.color.getHex() : 0xffffff);
+      return m;
+    });
+    obj.material = Array.isArray(obj.material) ? clonedMats : clonedMats[0];
+  });
 
-  const abdomen = new THREE.Mesh(G.torso, clothMat);
-  abdomen.position.y = 0.15;
-  abdomen.castShadow = true;
-  spine.add(abdomen);
+  bodyGroup.add(model);
 
-  const chest = new THREE.Group();
-  chest.position.set(0, 0.28, 0);
-  spine.add(chest);
+  // Locate key skeleton bones for weapon attachment + procedural neck look-around + combat aim!
+  const findBone = (names) => {
+    let found = null;
+    model.traverse((o) => {
+      if (found || !o.isBone) return;
+      const on = (o.name || '').toLowerCase();
+      if (names.some((nm) => on === nm || on.endsWith(nm))) found = o;
+    });
+    return found;
+  };
 
-  const chestMesh = new THREE.Mesh(G.chest, clothMat);
-  chestMesh.position.y = 0.14;
-  chestMesh.castShadow = true;
-  chest.add(chestMesh);
+  const boneNeck = findBone(usingMixamo ? ['mixamorig:neck', 'neck'] : ['neck_01', 'neck']);
+  const boneHead = findBone(usingMixamo ? ['mixamorig:head', 'head'] : ['head']);
+  const boneRightHand = findBone(usingMixamo ? ['mixamorig:righthand', 'righthand'] : ['hand_r']);
+  const boneRightArm = findBone(usingMixamo ? ['mixamorig:rightarm', 'rightarm'] : ['upperarm_r']);
+  const boneLeftArm = findBone(usingMixamo ? ['mixamorig:leftarm', 'leftarm'] : ['upperarm_l']);
 
-  // Plate carrier vest / Boss crimson armored waistcoat
-  const vest = new THREE.Mesh(G.vest, gearMat);
-  vest.position.set(0, 0.12, 0);
-  vest.castShadow = true;
-  chest.add(vest);
+  // Boss signature gold tactical collar badge so he's unmistakable in the Aviva VIP seats
+  if (isBoss && boneNeck) {
+    const collar = new THREE.Mesh(
+      new THREE.TorusGeometry(0.115, 0.015, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd4a438, emissive: 0x705010, emissiveIntensity: 0.45, metalness: 0.85, roughness: 0.28 })
+    );
+    collar.rotation.x = Math.PI * 0.5;
+    collar.position.set(0, 0.02, 0);
+    boneNeck.add(collar);
+  }
 
-  if (role === 'boss') {
-    // Charcoal wool trench coat tails + matte gold lapel accents
-    const skirt = new THREE.Mesh(G.coatSkirt, clothMat);
-    skirt.position.set(0, -0.22, 0.03);
-    skirt.castShadow = true;
-    pelvis.add(skirt);
-    const lapL = new THREE.Mesh(G.lapel, goldMat); lapL.position.set(-0.11, 0.18, -0.13); lapL.rotation.z = 0.18;
-    const lapR = new THREE.Mesh(G.lapel, goldMat); lapR.position.set(0.11, 0.18, -0.13); lapR.rotation.z = -0.18;
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.032, 0.015), goldMat);
-    badge.position.set(-0.15, 0.21, -0.15);
-    chest.add(lapL, lapR, badge);
+  // Attach rifle / SMG via world-oriented weaponAnchor mounted on the REAL right hand bone!
+  const wBuilt = makeWeaponGeo(isBoss);
+  const weaponAnchor = new THREE.Group();
+  weaponAnchor.add(wBuilt.group);
+  if (boneRightHand) {
+    // Compensate for Mixamo Character node scale (0.01) so rifle stays exact real-world meters!
+    const wScale = new THREE.Vector3();
+    boneRightHand.updateWorldMatrix(true, false);
+    boneRightHand.getWorldScale(wScale);
+    const invS = wScale.x > 0.0001 && wScale.x < 0.2 ? (1.0 / wScale.x) : 1.0;
+    weaponAnchor.scale.setScalar(invS);
+    weaponAnchor.position.set(0, (usingMixamo ? 0.04 : 0.06) * invS, 0);
+    boneRightHand.add(weaponAnchor);
   } else {
-    // Magazine pouches across plate carrier + rear pack
-    for (let k = -1; k <= 1; k++) {
-      const pouch = new THREE.Mesh(G.pouch, clothMat);
-      pouch.position.set(k * 0.10, 0.05, -0.14);
-      chest.add(pouch);
-    }
-    const pack = new THREE.Mesh(G.backpack, gearMat);
-    pack.position.set(0, 0.12, 0.18);
-    pack.castShadow = true;
-    chest.add(pack);
+    weaponAnchor.position.set(0.22, 1.18, -0.32);
+    bodyGroup.add(weaponAnchor);
   }
 
-  // Independent Neck -> Head assembly
-  const neck = new THREE.Group();
-  neck.position.set(0, 0.29, 0);
-  chest.add(neck);
+  // Setup AnimationMixer with Idle / Walk / Run clips
+  const mixer = new THREE.AnimationMixer(model);
+  const clipIdle = findClip(gltf.animations, 'Idle');
+  const clipWalk = findClip(gltf.animations, 'Walk');
+  const clipRun = findClip(gltf.animations, 'Run');
 
-  const neckCyl = new THREE.Mesh(G.neck, role === 'boss' ? skinMat : maskMat);
-  neckCyl.position.y = 0.05;
-  neck.add(neckCyl);
-
-  const head = new THREE.Group();
-  head.position.set(0, 0.12, 0);
-  neck.add(head);
-
-  const headMesh = new THREE.Mesh(G.head, skinMat);
-  headMesh.position.y = 0.07;
-  headMesh.castShadow = true;
-  head.add(headMesh);
-
-  if (role === 'boss') {
-    // Swept dark grey/charcoal hair + sharp jawline silhouette
-    const hair = new THREE.Mesh(G.hair, makeMat(0x28292c, 0.85, 0.08));
-    hair.position.set(0, 0.088, 0.012);
-    head.add(hair);
-    const goldCollar = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.012, 6, 12), accentMat);
-    goldCollar.rotation.x = Math.PI * 0.5;
-    goldCollar.position.set(0, -0.02, 0);
-    neck.add(goldCollar);
-  } else {
-    // Balaclava lower face mask (soldiers) or tactical bare jaw + comms headset (bodyguards)
-    if (role === 'soldier') {
-      const mask = new THREE.Mesh(G.mask, maskMat);
-      mask.position.y = 0.066;
-      head.add(mask);
-      const helmet = new THREE.Mesh(G.helmet, helmetMat);
-      helmet.position.set(0, 0.095, 0.008);
-      helmet.castShadow = true;
-      head.add(helmet);
-      const rim = new THREE.Mesh(G.band, accentMat);
-      rim.rotation.x = Math.PI * 0.5;
-      rim.position.set(0, 0.112, 0.008);
-      head.add(rim);
-    } else {
-      const hair = new THREE.Mesh(G.hair, makeMat(0x23201e, 0.85, 0.04));
-      hair.position.set(0, 0.085, 0.01);
-      head.add(hair);
-    }
-    const hBand = new THREE.Mesh(G.headsetBand, gearMat);
-    hBand.position.set(0, 0.10, 0);
-    const earL = new THREE.Mesh(G.earcup, gearMat); earL.position.set(-0.125, 0.068, 0.005);
-    const earR = new THREE.Mesh(G.earcup, gearMat); earR.position.set(0.125, 0.068, 0.005);
-    head.add(hBand, earL, earR);
+  const actions = {};
+  if (clipIdle) {
+    actions.idle = mixer.clipAction(clipIdle);
+    actions.idle.play();
+    actions.idle.time = Math.random() * clipIdle.duration;
   }
-
-  // Arms (hierarchical upperArm -> elbow -> forearm -> hand)
-  function makeArm(side) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.24, 0.24, 0);
-    chest.add(shoulder);
-
-    const upper = new THREE.Mesh(G.upperArm, clothMat);
-    upper.position.y = -0.15;
-    upper.castShadow = true;
-    shoulder.add(upper);
-
-    const elbow = new THREE.Group();
-    elbow.position.set(0, -0.30, 0);
-    shoulder.add(elbow);
-
-    const ePad = new THREE.Mesh(G.elbowPad, gearMat);
-    elbow.add(ePad);
-
-    const fore = new THREE.Mesh(G.foreArm, clothMat);
-    fore.position.y = -0.14;
-    fore.castShadow = true;
-    elbow.add(fore);
-
-    const hand = new THREE.Mesh(G.hand, role === 'boss' ? makeMat(0x161414, 0.55, 0.15) : gearMat);
-    hand.position.set(0, -0.28, 0);
-    elbow.add(hand);
-
-    return { shoulder, elbow, hand };
+  if (clipWalk) {
+    actions.walk = mixer.clipAction(clipWalk);
+    actions.walk.play();
+    actions.walk.setEffectiveWeight(0);
+    actions.walk.time = Math.random() * clipWalk.duration;
   }
-  const armR = makeArm(1);
-  const armL = makeArm(-1);
-
-  // Weapon Rig anchored directly to Chest (natural two-handed grip locked firmly into shoulder!)
-  const weaponPivot = new THREE.Group();
-  weaponPivot.position.set(0.14, -0.02, -0.26);
-  chest.add(weaponPivot);
-  const wBuilt = buildWeaponMesh(role === 'boss', gunMat, pal.accent);
-  weaponPivot.add(wBuilt.group);
-
-  // Legs (hierarchical hip -> thigh -> knee -> shin -> boot)
-  function makeLeg(side) {
-    const hip = new THREE.Group();
-    hip.position.set(side * 0.112, -0.05, 0);
-    pelvis.add(hip);
-
-    const thigh = new THREE.Mesh(G.thigh, pantsMat);
-    thigh.scale.set(1.16, 1.0, 1.16);
-    thigh.position.y = -0.21;
-    thigh.castShadow = true;
-    hip.add(thigh);
-
-    const knee = new THREE.Group();
-    knee.position.set(0, -0.42, 0);
-    hip.add(knee);
-
-    if (role !== 'boss') {
-      const kPad = new THREE.Mesh(G.kneePad, gearMat);
-      kPad.position.set(0, 0.0, -0.072);
-      knee.add(kPad);
-    }
-
-    const shin = new THREE.Mesh(G.shin, pantsMat);
-    shin.scale.set(1.14, 1.0, 1.14);
-    shin.position.y = -0.20;
-    shin.castShadow = true;
-    knee.add(shin);
-
-    const ankle = new THREE.Group();
-    ankle.position.set(0, -0.40, 0);
-    knee.add(ankle);
-
-    const boot = new THREE.Mesh(G.boot, bootMat);
-    boot.scale.set(1.08, 1.0, 1.08);
-    boot.position.set(0, -0.02, -0.05);
-    boot.castShadow = true;
-    ankle.add(boot);
-
-    return { hip, knee, ankle };
+  if (clipRun) {
+    actions.run = mixer.clipAction(clipRun);
+    actions.run.play();
+    actions.run.setEffectiveWeight(0);
+    actions.run.time = Math.random() * clipRun.duration;
   }
-  const legL = makeLeg(-1);
-  const legR = makeLeg(1);
-
-  const materials = [clothMat, gearMat, pantsMat, bootMat, helmetMat];
-  const baseColors = materials.map((m) => m.color.getHex());
 
   return {
     root,
     bodyGroup,
-    pelvis,
-    spine,
-    chest,
-    neck,
-    head,
-    armL,
-    armR,
-    weaponPivot,
+    model,
+    mixer,
+    actions,
+    bones: { neck: boneNeck, head: boneHead, rArm: boneRightArm, lArm: boneLeftArm, rHand: boneRightHand },
+    usingMixamo,
+    weaponAnchor,
     mf: wBuilt.mf,
-    legL,
-    legR,
     materials,
     baseColors,
+    isImported: true,
+    _wIdle: 1,
+    _wWalk: 0,
+    _wRun: 0,
   };
 }
 
+const _qParentW = new THREE.Quaternion();
+const _qRootW = new THREE.Quaternion();
+const _qOffset = new THREE.Quaternion();
+const _eulerOffset = new THREE.Euler(0, 0, 0, 'YXZ');
+
 /**
- * Drive natural hierarchical character animation for one frame.
- * @param {object} rig - returned by createArticulatedCharacter
- * @param {object} opts
- *   phase: continuous walk/run stride radians
- *   speedNorm: 0 (idle) -> 0.5 (walk) -> 1.0 (run/sprint)
- *   aimBlend: 0 (low-ready) -> 1 (raised shouldered aim/fire)
- *   neckYaw: independent head/neck turn (radians, clamped +-0.92)
- *   neckPitch: independent head/neck tilt (radians, clamped +-0.45)
- *   elapsed: clock time for breathing/idle sway
+ * Update AnimationMixer blend weights (Idle / Walk / Run) + additive neck look-around & aim pose.
  */
-export function updateArticulatedRig(rig, opts) {
-  const phase = opts.phase || 0;
+export function updateImportedCharacter(rig, dt, opts) {
+  if (!rig || !rig.mixer) return;
   const speedNorm = Math.max(0, Math.min(1, opts.speedNorm || 0));
   const aim = Math.max(0, Math.min(1, opts.aimBlend || 0));
-  const neckYaw = Math.max(-0.92, Math.min(0.92, opts.neckYaw || 0));
-  const neckPitch = Math.max(-0.45, Math.min(0.45, opts.neckPitch || 0));
-  const elapsed = opts.elapsed || 0;
+  const neckYaw = Math.max(-0.85, Math.min(0.85, opts.neckYaw || 0));
+  const neckPitch = Math.max(-0.38, Math.min(0.38, opts.neckPitch || 0));
 
-  // 1. Leg Locomotion Cycle (distinct bent-knee Walk vs dynamic Run stride!)
-  const runAmt = Math.max(0, (speedNorm - 0.45) / 0.55);
-  const strideAmp = speedNorm * (0.58 + runAmt * 0.34);
-  const sL = Math.sin(phase);
-  const sR = Math.sin(phase + Math.PI);
-  const cL = Math.cos(phase);
-  const cR = Math.cos(phase + Math.PI);
+  // Smooth target clip weights: Idle (<0.12) -> Walk (~0.48) -> Run (>0.78)
+  let tIdle = 0, tWalk = 0, tRun = 0;
+  if (speedNorm < 0.12) {
+    tIdle = 1.0;
+  } else if (speedNorm < 0.72) {
+    const f = Math.min(1, (speedNorm - 0.12) / 0.36);
+    tWalk = f;
+    tIdle = 1.0 - f;
+  } else if (rig.actions.run) {
+    const f = Math.min(1, (speedNorm - 0.72) / 0.25);
+    tRun = f;
+    tWalk = 1.0 - f;
+  } else {
+    tWalk = 1.0;
+  }
 
-  // Hip swings forward (+X rotation lifts thigh forward toward -Z facing!)
-  rig.legL.hip.rotation.x = sL * strideAmp;
-  rig.legR.hip.rotation.x = sR * strideAmp;
+  const blendRate = Math.min(1, dt * 8.0);
+  rig._wIdle += (tIdle - rig._wIdle) * blendRate;
+  rig._wWalk += (tWalk - rig._wWalk) * blendRate;
+  rig._wRun += (tRun - rig._wRun) * blendRate;
 
-  // Knee bends backward (negative X rotation!) strongly on recovery / rear push-off
-  const kneeIdle = 0.08 + aim * 0.22; // Athletic slightly bent ready knees!
-  rig.legL.knee.rotation.x = -(kneeIdle + Math.max(0, -cL) * (0.52 + runAmt * 0.55) * speedNorm + Math.max(0, -sL) * 0.20 * speedNorm);
-  rig.legR.knee.rotation.x = -(kneeIdle + Math.max(0, -cR) * (0.52 + runAmt * 0.55) * speedNorm + Math.max(0, -sR) * 0.20 * speedNorm);
+  if (rig.actions.idle) rig.actions.idle.setEffectiveWeight(rig._wIdle);
+  if (rig.actions.walk) {
+    rig.actions.walk.setEffectiveWeight(rig._wWalk);
+    rig.actions.walk.timeScale = 0.85 + speedNorm * 0.65;
+  }
+  if (rig.actions.run) {
+    rig.actions.run.setEffectiveWeight(rig._wRun);
+    rig.actions.run.timeScale = 0.95 + speedNorm * 0.35;
+  }
 
-  // Ankle pitch counter-levels boot heel-strike & toe-off
-  rig.legL.ankle.rotation.x = (sL > 0 ? -sL * 0.22 : -sL * 0.35) * speedNorm + kneeIdle * 0.4;
-  rig.legR.ankle.rotation.x = (sR > 0 ? -sR * 0.22 : -sR * 0.35) * speedNorm + kneeIdle * 0.4;
+  rig.mixer.update(dt);
 
-  // Pelvis vertical bounce + crouch drop on Aim/Fire
-  const bounce = Math.abs(Math.sin(phase)) * (0.032 + runAmt * 0.048) * speedNorm;
-  const breath = Math.sin(elapsed * 1.9) * 0.008;
-  rig.pelvis.position.y = 0.94 + bounce - aim * 0.065 + breath;
-  rig.pelvis.rotation.y = Math.sin(phase) * 0.06 * speedNorm;
-  rig.pelvis.rotation.z = Math.cos(phase) * 0.025 * speedNorm;
+  // Additive procedural neck & head look-around (layered cleanly ON TOP of the clip pose!)
+  if (rig.bones.neck) {
+    rig.bones.neck.rotation.y += neckYaw * 0.45;
+    rig.bones.neck.rotation.x += neckPitch * 0.40;
+  }
+  if (rig.bones.head) {
+    rig.bones.head.rotation.y += neckYaw * 0.55;
+    rig.bones.head.rotation.x += neckPitch * 0.45;
+  }
 
-  // 2. Spine & Chest lean (forward lean when sprinting, subtle counter-twist!)
-  rig.spine.rotation.x = (0.06 + runAmt * 0.24 + aim * 0.09);
-  rig.spine.rotation.y = -Math.sin(phase) * 0.07 * speedNorm;
-  rig.chest.rotation.x = breath * 1.8;
+  // Natural tactical weapon carry pose layered cleanly over Idle/Walk/Run (never dangles at hip!)
+  const carry = 0.56 + aim * 0.44;
+  if (rig.bones.rArm) {
+    rig.bones.rArm.rotation.x += (rig.usingMixamo ? -0.96 : -0.82) * carry;
+    rig.bones.rArm.rotation.z += (rig.usingMixamo ? 0.22 : 0.14) * carry;
+  }
+  if (rig.bones.lArm) {
+    rig.bones.lArm.rotation.x += (rig.usingMixamo ? -0.88 : -0.76) * carry;
+    rig.bones.lArm.rotation.y += (rig.usingMixamo ? -0.38 : 0.34) * carry;
+  }
 
-  // 3. Independent Neck & Head Look-Around (clearly rotates independently from shoulders!)
-  rig.neck.rotation.y = neckYaw * 0.45;
-  rig.neck.rotation.x = neckPitch * 0.45 - rig.spine.rotation.x * 0.45;
-  rig.head.rotation.y = neckYaw * 0.55;
-  rig.head.rotation.x = neckPitch * 0.55;
+  // World-space aligned rifle grip inside RightHand bone (100% immune to Mixamo/MPFB2 bone roll!)
+  if (rig.weaponAnchor && rig.bones.rHand) {
+    rig.root.updateMatrixWorld(true);
+    rig.root.getWorldQuaternion(_qRootW);
+    rig.bones.rHand.getWorldQuaternion(_qParentW);
+    // Low-ready patrol tilts barrel slightly down (-0.22) and across chest (+0.24); aiming snaps dead-level!
+    const pitchDown = (1.0 - aim) * -0.22;
+    const acrossChest = (1.0 - aim) * 0.24;
+    _eulerOffset.set(pitchDown, acrossChest, 0, 'YXZ');
+    _qOffset.setFromEuler(_eulerOffset);
+    rig.weaponAnchor.quaternion.copy(_qParentW).invert().multiply(_qRootW).multiply(_qOffset);
+  }
+}
 
-  // 4. Natural Two-Handed Rifle / SMG Pose (anatomically verified right-handed Three.js elbow bends!)
-  // Right-handed +X rotates downward vector (0,-1,0) FORWARD toward -Z; keep (shoulder.x + elbow.x) <= 1.57 rad!
-  const runTuck = runAmt * (1 - aim);
-  const wBobY = Math.sin(phase * 2) * 0.014 * speedNorm;
-  const wBobX = Math.cos(phase) * 0.010 * speedNorm;
-
-  // Low-ready patrol -> tucked diagonal sprint carry -> raised cheek-weld shouldered Aim/Fire
-  rig.weaponPivot.position.set(
-    0.14 - aim * 0.02 - runTuck * 0.06 + wBobX,
-    -0.02 + aim * 0.15 + runTuck * 0.04 + wBobY,
-    -0.26 + aim * 0.02 + runTuck * 0.02
-  );
-  rig.weaponPivot.rotation.set(
-    -0.20 + aim * 0.21 - runTuck * 0.10,
-    0.18 - aim * 0.16 + runTuck * 0.30,
-    aim * 0.02 - runTuck * 0.14
-  );
-
-  // Right arm: upper arm hangs gently forward/down, forearm sweeps forward cleanly onto pistol grip!
-  rig.armR.shoulder.rotation.set(
-    0.26 + aim * 0.34 - runTuck * 0.10,
-    -0.22 - aim * 0.02 - runTuck * 0.12,
-    -0.20 - aim * 0.06
-  );
-  rig.armR.elbow.rotation.set(
-    1.16 - aim * 0.18 + runTuck * 0.08,
-    0,
-    0
-  );
-
-  // Left arm: reaches across chest with bent elbow naturally cradling forward handguard!
-  rig.armL.shoulder.rotation.set(
-    0.58 + aim * 0.38 - runTuck * 0.12,
-    0.56 + aim * 0.06 + runTuck * 0.14,
-    0.22 + aim * 0.04
-  );
-  rig.armL.elbow.rotation.set(
-    0.86 - aim * 0.26 + runTuck * 0.12,
-    0,
-    0
-  );
+export function resetImportedCharacterPose(rig) {
+  if (!rig) return;
+  rig.bodyGroup.rotation.set(0, 0, 0);
+  rig.bodyGroup.position.set(0, 0, 0);
 }

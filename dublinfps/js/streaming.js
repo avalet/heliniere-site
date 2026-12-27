@@ -325,6 +325,32 @@ export class CityStreamingManager {
         return;
       }
 
+      // Deduplicate identical buildings in overlapping tile seams (e.g. tile_google_hq <-> tile_ringsend_aviva_3arena
+      // over South Lotts / Bolands) to completely eliminate coplanar facade Z-fighting flicker!
+      const isGroundOrWater = nm.includes('terrain') || nm.includes('water') || nm.includes('road') || nm.includes('sidewalk') || nm.includes('quay');
+      if (!isGroundOrWater && tmpSize.y > 2.5) {
+        if (!this._meshFingerprints) {
+          this._meshFingerprints = new Map(); // fingerprint -> tileId
+          this._tileFingerprints = new Map(); // tileId -> Set<fingerprint>
+        }
+        const fpKey = `${Math.round(tmpCenter.x * 0.5)}|${Math.round(tmpCenter.y * 0.5)}|${Math.round(tmpCenter.z * 0.5)}|${Math.round(tmpSize.x * 0.5)}|${Math.round(tmpSize.y * 0.5)}|${Math.round(tmpSize.z * 0.5)}`;
+        const owner = this._meshFingerprints.get(fpKey);
+        if (owner && owner !== tileInfo.id) {
+          this.dedupedCount = (this.dedupedCount || 0) + 1;
+          child.geometry.dispose();
+          return;
+        }
+        this._meshFingerprints.set(fpKey, tileInfo.id);
+        let tSet = this._tileFingerprints.get(tileInfo.id);
+        if (!tSet) { tSet = new Set(); this._tileFingerprints.set(tileInfo.id, tSet); }
+        tSet.add(fpKey);
+      }
+
+      // Feed real vertical building walls from D4 tiles into O(1) 2D wall-slice collider!
+      if (!isBorderVista && !isGroundOrWater && layer !== 'TREES' && layer !== 'DETAIL' && this.onIndexWallMesh) {
+        this.onIndexWallMesh(tileInfo.id, child.geometry, child.matrixWorld, nm.includes('aviva'));
+      }
+
       if (Array.isArray(child.material)) {
         child.material = child.material.map((m) => this._dedupeMaterial(m));
       } else if (child.material) {
@@ -466,6 +492,13 @@ export class CityStreamingManager {
    * If the player flies back later, the browser's HTTP cache reloads the GLB seamlessly.
    */
   unloadTile(tileId) {
+    if (this.onRemoveWallTile) this.onRemoveWallTile(tileId);
+    if (this._tileFingerprints && this._tileFingerprints.has(tileId)) {
+      for (const fp of this._tileFingerprints.get(tileId)) {
+        if (this._meshFingerprints.get(fp) === tileId) this._meshFingerprints.delete(fp);
+      }
+      this._tileFingerprints.delete(tileId);
+    }
     // Discard any pending unmerged buckets belonging to this tile
     for (let i = this.pendingJobs.length - 1; i >= 0; i--) {
       const job = this.pendingJobs[i];

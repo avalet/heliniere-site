@@ -86,9 +86,9 @@ vec3 dubInteriorParallax(vec3 wp, vec3 wn, vec3 viewToCam, float cellW, float ce
 
   float litChance = mix(0.28, 0.72, max(nightF, goldenF * 0.7));
   float isLit = smoothstep(1.0 - litChance - 0.04, 1.0 - litChance + 0.04, seed);
-  vec3 warmLamp = vec3(1.00, 0.74, 0.42);
-  vec3 coolOffice = vec3(0.84, 0.92, 1.02);
-  vec3 roomLight = mix(warmLamp, coolOffice, step(0.58, seed2));
+  vec3 warmLamp = vec3(0.95, 0.72, 0.44);
+  vec3 coolOffice = vec3(0.46, 0.88, 0.72); // Subtle emerald-teal interior fluorescent matching NVG-04 mood!
+  vec3 roomLight = mix(warmLamp, coolOffice, step(0.42, seed2));
 
   float isCeil = smoothstep(0.90, 0.98, hitP.y);
   float isFloor = 1.0 - smoothstep(0.02, 0.10, hitP.y);
@@ -334,7 +334,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float dubMullionAO = smoothstep(0.0, 0.10 + fwS, abs(fract(fS) - 0.5) * 2.0);
            float dubLintelDrop = smoothstep(0.76, 0.94, fract(fY)) * aaY;
            float dMix = mix(1.0, min(mix(1.0, dubFloorAO, aaY), mix(1.0, dubMullionAO, aaS)), 0.85);
-           diffuseColor.rgb *= mix(0.76, 1.0, dMix) * (1.0 - dubLintelDrop * 0.16);
+           float gNear = 1.0 - smoothstep(22.0, 52.0, distance(cameraPosition, vDubWorldPos));
+           diffuseColor.rgb *= mix(1.0, mix(0.80, 1.0, dMix) * (1.0 - dubLintelDrop * 0.14), gNear);
          }`
       ).replace(
         '#include <roughnessmap_fragment>',
@@ -402,7 +403,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float jambAO = (smoothstep(0.20, 0.28, fx) * (1.0 - smoothstep(0.28, 0.37, fx)) + smoothstep(0.63, 0.72, fx) * (1.0 - smoothstep(0.72, 0.80, fx))) * inWinY;
            float sillRim = smoothstep(0.17, 0.22, fy) * (1.0 - smoothstep(0.22, 0.26, fy)) * inWinX;
            float slabShadow = 1.0 - smoothstep(0.0, 0.08 + fwY, abs(fy - 0.04));
-           float depthFade = aa * (1.0 - smoothstep(38.0, 110.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.2, 6.6, vDubWorldPos.y);
+           float depthFade = aa * (1.0 - smoothstep(18.0, 48.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.2, 6.6, vDubWorldPos.y);
            diffuseColor.rgb *= mix(1.0, 1.0 - (lintelAO * 0.26 + jambAO * 0.16 + slabShadow * 0.16 - sillRim * 0.12), depthFade);
          }`
       ).replace(
@@ -543,8 +544,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubPuddleNoise = dubFbm2(vDubWorldPos.xz * 0.14 + vec2(3.1, 7.4)) * 0.78 + dubVnoise(vDubWorldPos.xz * 0.48 + vec2(1.9, 5.3)) * 0.22;
          float dubPuddleCore = smoothstep(0.50, 0.59, dubPuddleNoise) * smoothstep(0.14, 0.45, uDubWetness);
          float dubCapRim = smoothstep(0.41, 0.50, dubPuddleNoise) * (1.0 - dubPuddleCore) * smoothstep(0.14, 0.45, uDubWetness);
-         diffuseColor.rgb *= mix(1.0, 0.62, dubCapRim);
-         diffuseColor.rgb *= mix(1.0, 0.44, max(uDubWetness * 0.28, dubPuddleCore));`
+         diffuseColor.rgb *= mix(1.0, 0.42, dubCapRim);
+         diffuseColor.rgb *= mix(1.0, 0.28, max(uDubWetness * 0.48, dubPuddleCore));`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
@@ -552,8 +553,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubPR = smoothstep(0.50, 0.59, dubPNR) * smoothstep(0.14, 0.45, uDubWetness);
          float dubTyrePolish = smoothstep(0.38, 0.68, dubFbm2(vDubWorldPos.xz * 0.16 + vec2(11.3, 4.1))) * 0.16;
          float dubBaseR = clamp(0.88 - dubTyrePolish, 0.52, 0.96);
-         // Layer A (rough base tarmac) -> Layer B (mirror puddle 0.015!)
-         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.42, uDubWetness * 0.78), 0.015, dubPR);`
+         // Layer A (rough base tarmac) -> Layer B (mirror puddle 0.012!)
+         roughnessFactor = mix(mix(dubBaseR, dubBaseR * 0.36, uDubWetness * 0.85), 0.012, dubPR);`
       ).replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
@@ -587,13 +588,13 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
              float sunSpec = pow(max(dot(dubRefDir, normalize(uDubSunDir)), 0.0), 28.0) * (1.0 - uDubNightFactor * 0.72);
              pSkyRef += uDubSunColor * sunSpec * 0.78;
 
-             // Colliding warm amber & cold cyan Docklands city reflections stretched in puddles (Tip 10!)
+             // Colliding emerald-jade & muted warm amber Docklands reflections stretched in dark mirror puddles!
              float lampW = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.26) * cos(vDubWorldPos.z * 0.22), 4.0);
              float lampC = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.21 + 1.8) * cos(vDubWorldPos.z * 0.27 + 0.9), 4.0);
-             float eveAmt = clamp(max(uDubNightFactor * 1.15, max(uDubWetness * 0.85, uDubGoldenFactor * 0.55 + 0.25)), 0.0, 1.0);
-             vec3 cityPlanar = (vec3(1.0, 0.68, 0.30) * (0.24 + lampW * 1.05) + vec3(0.28, 0.74, 1.0) * (0.18 + lampC * 0.85)) * eveAmt * 0.78;
+             float eveAmt = clamp(max(uDubNightFactor * 1.18, max(uDubWetness * 0.88, uDubGoldenFactor * 0.55 + 0.25)), 0.0, 1.0);
+             vec3 cityPlanar = (vec3(0.32, 0.86, 0.60) * (0.22 + lampC * 1.05) + vec3(0.92, 0.64, 0.34) * (0.16 + lampW * 0.82)) * eveAmt * 0.78;
 
-             vec3 planarCol = pSkyRef * (0.36 + dubFr * 1.08) + cityPlanar * (0.45 + dubFr * 0.82);
+             vec3 planarCol = pSkyRef * (0.34 + dubFr * 1.12) + cityPlanar * (0.42 + dubFr * 0.84);
              float dayTone = mix(0.68, 0.96, max(uDubNightFactor, step(0.65, uDubWetness) * 0.82));
              totalEmissiveRadiance += planarCol * dubSheet * dayTone * (0.88 + ring * 0.40);
            }
@@ -629,7 +630,7 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float dubGum = step(0.93, dubGh) * (1.0 - smoothstep(0.06, 0.11, dubGd)) * dubNear;
            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * mix(0.62, 1.25, dubHash21(dubGi + 9.1)), dubGum * 0.7);
          }
-         diffuseColor.rgb *= mix(1.0, 0.75, uDubWetness * 0.45);`
+         diffuseColor.rgb *= mix(1.0, 0.56, uDubWetness * 0.62);`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>

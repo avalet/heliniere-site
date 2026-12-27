@@ -214,13 +214,13 @@ export class Dublin4StreetRealism {
   }
 
   _buildDynamicLightPool() {
-    // 10 dynamic alternating Warm Amber / Cold Cyan street lights bound to nearest active fixtures around player
-    const colors = [0xffad52, 0x5ec8ff, 0xff9f40, 0x62d0ff, 0xffb866, 0x52c2ff, 0xffa84c, 0x5acaff, 0xffc070, 0x68d4ff];
+    // 10 dynamic alternating Emerald-Jade / Soft Sodium-Amber street lights matching NVG-04 reference cinema grade!
+    const colors = [0x6be0a8, 0xd8a060, 0x52cf9c, 0xc89050, 0x74eab4, 0xd4a468, 0x4cc490, 0xbf8848, 0x62d8a2, 0xe0aa68];
     for (let i = 0; i < colors.length; i++) {
       const pl = new THREE.PointLight(colors[i], 0, 34, 1.45);
       pl.position.set(0, -100, 0);
       this.scene.add(pl);
-      this.dynamicLights.push({ light: pl, isWarm: i % 2 === 0 });
+      this.dynamicLights.push({ light: pl, isWarm: i % 2 === 1 });
     }
   }
 

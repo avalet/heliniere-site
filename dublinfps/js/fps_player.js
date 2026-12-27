@@ -45,6 +45,7 @@ export class BattlefieldFPSPlayer {
     this.sectorName = getDublin4SectorName(this.pos.x, this.pos.z);
     this._lastBeepTs = 0;
     this.extraSurfaceFn = null; // Optional walkable ramp/VIP-box height hook (Aviva Stadium!)
+    this.extraClampFn = null;   // Optional walkable deck/balustrade clamp hook (Aviva VIP box!)
   }
 
   resetVitals() {
@@ -71,7 +72,10 @@ export class BattlefieldFPSPlayer {
     clampToDublin4(p, 3.0);
     const sy = exactY !== null ? exactY : (this.extraSurfaceFn ? (this.extraSurfaceFn(p.x, p.z) ?? (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14))) : (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14)));
     this.pos.set(p.x, sy, p.z);
-    if (exactY === null && this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
+    if (exactY === null && this.physics) {
+      this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
+      this.physics.resolveMeshWallCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
+    }
     if (exactY === null && this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
     this.yaw = yaw;
     this.pitch = 0;
@@ -183,16 +187,24 @@ export class BattlefieldFPSPlayer {
         }
       }
 
-      if (this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + st.bodyH);
+      if (this.physics) {
+        this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + st.bodyH);
+        this.physics.resolveMeshWallCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + st.bodyH);
+      }
       if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
+      if (this.extraClampFn) this.extraClampFn(this.pos);
     }
 
-    // Final containment guard: never leave camera inside a solid building volume
-    if (this.physics && this.physics.isPointInsideBuilding(this.pos.x, this.pos.y + 1.0, this.pos.z, 0.86)) {
-      this.pos.x = prevX;
-      this.pos.z = prevZ;
-      this.vel.x = 0;
-      this.vel.z = 0;
+    // Final containment guard with smooth wall-slide rollback: never leave camera inside ANY solid building volume!
+    if (this.physics && this.physics.isPointInsideBuilding(this.pos.x, this.pos.y + 1.0, this.pos.z, 0.94)) {
+      const candX = this.pos.x, candZ = this.pos.z;
+      if (!this.physics.isPointInsideBuilding(candX, this.pos.y + 1.0, prevZ, 0.94)) {
+        this.pos.x = candX; this.pos.z = prevZ; this.vel.z = 0;
+      } else if (!this.physics.isPointInsideBuilding(prevX, this.pos.y + 1.0, candZ, 0.94)) {
+        this.pos.x = prevX; this.pos.z = candZ; this.vel.x = 0;
+      } else {
+        this.pos.x = prevX; this.pos.z = prevZ; this.vel.x = 0; this.vel.z = 0;
+      }
     }
 
     const boundRes = clampToDublin4(this.pos, 2.0);

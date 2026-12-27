@@ -282,9 +282,9 @@ void main() {
   float ca = cos(ang), sa = sin(ang);
   mat2 rot = mat2(ca, -sa, sa, ca);
 
-  // 8 well-distributed Poisson-like hemisphere directions
-  const float RADIUS = 1.65;
-  const float BIAS = 0.055;
+  // 8 well-distributed Poisson-like hemisphere directions (tuned to prevent vertical-wall shimmer!)
+  const float RADIUS = 1.15;
+  const float BIAS = 0.11;
   float occ = 0.0;
   for (int i = 0; i < 8; i++) {
     float fi = float(i);
@@ -306,9 +306,9 @@ void main() {
       occ += rangeCheck;
     }
   }
-  float fade = 1.0 - smoothstep(42.0, 75.0, linDist);
-  float ao = 1.0 - (occ / 8.0) * fade;
-  gl_FragColor = vec4(clamp(ao, 0.18, 1.0), 1.0, 1.0, 1.0);
+  float fade = 1.0 - smoothstep(26.0, 52.0, linDist);
+  float ao = 1.0 - (occ / 8.0) * fade * 0.55;
+  gl_FragColor = vec4(clamp(ao, 0.42, 1.0), 1.0, 1.0, 1.0);
 }
 `;
 
@@ -542,22 +542,25 @@ void main() {
     col = mix(col, uCloudMistColor, veil);
   }
 
-  // Tip 16: Dual-Exposure Bright/Dark Blend (anchor deep shadows while preserving crisp reflective highlights!)
+  // Tip 16: Dual-Exposure Bright/Dark Blend (grounded moody shadows without crushing M416 or plum sky to black!)
   col *= uExposure;
-  vec3 brightPass = col * 1.16;
-  vec3 darkPass = pow(max(col, vec3(0.0)), vec3(1.10)) * 0.88;
-  float hMask = smoothstep(0.32, 1.15, dot(col, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 brightPass = col * 1.15;
+  vec3 darkPass = pow(max(col, vec3(0.0)), vec3(1.06)) * 0.90;
+  float hMask = smoothstep(0.24, 1.05, dot(col, vec3(0.2126, 0.7152, 0.0722)));
   col = mix(darkPass, brightPass, hMask);
   col = toneMapACESFilmic(col);
 
-  // Restrained photographic saturation & gentle filmic toe
+  // NVG-04 Ultrarealist Palette Grade: restrained earthy saturation (keeps selective brick, green lamps & amber accents!)
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.98 : 1.05);
-  col = pow(max(col, vec3(0.0)), vec3(1.03));
+  col = mix(vec3(luma), col, uOvercast > 0.5 ? 0.72 : 0.96);
+  col = pow(max(col, vec3(0.0)), vec3(1.02));
 
-  // Split-toned warm-highlight / cool-shadow film grade (Tips 10 & 17)
+  // Split-toned smoky plum-mauve overcast mid/sky + deep obsidian-jade shadows (matches user reference!)
   luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  if (uNightFactor > 0.01) {
+  if (uOvercast > 0.5 && uNightFactor > 0.25 && uNightFactor < 0.75) {
+    col = mix(col, col * vec3(0.76, 1.04, 0.90), (1.0 - luma) * 0.46); // Grounded jade-obsidian shadows
+    col = mix(col, col * vec3(1.10, 0.94, 1.10), luma * 0.34);         // Smoky plum-mauve overcast highlights/sky
+  } else if (uNightFactor > 0.01) {
     col = mix(col, col * vec3(0.84, 0.94, 1.16), (1.0 - luma) * 0.52 * uNightFactor);
     col = mix(col, col * vec3(1.12, 1.00, 0.86), luma * 0.30 * uNightFactor);
   } else if (uGoldenFactor > 0.01) {
@@ -568,14 +571,14 @@ void main() {
     col = mix(col, col * vec3(1.03, 1.01, 0.97), luma * 0.14);
   }
 
-  // Subtle cinematic lens vignette
+  // Subtle cinematic lens vignette + fine photographic grain
   vec2 vigUv = vUv - 0.5;
-  float vig = 1.0 - dot(vigUv, vigUv) * 0.40;
-  col *= clamp(vig, 0.78, 1.0);
+  float vig = 1.0 - dot(vigUv, vigUv) * 0.52;
+  col *= clamp(vig, 0.68, 1.0);
 
-  // Single linear -> sRGB output + interleaved gradient dither (zero banding!)
+  // Single linear -> sRGB output + subtle 35mm photographic grain + interleaved gradient dither
   col = linearToSRGB(col);
-  col += (ign(gl_FragCoord.xy) - 0.5) * (1.2 / 255.0);
+  col += (ign(gl_FragCoord.xy) - 0.5) * (3.2 / 255.0);
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }

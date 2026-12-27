@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BattlefieldAudio } from './audio.js?v=13';
-import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=13';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=13';
-import { Dublin4SoldierManager } from './fps_soldiers.js?v=13';
+import { BattlefieldAudio } from './audio.js?v=15';
+import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=15';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=15';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=15';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,26 +11,26 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js?v=13';
-import { DublinCrowdManager } from './npcs.js?v=13';
-import { CityStreamingManager } from './streaming.js?v=13';
-import { DublinPhysicsWorld } from './physics.js?v=13';
-import { BreakableTreeManager } from './trees.js?v=13';
-import { DublinCityDetails } from './details.js?v=13';
-import { DublinRoadDetails } from './roads.js?v=13';
-import { DublinWaterManager } from './water.js?v=13';
-import { DublinCloudManager } from './clouds.js?v=13';
-import { DublinAtmosphere } from './atmosphere.js?v=13';
-import { DublinPostFX } from './postfx.js?v=13';
-import { enhanceCityMaterial } from './materials.js?v=13';
-import { DublinSemanticMap } from './semantic_map.js?v=13';
-import { DublinGrassField } from './grass.js?v=13';
-import { DublinParksManager } from './parks.js?v=13';
-import { DublinOcclusionCuller } from './occlusion.js?v=13';
-import { Dublin4StreetRealism } from './street_realism.js?v=13';
-import { Dublin4StreetLibrary } from './street_library.js?v=13';
-import { initNightOpsMenu } from './nvg_menu.js?v=13';
-import { AvivaMissionManager } from './mission_aviva.js?v=13';
+} from './dublin4_lock.js?v=15';
+import { DublinCrowdManager } from './npcs.js?v=15';
+import { CityStreamingManager } from './streaming.js?v=15';
+import { DublinPhysicsWorld } from './physics.js?v=15';
+import { BreakableTreeManager } from './trees.js?v=15';
+import { DublinCityDetails } from './details.js?v=15';
+import { DublinRoadDetails } from './roads.js?v=15';
+import { DublinWaterManager } from './water.js?v=15';
+import { DublinCloudManager } from './clouds.js?v=15';
+import { DublinAtmosphere } from './atmosphere.js?v=15';
+import { DublinPostFX } from './postfx.js?v=15';
+import { enhanceCityMaterial } from './materials.js?v=15';
+import { DublinSemanticMap } from './semantic_map.js?v=15';
+import { DublinGrassField } from './grass.js?v=15';
+import { DublinParksManager } from './parks.js?v=15';
+import { DublinOcclusionCuller } from './occlusion.js?v=15';
+import { Dublin4StreetRealism } from './street_realism.js?v=15';
+import { Dublin4StreetLibrary } from './street_library.js?v=15';
+import { initNightOpsMenu } from './nvg_menu.js?v=15';
+import { AvivaMissionManager } from './mission_aviva.js?v=15';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -155,10 +155,10 @@ const bigmapHint = document.getElementById('bigmap-hint');
 const TIME_PRESETS = [
   {
     id: 'winter', label: 'Winter Morning', short: 'WNT',
-    sky: 0x1e2834, fog: 0x242f3c, fogDensity: 0.00155,
-    sunColor: 0x8ea4bc, sunIntensity: 0.78, sunPos: [140, 115, -110],
-    hemiSky: 0x526478, hemiGround: 0x20252b, hemiIntensity: 0.86,
-    exposure: 1.16, emissiveBoost: 2.15, stalkBoost: 1.85, windowGlow: 0.82, nightSkyOpacity: 0.0, waterColor: 0x09131c,
+    sky: 0x3e3345, fog: 0x4a3e50, fogDensity: 0.00155,
+    sunColor: 0xb0a0b8, sunIntensity: 0.90, sunPos: [140, 115, -110],
+    hemiSky: 0x76687f, hemiGround: 0x1e2824, hemiIntensity: 1.05,
+    exposure: 1.20, emissiveBoost: 2.25, stalkBoost: 1.95, windowGlow: 0.78, nightSkyOpacity: 0.0, waterColor: 0x091110,
   },
   {
     id: 'morning', label: 'Daylight', short: 'SUN',
@@ -242,7 +242,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(TIME_PRESETS[0].sky);
 scene.fog = new THREE.FogExp2(TIME_PRESETS[0].fog, TIME_PRESETS[0].fogDensity);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.85, 6800);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.85, 16000);
 const hemiLight = new THREE.HemisphereLight(0xa3b8d0, 0x5e554a, 0.68);
 scene.add(hemiLight);
 
@@ -1179,13 +1179,18 @@ async function init() {
     });
 
     physics = new DublinPhysicsWorld(walkData);
+    streaming.onIndexWallMesh = (tid, geo, matW, isAviva) => physics.addMeshWalls(tid, geo, matW, isAviva);
+    streaming.onRemoveWallTile = (tid) => physics.removeTileWalls(tid);
     occluder = new DublinOcclusionCuller(physics);
     perimeter = new Dublin4PerimeterBuilder(scene, physics, walkData.ground_y || 4.68, maxAniso);
     player = new BattlefieldFPSPlayer(physics, perimeter, audio, walkData.ground_y || 4.68);
     if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
     soldiers = new Dublin4SoldierManager(scene, walkData, roadNet, physics, walkData.ground_y || 4.68);
+    // Load imported rigged humanoids FIRST before instantiating Aviva boss & escort!
+    await soldiers.loadModels(loader);
     missionAviva = new AvivaMissionManager(scene, physics, audio);
     player.extraSurfaceFn = (wx, wz) => (missionAviva ? missionAviva.getWalkableY(wx, wz) : null);
+    player.extraClampFn = (pos) => { if (missionAviva) missionAviva.clampVIPBounds(pos); };
     soldiers.extraRaycastFn = (orig, dir, maxD) => (missionAviva ? missionAviva.raycastMissionEnemies(orig, dir, maxD) : null);
 
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
@@ -1198,7 +1203,6 @@ async function init() {
     const grassMeta = parksData && parksData.grass_mask_meta ? { ...parksData.grass_mask_meta, url: parksData.grass_mask_meta.url.replace(/^\.\//, '../Dublin3D/') } : null;
 
     await Promise.all([
-      soldiers.loadModels(loader),
       treeMgr.loadSpecies(loader, maxAniso, atmosphere.sharedUniforms),
       crowd.loadModels(loader, maxAniso),
       roadDetails.loadSSOT(loader, maxAniso, (m, nm) => enhanceCityMaterial(m, atmosphere.sharedUniforms, nm)),
@@ -1219,6 +1223,8 @@ async function init() {
     window.__DUBLIN_FPS_QA__ = {
       deploy: () => deployNow(),
       teleport: (x, z, yaw = 0, exactY = null) => { if (player) { player.teleport(x, z, yaw, exactY); _shadowDirty = true; } },
+      setPitch: (p) => { if (player) player.pitch = THREE.MathUtils.clamp(p, -1.28, 1.28); },
+      checkBuildingWall: (x, z, margin = 0.85) => (physics ? physics.isPointInsideBuilding(x, (physics.groundY || 4.68) + 1.0, z, margin) : false),
       equip: (id) => selectWeapon(id),
       setTouchMode: (on) => setTouchMode(on),
       setSkyWeather: (si, wi) => applyTimeAndWeather(si, wi),
@@ -1254,6 +1260,9 @@ async function init() {
       },
       getStats: () => ({
         state,
+        pos: player ? { x: +player.pos.x.toFixed(2), y: +player.pos.y.toFixed(2), z: +player.pos.z.toFixed(2) } : null,
+        dedupedCount: streaming ? streaming.dedupedCount : 0,
+        wallSegments: physics ? physics.wallSegmentCount : 0,
         civilianCount: crowd ? crowd.npcs.length : 0,
         cyclistCount: crowd ? crowd.cyclists.length : 0,
         soldierCount: soldiers ? soldiers.soldiers.length : 0,

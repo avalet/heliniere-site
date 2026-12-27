@@ -251,10 +251,11 @@ void main() {
 
 export const ATMOS_PRESET_TUNING = {
   winter: {
-    skyTop: 0x121922, skyHorizon: 0x2a3542, skyGround: 0x0a0e14,
-    fog: 0x242f3c, fogDensity: 0.00155, heightFogDensity: 0.00195, heightFogFalloff: 0.055,
-    nightFactor: 0.44, goldenFactor: 0.0, overcast: 1.0,
-    bloomStrength: 0.28, exposure: 1.16,
+    // NVG-04 Reference Palette: luminous smoky plum-mauve overcast sky, obsidian-jade wet reflections, crisp visibility!
+    skyTop: 0x3a3040, skyHorizon: 0x63536b, skyGround: 0x111715,
+    fog: 0x4a3e50, fogDensity: 0.00155, heightFogDensity: 0.00185, heightFogFalloff: 0.056,
+    nightFactor: 0.48, goldenFactor: 0.0, overcast: 1.0,
+    bloomStrength: 0.28, exposure: 1.20,
   },
   bluehour: {
     skyTop: 0x0a1e44, skyHorizon: 0x244c80, skyGround: 0x0d1522,
@@ -334,8 +335,8 @@ export class DublinAtmosphere {
       vertexShader: SKY_VERT,
       fragmentShader: SKY_FRAG,
     });
-    // Large 7400m sky dome encompasses the entire Wicklow mountain range & East Irish Sea horizon!
-    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(7400, 64, 48), this.skyMat);
+    // 5200m sky dome stays strictly inside camera.far (16000) from EVERY pitch angle -> zero sky clipping hole!
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(5200, 64, 48), this.skyMat);
     this.skyDome.renderOrder = -100;
     this.skyDome.frustumCulled = false;
     this.scene.add(this.skyDome);
@@ -358,7 +359,7 @@ export class DublinAtmosphere {
     for (let i = 0; i < N; i++) {
       const theta = rnd() * Math.PI * 2;
       const phi = Math.acos(0.08 + rnd() * 0.92);
-      const r = 6800;
+      const r = 4900;
       pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
       pos[i * 3 + 1] = r * Math.cos(phi);
       pos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
@@ -407,8 +408,8 @@ export class DublinAtmosphere {
       depthWrite: false,
       fog: false,
     });
-    this.moonDisc = new THREE.Mesh(new THREE.PlaneGeometry(340, 340), this.moonMat);
-    this.moonDisc.position.set(-2200, 2900, 2400);
+    this.moonDisc = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), this.moonMat);
+    this.moonDisc.position.set(-1650, 2180, 1800);
     this.moonDisc.lookAt(0, 0, 0);
     this.nightGroup.add(this.moonDisc);
 
@@ -431,7 +432,7 @@ export class DublinAtmosphere {
       opacity: 0.9,
     });
     this.moonHalo = new THREE.Sprite(this.moonHaloMat);
-    this.moonHalo.scale.set(1500, 1500, 1);
+    this.moonHalo.scale.set(1120, 1120, 1);
     this.moonHalo.position.copy(this.moonDisc.position);
     this.nightGroup.add(this.moonHalo);
 
@@ -656,10 +657,15 @@ export class DublinAtmosphere {
 
     u.uSunDir.value.set(timePreset.sunPos[0], timePreset.sunPos[1], timePreset.sunPos[2]).normalize();
     u.uSunColor.value.setHex(timePreset.sunColor);
-    u.uSkyTop.value.setHex(t.skyTop).lerp(new THREE.Color(0x6d7d8c), overMix * (1.0 - t.nightFactor) * 0.65);
-    u.uSkyHorizon.value.setHex(t.skyHorizon).lerp(new THREE.Color(0xaec0cc), overMix * (1.0 - t.nightFactor) * 0.55);
+    const isWinterMood = timePreset.id === 'winter';
+    const ovTopCol = isWinterMood ? 0x3e3345 : 0x6d7d8c;
+    const ovHorCol = isWinterMood ? 0x67576f : 0xaec0cc;
+    const ovFogCol = isWinterMood ? 0x4f4256 : 0xa8b5c0;
+    const ovBlend = isWinterMood ? 0.35 : (overMix * (1.0 - t.nightFactor) * 0.65);
+    u.uSkyTop.value.setHex(t.skyTop).lerp(new THREE.Color(ovTopCol), ovBlend);
+    u.uSkyHorizon.value.setHex(t.skyHorizon).lerp(new THREE.Color(ovHorCol), isWinterMood ? 0.28 : (overMix * (1.0 - t.nightFactor) * 0.55));
     u.uSkyGround.value.setHex(t.skyGround);
-    u.uFogColor.value.setHex(t.fog).lerp(new THREE.Color(0xa8b5c0), overMix * (1.0 - t.nightFactor) * 0.45);
+    u.uFogColor.value.setHex(t.fog).lerp(new THREE.Color(ovFogCol), isWinterMood ? 0.25 : (overMix * (1.0 - t.nightFactor) * 0.45));
     u.uFogDensity.value = t.fogDensity * (weatherPreset ? weatherPreset.fogMul : 1.0);
     u.uHeightFogDensity.value = t.heightFogDensity * (isFog ? 2.2 : (isRain ? 1.55 : 1.0));
     u.uHeightFogFalloff.value = t.heightFogFalloff;
