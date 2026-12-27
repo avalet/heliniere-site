@@ -11,7 +11,7 @@ import {
 import { ESTATE_PRESETS } from "./presets.js?v=8";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js?v=8";
-import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=11";
+import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=12";
 
 const SLIDES = [
   { src: "./assets/menu/slide_loire.webp", tag: "CHÂTEAU DE LA LOIRE • HEURE DORÉE" },
