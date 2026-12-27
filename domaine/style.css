@@ -49,7 +49,62 @@ html, body {
 }
 .bg-deck.fade-out { opacity: 0; pointer-events: none; }
 
-.bg-slides { position: absolute; inset: 0; }
+.bg-slides {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.bg-deck.hero-ready .bg-slides,
+.bg-deck.hero-ready .bg-fg-wrap { opacity: 1; }
+
+/* Minimal centered loading wheel shown while hero backdrop & arch decode */
+.hero-boot-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, #283a2a 0%, #182219 72%, #111812 100%);
+  transition: opacity 0.55s ease;
+}
+.hero-boot-veil.is-done {
+  opacity: 0;
+  pointer-events: none;
+}
+.hbv-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 20px;
+}
+.hbv-ring {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid rgba(246, 240, 222, 0.16);
+  border-top-color: var(--gold-bright);
+  border-right-color: var(--cream);
+  animation: spin 0.9s linear infinite;
+}
+.hbv-brand {
+  font-family: "Cormorant Garamond", serif;
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--cream);
+  line-height: 1;
+}
+.hbv-sub {
+  font-size: 10.5px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #e6c98c;
+  opacity: 0.9;
+}
 .v-slide {
   position: absolute;
   inset: 0;
@@ -83,6 +138,8 @@ html, body {
   justify-content: flex-end;
   align-items: flex-start;
   overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.65s ease;
 }
 .bg-fg-arch {
   height: 100%;

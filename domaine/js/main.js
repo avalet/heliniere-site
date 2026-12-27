@@ -215,17 +215,28 @@ function syncSimulationWorld() {
 function initSlideDeck() {
   const wrap = $("bg-slides");
   const pips = $("load-pips");
-  wrap.innerHTML = "";
+  const staticHero = wrap.querySelector("[data-hero-static]");
+  if (!staticHero) wrap.innerHTML = "";
   pips.innerHTML = "";
-  SLIDES.forEach((sl, i) => {
+
+  const appendRemainingSlide = (sl, i) => {
     const div = document.createElement("div");
-    div.className = "v-slide " + (i % 2 === 0 ? "dir-rtl" : "dir-ltr") + (i === 0 ? " is-active" : "");
+    div.className = "v-slide " + (i % 2 === 0 ? "dir-rtl" : "dir-ltr") + (i === app.slideIdx ? " is-active" : "");
     const img = document.createElement("img");
     img.src = sl.src;
     img.alt = sl.tag;
+    img.decoding = "async";
     img.loading = "eager";
     div.appendChild(img);
     wrap.appendChild(div);
+  };
+
+  SLIDES.forEach((sl, i) => {
+    if (i === 0 && staticHero) {
+      // Preserve preloaded static hero slide so there is zero flash or double download
+    } else if (i === 0 || !staticHero) {
+      appendRemainingSlide(sl, i);
+    }
 
     const pip = document.createElement("button");
     pip.type = "button";
@@ -237,6 +248,22 @@ function initSlideDeck() {
     });
     pips.appendChild(pip);
   });
+
+  // Load slides 1..4 right after hero slide 0 finishes so mobile bandwidth prioritizes slide 0
+  if (staticHero) {
+    const loadOthers = () => {
+      if (wrap.children.length >= SLIDES.length) return;
+      SLIDES.forEach((sl, i) => { if (i > 0) appendRemainingSlide(sl, i); });
+    };
+    const heroImg = $("hero-slide-0");
+    if (heroImg && !heroImg.complete) {
+      heroImg.addEventListener("load", loadOthers, { once: true });
+      heroImg.addEventListener("error", loadOthers, { once: true });
+      setTimeout(loadOthers, 2500);
+    } else {
+      loadOthers();
+    }
+  }
 }
 
 function showSlide(i) {

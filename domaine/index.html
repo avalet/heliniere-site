@@ -12,7 +12,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=15c" />
+  <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
+  <link rel="stylesheet" href="./style.css?v=15d" />
   <script type="importmap">
   {
     "imports": {
@@ -27,13 +28,61 @@
 
   <!-- ==================== STAGE A: 2.5D PARALLAX LOADING DECK (/gta-style-menu) ==================== -->
   <div id="domaine-bg-deck" class="bg-deck" aria-hidden="true">
-    <div id="bg-slides" class="bg-slides"></div>
+    <div id="bg-slides" class="bg-slides">
+      <div class="v-slide dir-rtl is-active" data-hero-static="1">
+        <img id="hero-slide-0" src="./assets/menu/slide_loire.webp" alt="Château de la Loire • Heure dorée" fetchpriority="high" decoding="async" />
+      </div>
+    </div>
     <div class="bg-fg-wrap">
-      <img src="./assets/menu/fg_arch.webp" alt="" class="bg-fg-arch" loading="eager" />
+      <img id="hero-fg-arch" src="./assets/menu/fg_arch.webp" alt="" class="bg-fg-arch" loading="eager" decoding="async" />
     </div>
     <div class="bg-tint"></div>
     <div id="load-pips" class="load-pips" aria-label="Diaporama"></div>
   </div>
+
+  <!-- Minimalist boot wheel shown ONLY until hero backdrop + arch finish decoding (zero half-loaded void) -->
+  <div id="hero-boot-veil" class="hero-boot-veil" aria-label="Chargement">
+    <div class="hbv-inner">
+      <span class="hbv-ring" aria-hidden="true"></span>
+      <span class="hbv-brand">DOMAINE</span>
+      <span class="hbv-sub">Châteaux &amp; Jardins de France</span>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var deck = document.getElementById("domaine-bg-deck");
+      var veil = document.getElementById("hero-boot-veil");
+      var bg = document.getElementById("hero-slide-0");
+      var fg = document.getElementById("hero-fg-arch");
+      var revealed = false;
+      function reveal() {
+        if (revealed) return;
+        revealed = true;
+        if (deck) deck.classList.add("hero-ready");
+        if (veil) {
+          veil.classList.add("is-done");
+          setTimeout(function () { veil.style.display = "none"; }, 650);
+        }
+      }
+      function waitImg(img) {
+        if (!img) return Promise.resolve();
+        var loaded = (img.complete && img.naturalWidth > 0)
+          ? Promise.resolve()
+          : new Promise(function (res) {
+              img.addEventListener("load", res, { once: true });
+              img.addEventListener("error", res, { once: true });
+            });
+        return loaded.then(function () {
+          return (img.decode ? img.decode().catch(function () {}) : undefined);
+        });
+      }
+      // Show complete scene together once BOTH hero background & arch are decoded (safety fallback 4s)
+      Promise.all([waitImg(bg), waitImg(fg)]).then(function () {
+        requestAnimationFrame(reveal);
+      });
+      setTimeout(reveal, 4000);
+    })();
+  </script>
 
   <div id="loading-screen" class="loading-screen" aria-label="Chargement de Domaine">
     <div class="load-brand">
@@ -103,7 +152,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.5c</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.5d</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -500,6 +549,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=15c"></script>
+  <script type="module" src="./js/main.js?v=15d"></script>
 </body>
 </html>
