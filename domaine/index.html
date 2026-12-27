@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=15f" />
+  <link rel="stylesheet" href="./style.css?v=16" />
   <script type="importmap">
   {
     "imports": {
@@ -152,7 +152,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.5f</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.6</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -477,29 +477,57 @@
 
           <div class="ai-simple-actions">
             <button type="button" id="btn-ai-dl-pdf" class="ab-btn ab-primary ai-big-btn">📄 Télécharger le dossier IA (PDF)</button>
-            <button type="button" id="btn-ai-generate-here" class="ab-btn ab-gold ai-big-btn">✨ Générer directement ici</button>
+            <button type="button" id="btn-ai-generate-here" class="ab-btn ab-gold ai-big-btn">✨ Générer directement ici (Gratuit)</button>
           </div>
 
           <div id="ai-dl-done" class="ai-dl-done hidden">
             <strong>✓ Dossier PDF téléchargé !</strong>
-            <p>Déposez simplement ce fichier dans <strong>Gemini</strong>, <strong>ChatGPT</strong> ou votre IA préférée : il contient l'image, les essences, les matériaux et le prompt complet.</p>
+            <p>Déposez simplement ce fichier dans <strong>Gemini</strong>, <strong>ChatGPT</strong> ou votre IA préférée : la <strong>page 1</strong> contient la capture brute pleine page, la <strong>page 2</strong> le plan vu de dessus et les repères exacts pour respecter votre mise en scène.</p>
           </div>
 
           <div id="ai-inline-status" class="ai-inline-status"></div>
-          <button type="button" id="btn-ai-key-settings" class="ai-key-link hidden">⚙ Gérer la clé API Gemini</button>
+          <button type="button" id="btn-ai-paid-gemini" class="ai-hidden-opt">Option avancée : API Gemini (payante)</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Gemini API Setup Popup -->
+  <!-- Cloudflare Free Workers AI Setup Popup -->
+  <div id="cf-connect-modal" class="preset-drawer hidden" role="dialog" aria-label="Configurer Cloudflare Workers AI">
+    <div class="drawer-backdrop" id="cf-connect-backdrop"></div>
+    <div class="drawer-card modal-sm">
+      <div class="drawer-head">
+        <div>
+          <h2>Rendu gratuit (Cloudflare AI)</h2>
+          <p class="drawer-sub">Connectez votre proxy gratuit <code>domaine-ai-render</code> (quota quotidien offert, sans carte)</p>
+        </div>
+        <button type="button" id="btn-cf-modal-close" class="drawer-close">&times;</button>
+      </div>
+      <ol class="gemini-steps">
+        <li>Dans <code>domaine/worker/</code>, déployez le proxy en 2 commandes :<br />
+          <code>cf auth login</code> puis <code>cf deploy</code>
+        </li>
+        <li>Collez ci-dessous l'URL <code>https://domaine-ai-render.….workers.dev</code> affichée après déploiement.</li>
+      </ol>
+      <div class="ai-byok-inner">
+        <input type="url" id="ai-cf-url" placeholder="https://domaine-ai-render.xxx.workers.dev" autocomplete="off" />
+        <button type="button" id="btn-cf-save-run" class="ab-btn ab-primary">Connecter &amp; Générer</button>
+      </div>
+      <div class="gemini-modal-foot">
+        <small id="ai-cf-status" class="ai-gemini-status"></small>
+        <button type="button" id="btn-cf-clear-url" class="ai-key-link hidden">Effacer l'URL</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden Advanced Paid Gemini API Setup Popup -->
   <div id="gemini-connect-modal" class="preset-drawer hidden" role="dialog" aria-label="Connecter l'API Gemini">
     <div class="drawer-backdrop" id="gemini-connect-backdrop"></div>
     <div class="drawer-card modal-sm">
       <div class="drawer-head">
         <div>
-          <h2>Connecter l'API Gemini</h2>
-          <p class="drawer-sub">Pour générer le rendu photoréaliste directement dans Domaine</p>
+          <h2>API Gemini (option payante avancée)</h2>
+          <p class="drawer-sub">Facturation à l'usage (~0,04 € / image) — aucun abonnement requis</p>
         </div>
         <button type="button" id="btn-gemini-modal-close" class="drawer-close">&times;</button>
       </div>
@@ -507,8 +535,7 @@
         <li>Ouvrez Google AI Studio :<br />
           <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="gemini-link">aistudio.google.com/apikey ↗</a>
         </li>
-        <li>Connectez-vous avec votre compte Google et cliquez sur <strong>« Create API key »</strong>.</li>
-        <li>Copiez votre clé et collez-la ci-dessous (elle reste stockée <strong>localement sur votre appareil</strong>).</li>
+        <li>Créez une clé API (avec facturation activée) et collez-la ci-dessous (stockée <strong>localement</strong>).</li>
       </ol>
       <div class="ai-byok-inner">
         <input type="password" id="ai-gemini-key" placeholder="Collez votre clé Gemini (AIza…)" autocomplete="off" />
@@ -561,6 +588,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=15f"></script>
+  <script type="module" src="./js/main.js?v=16"></script>
 </body>
 </html>

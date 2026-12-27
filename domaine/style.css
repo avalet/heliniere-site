@@ -1434,7 +1434,21 @@ html, body {
   gap: 8px;
   margin-top: 6px;
 }
-#gemini-connect-modal { z-index: 65; }
+#gemini-connect-modal, #cf-connect-modal { z-index: 65; }
+.ai-hidden-opt {
+  margin-top: 8px;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
+  font-size: 10px;
+  font-style: italic;
+  color: rgba(90, 99, 87, 0.58);
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+.ai-hidden-opt:hover { color: var(--sage); }
 .ab-gold {
   background: linear-gradient(135deg, #a67c37 0%, #c59b4f 100%);
   color: #fffdf7;

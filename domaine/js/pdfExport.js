@@ -1,11 +1,13 @@
-/* Domaine — Zero-Dependency Pure-JS PDF 1.4 Exporter (Image + French Prompt + Full Inventory)
- * Generates a single self-contained PDF file that Gemini, ChatGPT, and PDF viewers read natively.
+/* Domaine — Zero-Dependency Pure-JS PDF 1.4 Exporter (Full-Bleed Page 1 + Site Plan + French Inventory)
+ * Page 1: PURE full-bleed 3D screenshot ONLY (zero headers/cards/borders) so Gemini & ChatGPT lock layout tightly.
+ * Page 2: Mission, valuation cards, top-down architectural site plan & camera-frame spatial anchor map.
+ * Page 3+: Strict in-place repaint prompt, complete categorized inventory & appraisal criteria.
  */
 
-const PAGE_W = 595.28; // A4 portrait width (pt)
-const PAGE_H = 841.89; // A4 portrait height (pt)
+const A4_W = 595.28; // A4 portrait width (pt)
+const A4_H = 841.89; // A4 portrait height (pt)
 const MARGIN_X = 38;
-const CONTENT_W = PAGE_W - MARGIN_X * 2; // 519.28 pt
+const CONTENT_W = A4_W - MARGIN_X * 2; // 519.28 pt
 
 const TAB_TITLES = {
   structures: "Structures & Architecture",
@@ -19,23 +21,23 @@ const TAB_TITLES = {
 const TAB_ORDER = ["structures", "trees", "plants", "grounds", "water", "estate", "life"];
 
 const WIN_ANSI_MAP = {
-  0x00A0: 0x20, // NBSP -> space
-  0x202F: 0x20, // French narrow NBSP (from Intl.NumberFormat fr-FR) -> space
-  0x2009: 0x20, // thin space -> space
-  0x2007: 0x20, // figure space -> space
+  0x00A0: 0x20,
+  0x202F: 0x20, // French narrow NBSP (Intl.NumberFormat fr-FR)
+  0x2009: 0x20,
+  0x2007: 0x20,
   0x20AC: 0x80, // €
-  0x201A: 0x82, // ‚
-  0x0192: 0x83, // ƒ
-  0x201E: 0x84, // „
+  0x201A: 0x82,
+  0x0192: 0x83,
+  0x201E: 0x84,
   0x2026: 0x85, // …
-  0x2020: 0x86, // †
-  0x2021: 0x87, // ‡
-  0x02C6: 0x88, // ˆ
-  0x2030: 0x89, // ‰
-  0x0160: 0x8A, // Š
-  0x2039: 0x8B, // ‹
+  0x2020: 0x86,
+  0x2021: 0x87,
+  0x02C6: 0x88,
+  0x2030: 0x89,
+  0x0160: 0x8A,
+  0x2039: 0x8B,
   0x0152: 0x8C, // Œ
-  0x017D: 0x8E, // Ž
+  0x017D: 0x8E,
   0x2018: 0x91, // ‘
   0x2019: 0x92, // ’
   0x201C: 0x93, // “
@@ -43,13 +45,13 @@ const WIN_ANSI_MAP = {
   0x2022: 0x95, // •
   0x2013: 0x96, // –
   0x2014: 0x97, // —
-  0x02DC: 0x98, // ˜
-  0x2122: 0x99, // ™
-  0x0161: 0x9A, // š
-  0x203A: 0x9B, // ›
+  0x02DC: 0x98,
+  0x2122: 0x99,
+  0x0161: 0x9A,
+  0x203A: 0x9B,
   0x0153: 0x9C, // œ
-  0x017E: 0x9E, // ž
-  0x0178: 0x9F, // Ÿ
+  0x017E: 0x9E,
+  0x0178: 0x9F,
 };
 
 function sanitizeUnicode(str) {
@@ -67,46 +69,33 @@ function toWinAnsiEscaped(str) {
     const code = ch.codePointAt(0);
     if (code === undefined) continue;
     let byte = -1;
-    if (WIN_ANSI_MAP[code] !== undefined) {
-      byte = WIN_ANSI_MAP[code];
-    } else if (code >= 0x20 && code <= 0x7E) {
-      byte = code;
-    } else if (code >= 0xA1 && code <= 0xFF) {
-      byte = code;
-    } else {
-      // Drop emojis/unsupported symbols cleanly
-      continue;
-    }
-    if (byte === 0x5C || byte === 0x28 || byte === 0x29) {
-      out += "\\" + String.fromCharCode(byte);
-    } else if (byte >= 0x20 && byte <= 0x7E) {
-      out += String.fromCharCode(byte);
-    } else {
-      out += "\\" + byte.toString(8).padStart(3, "0");
-    }
+    if (WIN_ANSI_MAP[code] !== undefined) byte = WIN_ANSI_MAP[code];
+    else if (code >= 0x20 && code <= 0x7E) byte = code;
+    else if (code >= 0xA1 && code <= 0xFF) byte = code;
+    else continue;
+    if (byte === 0x5C || byte === 0x28 || byte === 0x29) out += "\\" + String.fromCharCode(byte);
+    else if (byte >= 0x20 && byte <= 0x7E) out += String.fromCharCode(byte);
+    else out += "\\" + byte.toString(8).padStart(3, "0");
   }
   return out;
 }
 
-// Conservative Helvetica average width table (in em fractions) for clean word wrapping
 function charWidthEm(ch, isBold) {
   const code = ch.codePointAt(0);
-  if (code === undefined || code > 0xFF && WIN_ANSI_MAP[code] === undefined) return 0;
+  if (code === undefined || (code > 0xFF && WIN_ANSI_MAP[code] === undefined)) return 0;
   let w = 0.54;
   if ("iljtI1.,:;'!|()[] ".includes(ch)) w = 0.27;
   else if ("fr-•–".includes(ch)) w = 0.36;
   else if ("mwMWŒœ—…%€".includes(ch)) w = 0.84;
-  else if (code >= 0x41 && code <= 0x5A) w = 0.67; // uppercase ASCII
-  else if (code >= 0xC0 && code <= 0xDD) w = 0.67; // uppercase accented
+  else if (code >= 0x41 && code <= 0x5A) w = 0.67;
+  else if (code >= 0xC0 && code <= 0xDD) w = 0.67;
   else if ("023456789".includes(ch)) w = 0.56;
   return isBold ? w * 1.07 : w;
 }
 
 function measureTextWidth(text, fontSize, isBold = false) {
   let em = 0;
-  for (const ch of sanitizeUnicode(text)) {
-    em += charWidthEm(ch, isBold);
-  }
+  for (const ch of sanitizeUnicode(text)) em += charWidthEm(ch, isBold);
   return em * fontSize;
 }
 
@@ -127,13 +116,11 @@ function wrapLines(text, maxPts, fontSize, isBold = false) {
         current = candidate;
       } else {
         if (current) lines.push(current);
-        // Break single ultra-long token if needed
         if (measureTextWidth(word, fontSize, isBold) > maxPts) {
           let chunk = "";
           for (const ch of word) {
-            if (measureTextWidth(chunk + ch, fontSize, isBold) <= maxPts) {
-              chunk += ch;
-            } else {
+            if (measureTextWidth(chunk + ch, fontSize, isBold) <= maxPts) chunk += ch;
+            else {
               if (chunk) lines.push(chunk);
               chunk = ch;
             }
@@ -149,45 +136,32 @@ function wrapLines(text, maxPts, fontSize, isBold = false) {
   return lines;
 }
 
-function f2(n) {
-  return Number(n).toFixed(2);
-}
-
+function f2(n) { return Number(n).toFixed(2); }
 function textCmd(x, y, text, fontKey, size, rgb) {
   const [r, g, b] = rgb;
   return `q ${f2(r)} ${f2(g)} ${f2(b)} rg BT /${fontKey} ${f2(size)} Tf ${f2(x)} ${f2(y)} Td (${toWinAnsiEscaped(text)}) Tj ET Q\n`;
 }
-
 function rectFill(x, y, w, h, rgb) {
   const [r, g, b] = rgb;
   return `q ${f2(r)} ${f2(g)} ${f2(b)} rg ${f2(x)} ${f2(y)} ${f2(w)} ${f2(h)} re f Q\n`;
 }
-
 function rectStroke(x, y, w, h, rgb, lineW = 0.7) {
   const [r, g, b] = rgb;
   return `q ${f2(lineW)} w ${f2(r)} ${f2(g)} ${f2(b)} RG ${f2(x)} ${f2(y)} ${f2(w)} ${f2(h)} re S Q\n`;
 }
-
 function asciiToBytes(str) {
   const arr = new Uint8Array(str.length);
-  for (let i = 0; i < str.length; i++) {
-    arr[i] = str.charCodeAt(i) & 0xFF;
-  }
+  for (let i = 0; i < str.length; i++) arr[i] = str.charCodeAt(i) & 0xFF;
   return arr;
 }
-
 function concatBytes(chunks) {
   let total = 0;
   for (const c of chunks) total += c.length;
   const out = new Uint8Array(total);
   let pos = 0;
-  for (const c of chunks) {
-    out.set(c, pos);
-    pos += c.length;
-  }
+  for (const c of chunks) { out.set(c, pos); pos += c.length; }
   return out;
 }
-
 function base64ToBytes(b64) {
   const clean = b64.replace(/^data:[^;]+;base64,/, "");
   if (typeof atob === "function") {
@@ -196,17 +170,15 @@ function base64ToBytes(b64) {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) & 0xFF;
     return bytes;
   }
-  // Node.js fallback
   return new Uint8Array(Buffer.from(clean, "base64"));
 }
 
-// Palette matching Domaine's French heritage aesthetic
+// Domaine Heritage Palette
 const C_SAGE = [0.14, 0.25, 0.19];
 const C_SAGE_SOFT = [0.22, 0.34, 0.27];
 const C_GOLD = [0.71, 0.55, 0.26];
 const C_GOLD_LIGHT = [0.85, 0.73, 0.45];
 const C_CREAM = [0.965, 0.941, 0.871];
-const C_PAPER = [0.99, 0.985, 0.965];
 const C_BORDER = [0.82, 0.78, 0.69];
 const C_INK = [0.14, 0.15, 0.13];
 const C_MUTED = [0.42, 0.41, 0.37];
@@ -215,6 +187,10 @@ export function buildDomainePdfBytes({
   jpegBytes,
   imgWidth,
   imgHeight,
+  planJpegBytes = null,
+  planWidth = 0,
+  planHeight = 0,
+  spatialLines = [],
   presetName = "Domaine",
   biomeName = "Val de Loire",
   plotLabel = "",
@@ -237,176 +213,153 @@ export function buildDomainePdfBytes({
   formatEuroFn = (v) => `${Math.round(v).toLocaleString("fr-FR")} €`,
 }) {
   const hasImage = jpegBytes && jpegBytes.length > 0 && imgWidth > 0 && imgHeight > 0;
-  const pageStreams = [];
+  const hasPlan = planJpegBytes && planJpegBytes.length > 0 && planWidth > 0 && planHeight > 0;
 
-  // ===================== PAGE 1: VISUAL HERO & INSTANT LLM BRIEF =====================
-  let p1 = "";
+  // List of { width, height, stream, xObjNames }
+  const pages = [];
 
-  // Subtle top-to-bottom header band
-  p1 += rectFill(0, 766, PAGE_W, PAGE_H - 766, C_SAGE);
-  p1 += rectFill(0, 763, PAGE_W, 3, C_GOLD);
-
-  p1 += textCmd(MARGIN_X, 820, "DOMAINE  •  DOSSIER ARCHITECTURAL & BRIEF IA (GEMINI / CHATGPT)", "F2", 8.5, C_GOLD_LIGHT);
-
-  const heroTitle = `${presetName} — ${biomeName}`;
-  const titleLines = wrapLines(heroTitle, CONTENT_W, 18.5, true).slice(0, 1);
-  p1 += textCmd(MARGIN_X, 795, titleLines[0], "F2", 18.5, C_CREAM);
-
-  const subtitle = `${plotLabel}   |   Saison : ${seasonLabel}   |   Météo : ${weatherLabel}   |   Lumière : ${lightLabel}`;
-  const subLine = wrapLines(subtitle, CONTENT_W, 9.2, false).slice(0, 1)[0];
-  p1 += textCmd(MARGIN_X, 777, subLine, "F1", 9.2, [0.87, 0.85, 0.78]);
-
-  // LLM Instruction Callout Box
-  const boxTop = 750;
-  const boxH = 98;
-  const boxY = boxTop - boxH;
-  p1 += rectFill(MARGIN_X, boxY, CONTENT_W, boxH, C_CREAM);
-  p1 += rectStroke(MARGIN_X, boxY, CONTENT_W, boxH, C_BORDER, 0.75);
-  p1 += rectFill(MARGIN_X, boxY, 4.5, boxH, C_GOLD);
-
-  p1 += textCmd(MARGIN_X + 14, boxTop - 16, "INSTRUCTIONS POUR L'IA (GEMINI / CHATGPT) — À EXÉCUTER DÈS RÉCEPTION", "F2", 9.2, C_SAGE);
-
-  const instrText = [
-    "1) RENDU PHOTORÉALISTE : Transforme la capture 3D ci-dessous en photographie d'architecture ultra-photoréaliste (magazine Architectural Digest France), en conservant EXACTEMENT la composition, les volumes, l'angle de vue, les pierres, les toitures et chaque essence botanique listée dans l'inventaire des pages suivantes.",
-    "2) ESTIMATION IMMOBILIÈRE : En tant qu'agent immobilier de prestige français (type Barnes / Sotheby's International Realty), estime le prix de vente réaliste sur le marché français avec justification, 3 points forts et 2 aménagements prioritaires pour augmenter la valeur.",
-  ].join("\n");
-  const instrLines = wrapLines(instrText, CONTENT_W - 26, 8.6, false);
-  let iy = boxTop - 31;
-  for (const line of instrLines) {
-    if (iy < boxY + 6) break;
-    p1 += textCmd(MARGIN_X + 14, iy, line, "F1", 8.6, C_INK);
-    iy -= 11.4;
-  }
-
-  // Embedded 3D Screenshot
-  const imgAreaTop = boxY - 14;
-  const maxImgH = 382;
-  let cardsTop = imgAreaTop - 18;
-
+  // ===================== PAGE 1: FULL-BLEED PURE 3D REFERENCE IMAGE ONLY =====================
+  // Zero header, zero cards, zero borders — so Gemini & ChatGPT treat Page 1 strictly as raw reference pixels!
   if (hasImage) {
+    const isLandscape = imgWidth >= imgHeight;
+    const p1W = isLandscape ? A4_H : A4_W;
+    const p1H = isLandscape ? A4_W : A4_H;
     const aspect = imgWidth / imgHeight;
-    let drawW = CONTENT_W;
+    let drawW = p1W;
     let drawH = drawW / aspect;
-    if (drawH > maxImgH) {
-      drawH = maxImgH;
+    if (drawH > p1H) {
+      drawH = p1H;
       drawW = drawH * aspect;
     }
-    const drawX = MARGIN_X + (CONTENT_W - drawW) / 2;
-    const drawY = imgAreaTop - drawH;
-
-    // Frame behind image
-    p1 += rectFill(drawX - 2, drawY - 2, drawW + 4, drawH + 4, C_PAPER);
-    p1 += `q ${f2(drawW)} 0 0 ${f2(drawH)} ${f2(drawX)} ${f2(drawY)} cm /Im1 Do Q\n`;
-    p1 += rectStroke(drawX, drawY, drawW, drawH, C_BORDER, 0.8);
-
-    const caption = `Capture 3D originale (${imgWidth}×${imgHeight} px)  •  ${dateStr || "Export Domaine"}  •  Inventaire complet détaillé en page 2+`;
-    p1 += textCmd(drawX, drawY - 13, caption, "F1", 7.8, C_MUTED);
-    cardsTop = drawY - 28;
+    const drawX = (p1W - drawW) / 2;
+    const drawY = (p1H - drawH) / 2;
+    const p1Stream = `q ${f2(drawW)} 0 0 ${f2(drawH)} ${f2(drawX)} ${f2(drawY)} cm /Im1 Do Q\n`;
+    pages.push({ width: p1W, height: p1H, stream: p1Stream, hasIm1: true, hasImPlan: false, skipFooter: true });
   }
 
-  // 4-Card Snapshot Grid at bottom of Page 1
+  // ===================== PAGE 2: MISSION, SNAPSHOT CARDS & SPATIAL LAYOUT PLAN =====================
+  let p2 = "";
+  p2 += rectFill(0, 766, A4_W, A4_H - 766, C_SAGE);
+  p2 += rectFill(0, 763, A4_W, 3, C_GOLD);
+  p2 += textCmd(MARGIN_X, 820, "DOMAINE  •  BRIEF ARCHITECTURAL & PLAN D'IMPLANTATION (GEMINI / CHATGPT)", "F2", 8.5, C_GOLD_LIGHT);
+  const heroTitle = wrapLines(`${presetName} — ${biomeName}`, CONTENT_W, 18.5, true)[0];
+  p2 += textCmd(MARGIN_X, 795, heroTitle, "F2", 18.5, C_CREAM);
+  const subLine = wrapLines(`${plotLabel}   |   Saison : ${seasonLabel}   |   Météo : ${weatherLabel}   |   Lumière : ${lightLabel}`, CONTENT_W, 9.2, false)[0];
+  p2 += textCmd(MARGIN_X, 777, subLine, "F1", 9.2, [0.87, 0.85, 0.78]);
+
+  // Strict Layout-Lock Instruction Box
+  const boxTop = 749;
+  const boxH = 104;
+  const boxY = boxTop - boxH;
+  p2 += rectFill(MARGIN_X, boxY, CONTENT_W, boxH, C_CREAM);
+  p2 += rectStroke(MARGIN_X, boxY, CONTENT_W, boxH, C_BORDER, 0.75);
+  p2 += rectFill(MARGIN_X, boxY, 4.5, boxH, C_GOLD);
+  p2 += textCmd(MARGIN_X + 14, boxTop - 16, "INSTRUCTIONS STRICTES POUR L'IA (RENDU FIDÈLE + ESTIMATION)", "F2", 9.2, C_SAGE);
+  const instrText = [
+    "1) REPAINT PHOTORÉALISTE IN-PLACE : Utilise l'image pleine page de la PAGE 1 comme calque de référence EXACT. Transforme uniquement les matériaux, pierres, ardoises, feuillages, eaux et lumières en photographie réelle (magazine Architectural Digest France). NE déplace, NE supprime, NE rajoute AUCUN bâtiment, tourelle, bassin ou arbre et NE change PAS l'angle de caméra.",
+    "2) ESTIMATION IMMOBILIÈRE : En tant qu'agent immobilier de prestige français (Barnes / Sotheby's), estime le prix de vente réaliste (€) avec justification, 3 points forts et 2 aménagements prioritaires.",
+  ].join("\n");
+  let iy = boxTop - 31;
+  for (const line of wrapLines(instrText, CONTENT_W - 26, 8.5, false)) {
+    if (iy < boxY + 6) break;
+    p2 += textCmd(MARGIN_X + 14, iy, line, "F1", 8.5, C_INK);
+    iy -= 11.3;
+  }
+
+  // 4 Snapshot Cards
   const cardGap = 8;
   const cardW = (CONTENT_W - cardGap * 3) / 4;
-  const cardH = Math.min(92, Math.max(78, cardsTop - 52));
-  const cardY = cardsTop - cardH;
-
+  const cardH = 82;
+  const cardY = boxY - 14 - cardH;
   const cards = [
-    {
-      label: "ESTIMATION INDICATIVE",
-      big: estimatedPriceStr,
-      lines: [priceRangeStr],
-      accent: C_SAGE,
-    },
-    {
-      label: "TERRAIN & ÉLÉMENTS",
-      big: null,
-      lines: [
-        `Terrain : ${landValueStr}`,
-        `Éléments : ${itemsTotalStr}`,
-        `Plus-value : +${appreciationStr}`,
-      ],
-      accent: C_GOLD,
-    },
-    {
-      label: "COMPOSITION",
-      big: null,
-      lines: [
-        `${totalCount} éléments placés`,
-        `${uniqueCount} variétés uniques`,
-        `Diversité : ${diversityPct}%`,
-      ],
-      accent: C_SAGE_SOFT,
-    },
-    {
-      label: "HARMONIE & SYNERGIES",
-      big: null,
-      lines: [
-        `Bonus : +${synergyPct}%`,
-        ...(synergyLabels.length ? synergyLabels.slice(0, 2) : ["Ajoutez des styles assortis"]),
-      ],
-      accent: C_GOLD,
-    },
+    { label: "ESTIMATION INDICATIVE", big: estimatedPriceStr, lines: [priceRangeStr], accent: C_SAGE },
+    { label: "TERRAIN & ÉLÉMENTS", big: null, lines: [`Terrain : ${landValueStr}`, `Éléments : ${itemsTotalStr}`, `Plus-value : +${appreciationStr}`], accent: C_GOLD },
+    { label: "COMPOSITION", big: null, lines: [`${totalCount} éléments placés`, `${uniqueCount} variétés uniques`, `Diversité : ${diversityPct}%`], accent: C_SAGE_SOFT },
+    { label: "HARMONIE & SYNERGIES", big: null, lines: [`Bonus : +${synergyPct}%`, ...(synergyLabels.length ? synergyLabels.slice(0, 2) : ["Styles variés"])], accent: C_GOLD },
   ];
-
   cards.forEach((card, idx) => {
     const cx = MARGIN_X + idx * (cardW + cardGap);
-    p1 += rectFill(cx, cardY, cardW, cardH, C_CREAM);
-    p1 += rectStroke(cx, cardY, cardW, cardH, C_BORDER, 0.65);
-    p1 += rectFill(cx, cardY + cardH - 3, cardW, 3, card.accent);
-    p1 += textCmd(cx + 8, cardY + cardH - 16, card.label, "F2", 6.8, C_GOLD);
-
-    let ly = cardY + cardH - 34;
+    p2 += rectFill(cx, cardY, cardW, cardH, C_CREAM);
+    p2 += rectStroke(cx, cardY, cardW, cardH, C_BORDER, 0.65);
+    p2 += rectFill(cx, cardY + cardH - 3, cardW, 3, card.accent);
+    p2 += textCmd(cx + 8, cardY + cardH - 15, card.label, "F2", 6.8, C_GOLD);
+    let ly = cardY + cardH - 32;
     if (card.big) {
-      p1 += textCmd(cx + 8, ly, card.big, "F2", 12.2, C_SAGE);
-      ly -= 16;
-    } else {
-      ly = cardY + cardH - 31;
+      p2 += textCmd(cx + 8, ly, card.big, "F2", 11.8, C_SAGE);
+      ly -= 15;
     }
     for (const ln of card.lines) {
-      const wrapped = wrapLines(ln, cardW - 14, 7.6, false);
-      for (const wl of wrapped) {
+      for (const wl of wrapLines(ln, cardW - 14, 7.6, false)) {
         if (ly < cardY + 7) break;
-        p1 += textCmd(cx + 8, ly, wl, "F1", 7.6, C_INK);
-        ly -= 10.5;
+        p2 += textCmd(cx + 8, ly, wl, "F1", 7.6, C_INK);
+        ly -= 10.2;
       }
     }
   });
 
-  // Hint ribbon beneath cards if space allows
-  const hintY = cardY - 18;
-  if (hintY > 42) {
-    p1 += textCmd(
-      MARGIN_X,
-      hintY,
-      "Astuce : Déposez directement ce fichier PDF dans Gemini ou ChatGPT — il contient l'image, le prompt et l'inventaire complet.",
-      "F1",
-      7.9,
-      C_MUTED
-    );
+  // Top-Down Architectural Plan + Camera-Frame Spatial Anchors
+  let lowerTop = cardY - 18;
+  p2 += rectFill(MARGIN_X, lowerTop - 4, CONTENT_W, 19, C_CREAM);
+  p2 += rectFill(MARGIN_X, lowerTop - 4, 3.5, 19, C_SAGE);
+  p2 += textCmd(MARGIN_X + 10, lowerTop + 2, "PLAN D'IMPLANTATION & REPÈRES DANS LE CADRE (PAGE 1)", "F2", 9.4, C_SAGE);
+  lowerTop -= 18;
+
+  if (hasPlan) {
+    const planDraw = 250;
+    const aspect = planWidth / planHeight;
+    let pw = planDraw;
+    let ph = pw / aspect;
+    if (ph > 250) { ph = 250; pw = ph * aspect; }
+    const px = MARGIN_X;
+    const py = lowerTop - ph;
+    p2 += `q ${f2(pw)} 0 0 ${f2(ph)} ${f2(px)} ${f2(py)} cm /ImPlan Do Q\n`;
+    p2 += rectStroke(px, py, pw, ph, C_BORDER, 0.8);
+    p2 += textCmd(px, py - 12, "Plan vu de dessus + cône de caméra (page 1)", "F1", 7.5, C_MUTED);
+
+    // Spatial Anchor List right beside the top-down map
+    const listX = px + pw + 16;
+    const listW = CONTENT_W - pw - 16;
+    let sy = lowerTop - 6;
+    p2 += textCmd(listX, sy, "Positions exactes à l'écran (page 1) :", "F2", 8.6, C_GOLD);
+    sy -= 14;
+    const anchorItems = spatialLines.length ? spatialLines.slice(0, 16) : ["Aucun repère spécifique (terrain vierge)."];
+    for (const s of anchorItems) {
+      for (const wl of wrapLines(`• ${s}`, listW, 7.9, false)) {
+        if (sy < py - 4) break;
+        p2 += textCmd(listX, sy, wl, "F1", 7.9, C_INK);
+        sy -= 10.6;
+      }
+    }
+    lowerTop = py - 26;
+  } else if (spatialLines.length) {
+    let sy = lowerTop - 2;
+    for (const s of spatialLines.slice(0, 16)) {
+      p2 += textCmd(MARGIN_X + 8, sy, `• ${s}`, "F1", 8.2, C_INK);
+      sy -= 11.2;
+    }
+    lowerTop = sy - 10;
   }
 
-  pageStreams.push(p1);
+  // Helpful note explaining the pure Page 1 design
+  if (lowerTop > 76) {
+    p2 += textCmd(MARGIN_X, Math.max(56, lowerTop - 4), `Export Domaine • ${dateStr || ""} — Page 1 = capture brute sans texte pour un guidage visuel optimal des IA.`, "F1", 7.7, C_MUTED);
+  }
+  pages.push({ width: A4_W, height: A4_H, stream: p2, hasIm1: false, hasImPlan: hasPlan, skipFooter: false });
 
-  // ===================== PAGE 2+: PROMPT, COMPLETE INVENTORY & APPRAISAL =====================
+  // ===================== PAGE 3+: PROMPT, COMPLETE INVENTORY & APPRAISAL =====================
   let curStream = "";
   let y = 0;
 
   function startContinuationPage() {
-    if (curStream) pageStreams.push(curStream);
+    if (curStream) pages.push({ width: A4_W, height: A4_H, stream: curStream, hasIm1: false, hasImPlan: false, skipFooter: false });
     curStream = "";
-    curStream += rectFill(0, 804, PAGE_W, PAGE_H - 804, C_SAGE);
-    curStream += rectFill(0, 802, PAGE_W, 2, C_GOLD);
+    curStream += rectFill(0, 804, A4_W, A4_H - 804, C_SAGE);
+    curStream += rectFill(0, 802, A4_W, 2, C_GOLD);
     curStream += textCmd(MARGIN_X, 818, `DOMAINE  •  ${presetName} — ${biomeName}  (suite)`, "F2", 9.0, C_CREAM);
-    curStream += textCmd(PAGE_W - MARGIN_X - 110, 818, `${seasonLabel} • ${lightLabel}`, "F1", 8.0, C_GOLD_LIGHT);
+    curStream += textCmd(A4_W - MARGIN_X - 110, 818, `${seasonLabel} • ${lightLabel}`, "F1", 8.0, C_GOLD_LIGHT);
     y = 778;
   }
-
-  function ensureSpace(minPts) {
-    if (y - minPts < 56) {
-      startContinuationPage();
-    }
-  }
-
+  function ensureSpace(minPts) { if (y - minPts < 56) startContinuationPage(); }
   function sectionHeader(title) {
     ensureSpace(34);
     curStream += rectFill(MARGIN_X, y - 4, CONTENT_W, 19, C_CREAM);
@@ -417,25 +370,18 @@ export function buildDomainePdfBytes({
 
   startContinuationPage();
 
-  // Section 1: Full Prompt
-  sectionHeader("1. PROMPT COMPLET DE RENDU PHOTORÉALISTE");
-  const pLines = wrapLines(promptText, CONTENT_W - 12, 8.8, false);
-  for (const line of pLines) {
+  sectionHeader("1. PROMPT COMPLET DE REPAINT PHOTORÉALISTE");
+  for (const line of wrapLines(promptText, CONTENT_W - 12, 8.6, false)) {
     ensureSpace(13);
-    if (line === "") {
-      y -= 5;
-    } else {
-      curStream += textCmd(MARGIN_X + 6, y, line, "F1", 8.8, C_INK);
-      y -= 11.8;
-    }
+    if (line === "") y -= 5;
+    else { curStream += textCmd(MARGIN_X + 6, y, line, "F1", 8.6, C_INK); y -= 11.4; }
   }
   y -= 12;
 
-  // Section 2: Complete Categorized Inventory
   sectionHeader("2. INVENTAIRE COMPLET DES ESPÈCES, MATÉRIAUX & ÉLÉMENTS");
   if (!groupedInventory || groupedInventory.length === 0) {
     ensureSpace(16);
-    curStream += textCmd(MARGIN_X + 6, y, "Terrain vierge — aucun élément construit.", "F1", 8.8, C_MUTED);
+    curStream += textCmd(MARGIN_X + 6, y, "Terrain vierge — aucun élément construit.", "F1", 8.6, C_MUTED);
     y -= 16;
   } else {
     const byTab = new Map();
@@ -444,14 +390,13 @@ export function buildDomainePdfBytes({
       if (!byTab.has(k)) byTab.set(k, []);
       byTab.get(k).push(item);
     }
-
     for (const tabKey of TAB_ORDER) {
       const items = byTab.get(tabKey);
       if (!items || !items.length) continue;
       const tabSubtotal = items.reduce((s, x) => s + (x.cost || 0), 0);
       ensureSpace(28);
-      curStream += textCmd(MARGIN_X + 6, y, `${TAB_TITLES[tabKey] || tabKey}`, "F2", 9.2, C_GOLD);
-      curStream += textCmd(PAGE_W - MARGIN_X - 88, y, formatEuroFn(tabSubtotal), "F2", 8.5, C_MUTED);
+      curStream += textCmd(MARGIN_X + 6, y, `${TAB_TITLES[tabKey] || tabKey}`, "F2", 9.1, C_GOLD);
+      curStream += textCmd(A4_W - MARGIN_X - 88, y, formatEuroFn(tabSubtotal), "F2", 8.4, C_MUTED);
       y -= 4;
       curStream += rectFill(MARGIN_X + 6, y, CONTENT_W - 12, 0.5, C_BORDER);
       y -= 11;
@@ -463,66 +408,58 @@ export function buildDomainePdfBytes({
         if (it.roof) meta.push(`toit: ${it.roof}`);
         const leftText = `${it.cnt}× ${it.name}${meta.length ? `  (${meta.join(", ")})` : ""}`;
         const priceText = formatEuroFn(it.cost || 0);
-        const wrappedLeft = wrapLines(leftText, CONTENT_W - 96, 8.2, false);
-        ensureSpace(wrappedLeft.length * 10.6 + 2);
+        const wrappedLeft = wrapLines(leftText, CONTENT_W - 96, 8.1, false);
+        ensureSpace(wrappedLeft.length * 10.5 + 2);
         wrappedLeft.forEach((wl, idx) => {
-          curStream += textCmd(MARGIN_X + 10, y, wl, idx === 0 ? "F1" : "F1", 8.2, idx === 0 ? C_INK : C_MUTED);
-          if (idx === 0) {
-            curStream += textCmd(PAGE_W - MARGIN_X - 78, y, priceText, "F1", 8.0, C_MUTED);
-          }
-          y -= 10.6;
+          curStream += textCmd(MARGIN_X + 10, y, wl, "F1", 8.1, idx === 0 ? C_INK : C_MUTED);
+          if (idx === 0) curStream += textCmd(A4_W - MARGIN_X - 78, y, priceText, "F1", 8.0, C_MUTED);
+          y -= 10.5;
         });
       }
       y -= 8;
     }
   }
 
-  // Section 3: Ambiance & Appraisal Request
   y -= 6;
-  sectionHeader("3. PARAMÈTRES D'AMBIANCE & CRITÈRES D'ESTIMATION IMMOBILIÈRE");
+  sectionHeader("3. CRITÈRES D'ESTIMATION IMMOBILIÈRE");
   const metaPairs = [
     `• Domaine : ${presetName}  —  Région / Biome : ${biomeName}  —  Terrain : ${plotLabel}`,
-    `• Conditions de prise de vue : Saison ${seasonLabel}  |  Météo ${weatherLabel}  |  Lumière ${lightLabel}`,
-    `• Valeur indicative du jeu : ${estimatedPriceStr}  (fourchette ${priceRangeStr})`,
-    `• Détail économique : Terrain ${landValueStr}  |  Éléments ${itemsTotalStr}  |  Plus-value +${appreciationStr}`,
+    `• Conditions : Saison ${seasonLabel}  |  Météo ${weatherLabel}  |  Lumière ${lightLabel}`,
+    `• Valeur indicative : ${estimatedPriceStr}  (fourchette ${priceRangeStr})`,
+    `• Détail : Terrain ${landValueStr}  |  Éléments ${itemsTotalStr}  |  Plus-value +${appreciationStr}`,
     `• Qualité : Diversité ${diversityPct}%  |  Bonus Harmonie +${synergyPct}%${synergyLabels.length ? ` (${synergyLabels.join(", ")})` : ""}`,
   ];
   for (const mp of metaPairs) {
-    const wl = wrapLines(mp, CONTENT_W - 14, 8.4, false);
-    for (const line of wl) {
+    for (const line of wrapLines(mp, CONTENT_W - 14, 8.3, false)) {
       ensureSpace(12);
-      curStream += textCmd(MARGIN_X + 8, y, line, "F1", 8.4, C_INK);
-      y -= 11.2;
+      curStream += textCmd(MARGIN_X + 8, y, line, "F1", 8.3, C_INK);
+      y -= 11.0;
     }
   }
   y -= 6;
-  const appraisalBrief = "Demande finale à l'IA : Présente (1) le rendu photoréaliste fidèle à la capture 3D page 1 et à l'inventaire complet ci-dessus, puis (2) une estimation immobilière détaillée en € (fourchette réaliste, justification marché français, 3 points forts majeurs, 2 aménagements prioritaires à fort rendement).";
-  for (const line of wrapLines(appraisalBrief, CONTENT_W - 14, 8.6, true)) {
+  const appraisalBrief = "Demande finale à l'IA : Fournis (1) le rendu photoréaliste reprenant exactement la géométrie de la page 1 et le plan page 2, puis (2) une estimation immobilière détaillée en € (fourchette réaliste, justification marché français, 3 points forts majeurs, 2 aménagements prioritaires).";
+  for (const line of wrapLines(appraisalBrief, CONTENT_W - 14, 8.5, true)) {
     ensureSpace(12);
-    curStream += textCmd(MARGIN_X + 8, y, line, "F2", 8.6, C_SAGE);
-    y -= 11.6;
+    curStream += textCmd(MARGIN_X + 8, y, line, "F2", 8.5, C_SAGE);
+    y -= 11.5;
   }
+  if (curStream) pages.push({ width: A4_W, height: A4_H, stream: curStream, hasIm1: false, hasImPlan: false, skipFooter: false });
 
-  if (curStream) pageStreams.push(curStream);
-
-  // Add consistent page footers once total page count is known
-  const totalPages = pageStreams.length;
+  // Add page footers on pages 2+ (leave Page 1 completely pure!)
+  const totalPages = pages.length;
   for (let i = 0; i < totalPages; i++) {
+    if (pages[i].skipFooter) continue;
     let footer = "";
     footer += rectFill(MARGIN_X, 34, CONTENT_W, 0.5, C_BORDER);
     footer += textCmd(MARGIN_X, 22, "Généré par Domaine (heliniere.fr/domaine)  •  Dossier IA autonome (PDF)", "F1", 7.4, C_MUTED);
-    footer += textCmd(PAGE_W - MARGIN_X - 58, 22, `Page ${i + 1} / ${totalPages}`, "F2", 7.4, C_SAGE);
-    pageStreams[i] += footer;
+    footer += textCmd(A4_W - MARGIN_X - 58, 22, `Page ${i + 1} / ${totalPages}`, "F2", 7.4, C_SAGE);
+    pages[i].stream += footer;
   }
 
   // ===================== ASSEMBLE PDF 1.4 OBJECTS & EXACT XREF =====================
   const objects = [];
-  const addObj = (bodyBytes) => {
-    objects.push(bodyBytes);
-    return objects.length; // 1-indexed object number
-  };
+  const addObj = (bodyBytes) => { objects.push(bodyBytes); return objects.length; };
 
-  // Reserve obj 1 (Catalog) & obj 2 (Pages)
   const catalogId = addObj(null);
   const pagesId = addObj(null);
   const fontRegId = addObj(asciiToBytes("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
@@ -530,37 +467,46 @@ export function buildDomainePdfBytes({
 
   let imageObjId = null;
   if (hasImage) {
-    const imgHeader = asciiToBytes(
-      `<< /Type /XObject /Subtype /Image /Width ${imgWidth} /Height ${imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`
-    );
-    const imgFooter = asciiToBytes("\nendstream");
-    imageObjId = addObj(concatBytes([imgHeader, jpegBytes, imgFooter]));
+    imageObjId = addObj(concatBytes([
+      asciiToBytes(`<< /Type /XObject /Subtype /Image /Width ${imgWidth} /Height ${imgHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`),
+      jpegBytes,
+      asciiToBytes("\nendstream"),
+    ]));
+  }
+
+  let planObjId = null;
+  if (hasPlan) {
+    planObjId = addObj(concatBytes([
+      asciiToBytes(`<< /Type /XObject /Subtype /Image /Width ${planWidth} /Height ${planHeight} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${planJpegBytes.length} >>\nstream\n`),
+      planJpegBytes,
+      asciiToBytes("\nendstream"),
+    ]));
   }
 
   const pageObjIds = [];
-  for (let i = 0; i < pageStreams.length; i++) {
-    const contentBytes = asciiToBytes(pageStreams[i]);
-    const cHeader = asciiToBytes(`<< /Length ${contentBytes.length} >>\nstream\n`);
-    const cFooter = asciiToBytes("\nendstream");
-    const contentId = addObj(concatBytes([cHeader, contentBytes, cFooter]));
-
-    const xObjDict = (i === 0 && imageObjId) ? ` /XObject << /Im1 ${imageObjId} 0 R >>` : "";
-    const pageDict = `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${f2(PAGE_W)} ${f2(PAGE_H)}] /Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >>${xObjDict} >> /Contents ${contentId} 0 R >>`;
-    pageObjIds.push(addObj(asciiToBytes(pageDict)));
+  for (const pg of pages) {
+    const contentBytes = asciiToBytes(pg.stream);
+    const contentId = addObj(concatBytes([
+      asciiToBytes(`<< /Length ${contentBytes.length} >>\nstream\n`),
+      contentBytes,
+      asciiToBytes("\nendstream"),
+    ]));
+    const xRefs = [];
+    if (pg.hasIm1 && imageObjId) xRefs.push(`/Im1 ${imageObjId} 0 R`);
+    if (pg.hasImPlan && planObjId) xRefs.push(`/ImPlan ${planObjId} 0 R`);
+    const xObjDict = xRefs.length ? ` /XObject << ${xRefs.join(" ")} >>` : "";
+    pageObjIds.push(addObj(asciiToBytes(
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${f2(pg.width)} ${f2(pg.height)}] /Resources << /Font << /F1 ${fontRegId} 0 R /F2 ${fontBoldId} 0 R >>${xObjDict} >> /Contents ${contentId} 0 R >>`
+    )));
   }
 
   objects[catalogId - 1] = asciiToBytes(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
   objects[pagesId - 1] = asciiToBytes(`<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageObjIds.length} >>`);
 
-  // Serialize binary PDF with exact byte offsets
   const chunks = [];
   const offsets = [0];
   let cursor = 0;
-
-  const pushChunk = (bytes) => {
-    chunks.push(bytes);
-    cursor += bytes.length;
-  };
+  const pushChunk = (bytes) => { chunks.push(bytes); cursor += bytes.length; };
 
   pushChunk(asciiToBytes("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n"));
   for (let i = 0; i < objects.length; i++) {
@@ -569,12 +515,9 @@ export function buildDomainePdfBytes({
     pushChunk(objects[i]);
     pushChunk(asciiToBytes("\nendobj\n"));
   }
-
   const xrefOffset = cursor;
   let xrefStr = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    xrefStr += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  }
+  for (let i = 1; i <= objects.length; i++) xrefStr += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
   xrefStr += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
   pushChunk(asciiToBytes(xrefStr));
 
@@ -597,12 +540,7 @@ export function canvasDataUrlToJpeg(dataUrl, maxWidth = 1440, quality = 0.90) {
       ctx.fillStyle = "#f6f0de";
       ctx.fillRect(0, 0, outW, outH);
       ctx.drawImage(img, 0, 0, outW, outH);
-      const jpegDataUrl = canvas.toDataURL("image/jpeg", quality);
-      resolve({
-        jpegBytes: base64ToBytes(jpegDataUrl),
-        imgWidth: outW,
-        imgHeight: outH,
-      });
+      resolve({ jpegBytes: base64ToBytes(canvas.toDataURL("image/jpeg", quality)), imgWidth: outW, imgHeight: outH });
     };
     img.onerror = () => reject(new Error("Impossible de convertir la capture 3D en JPEG."));
     img.src = dataUrl;
@@ -611,30 +549,33 @@ export function canvasDataUrlToJpeg(dataUrl, maxWidth = 1440, quality = 0.90) {
 
 export async function createDomainePdfFile({
   dataUrl,
+  planDataUrl = null,
+  spatialLines = [],
   presetId = "domaine",
   presetName = "Domaine",
   val,
-  env,
   seasonLabel,
   weatherLabel,
   lightLabel,
   formatEuroFn,
   promptText,
 }) {
-  let imgMeta = { jpegBytes: null, imgWidth: 0, imgHeight: 0 };
-  if (dataUrl) {
-    imgMeta = await canvasDataUrlToJpeg(dataUrl, 1440, 0.90);
-  }
-  const dateStr = new Date().toLocaleDateString("fr-FR");
+  const imgMeta = dataUrl ? await canvasDataUrlToJpeg(dataUrl, 1440, 0.92) : { jpegBytes: null, imgWidth: 0, imgHeight: 0 };
+  const planMeta = planDataUrl ? await canvasDataUrlToJpeg(planDataUrl, 900, 0.90) : { jpegBytes: null, imgWidth: 0, imgHeight: 0 };
+
   const bytes = buildDomainePdfBytes({
     ...imgMeta,
+    planJpegBytes: planMeta.jpegBytes,
+    planWidth: planMeta.imgWidth,
+    planHeight: planMeta.imgHeight,
+    spatialLines,
     presetName,
     biomeName: val.biome.name,
     plotLabel: val.plot.label,
     seasonLabel,
     weatherLabel,
     lightLabel,
-    dateStr,
+    dateStr: new Date().toLocaleDateString("fr-FR"),
     estimatedPriceStr: formatEuroFn(val.estimatedPrice),
     priceRangeStr: `${formatEuroFn(val.minPrice)} – ${formatEuroFn(val.maxPrice)}`,
     landValueStr: formatEuroFn(val.baseLandValue),

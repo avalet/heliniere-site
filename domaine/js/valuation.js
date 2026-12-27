@@ -168,22 +168,70 @@ export function computeEstateValuation(placedItems, biomeId, plotSizeId, terrain
   };
 }
 
-export function buildRenderPrompt(val, presetName, env) {
+export const DEFAULT_CLOUDFLARE_AI_ENDPOINT = ""; // Set after running `cf deploy` in domaine/worker/
+
+export function getCloudflareAiEndpoint() {
+  if (typeof window !== "undefined" && window.DOMAINE_AI_URL) {
+    return String(window.DOMAINE_AI_URL).trim().replace(/\/+$/, "");
+  }
+  try {
+    const saved = localStorage.getItem("domaine_cf_worker_url");
+    if (saved) return saved.trim().replace(/\/+$/, "");
+  } catch { /* ignore storage errors */ }
+  return DEFAULT_CLOUDFLARE_AI_ENDPOINT;
+}
+
+export function buildRenderPrompt(val, presetName, env, spatialLines = []) {
   const season = SEASON_LABELS[env.season] || env.season;
   const weather = WEATHER_LABELS[env.weather] || env.weather;
   const light = LIGHT_LABELS[env.lighting] || env.lighting;
   const speciesList = val.inventoryLines.slice(0, 18).join(", ") || "Prairie naturelle vierge";
 
-  return [
-    `Transforme cette capture 3D d'un domaine français en photographie d'architecture ultra-photoréaliste (magazine AD / Architectural Digest France), en conservant EXACTEMENT la composition, les volumes, les proportions et les angles de vue de l'image jointe.`,
+  const lines = [
+    `MODE REPAINT ARCHITECTURAL STRICT (IN-PLACE IMAGE-TO-IMAGE) :`,
+    `Transforme UNIQUEMENT les textures, matériaux, feuillages et lumières de la capture 3D brute (page 1) en photographie d'architecture ultra-photoréaliste (magazine Architectural Digest France).`,
+    `• INTERDICTIONS ABSOLUES : NE déplace, NE supprime, NE rajoute et NE redimensionne AUCUN bâtiment, tourelle, toit, bassin, piscine, allée ou arbre. NE change PAS l'angle de caméra, la ligne d'horizon ni la perspective. Conserve à l'identique la silhouette et l'emplacement exact de chaque volume présent sur la capture 3D page 1.`,
     ``,
     `• Domaine : ${presetName} — ${val.biome.name} (${val.plot.label})`,
     `• Ambiance : Saison ${season}, Météo ${weather}, Lumière ${light}`,
     `• Matériaux, essences & éléments visibles : ${speciesList}`,
-    `• Rendu : pierre française patinée authentique, ardoises/tuiles réalistes, vitrages avec reflets du ciel, feuillage botanique dense et naturel, pelouses finement texturées, ombres douces réalistes, personnages et animaux naturels.`,
+  ];
+
+  if (spatialLines && spatialLines.length) {
+    lines.push(``, `• Repères spatiaux EXACTEMENT tels qu'ils apparaissent dans le cadre (page 1) :`);
+    for (const s of spatialLines.slice(0, 12)) lines.push(`  - ${s}`);
+  }
+
+  lines.push(
+    ``,
+    `• Rendu photoréaliste attendu : pierre française patinée authentique, ardoises/tuiles réalistes, vitrages avec reflets du ciel, feuillage botanique dense et naturel, pelouses finement texturées, ombres douces réalistes, personnages et animaux naturels.`,
     ``,
     `Ensuite, en tant qu'agent immobilier de prestige français (type Barnes / Sotheby's International Realty), donne une estimation réaliste du prix de vente sur le marché français avec une brève justification (valeur indicative du jeu : ${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}).`,
-  ].join("\n");
+  );
+
+  return lines.join("\n");
+}
+
+export async function generateCloudflareRenderAndAppraisal(endpointUrl, dataUrl, promptText, appraisalPrompt = "", strength = 0.48) {
+  const base = String(endpointUrl || "").trim().replace(/\/+$/, "");
+  if (!base) throw new Error("URL du Worker Cloudflare manquante.");
+  const target = base.endsWith("/api/render") ? base : `${base}/api/render`;
+  const resp = await fetch(target, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      imageBase64: dataUrl,
+      prompt: promptText,
+      appraisalPrompt,
+      strength,
+    }),
+  });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(json?.error || `Erreur Cloudflare (${resp.status})`);
+  return {
+    imageDataUrl: json.imageDataUrl || null,
+    appraisalText: (json.appraisalText || "").trim(),
+  };
 }
 
 export function buildMarkdownBrief(val, presetName, env, promptText) {

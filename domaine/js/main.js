@@ -15,10 +15,16 @@ import { DomaineAudio } from "./audio.js?v=14";
 import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=15b";
 import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js?v=14";
 import { DomaineSimulation } from "./simulation.js?v=14";
-import { computeEstateValuation, buildRenderPrompt, buildMarkdownBrief, generateGeminiRenderAndAppraisal } from "./valuation.js?v=15c";
-import { createDomainePdfFile } from "./pdfExport.js?v=15c";
+import {
+  computeEstateValuation,
+  buildRenderPrompt,
+  getCloudflareAiEndpoint,
+  generateCloudflareRenderAndAppraisal,
+  generateGeminiRenderAndAppraisal,
+} from "./valuation.js?v=16";
+import { createDomainePdfFile } from "./pdfExport.js?v=16";
 import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET } from "./career.js?v=15e";
-import { DomainePerfMonitor } from "./perfMonitor.js?v=14";
+import { DomainePerfMonitor } from "./perfMonitor.js?v=16";
 
 const SLIDES = [
   { src: "./assets/menu/slide_loire.webp", tag: "CHÂTEAU DE LA LOIRE • HEURE DORÉE" },
@@ -951,20 +957,184 @@ function captureViewportPNG() {
   return renderer.domElement.toDataURL("image/png");
 }
 
+function computeSpatialAnchors() {
+  const anchors = [];
+  const tmp = new THREE.Vector3();
+  const priorityWeight = (def) => {
+    if (def.tab === "structures") return 5;
+    if (def.tab === "water") return 4;
+    if (def.tab === "estate") return 3;
+    if (def.tab === "trees") return 2;
+    return 1;
+  };
+  for (const entry of app.placed) {
+    const def = getCatalogById(entry.id);
+    if (!def || def.kind === "ground_tile") continue;
+    tmp.set(entry.x, (def.tab === "structures" ? 4.5 : 1.5), entry.z);
+    const dist = tmp.distanceTo(camera.position);
+    tmp.project(camera);
+    if (tmp.z < -1 || tmp.z > 1 || Math.abs(tmp.x) > 1.05 || Math.abs(tmp.y) > 1.05) continue;
+    const hZone = tmp.x < -0.32 ? "gauche" : (tmp.x > 0.32 ? "droite" : "centre");
+    const vZone = tmp.y < -0.22 ? "premier plan" : (tmp.y > 0.25 ? "arrière-plan" : "plan moyen");
+    anchors.push({
+      label: `${vZone} ${hZone} : ${def.name}`,
+      key: `${vZone}|${hZone}|${def.name}`,
+      score: priorityWeight(def) * 100 - dist * 0.4,
+    });
+  }
+  anchors.sort((a, b) => b.score - a.score);
+  const seen = new Set();
+  const unique = [];
+  for (const a of anchors) {
+    if (seen.has(a.key)) continue;
+    seen.add(a.key);
+    unique.push(a.label);
+    if (unique.length >= 14) break;
+  }
+  return unique;
+}
+
+function renderTopDownSitePlanDataUrl() {
+  const size = 760;
+  const pad = 54;
+  const plotCfg = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
+  const plotSpan = plotCfg.size || 160;
+  const half = plotSpan / 2;
+  const inner = size - pad * 2;
+  const toPx = (wx, wz) => [
+    pad + ((wx + half) / plotSpan) * inner,
+    pad + ((wz + half) / plotSpan) * inner,
+  ];
+
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d");
+
+  // Parchment blueprint background
+  ctx.fillStyle = "#f6f0de";
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = "#ebe6cf";
+  ctx.fillRect(pad, pad, inner, inner);
+
+  // Subtle architectural grid
+  ctx.strokeStyle = "rgba(44, 62, 45, 0.08)";
+  ctx.lineWidth = 1;
+  const step = inner / 16;
+  for (let i = 0; i <= 16; i++) {
+    const p = pad + i * step;
+    ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, pad + inner); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(pad + inner, p); ctx.stroke();
+  }
+
+  // Draw elements in painter's order: grounds -> water -> structures/estate -> plants -> trees
+  const order = { grounds: 0, water: 1, plants: 2, estate: 3, structures: 4, trees: 5, life: 6 };
+  const sorted = [...app.placed].sort((a, b) => (order[getCatalogById(a.id).tab] ?? 3) - (order[getCatalogById(b.id).tab] ?? 3));
+
+  for (const entry of sorted) {
+    const def = getCatalogById(entry.id);
+    const [fpW, fpD] = getItemFootprint(def);
+    const [px, py] = toPx(entry.x, entry.z);
+    const pw = Math.max(4, (fpW / plotSpan) * inner);
+    const pd = Math.max(4, (fpD / plotSpan) * inner);
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(-(entry.rot || 0));
+
+    if (def.tab === "grounds") {
+      ctx.fillStyle = "rgba(196, 184, 152, 0.55)";
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+    } else if (def.tab === "water") {
+      ctx.fillStyle = "#5c92b8";
+      ctx.strokeStyle = "#2c536e";
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+      ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
+    } else if (def.tab === "structures") {
+      ctx.fillStyle = "#2c3e2d";
+      ctx.strokeStyle = "#b88a44";
+      ctx.lineWidth = 1.8;
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+      ctx.strokeRect(-pw / 2, -pd / 2, pw, pd);
+    } else if (def.tab === "trees") {
+      ctx.fillStyle = "rgba(74, 108, 62, 0.72)";
+      ctx.strokeStyle = "rgba(38, 62, 30, 0.85)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4.5, Math.min(pw, pd) * 0.62), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (def.tab === "plants") {
+      ctx.fillStyle = "rgba(128, 158, 96, 0.78)";
+      ctx.fillRect(-pw / 2, -pd / 2, pw, pd);
+    } else if (def.tab === "estate") {
+      ctx.fillStyle = "#b88a44";
+      ctx.fillRect(-pw / 2, -pd / 2, Math.max(5, pw), Math.max(5, pd));
+    }
+    ctx.restore();
+  }
+
+  // Plot boundary border
+  ctx.strokeStyle = "#2c3e2d";
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(pad, pad, inner, inner);
+
+  // Camera eye & FOV direction cone (showing exact angle of Page 1!)
+  const camX = Math.max(-half * 0.96, Math.min(half * 0.96, camera.position.x));
+  const camZ = Math.max(-half * 0.96, Math.min(half * 0.96, camera.position.z));
+  const [cpx, cpy] = toPx(camX, camZ);
+  const [tpx, tpy] = toPx(controls.target.x, controls.target.z);
+  const angle = Math.atan2(tpy - cpy, tpx - cpx);
+  ctx.save();
+  ctx.fillStyle = "rgba(184, 138, 68, 0.20)";
+  ctx.strokeStyle = "#a36f24";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(cpx, cpy);
+  ctx.arc(cpx, cpy, 96, angle - 0.42, angle + 0.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#a32820";
+  ctx.beginPath();
+  ctx.arc(cpx, cpy, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#2c3e2d";
+  ctx.font = "bold 18px sans-serif";
+  ctx.fillText("CAM", cpx + 10, cpy + 5);
+  ctx.restore();
+
+  // Header & North Compass
+  ctx.fillStyle = "#2c3e2d";
+  ctx.font = "bold 20px Georgia, serif";
+  ctx.fillText(`PLAN VU DE DESSUS (${plotSpan}×${plotSpan} m)`, pad, 34);
+  ctx.font = "bold 17px sans-serif";
+  ctx.fillText("N ↑", size - pad - 34, 34);
+
+  return c.toDataURL("image/png");
+}
+
 function openAiRenderModal() {
   app.audio.playTick();
   const dataUrl = captureViewportPNG();
   app.lastCaptureDataUrl = dataUrl;
+  app.lastSpatialLines = computeSpatialAnchors();
+  app.lastSitePlanDataUrl = renderTopDownSitePlanDataUrl();
   $("ai-capture-img").src = dataUrl;
   $("ai-gen-result-wrap").classList.add("hidden");
   $("ai-dl-done").classList.add("hidden");
   $("ai-inline-status").textContent = "";
   $("ai-gemini-status").textContent = "";
+  $("ai-cf-status").textContent = "";
 
   const savedKey = localStorage.getItem("domaine_gemini_key") || "";
   $("ai-gemini-key").value = savedKey;
-  $("btn-ai-key-settings").classList.toggle("hidden", !savedKey);
   $("btn-gemini-clear-key").classList.toggle("hidden", !savedKey);
+
+  const savedCf = getCloudflareAiEndpoint();
+  $("ai-cf-url").value = savedCf;
+  $("btn-cf-clear-url").classList.toggle("hidden", !savedCf);
 
   const preset = ESTATE_PRESETS[app.presetIndex];
   const val = refreshValuation(false);
@@ -984,7 +1154,7 @@ function openAiRenderModal() {
     ? val.synergyBadges.map((s) => `<span class="syn-badge">${s.label} ${s.bonus}</span>`).join("")
     : `<span class="syn-badge">Ajoutez des styles assortis pour un bonus !</span>`;
 
-  const promptText = buildRenderPrompt(val, preset.name, env);
+  const promptText = buildRenderPrompt(val, preset.name, env, app.lastSpatialLines);
   app.lastValuation = val;
   app.lastPreset = preset;
   app.lastPromptText = promptText;
@@ -1404,13 +1574,16 @@ function triggerBlobDownload(blob, filename) {
 async function buildCurrentPdfExport() {
   const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
   const val = app.lastValuation || refreshValuation(false);
-  const promptText = app.lastPromptText || buildRenderPrompt(val, preset.name, env);
+  const spatialLines = app.lastSpatialLines || computeSpatialAnchors();
+  const planDataUrl = app.lastSitePlanDataUrl || renderTopDownSitePlanDataUrl();
+  const promptText = app.lastPromptText || buildRenderPrompt(val, preset.name, env, spatialLines);
   return createDomainePdfFile({
     dataUrl: app.lastCaptureDataUrl,
+    planDataUrl,
+    spatialLines,
     presetId: preset.id,
     presetName: preset.name,
     val,
-    env,
     seasonLabel: SEASON_LABELS[env.season] || env.season,
     weatherLabel: WEATHER_LABELS[env.weather] || env.weather,
     lightLabel: LIGHT_LABELS[env.lighting] || env.lighting,
@@ -1419,28 +1592,60 @@ async function buildCurrentPdfExport() {
   });
 }
 
-async function runInAppGeminiGeneration(key) {
+async function runCloudflareGeneration(endpointUrl) {
   const st = $("ai-inline-status");
-  const modalSt = $("ai-gemini-status");
   const genBtn = $("btn-ai-generate-here");
   const origLabel = genBtn.textContent;
   genBtn.disabled = true;
-  genBtn.textContent = "⏳ Génération en cours…";
-  st.textContent = "Génération du rendu photoréaliste & de l'estimation…";
-  modalSt.textContent = "";
+  genBtn.textContent = "⏳ Génération gratuite…";
+  st.textContent = "Rendu Cloudflare Workers AI (img2img) en cours…";
   try {
-    const promptText = app.lastPromptText || buildRenderPrompt(app.lastValuation || refreshValuation(false), (app.lastPreset || ESTATE_PRESETS[app.presetIndex]).name, env);
-    const res = await generateGeminiRenderAndAppraisal(key, app.lastCaptureDataUrl, promptText);
+    const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
+    const val = app.lastValuation || refreshValuation(false);
+    const promptText = app.lastPromptText || buildRenderPrompt(val, preset.name, env, app.lastSpatialLines || []);
+    const res = await generateCloudflareRenderAndAppraisal(endpointUrl, app.lastCaptureDataUrl, promptText, promptText, 0.48);
     if (res.imageDataUrl) $("ai-gen-img").src = res.imageDataUrl;
     $("ai-gen-appraisal").textContent = res.appraisalText || "Estimation terminée.";
     $("ai-gen-result-wrap").classList.remove("hidden");
-    st.textContent = "✓ Rendu généré avec succès !";
+    st.textContent = "✓ Rendu généré gratuitement via Cloudflare Workers AI !";
   } catch (err) {
-    st.textContent = `Erreur : ${err.message}`;
+    st.textContent = `Erreur Cloudflare AI : ${err.message}`;
   } finally {
     genBtn.disabled = false;
     genBtn.textContent = origLabel;
   }
+}
+
+async function runInAppGeminiGeneration(key) {
+  const st = $("ai-inline-status");
+  const genBtn = $("btn-ai-generate-here");
+  const origLabel = genBtn.textContent;
+  genBtn.disabled = true;
+  genBtn.textContent = "⏳ Génération (Gemini)…";
+  st.textContent = "Génération du rendu photoréaliste via Gemini API…";
+  try {
+    const preset = app.lastPreset || ESTATE_PRESETS[app.presetIndex];
+    const val = app.lastValuation || refreshValuation(false);
+    const promptText = app.lastPromptText || buildRenderPrompt(val, preset.name, env, app.lastSpatialLines || []);
+    const res = await generateGeminiRenderAndAppraisal(key, app.lastCaptureDataUrl, promptText);
+    if (res.imageDataUrl) $("ai-gen-img").src = res.imageDataUrl;
+    $("ai-gen-appraisal").textContent = res.appraisalText || "Estimation terminée.";
+    $("ai-gen-result-wrap").classList.remove("hidden");
+    st.textContent = "✓ Rendu généré avec succès (Gemini) !";
+  } catch (err) {
+    st.textContent = `Erreur Gemini : ${err.message}`;
+  } finally {
+    genBtn.disabled = false;
+    genBtn.textContent = origLabel;
+  }
+}
+
+function openCfConnectModal() {
+  const saved = getCloudflareAiEndpoint();
+  $("ai-cf-url").value = saved;
+  $("ai-cf-status").textContent = "";
+  $("btn-cf-clear-url").classList.toggle("hidden", !saved);
+  $("cf-connect-modal").classList.remove("hidden");
 }
 
 function openGeminiConnectModal() {
@@ -1468,19 +1673,37 @@ $("btn-ai-dl-pdf").addEventListener("click", async () => {
   }
 });
 
+// Primary free button: Cloudflare Workers AI (or setup popup if Worker URL not set yet)
 $("btn-ai-generate-here").addEventListener("click", () => {
-  const savedKey = (localStorage.getItem("domaine_gemini_key") || "").trim();
-  if (!savedKey) {
-    openGeminiConnectModal();
-  } else {
-    runInAppGeminiGeneration(savedKey);
-  }
+  const cfUrl = getCloudflareAiEndpoint();
+  if (cfUrl) runCloudflareGeneration(cfUrl);
+  else openCfConnectModal();
 });
 
-$("btn-ai-key-settings").addEventListener("click", openGeminiConnectModal);
+$("btn-cf-modal-close").addEventListener("click", () => $("cf-connect-modal").classList.add("hidden"));
+$("cf-connect-backdrop").addEventListener("click", () => $("cf-connect-modal").classList.add("hidden"));
+$("btn-cf-save-run").addEventListener("click", () => {
+  const url = $("ai-cf-url").value.trim().replace(/\/+$/, "");
+  if (!url || !/^https?:\/\//i.test(url)) {
+    $("ai-cf-status").textContent = "Entrez une URL valide (https://….workers.dev).";
+    return;
+  }
+  localStorage.setItem("domaine_cf_worker_url", url);
+  $("btn-cf-clear-url").classList.remove("hidden");
+  $("cf-connect-modal").classList.add("hidden");
+  runCloudflareGeneration(url);
+});
+$("btn-cf-clear-url").addEventListener("click", () => {
+  localStorage.removeItem("domaine_cf_worker_url");
+  $("ai-cf-url").value = "";
+  $("btn-cf-clear-url").classList.add("hidden");
+  $("ai-cf-status").textContent = "URL effacée.";
+});
+
+// Discreet hidden advanced option: Paid Gemini API
+$("btn-ai-paid-gemini").addEventListener("click", openGeminiConnectModal);
 $("btn-gemini-modal-close").addEventListener("click", () => $("gemini-connect-modal").classList.add("hidden"));
 $("gemini-connect-backdrop").addEventListener("click", () => $("gemini-connect-modal").classList.add("hidden"));
-
 $("btn-gemini-save-run").addEventListener("click", () => {
   const key = $("ai-gemini-key").value.trim();
   if (!key) {
@@ -1488,16 +1711,13 @@ $("btn-gemini-save-run").addEventListener("click", () => {
     return;
   }
   localStorage.setItem("domaine_gemini_key", key);
-  $("btn-ai-key-settings").classList.remove("hidden");
   $("btn-gemini-clear-key").classList.remove("hidden");
   $("gemini-connect-modal").classList.add("hidden");
   runInAppGeminiGeneration(key);
 });
-
 $("btn-gemini-clear-key").addEventListener("click", () => {
   localStorage.removeItem("domaine_gemini_key");
   $("ai-gemini-key").value = "";
-  $("btn-ai-key-settings").classList.add("hidden");
   $("btn-gemini-clear-key").classList.add("hidden");
   $("ai-gemini-status").textContent = "Clé effacée.";
 });
