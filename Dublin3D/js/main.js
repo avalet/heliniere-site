@@ -4,13 +4,13 @@ import { DinoAudio } from './audio.js?v=32';
 import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=29d';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
-import { TrexDiscoveryGame } from './trex_game.js?v=33';
-import { DublinCrowdManager } from './npcs.js?v=30';
+import { TrexDiscoveryGame } from './trex_game.js?v=34';
+import { DublinCrowdManager } from './npcs.js?v=34';
 import { CityStreamingManager } from './streaming.js?v=33';
 import { DublinPhysicsWorld } from './physics.js?v=28';
 import { BreakableTreeManager } from './trees.js?v=26';
-import { DublinCityDetails } from './details.js?v=33';
-import { DublinRoadDetails } from './roads.js?v=33';
+import { DublinCityDetails } from './details.js?v=34';
+import { DublinRoadDetails } from './roads.js?v=34';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=29b';
 import { DublinAtmosphere } from './atmosphere.js?v=29d';
@@ -206,6 +206,12 @@ const VICE_SCENES = [
 
 const START_ZONES = [
   { id: 'barrow_skybridge', label: 'Barrow St / Google HQ' },
+  { id: 'st_annes_castle_folly', label: "St. Anne's & Clontarf Castle" },
+  { id: 'st_annes_rose_garden', label: "St. Anne's Rose Garden" },
+  { id: 'casino_marino', label: 'Casino at Marino (1775)' },
+  { id: 'tolka_park', label: 'Tolka Park & Drumcondra' },
+  { id: 'mount_jerome_chapel', label: "Harold's Cross & Mount Jerome" },
+  { id: 'sundrive_velodrome', label: 'Sundrive Velodrome' },
   { id: 'botanic_gardens', label: 'National Botanic Gardens' },
   { id: 'rds_arena', label: 'RDS Arena & Ballsbridge' },
   { id: 'rathmines_town_hall', label: 'Rathmines & Ranelagh' },
@@ -222,7 +228,7 @@ const START_ZONES = [
   { id: 'croke_park_stadium', label: 'Croke Park Stadium' },
   { id: 'aviva_stadium', label: 'Aviva Stadium (D4)' },
   { id: 'poolbeg_lighthouse', label: 'Poolbeg Lighthouse' },
-  { id: 'clontarf_castle', label: 'Clontarf Castle' },
+  { id: 'clontarf_castle', label: 'Clontarf Seafront' },
 ];
 
 let selectedPlayer = 'santa';
@@ -1261,6 +1267,8 @@ const BIGMAP_FEATURED_IDS = new Set([
   'botanic_gardens', 'glasnevin_round_tower', 'dalymount_park', 'broadstone_station',
   'parnell_garden_remembrance', 'rds_arena', 'herbert_park', 'sandymount_strand',
   'rathmines_town_hall', 'ranelagh_village',
+  'casino_marino', 'tolka_park', 'st_annes_castle_folly', 'st_annes_rose_garden',
+  'harolds_cross_park', 'mount_jerome_chapel', 'sundrive_velodrome',
 ]);
 
 function openBigMap() {
@@ -1402,6 +1410,13 @@ function drawBigMap(hoverPx = null) {
     sandymount_strand: 'Sandymount',
     rathmines_town_hall: 'Rathmines',
     ranelagh_village: 'Ranelagh',
+    casino_marino: 'Casino Marino',
+    tolka_park: 'Tolka Park',
+    st_annes_castle_folly: 'Clontarf Castle',
+    st_annes_rose_garden: "St Anne's Park",
+    harolds_cross_park: "Harold's Cross",
+    mount_jerome_chapel: 'Mount Jerome',
+    sundrive_velodrome: 'Sundrive Velo',
   };
   ctx.font = 'bold 11px Outfit, sans-serif';
   ctx.textBaseline = 'middle';
@@ -1777,9 +1792,9 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=33b'),
-      fetch('./data/road_network_ssot.json?v=33').catch(() => null),
-      fetch('./data/parks_living.json?v=33').catch(() => null),
+      fetch('./data/walk_data.json?v=34'),
+      fetch('./data/road_network_ssot.json?v=34').catch(() => null),
+      fetch('./data/parks_living.json?v=34').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
@@ -1861,6 +1876,9 @@ async function init() {
         mn.includes('botanic_sign') || mn.includes('rds_sign') ||
         mn.includes('dalymount_sign') || mn.includes('rathmines_sign') ||
         mn.includes('broadstone_sign') || mn.includes('clock_gold') ||
+        mn.includes('sign_marino') || mn.includes('sign_tolka') ||
+        mn.includes('sign_castle') || mn.includes('sign_stannes') ||
+        mn.includes('sign_mountjerome') || mn.includes('sign_sundrive') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -1941,8 +1959,9 @@ async function init() {
     const grassLoad = grassField.init(parksData && parksData.grass_mask_meta);
     parksMgr = new DublinParksManager(scene, parksData, physics, walkData.ground_y || 4.68, walkData.water_y || 2.4);
     const parksLoad = parksMgr.loadAssets(loader, maxAniso, atmosphere.sharedUniforms);
-    await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, grassLoad, parksLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
+    const onlinePropsLoad = cityDetails.loadOnlineProps(loader, maxAniso);
+    await Promise.all([santaLoad, treesLoad, castLoad, ssotRoadLoad, grassLoad, parksLoad, onlinePropsLoad, ...primaryTiles.map((t, i) => loadPrimary(t, i))]);
 
     // Start Santa over Barrow St / Google HQ while outer districts stream via GTA velocity-predictive engine!
     const startLm = walkData.landmarks.find((l) => l.id === 'barrow_skybridge') || walkData.landmarks[0];

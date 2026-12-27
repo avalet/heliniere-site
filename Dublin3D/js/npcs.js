@@ -1,8 +1,8 @@
-// Dublin 3D v30 — Photorealistic Living Dublin Cast & Fleet with ALL 21 Diverse Humans (Cafe Girl + 20 Rocketbox)!
-//   - 21 distinct diverse rigged & baked Dubliners (7,200+ total across 16 districts, shared 4096x2048 atlas!)
-//   - 20 distinct European/Irish cars, taxis, vans, Garda & An Post (1,680+ total, realistic Irish market weights!)
-//   - 2 sculpted Dublin double-decker buses (405 total: 70% TFI Green, 30% Classic Yellow/Blue!)
-//   - 3 distinct cyclists using real seated MPFB2 rider (480 total: 42% hi-vis, 35% dublinbikes, 23% e-bike!)
+// Dublin 3D v34 — Photorealistic Living Dublin Cast & DOUBLED 40-Car + 4-Bus Fleet!
+//   - 21 distinct diverse rigged & baked Dubliners (7,200+ total across 24 districts, shared 4096x2048 atlas!)
+//   - 40 distinct European/Irish cars, taxis, vans, GoCar, Garda, HSE Ambulance, Fire Brigade, Guinness/ESB trucks (2,400+ total!)
+//   - 4 sculpted Dublin buses & coaches (520 total: TFI Green, Classic Yellow/Blue, Single-Deck & Aircoach!)
+//   - 3 distinct cyclists + 2 online CC0 delivery mopeds/bikes (640 total!) + 3 CC0 Dublin Harbour Boats!
 //   - 3 RARE exact henrystreetdash Horse & Carriages (2 Temple Bar/College Green + 1 St Stephen's Green!)
 //   - 3 exact henrystreetdash Luas Citadis 401 trams (2 Red Line + 1 Green Line!)
 //   - 3 Coastal DART Trains, Liffey Tour Boat, 6 Dublin Bay Sailboats & 60 GPU-Instanced Seagulls!
@@ -18,24 +18,32 @@ const PEOPLE_IDS = [
   'd19_pilot_male_01', 'd20_sports_female_01',
 ];
 const CAR_IDS = [
+  // Original 20 sculpted European/Irish vehicles (dublin_vehicles_20cars_buses.glb)
   'c00_vw_golf_silver', 'c01_toyota_corolla_blue', 'c02_hyundai_tucson_grey', 'c03_nissan_qashqai_red',
   'c04_skoda_octavia_estate_blk', 'c05_bmw_3series_white', 'c06_audi_a4_navy', 'c07_tesla_model3_white',
   'c08_vw_id4_teal', 'c09_dublin_taxi_skoda_blk', 'c10_dublin_taxi_prius_silver', 'c11_dublin_taxi_mpv_blue',
   'c12_mini_cooper_green', 'c13_fiat500_cream', 'c14_range_rover_emerald', 'c15_porsche_coupe_crimson',
   'c16_ford_transit_white', 'c17_an_post_van_green', 'c18_garda_patrol_car', 'c19_sprinter_van_silver',
+  // v34 DOUBLED: +20 online CC0 vehicles (dublin_vehicles_extra20_cc0.glb)
+  'c20_saloon_car_cobalt', 'c21_family_crossover_suv_pearl', 'c22_small_hatchback_copper', 'c23_compact_hatchback_gocar',
+  'c24_family_minivan_silver', 'c25_black_hire_minivan', 'c26_town_car_midnight', 'c27_dublin_taxi_classic',
+  'c28_dublin_taxi_saloon', 'c29_station_wagon_emerald', 'c30_hatchback_80s_retro', 'c31_convertible_60s_cream',
+  'c32_wedge_coupe_crimson', 'c33_suburban_pickup_slate', 'c34_camper_van_coastal', 'c35_hse_ambulance_dublin',
+  'c36_dublin_fire_brigade', 'c37_delivery_van_esb', 'c38_box_delivery_truck', 'c39_dublin_recycling_truck',
 ];
-const BUS_IDS = ['bus00_tfi_green', 'bus01_dublin_classic'];
+const BUS_IDS = ['bus00_tfi_green', 'bus01_dublin_classic', 'bus02_dublin_single_deck', 'bus03_aircoach_shuttle'];
 const CYCLIST_IDS = ['cy00_dublinbikes', 'cy01_delivery_ebike', 'cy02_hivis_commuter'];
 
-// Authentic Dublin street car probabilities (sum ~ 1.0):
-// 62% everyday Irish cars/SUVs/EVs, 18% Dublin taxis, 14% vans/An Post, 3% Garda, 2% Range Rover, 1% Coupe!
+// Authentic Dublin street car probabilities across ALL 40 vehicle models (sum ~ 1.0):
 const CAR_WEIGHTS = [
-  0.075, 0.070, 0.068, 0.058, 0.058, 0.052, 0.048, 0.055, 0.056, // c00..c08
-  0.075, 0.065, 0.040,                                            // c09..c11 Dublin Taxis (18%!)
-  0.040, 0.040,                                                   // c12..c13 Mini / Fiat 500
-  0.020, 0.010,                                                   // c14 Range Rover / c15 Crimson Coupe
-  0.060, 0.045,                                                   // c16 Transit / c17 An Post
-  0.030, 0.035,                                                   // c18 Garda / c19 Sprinter
+  0.038, 0.036, 0.035, 0.032, 0.030, 0.028, 0.026, 0.030, 0.030, // c00..c08
+  0.036, 0.032, 0.024,                                            // c09..c11 Dublin Taxis
+  0.022, 0.022, 0.014, 0.008,                                     // c12..c15 Mini / Fiat / Range Rover / Coupe
+  0.030, 0.024, 0.018, 0.020,                                     // c16..c19 Transit / An Post / Garda / Sprinter
+  // v34 +20 online CC0 cars, taxis, vans, campers, HSE Ambulance, Fire Brigade & municipal trucks!
+  0.034, 0.036, 0.032, 0.030, 0.028, 0.024, 0.022,                // c20..c26 Saloon / SUV / Hatch / GoCar / MPVs / Town Car
+  0.030, 0.026, 0.022, 0.018, 0.012, 0.012, 0.018, 0.016,         // c27..c34 Taxis / Estate / Retro / Convertible / Coupe / Pickup / Camper
+  0.016, 0.012, 0.028, 0.024, 0.015,                              // c35..c39 HSE Ambulance / Fire Brigade / ESB Van / Box Truck / Recycling Truck
 ];
 
 const _ZERO_MAT = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -416,14 +424,15 @@ export class DublinCrowdManager {
     }
     this._peopleTypeCounts = typeCounts;
 
-    // 2. 405 Dublin Double-Decker Buses (3× denser! 70% TFI Green / 30% Classic Yellow/Blue!)
-    const TOTAL_BUSES = 405;
-    const busCounts = [0, 0];
+    // 2. 520 Dublin Buses & Coaches across 4 distinct models (52% TFI Green, 20% Classic, 16% Single-Deck, 12% Aircoach!)
+    const TOTAL_BUSES = 520;
+    const busCounts = new Array(BUS_IDS.length).fill(0);
     if (busPaths.length > 0) {
       for (let i = 0; i < TOTAL_BUSES; i++) {
         const pts = busPaths[i % busPaths.length];
         if (!pts || pts.length < 2) continue;
-        const typeIdx = (i % 10 < 7) ? 0 : 1;
+        const m25 = i % 25;
+        const typeIdx = m25 < 13 ? 0 : (m25 < 18 ? 1 : (m25 < 22 ? 2 : 3));
         const slot = busCounts[typeIdx]++;
         const t0 = ((i * 0.23) + Math.floor(i / busPaths.length) * 0.31) % 0.92 + 0.04;
         const dir = i % 2 === 0 ? 1 : -1;
@@ -434,15 +443,15 @@ export class DublinCrowdManager {
         this.buses.push({
           idx: i, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
-          speed: 8.6 + (i % 6) * 1.1, isGreen: typeIdx === 0, wasVisible: false, oneway: false,
+          speed: 8.6 + (i % 6) * 1.1, isGreen: typeIdx === 0 || typeIdx === 2, wasVisible: false, oneway: false,
         });
       }
     }
     this._busTypeCounts = busCounts;
 
-    // 3. 1,680 Moving Cars, Taxis, Vans, Garda & An Post (3× denser!) + ~300 Parked Cars in Class 6 lots!
-    const TOTAL_CARS = 1680;
-    const carCounts = new Array(20).fill(0);
+    // 3. 2,400 Moving Cars, Taxis, Vans, Emergency & Trucks across ALL 40 Models + Parked Cars!
+    const TOTAL_CARS = 2400;
+    const carCounts = new Array(CAR_IDS.length).fill(0);
     const arterialCars = carObjs.filter((c) => c.tier === 'arterial' && c.pts && c.pts.length >= 2);
     const localCars = carObjs.filter((c) => c.tier !== 'arterial' && c.pts && c.pts.length >= 2);
     if (carObjs.length > 0) {
@@ -463,7 +472,7 @@ export class DublinCrowdManager {
         this.cars.push({
           idx: i, typeIdx, slot, mesh: { position: posObj }, pos: posObj,
           pts, len: polylineLength(pts), t: t0, dir, laneOff,
-          speed: 10.2 + (i % 7) * 1.3, isTaxi: typeIdx >= 9 && typeIdx <= 11, wasVisible: false, oneway: !!co.oneway,
+          speed: 10.2 + (i % 7) * 1.3, isTaxi: (typeIdx >= 9 && typeIdx <= 11) || typeIdx === 27 || typeIdx === 28, wasVisible: false, oneway: !!co.oneway,
         });
       }
     }
@@ -476,8 +485,8 @@ export class DublinCrowdManager {
     }
     this._carTypeCounts = carCounts;
 
-    // 4. 480 Frequent Dublin Cyclists (2× denser!) strictly along bike-only & greenway corridors!
-    const TOTAL_CYCLISTS = 480;
+    // 4. 640 Frequent Dublin Cyclists across all 24 districts!
+    const TOTAL_CYCLISTS = 640;
     const cycCounts = [0, 0, 0];
     if (cyclePaths.length > 0) {
       for (let i = 0; i < TOTAL_CYCLISTS; i++) {
@@ -520,9 +529,10 @@ export class DublinCrowdManager {
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .catch(() => null);
 
-    const [peopleG, vehG, cycG, luasG, carriageBuf] = await Promise.all([
+    const [peopleG, vehG, vehExtraG, cycG, luasG, carriageBuf] = await Promise.all([
       loadGLB('./assets/models/dublin_people_21diverse.glb?v=30'),
       loadGLB('./assets/models/dublin_vehicles_20cars_buses.glb'),
+      loadGLB('./assets/models/dublin_vehicles_extra20_cc0.glb?v=34'),
       loadGLB('./assets/models/dublin_cyclists_3types.glb'),
       loadGLB('./assets/models/luas_tram.glb'),
       loadCarriageBuf,
@@ -564,9 +574,10 @@ export class DublinCrowdManager {
       });
     }
 
-    // 2. Mount 20 European/Irish cars, taxis & vans + 2 Dublin Double-Decker Buses
-    if (vehG) {
-      vehG.scene.updateMatrixWorld(true);
+    // 2. Mount ALL 40 European/Irish cars, taxis, vans, emergency & trucks + 4 Dublin Buses & Coaches!
+    if (vehG || vehExtraG) {
+      if (vehG) vehG.scene.updateMatrixWorld(true);
+      if (vehExtraG) vehExtraG.scene.updateMatrixWorld(true);
       const dedupeMats = new Map();
       const getSharedMat = (m) => {
         if (!m) return m;
@@ -575,9 +586,15 @@ export class DublinCrowdManager {
         return dedupeMats.get(k);
       };
       CAR_IDS.forEach((cid, ti) => {
-        const subs = extractSubMeshes(vehG.scene, cid);
-        const cap = Math.max(1, this._carTypeCounts[ti]);
+        const isExtra = ti >= 20;
+        const srcRoot = isExtra ? (vehExtraG ? vehExtraG.scene : null) : (vehG ? vehG.scene : null);
+        if (!srcRoot) return;
+        const subs = extractSubMeshes(srcRoot, cid);
+        if (subs.length === 0) return;
+        const cap = Math.max(1, this._carTypeCounts[ti] || 1);
         const meshes = subs.map((s) => {
+          // Polyfork CC0 vehicles face +Z natively -> rotate 180 deg so headlights face -Z matching c00..c19!
+          if (isExtra) s.geo.rotateY(Math.PI);
           const im = makeInstMesh(s.geo, getSharedMat(s.mat), cap, false);
           this.scene.add(im);
           return im;
@@ -585,15 +602,42 @@ export class DublinCrowdManager {
         this.carPools[ti] = { meshes, cap };
       });
       BUS_IDS.forEach((bid, ti) => {
-        const subs = extractSubMeshes(vehG.scene, bid);
-        const cap = Math.max(1, this._busTypeCounts[ti]);
+        const isExtra = ti >= 2;
+        const srcRoot = isExtra ? (vehExtraG ? vehExtraG.scene : null) : (vehG ? vehG.scene : null);
+        if (!srcRoot) return;
+        const subs = extractSubMeshes(srcRoot, bid);
+        if (subs.length === 0) return;
+        const cap = Math.max(1, this._busTypeCounts[ti] || 1);
         const meshes = subs.map((s) => {
+          if (isExtra) s.geo.rotateY(Math.PI);
           const im = makeInstMesh(s.geo, getSharedMat(s.mat), cap, false);
           this.scene.add(im);
           return im;
         });
         this.busPools[ti] = { meshes, cap };
       });
+
+      // Bonus v34: Mount 3 genuine CC0 Dublin Harbour Boats (Harbour Tug, Motor Cruiser, Fishing Boat) in Dublin Bay & Liffey Mouth!
+      if (vehExtraG) {
+        const boatConfigs = [
+          { name: 'boat_tug',     pts: [[1420, -680], [2480, -610], [3260, -540], [2420, -490], [1420, -680]], speed: 4.2 },
+          { name: 'boat_cruiser', pts: [[1680, -1180], [2850, -1080], [3850, -960], [2950, -1350], [1680, -1180]], speed: 6.4 },
+          { name: 'boat_fishing', pts: [[2120, 740], [2820, 620], [3480, 480], [2680, 960], [2120, 740]], speed: 5.1 },
+        ];
+        boatConfigs.forEach((bc, bi) => {
+          const subs = extractSubMeshes(vehExtraG.scene, bc.name);
+          if (subs.length === 0) return;
+          const wrap = new THREE.Group();
+          for (const s of subs) {
+            s.geo.rotateY(Math.PI);
+            const m = new THREE.Mesh(s.geo, getSharedMat(s.mat));
+            m.receiveShadow = true;
+            wrap.add(m);
+          }
+          this.scene.add(wrap);
+          this.bayBoats.push({ mesh: wrap, pts: bc.pts, len: polylineLength(bc.pts), t: (bi * 0.31) % 1.0, speed: bc.speed, bobPhase: bi * 1.9 });
+        });
+      }
     }
 
     // 3. Mount 3 ultrarealistic cyclists (real seated MPFB2 rider!)

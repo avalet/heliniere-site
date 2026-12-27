@@ -61,6 +61,19 @@ const CURATED_RELIC_IDS = [
   'sandymount_strand',
   'ranelagh_village',
   'rathmines_town_hall',
+  // v34: Drumcondra, Marino Casino, St. Anne's Park, Clontarf Castle Folly, Harold's Cross & Sundrive!
+  'casino_marino',
+  'tolka_park',
+  'st_patricks_drumcondra',
+  'marino_crescent',
+  'st_annes_castle_folly',
+  'st_annes_rose_garden',
+  'st_annes_red_stables',
+  'st_annes_roman_temple',
+  'harolds_cross_park',
+  'harolds_cross_bridge',
+  'mount_jerome_chapel',
+  'sundrive_velodrome',
 ];
 
 export const TREX_RANKS = [
@@ -359,6 +372,11 @@ export class TrexDiscoveryGame {
       [340, 860], [435, 1180], [505, 1520], [280, 1490], [60, 1460], [920, 1160],
       [1480, 920], [1920, 1280], [2020, 1780], [-560, 1080], [-960, 1340], [-1180, 1540],
       [-1560, 1620], [-1920, 1690], [-1910, 1340],
+      // v34 Drumcondra -> Casino at Marino -> St. Anne's Park -> Clontarf Castle Folly -> Harold's Cross -> Mount Jerome -> Sundrive!
+      [-1190, -3150], [-1050, -3048], [-1120, -3340], [-520, -3120], [120, -3180], [578, -3370],
+      [280, -2938], [1760, -3300], [2480, -3320], [3120, -3270], [3370, -3475], [3620, -3360],
+      [3815, -3400], [3768, -3230], [-2745, 1060], [-2865, 1715], [-3020, 1820], [-3144, 1890],
+      [-3360, 1850], [-3485, 1850],
     ];
     const gy = this.walkData?.ground_y || 4.68;
     for (let i = 0; i < anchors.length; i++) {
