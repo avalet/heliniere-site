@@ -1,13 +1,13 @@
 /* Domaine — Main Three.js Engine + Cozy Botanical /gta-style-menu + Mobile-First Build Mode */
 import * as THREE from "three";
-import { OrbitControls } from "./controls.js?v=6";
+import { OrbitControls } from "./controls.js?v=7";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById } from "./catalog500.js";
-import { createAssetObject } from "./assetFactory.js?v=6";
+import { createAssetObject } from "./assetFactory.js?v=7";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
   SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS,
-} from "./environment.js?v=6";
+} from "./environment.js?v=7";
 import { ESTATE_PRESETS } from "./presets.js";
 import { DomaineAudio } from "./audio.js";
 import { getGroundTexture } from "./textures.js";

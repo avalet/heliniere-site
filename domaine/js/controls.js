@@ -14,8 +14,8 @@ export class OrbitControls {
     this.autoRotateSpeed = 0.6;
     this.minDistance = 6;
     this.maxDistance = 135;
-    this.minPolarAngle = 0.16;
-    this.maxPolarAngle = Math.PI / 2.06;
+    this.minPolarAngle = 0.22;
+    this.maxPolarAngle = Math.PI / 2.08;
     this.bounds = 68;
 
     // On touch devices, 1-finger drag pans smoothly by default (toggleable to "orbit")
@@ -73,13 +73,15 @@ export class OrbitControls {
   _applyPan(dx, dy, scaleMult = 1.0) {
     const panSpeed = this._spherical.radius * 0.00145 * scaleMult;
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrix, 0);
+    // UP x RIGHT points along the ground toward where the camera is looking (+fwd = into screen)
     const fwd = new THREE.Vector3().crossVectors(this.camera.up, right);
     right.y = 0;
     if (right.lengthSq() > 0) right.normalize();
     fwd.y = 0;
     if (fwd.lengthSq() > 0) fwd.normalize();
+    // Map-grab pan: drag right -> move left (-right); drag down (dy>0) -> move forward (+fwd)
     this._panOffset.addScaledVector(right, -dx * panSpeed);
-    this._panOffset.addScaledVector(fwd, -dy * panSpeed);
+    this._panOffset.addScaledVector(fwd, dy * panSpeed);
   }
 
   _handlePointerDown(e) {
@@ -119,6 +121,7 @@ export class OrbitControls {
       const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
 
       // 1. Pinch zoom
+      const pinchDelta = Math.abs(dist - this._prevPinch);
       if (this._prevPinch > 8 && dist > 8) {
         const ratio = this._prevPinch / dist;
         this._targetSpherical.radius = THREE.MathUtils.clamp(
@@ -128,27 +131,24 @@ export class OrbitControls {
         );
       }
 
-      // 2. Twist yaw rotation
+      // 2. Two-finger rotation (both twist AND horizontal two-finger drag)
+      const mdx = mid.x - this._prevMid.x;
+      const mdy = mid.y - this._prevMid.y;
       let dAngle = angle - this._prevAngle;
       while (dAngle > Math.PI) dAngle -= Math.PI * 2;
       while (dAngle < -Math.PI) dAngle += Math.PI * 2;
       if (Math.abs(dAngle) < 0.35) {
-        this._targetSpherical.theta -= dAngle * 1.05;
+        this._targetSpherical.theta -= dAngle * 1.15;
       }
-
-      // 3. Midpoint pan & gentle vertical tilt when moving together without strong pinch
-      const mdx = mid.x - this._prevMid.x;
-      const mdy = mid.y - this._prevMid.y;
-      const pinchDelta = Math.abs(dist - this._prevPinch);
+      const rotDamp = pinchDelta > 12 ? 0.35 : 1.0;
       if (Math.hypot(mdx, mdy) < 90) {
-        this._applyPan(mdx, mdy, 1.05);
-        if (Math.abs(mdy) > Math.abs(mdx) * 1.3 && pinchDelta < 6) {
-          this._targetSpherical.phi = THREE.MathUtils.clamp(
-            this._targetSpherical.phi - mdy * 0.0022,
-            this.minPolarAngle,
-            this.maxPolarAngle
-          );
-        }
+        this._targetSpherical.theta -= mdx * 0.005 * rotDamp;
+        // 3. Two-finger vertical drag -> looking angle down vs up (pitch phi)
+        this._targetSpherical.phi = THREE.MathUtils.clamp(
+          this._targetSpherical.phi - mdy * 0.0055 * rotDamp,
+          this.minPolarAngle,
+          this.maxPolarAngle
+        );
       }
 
       this._prevPinch = dist;
