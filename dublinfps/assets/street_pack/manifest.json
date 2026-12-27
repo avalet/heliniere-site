@@ -1,0 +1,992 @@
+{
+  "version": 1,
+  "totalCount": 102,
+  "totalBytes": 18143280,
+  "totalMB": 17.3,
+  "licenses": [
+    "CC0-1.0"
+  ],
+  "sources": [
+    "Poly Haven (https://polyhaven.com/models) \u2014 CC0-1.0 Blender/glTF scans",
+    "kayquer/kit-cidade-lowpoly \u2014 CC0-1.0",
+    "kayquer/kit-props-brasil-lowpoly \u2014 CC0-1.0"
+  ],
+  "assets": [
+    {
+      "id": "uk_rain_barrel",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_rain_barrel.glb",
+      "height": 0.96,
+      "bytes": 43352,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_wood_fence",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "cover",
+      "url": "./assets/street_pack/urban_kit/uk_wood_fence.glb",
+      "height": 1.15,
+      "bytes": 22216,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_bench_park",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_bench_park.glb",
+      "height": 0.88,
+      "bytes": 26272,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_bike_rack",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_bike_rack.glb",
+      "height": 0.85,
+      "bytes": 27956,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_bus_shelter",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_bus_shelter.glb",
+      "height": 2.65,
+      "bytes": 39164,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_fountain",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_fountain.glb",
+      "height": 1.05,
+      "bytes": 29112,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_hydrant_city",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_hydrant_city.glb",
+      "height": 0.78,
+      "bytes": 23600,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_kiosk",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_kiosk.glb",
+      "height": 2.85,
+      "bytes": 32696,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_lamp_post",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_lamp_post.glb",
+      "height": 4.6,
+      "bytes": 16072,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_phone_booth",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_phone_booth.glb",
+      "height": 2.05,
+      "bytes": 22076,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_playground",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_playground.glb",
+      "height": 2.2,
+      "bytes": 38500,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_recycling_bins",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_recycling_bins.glb",
+      "height": 1.1,
+      "bytes": 51484,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_solar_lamp",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_solar_lamp.glb",
+      "height": 4.5,
+      "bytes": 22568,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_trash_bin",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_trash_bin.glb",
+      "height": 0.92,
+      "bytes": 17484,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_planter_pot",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "planter",
+      "url": "./assets/street_pack/urban_kit/uk_planter_pot.glb",
+      "height": 0.95,
+      "bytes": 26736,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_ped_signal",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "sign",
+      "url": "./assets/street_pack/urban_kit/uk_ped_signal.glb",
+      "height": 3.2,
+      "bytes": 15860,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_sign_info",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "sign",
+      "url": "./assets/street_pack/urban_kit/uk_sign_info.glb",
+      "height": 2.2,
+      "bytes": 22908,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_sign_stop",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "sign",
+      "url": "./assets/street_pack/urban_kit/uk_sign_stop.glb",
+      "height": 2.35,
+      "bytes": 9996,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_traffic_light",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "sign",
+      "url": "./assets/street_pack/urban_kit/uk_traffic_light.glb",
+      "height": 4.8,
+      "bytes": 29620,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_utility_pole",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "utility",
+      "url": "./assets/street_pack/urban_kit/uk_utility_pole.glb",
+      "height": 5.8,
+      "bytes": 26220,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_water_cistern",
+      "source": "kayquer/kit-cidade-lowpoly",
+      "category": "utility",
+      "url": "./assets/street_pack/urban_kit/uk_water_cistern.glb",
+      "height": 1.55,
+      "bytes": 36408,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_handcart",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_handcart.glb",
+      "height": 1.15,
+      "bytes": 13372,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_pvc_pipes",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_pvc_pipes.glb",
+      "height": 0.42,
+      "bytes": 8908,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_rubble",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_rubble.glb",
+      "height": 0.65,
+      "bytes": 9488,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_sand_pile",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_sand_pile.glb",
+      "height": 0.85,
+      "bytes": 5416,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_shopping_cart",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_shopping_cart.glb",
+      "height": 0.96,
+      "bytes": 6812,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_trash_heap",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_trash_heap.glb",
+      "height": 0.82,
+      "bytes": 14152,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_wheelbarrow",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "alley",
+      "url": "./assets/street_pack/urban_kit/uk_wheelbarrow.glb",
+      "height": 0.78,
+      "bytes": 9984,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_cafe_chair",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cafe",
+      "url": "./assets/street_pack/urban_kit/uk_cafe_chair.glb",
+      "height": 0.84,
+      "bytes": 10132,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_cafe_table",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cafe",
+      "url": "./assets/street_pack/urban_kit/uk_cafe_table.glb",
+      "height": 0.86,
+      "bytes": 7804,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_gas_cylinder",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "clutter",
+      "url": "./assets/street_pack/urban_kit/uk_gas_cylinder.glb",
+      "height": 0.62,
+      "bytes": 8556,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_traffic_cone",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "clutter",
+      "url": "./assets/street_pack/urban_kit/uk_traffic_cone.glb",
+      "height": 0.68,
+      "bytes": 4364,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_trash_bag",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "clutter",
+      "url": "./assets/street_pack/urban_kit/uk_trash_bag.glb",
+      "height": 0.62,
+      "bytes": 7032,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_tyres_stack",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "clutter",
+      "url": "./assets/street_pack/urban_kit/uk_tyres_stack.glb",
+      "height": 0.72,
+      "bytes": 8480,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_dumpster",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cover",
+      "url": "./assets/street_pack/urban_kit/uk_dumpster.glb",
+      "height": 1.35,
+      "bytes": 9908,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_rusted_drum",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cover",
+      "url": "./assets/street_pack/urban_kit/uk_rusted_drum.glb",
+      "height": 0.9,
+      "bytes": 9976,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_sawhorse",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cover",
+      "url": "./assets/street_pack/urban_kit/uk_sawhorse.glb",
+      "height": 1.05,
+      "bytes": 7596,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_sewer_pipe",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "cover",
+      "url": "./assets/street_pack/urban_kit/uk_sewer_pipe.glb",
+      "height": 1.02,
+      "bytes": 11896,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_market_stall",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_market_stall.glb",
+      "height": 2.45,
+      "bytes": 13148,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_recycle_bank",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_recycle_bank.glb",
+      "height": 1.25,
+      "bytes": 11868,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_trash_cage",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "furniture",
+      "url": "./assets/street_pack/urban_kit/uk_trash_cage.glb",
+      "height": 1.15,
+      "bytes": 10680,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_manhole",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "ground",
+      "url": "./assets/street_pack/urban_kit/uk_manhole.glb",
+      "height": 0.04,
+      "bytes": 6912,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_street_sign",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "sign",
+      "url": "./assets/street_pack/urban_kit/uk_street_sign.glb",
+      "height": 2.4,
+      "bytes": 4364,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "uk_concrete_pole",
+      "source": "kayquer/kit-props-brasil-lowpoly",
+      "category": "utility",
+      "url": "./assets/street_pack/urban_kit/uk_concrete_pole.glb",
+      "height": 5.5,
+      "bytes": 9164,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "hand_truck",
+      "source": "polyhaven",
+      "category": "alley",
+      "url": "./assets/street_pack/polyhaven/hand_truck.glb",
+      "height": 1.25,
+      "tris": 13220,
+      "bytes": 681124,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_ladder",
+      "source": "polyhaven",
+      "category": "alley",
+      "url": "./assets/street_pack/polyhaven/wooden_ladder.glb",
+      "height": 2.4,
+      "tris": 8492,
+      "bytes": 406680,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "worn_metal_rack",
+      "source": "polyhaven",
+      "category": "alley",
+      "url": "./assets/street_pack/polyhaven/worn_metal_rack.glb",
+      "height": 1.65,
+      "tris": 6372,
+      "bytes": 367856,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "GreenChair_01",
+      "source": "polyhaven",
+      "category": "cafe",
+      "url": "./assets/street_pack/polyhaven/GreenChair_01.glb",
+      "height": 0.84,
+      "tris": 4213,
+      "bytes": 232660,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "WoodenTable_01",
+      "source": "polyhaven",
+      "category": "cafe",
+      "url": "./assets/street_pack/polyhaven/WoodenTable_01.glb",
+      "height": 0.76,
+      "tris": 952,
+      "bytes": 159416,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "WoodenTable_02",
+      "source": "polyhaven",
+      "category": "cafe",
+      "url": "./assets/street_pack/polyhaven/WoodenTable_02.glb",
+      "height": 0.76,
+      "tris": 1514,
+      "bytes": 160936,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bench_vice_01",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/bench_vice_01.glb",
+      "height": 0.24,
+      "tris": 2864,
+      "bytes": 179516,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bleach_bottle",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/bleach_bottle.glb",
+      "height": 0.28,
+      "tris": 4052,
+      "bytes": 127232,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "can_rusted",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/can_rusted.glb",
+      "height": 0.16,
+      "tris": 3520,
+      "bytes": 134148,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "cement_bag",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/cement_bag.glb",
+      "height": 0.24,
+      "tris": 844,
+      "bytes": 44640,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "compost_bag_02",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/compost_bag_02.glb",
+      "height": 0.32,
+      "tris": 12096,
+      "bytes": 337352,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "korean_fire_extinguisher_01",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/korean_fire_extinguisher_01.glb",
+      "height": 0.55,
+      "tris": 9913,
+      "bytes": 362580,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_jerrycan_green",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/metal_jerrycan_green.glb",
+      "height": 0.44,
+      "tris": 9636,
+      "bytes": 320776,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "multi_cleaner_5_litre",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/multi_cleaner_5_litre.glb",
+      "height": 0.34,
+      "tris": 4332,
+      "bytes": 143768,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "oil_tin",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/oil_tin.glb",
+      "height": 0.3,
+      "tris": 2834,
+      "bytes": 107376,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "old_tyre",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/old_tyre.glb",
+      "height": 0.64,
+      "tris": 2880,
+      "bytes": 203136,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "plastic_jerrycan",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/plastic_jerrycan.glb",
+      "height": 0.38,
+      "tris": 7348,
+      "bytes": 249228,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "small_lpg_tank",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/small_lpg_tank.glb",
+      "height": 0.56,
+      "tris": 15042,
+      "bytes": 430880,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "spray_paint_bottles",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/spray_paint_bottles.glb",
+      "height": 0.24,
+      "tris": 5040,
+      "bytes": 171904,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "spray_paint_bottles_02",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/spray_paint_bottles_02.glb",
+      "height": 0.24,
+      "tris": 6576,
+      "bytes": 194532,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "watering_can_metal_01",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/watering_can_metal_01.glb",
+      "height": 0.36,
+      "tris": 11837,
+      "bytes": 363756,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_bucket_01",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/wooden_bucket_01.glb",
+      "height": 0.36,
+      "tris": 5116,
+      "bytes": 198528,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_bucket_02",
+      "source": "polyhaven",
+      "category": "clutter",
+      "url": "./assets/street_pack/polyhaven/wooden_bucket_02.glb",
+      "height": 0.38,
+      "tris": 7252,
+      "bytes": 270940,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "Barrel_01",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/Barrel_01.glb",
+      "height": 0.9,
+      "tris": 2682,
+      "bytes": 213172,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "Barrel_02",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/Barrel_02.glb",
+      "height": 0.9,
+      "tris": 2688,
+      "bytes": 163740,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "barrel_03",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/barrel_03.glb",
+      "height": 0.9,
+      "tris": 1473,
+      "bytes": 155480,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "barrel_stove",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/barrel_stove.glb",
+      "height": 0.92,
+      "tris": 9216,
+      "bytes": 367732,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "concrete_road_barrier_02",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/concrete_road_barrier_02.glb",
+      "height": 1.05,
+      "tris": 23822,
+      "bytes": 670720,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "industrial_pastic_container",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/industrial_pastic_container.glb",
+      "height": 0.85,
+      "tris": 7118,
+      "bytes": 458268,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "old_military_crate",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/old_military_crate.glb",
+      "height": 0.62,
+      "tris": 10476,
+      "bytes": 443508,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "propane_tank",
+      "source": "polyhaven",
+      "category": "cover",
+      "url": "./assets/street_pack/polyhaven/propane_tank.glb",
+      "height": 0.92,
+      "tris": 5238,
+      "bytes": 279196,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "CheeseBox_01",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/CheeseBox_01.glb",
+      "height": 0.32,
+      "tris": 884,
+      "bytes": 60832,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ammo_box",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/ammo_box.glb",
+      "height": 0.26,
+      "tris": 4382,
+      "bytes": 181552,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "cardboard_box_01",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/cardboard_box_01.glb",
+      "height": 0.52,
+      "tris": 16952,
+      "bytes": 487496,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "plastic_container",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/plastic_container.glb",
+      "height": 0.38,
+      "tris": 4070,
+      "bytes": 178588,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "plastic_crate_02",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/plastic_crate_02.glb",
+      "height": 0.34,
+      "tris": 5840,
+      "bytes": 226524,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_crate_01",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/wooden_crate_01.glb",
+      "height": 0.62,
+      "tris": 6576,
+      "bytes": 307636,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_crate_02",
+      "source": "polyhaven",
+      "category": "crate",
+      "url": "./assets/street_pack/polyhaven/wooden_crate_02.glb",
+      "height": 0.58,
+      "tris": 5176,
+      "bytes": 275404,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_trash_can",
+      "source": "polyhaven",
+      "category": "furniture",
+      "url": "./assets/street_pack/polyhaven/metal_trash_can.glb",
+      "height": 0.86,
+      "tris": 13960,
+      "bytes": 678748,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "street_lamp_02",
+      "source": "polyhaven",
+      "category": "furniture",
+      "url": "./assets/street_pack/polyhaven/street_lamp_02.glb",
+      "height": 4.4,
+      "tris": 20338,
+      "bytes": 639476,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "water_manhole_cover",
+      "source": "polyhaven",
+      "category": "ground",
+      "url": "./assets/street_pack/polyhaven/water_manhole_cover.glb",
+      "height": 0.04,
+      "tris": 6301,
+      "bytes": 324496,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "fern_02",
+      "source": "polyhaven",
+      "category": "plant",
+      "url": "./assets/street_pack/polyhaven/fern_02.glb",
+      "height": 0.55,
+      "tris": 6232,
+      "bytes": 245480,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "grass_medium_02",
+      "source": "polyhaven",
+      "category": "plant",
+      "url": "./assets/street_pack/polyhaven/grass_medium_02.glb",
+      "height": 0.38,
+      "tris": 7842,
+      "bytes": 294764,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "shrub_03",
+      "source": "polyhaven",
+      "category": "plant",
+      "url": "./assets/street_pack/polyhaven/shrub_03.glb",
+      "height": 0.85,
+      "tris": 8287,
+      "bytes": 344100,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "weed_plant_02",
+      "source": "polyhaven",
+      "category": "plant",
+      "url": "./assets/street_pack/polyhaven/weed_plant_02.glb",
+      "height": 0.34,
+      "tris": 11116,
+      "bytes": 367960,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ceramic_pot",
+      "source": "polyhaven",
+      "category": "planter",
+      "url": "./assets/street_pack/polyhaven/ceramic_pot.glb",
+      "height": 0.48,
+      "tris": 3592,
+      "bytes": 120916,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "planter_box_01",
+      "source": "polyhaven",
+      "category": "planter",
+      "url": "./assets/street_pack/polyhaven/planter_box_01.glb",
+      "height": 0.72,
+      "tris": 8094,
+      "bytes": 376796,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "planter_box_02",
+      "source": "polyhaven",
+      "category": "planter",
+      "url": "./assets/street_pack/polyhaven/planter_box_02.glb",
+      "height": 0.72,
+      "tris": 10944,
+      "bytes": 489368,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "planter_box_03",
+      "source": "polyhaven",
+      "category": "planter",
+      "url": "./assets/street_pack/polyhaven/planter_box_03.glb",
+      "height": 0.75,
+      "tris": 13112,
+      "bytes": 556612,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "planter_pot_clay",
+      "source": "polyhaven",
+      "category": "planter",
+      "url": "./assets/street_pack/polyhaven/planter_pot_clay.glb",
+      "height": 0.52,
+      "tris": 3080,
+      "bytes": 104076,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "WetFloorSign_01",
+      "source": "polyhaven",
+      "category": "sign",
+      "url": "./assets/street_pack/polyhaven/WetFloorSign_01.glb",
+      "height": 0.72,
+      "tris": 228,
+      "bytes": 34540,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "utility_box_01",
+      "source": "polyhaven",
+      "category": "utility",
+      "url": "./assets/street_pack/polyhaven/utility_box_01.glb",
+      "height": 1.35,
+      "tris": 4404,
+      "bytes": 247444,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "utility_box_02",
+      "source": "polyhaven",
+      "category": "utility",
+      "url": "./assets/street_pack/polyhaven/utility_box_02.glb",
+      "height": 1.4,
+      "tris": 6268,
+      "bytes": 307596,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "exterior_aircon_unit",
+      "source": "polyhaven",
+      "category": "wall",
+      "url": "./assets/street_pack/polyhaven/exterior_aircon_unit.glb",
+      "height": 0.68,
+      "tris": 18986,
+      "bytes": 637836,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "rollershutter_door",
+      "source": "polyhaven",
+      "category": "wall",
+      "url": "./assets/street_pack/polyhaven/rollershutter_door.glb",
+      "height": 2.8,
+      "tris": 1104,
+      "bytes": 190492,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "security_camera_01",
+      "source": "polyhaven",
+      "category": "wall",
+      "url": "./assets/street_pack/polyhaven/security_camera_01.glb",
+      "height": 0.28,
+      "tris": 13571,
+      "bytes": 427928,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "security_camera_02",
+      "source": "polyhaven",
+      "category": "wall",
+      "url": "./assets/street_pack/polyhaven/security_camera_02.glb",
+      "height": 0.28,
+      "tris": 12477,
+      "bytes": 443504,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "security_light",
+      "source": "polyhaven",
+      "category": "wall",
+      "url": "./assets/street_pack/polyhaven/security_light.glb",
+      "height": 0.32,
+      "tris": 4668,
+      "bytes": 202024,
+      "license": "CC0-1.0"
+    }
+  ]
+}

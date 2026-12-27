@@ -309,7 +309,14 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubGlassDust = smoothstep(0.55, 0.92, dubVnoise(vec2(dubS * 1.8, vDubWorldPos.y * 0.55))) * 0.09;
          diffuseColor.rgb *= (1.0 - dubGlassDust);
          float dubSplashG = 1.0 - smoothstep(4.68, 5.6, vDubWorldPos.y);
-         diffuseColor.rgb *= mix(1.0, 0.80, dubSplashG);`
+         diffuseColor.rgb *= mix(1.0, 0.80, dubSplashG);
+         // Architectural depth (HUZZAIN Blender workflow): recessed slab spandrel & vertical mullion crevice AO
+         {
+           float dubFloorAO = smoothstep(0.0, 0.14, abs(fract((vDubWorldPos.y - 4.68) / 3.4) - 0.5) * 2.0);
+           float dubMullionAO = smoothstep(0.0, 0.10, abs(fract(dubS / 1.65) - 0.5) * 2.0);
+           float dubLintelDrop = smoothstep(0.76, 0.96, fract((vDubWorldPos.y - 4.68) / 3.4));
+           diffuseColor.rgb *= mix(0.72, 1.0, min(dubFloorAO, dubMullionAO)) * (1.0 - dubLintelDrop * 0.18);
+         }`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
@@ -369,7 +376,21 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.14 + vec3(0.032), dubSpall * 0.28);
          // Deeper damp splash zone & mossy kerb grime at pavement level (y < 6.4m)
          float dubSplash = 1.0 - smoothstep(4.68, 6.4, vDubWorldPos.y);
-         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.69, 0.62), dubSplash);`
+         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.69, 0.62), dubSplash);
+         // Architectural depth (HUZZAIN Blender workflow): recessed window lintel/sill/jamb crevice AO + stringcourse shadow
+         {
+           float fy = fract((vDubWorldPos.y - 4.68) / 3.25);
+           float fx = fract(dubS / 2.55);
+           float inWinY = smoothstep(0.22, 0.28, fy) * (1.0 - smoothstep(0.74, 0.80, fy));
+           float inWinX = smoothstep(0.20, 0.26, fx) * (1.0 - smoothstep(0.74, 0.80, fx));
+           // Dark recess drop right below lintel & along jambs, subtle highlight lip on projecting sill below window
+           float lintelAO = smoothstep(0.64, 0.79, fy) * inWinX;
+           float jambAO = (smoothstep(0.20, 0.28, fx) * (1.0 - smoothstep(0.28, 0.37, fx)) + smoothstep(0.63, 0.72, fx) * (1.0 - smoothstep(0.72, 0.80, fx))) * inWinY;
+           float sillRim = smoothstep(0.17, 0.22, fy) * (1.0 - smoothstep(0.22, 0.26, fy)) * inWinX;
+           float slabShadow = 1.0 - smoothstep(0.0, 0.08, abs(fy - 0.04));
+           float depthFade = (1.0 - smoothstep(48.0, 145.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.2, 6.6, vDubWorldPos.y);
+           diffuseColor.rgb *= mix(1.0, 1.0 - (lintelAO * 0.30 + jambAO * 0.19 + slabShadow * 0.20 - sillRim * 0.14), depthFade);
+         }`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>

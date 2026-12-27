@@ -28,6 +28,7 @@ import { DublinGrassField } from './grass.js';
 import { DublinParksManager } from './parks.js';
 import { DublinOcclusionCuller } from './occlusion.js';
 import { Dublin4StreetRealism } from './street_realism.js';
+import { Dublin4StreetLibrary } from './street_library.js';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -269,6 +270,7 @@ let cloudMgr = null;
 let grassField = null;
 let parksMgr = null;
 let streetRealism = null;
+let streetLibrary = null;
 
 let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
 let state = 'loading';
@@ -410,6 +412,7 @@ function getWorldRaycastTargets() {
   const list = [];
   if (perimeter) list.push(...perimeter.getRaycastTargets());
   if (streetRealism) list.push(...streetRealism.getRaycastTargets());
+  if (streetLibrary) list.push(...streetLibrary.getRaycastTargets());
   if (streaming) for (const ch of streaming.chunks) if (ch.mesh && ch.mesh.visible) list.push(ch.mesh);
   if (roadDetails && roadDetails.group) list.push(roadDetails.group);
   return list;
@@ -1145,6 +1148,8 @@ async function init() {
     soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
     streetRealism = new Dublin4StreetRealism(scene, walkData, roadNet, physics, maxAniso);
+    streetLibrary = new Dublin4StreetLibrary(scene, walkData, roadNet, physics, maxAniso);
+    await streetLibrary.init(loader, player.pos);
     applyTimeAndWeather(0, 0);
 
     loadBar.style.width = '100%'; loadPct.textContent = '100%'; loadStatus.textContent = 'Dublin 4 Combat Zone Ready!';
@@ -1174,6 +1179,10 @@ async function init() {
         ammo: weapons.getAmmo(),
         stance: player ? player.stance : '',
         sprintBlend: weapons ? weapons.sprintBlend : 0,
+        streetLibManifest: streetLibrary && streetLibrary.manifest ? streetLibrary.manifest.totalCount : 0,
+        streetLibLoaded: streetLibrary ? streetLibrary.loadedIds.size : 0,
+        streetLibResident: streetLibrary ? streetLibrary.templates.size : 0,
+        streetLibInstances: streetLibrary ? streetLibrary.instances.length : 0,
         leakedCheck: Array.from(fetchedTileUrls),
         allowedFullTiles: Array.from(FULL_D4_TILES),
         allowedBorderTiles: Array.from(BORDER_VISTA_TILES),
@@ -1212,6 +1221,7 @@ function animate() {
     if (crowd) crowd.update(dt, player.pos, false, false, _camFwd, true, _zeroVel, _crowdEnvFx, null);
     if (cityDetails) cityDetails.update(dt, player.pos, camera.position.y, true);
     if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
+    if (streetLibrary) streetLibrary.update(player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, true);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);
@@ -1271,6 +1281,7 @@ function animate() {
     if (crowd) crowd.update(dt, player.pos, false, false, _camFwd, false, player.vel, _crowdEnvFx, null);
     if (cityDetails) cityDetails.update(dt, player.pos, camera.position.y, false);
     if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
+    if (streetLibrary) streetLibrary.update(player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, false);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);
