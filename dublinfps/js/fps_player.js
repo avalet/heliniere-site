@@ -44,6 +44,7 @@ export class BattlefieldFPSPlayer {
     this.boundaryClamped = false;
     this.sectorName = getDublin4SectorName(this.pos.x, this.pos.z);
     this._lastBeepTs = 0;
+    this.extraSurfaceFn = null; // Optional walkable ramp/VIP-box height hook (Aviva Stadium!)
   }
 
   resetVitals() {
@@ -65,13 +66,13 @@ export class BattlefieldFPSPlayer {
     return this.hp <= 0;
   }
 
-  teleport(x, z, yaw = 0) {
+  teleport(x, z, yaw = 0, exactY = null) {
     const p = { x, z };
     clampToDublin4(p, 3.0);
-    const sy = this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14);
+    const sy = exactY !== null ? exactY : (this.extraSurfaceFn ? (this.extraSurfaceFn(p.x, p.z) ?? (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14))) : (this.physics ? this.physics.getSurfaceY(p.x, p.z, false) : (this.groundY + 0.14)));
     this.pos.set(p.x, sy, p.z);
-    if (this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
-    if (this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
+    if (exactY === null && this.physics) this.physics.resolveBuildingCollision(this.pos, PLAYER_RADIUS, this.pos.y, this.pos.y + 1.85);
+    if (exactY === null && this.perimeter) this.perimeter.resolveBarricadeCollision(this.pos, PLAYER_RADIUS);
     this.yaw = yaw;
     this.pitch = 0;
     this.vel.set(0, 0, 0);
@@ -206,11 +207,13 @@ export class BattlefieldFPSPlayer {
       }
     }
 
-    const targetGY = this.physics
+    const baseGY = this.physics
       ? (this.inWater ? Math.max(this.groundY - 0.85, this.physics.waterY - 0.25) : this.physics.getSurfaceY(this.pos.x, this.pos.z, false))
       : (this.groundY + 0.14);
+    const extraY = (!this.inWater && this.extraSurfaceFn) ? this.extraSurfaceFn(this.pos.x, this.pos.z) : null;
+    const targetGY = extraY !== null && extraY > baseGY ? extraY : baseGY;
 
-    if (this.grounded && targetGY < this.pos.y && this.pos.y - targetGY < 0.72) {
+    if (this.grounded && targetGY < this.pos.y && this.pos.y - targetGY < 1.35) {
       this.pos.y = targetGY;
     }
     this.velY -= 16.5 * dt;

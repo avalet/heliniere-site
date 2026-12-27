@@ -1,12 +1,14 @@
-// Killable Enemy Military Soldiers for Dublin 4 FPS (adapted from avalet.github.io/dublinfps bots.js)
+// Killable Articulated Enemy Soldiers for Dublin 4 FPS (uses char_rig.js hierarchical skeleton!)
 // Features:
-//   - 9 male adult meshes from dublin_people_21diverse.glb re-dressed in 4 tactical camo palettes
-//   - GPU vertex-shader walk-cycle animation (leg stride, arm swing, torso bounce)
-//   - Matte ballistic Kevlar helmet, tactical rifle & muzzle flash
+//   - Full articulated pelvis -> spine -> chest -> neck -> head, upperArm -> elbow -> hand, hip -> knee -> ankle/boot
+//   - Real bent-knee WALK vs forward-leaning RUN stride cycles
+//   - Natural two-handed M416 rifle grip (low-ready patrol, tucked sprint carry, shouldered cheek-weld aim/fire)
+//   - Independent cervical NECK look-around (scans left/right on patrol, tracks player threat!)
 //   - Patrols strictly inside DUBLIN4_POLYGON along sidewalks & streets (zero clipping into water/buildings)
 //   - Real headshot/bodyshot raycast hitboxes + building-occluded Line-of-Sight + combat strafe & bursts
 import * as THREE from 'three';
 import { isInsideDublin4 } from './dublin4_lock.js';
+import { createArticulatedCharacter, updateArticulatedRig } from './char_rig.js?v=13';
 
 const SOLDIER_CALLSIGNS = [
   'GHOST-1', 'GHOST-2', 'VIPER-4', 'ROOK-3', 'ATLAS-7', 'NOMAD-5', 'WRAITH',
@@ -214,18 +216,9 @@ export class Dublin4SoldierManager {
     this.waypoints = pts;
   }
 
-  async loadModels(loader) {
-    try {
-      const gltf = await new Promise((res, rej) =>
-        loader.load('../Dublin3D/assets/models/dublin_people_21diverse.glb?v=30', res, undefined, rej)
-      );
-      for (const name of MALE_ADULT_MODELS) {
-        const node = gltf.scene.getObjectByName(name);
-        if (node) this.humanTemplates.push(node);
-      }
-    } catch (e) {
-      console.warn('Soldier GLB fallback used:', e);
-    }
+  async loadModels(_loader) {
+    // Articulated tactical rigs are built synchronously via char_rig.js (instant load, full limb/neck hierarchy!)
+    this.humanTemplates = [];
   }
 
   _pickWaypointNear(x, z, minD = 32, maxD = 125) {
@@ -241,9 +234,7 @@ export class Dublin4SoldierManager {
   }
 
   _spawnSoldier(idx, x, z) {
-    const visual = this.humanTemplates.length > 0
-      ? buildHumanSoldierVisual(this.humanTemplates[idx % this.humanTemplates.length], idx)
-      : buildFallbackSoldierVisual();
+    const visual = createArticulatedCharacter('soldier', idx);
     const y = this.physics ? this.physics.getSurfaceY(x, z, false) : this.groundY;
     visual.root.position.set(x, y, z);
     this.group.add(visual.root);
@@ -272,6 +263,10 @@ export class Dublin4SoldierManager {
       spottedTimer: 0,
       mfTimer: 0,
       walkPhase: Math.random() * Math.PI * 2,
+      speedNorm: 0,
+      aimBlend: 0,
+      neckYaw: 0,
+      scanSeed: idx * 1.9 + 0.4,
       skill: 0.45 + (idx % 3) * 0.08,
     };
   }
@@ -360,6 +355,11 @@ export class Dublin4SoldierManager {
         }
       }
     }
+    // Check extra mission enemies (Aviva Stadium Gang Leader & VIP Bodyguards!)
+    if (this.extraRaycastFn) {
+      const mHit = this.extraRaycastFn(origin, dir, bestDist);
+      if (mHit && mHit.dist < bestDist) return mHit;
+    }
     return best;
   }
 
@@ -409,7 +409,8 @@ export class Dublin4SoldierManager {
     s.visual.root.position.copy(s.pos);
   }
 
-  update(dt, playerPos, playerEyeY, playerSpeed, playerIsRunning, onSoldierShot) {
+  update(dt, playerPos, playerEyeY, playerSpeed, playerIsRunning, onSoldierShot, elapsed = 0) {
+    const nowT = elapsed || (performance.now() * 0.001);
     for (let i = 0; i < this.soldiers.length; i++) {
       const s = this.soldiers[i];
 
@@ -527,6 +528,10 @@ export class Dublin4SoldierManager {
         }
       }
 
+      let tgtSpeedNorm = 0;
+      let tgtAim = 0;
+      let tgtNeckYaw = 0;
+
       if (moveSpeed > 0.1) {
         const prevX = s.pos.x, prevZ = s.pos.z;
         const nextX = prevX + moveX * moveSpeed * dt;
@@ -545,21 +550,38 @@ export class Dublin4SoldierManager {
           const next = this._pickWaypointNear(s.pos.x, s.pos.z, 16, 44);
           s.targetX = next[0]; s.targetZ = next[1];
         }
-        s.walkPhase += dt * (moveSpeed * 2.9);
-        if (s.visual.legL) s.visual.legL.rotation.x = Math.sin(s.walkPhase) * 0.45;
-        if (s.visual.legR) s.visual.legR.rotation.x = -Math.sin(s.walkPhase) * 0.45;
-        if (s.visual.animUniforms) {
-          s.visual.animUniforms.uWalkPhase.value = s.walkPhase;
-          s.visual.animUniforms.uWalkAmp.value += (1.15 - s.visual.animUniforms.uWalkAmp.value) * Math.min(1, dt * 8);
-        }
-      } else {
-        if (s.visual.legL) s.visual.legL.rotation.x *= 0.85;
-        if (s.visual.legR) s.visual.legR.rotation.x *= 0.85;
-        if (s.visual.animUniforms) {
-          s.visual.animUniforms.uWalkPhase.value += dt * 1.4;
-          s.visual.animUniforms.uWalkAmp.value *= 0.86;
-        }
+        // Distinguish WALK (patrol ~2.3 m/s -> 0.48) vs RUN (investigate ~3.5 m/s -> 0.96)
+        tgtSpeedNorm = s.state === 'investigate' ? 0.96 : (s.state === 'combat' ? 0.36 : 0.48);
+        s.walkPhase += dt * (moveSpeed * (s.state === 'investigate' ? 3.15 : 2.65));
       }
+
+      if (s.state === 'combat' && s.hasLos) {
+        tgtAim = 1.0;
+        tgtNeckYaw = 0;
+      } else if (s.state === 'investigate') {
+        tgtAim = 0.35;
+        // Look smoothly toward threat / scan flanks while advancing
+        const toP = Math.atan2(-dxP, -dzP);
+        const relYaw = Math.atan2(Math.sin(toP - s.yaw), Math.cos(toP - s.yaw));
+        tgtNeckYaw = Math.max(-0.85, Math.min(0.85, relYaw * 0.65 + Math.sin(nowT * 1.4 + s.scanSeed) * 0.25));
+      } else {
+        tgtAim = 0.0;
+        // Relaxed patrol: natural independent neck look-around scanning left & right!
+        tgtNeckYaw = Math.sin(nowT * 0.65 + s.scanSeed) * 0.58;
+      }
+
+      s.speedNorm += (tgtSpeedNorm - s.speedNorm) * Math.min(1, dt * 8.0);
+      s.aimBlend += (tgtAim - s.aimBlend) * Math.min(1, dt * 7.5);
+      s.neckYaw += (tgtNeckYaw - s.neckYaw) * Math.min(1, dt * 6.5);
+
+      updateArticulatedRig(s.visual, {
+        phase: s.walkPhase,
+        speedNorm: s.speedNorm,
+        aimBlend: s.aimBlend,
+        neckYaw: s.neckYaw,
+        neckPitch: s.state === 'combat' ? 0 : Math.sin(nowT * 0.45 + s.scanSeed) * 0.08,
+        elapsed: nowT,
+      });
 
       s.visual.root.position.copy(s.pos);
       s.visual.root.rotation.y = s.yaw;

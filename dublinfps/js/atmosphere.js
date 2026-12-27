@@ -250,6 +250,12 @@ void main() {
 `;
 
 export const ATMOS_PRESET_TUNING = {
+  winter: {
+    skyTop: 0x121922, skyHorizon: 0x2a3542, skyGround: 0x0a0e14,
+    fog: 0x242f3c, fogDensity: 0.00155, heightFogDensity: 0.00195, heightFogFalloff: 0.055,
+    nightFactor: 0.44, goldenFactor: 0.0, overcast: 1.0,
+    bloomStrength: 0.28, exposure: 1.16,
+  },
   bluehour: {
     skyTop: 0x0a1e44, skyHorizon: 0x244c80, skyGround: 0x0d1522,
     fog: 0x1b365a, fogDensity: 0.00044, heightFogDensity: 0.00054, heightFogFalloff: 0.068,
@@ -662,10 +668,12 @@ export class DublinAtmosphere {
     u.uOvercast.value = overMix;
     u.uSnowMix.value = wId === 'snow' ? 0.92 : (timePreset.id === 'night' ? 0.52 : 0.25);
 
-    // Realistic Dublin wetness (drives two-layer puddle shader, wet reflections & GPU tyre spray!)
+    // Realistic Dublin wetness (honors explicit weatherPreset.wetness for dry-air wet winter mornings!)
     let wet = 0.28;
-    if (isRain) wet = 0.98;
+    if (weatherPreset && typeof weatherPreset.wetness === 'number') wet = weatherPreset.wetness;
+    else if (isRain) wet = 0.98;
     else if (isFog) wet = 0.56;
+    else if (timePreset.id === 'winter') wet = 0.88;
     else if (timePreset.id === 'bluehour') wet = 0.68;
     else if (timePreset.id === 'overcast') wet = 0.52;
     else if (timePreset.id === 'night') wet = 0.46;

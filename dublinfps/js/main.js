@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { BattlefieldAudio } from './audio.js?v=12';
-import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=12';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=12';
-import { Dublin4SoldierManager } from './fps_soldiers.js?v=12';
+import { BattlefieldAudio } from './audio.js?v=13';
+import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=13';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=13';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=13';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,25 +11,26 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js?v=12';
-import { DublinCrowdManager } from './npcs.js?v=12';
-import { CityStreamingManager } from './streaming.js?v=12';
-import { DublinPhysicsWorld } from './physics.js?v=12';
-import { BreakableTreeManager } from './trees.js?v=12';
-import { DublinCityDetails } from './details.js?v=12';
-import { DublinRoadDetails } from './roads.js?v=12';
-import { DublinWaterManager } from './water.js?v=12';
-import { DublinCloudManager } from './clouds.js?v=12';
-import { DublinAtmosphere } from './atmosphere.js?v=12';
-import { DublinPostFX } from './postfx.js?v=12';
-import { enhanceCityMaterial } from './materials.js?v=12';
-import { DublinSemanticMap } from './semantic_map.js?v=12';
-import { DublinGrassField } from './grass.js?v=12';
-import { DublinParksManager } from './parks.js?v=12';
-import { DublinOcclusionCuller } from './occlusion.js?v=12';
-import { Dublin4StreetRealism } from './street_realism.js?v=12';
-import { Dublin4StreetLibrary } from './street_library.js?v=12';
-import { initNightOpsMenu } from './nvg_menu.js?v=12';
+} from './dublin4_lock.js?v=13';
+import { DublinCrowdManager } from './npcs.js?v=13';
+import { CityStreamingManager } from './streaming.js?v=13';
+import { DublinPhysicsWorld } from './physics.js?v=13';
+import { BreakableTreeManager } from './trees.js?v=13';
+import { DublinCityDetails } from './details.js?v=13';
+import { DublinRoadDetails } from './roads.js?v=13';
+import { DublinWaterManager } from './water.js?v=13';
+import { DublinCloudManager } from './clouds.js?v=13';
+import { DublinAtmosphere } from './atmosphere.js?v=13';
+import { DublinPostFX } from './postfx.js?v=13';
+import { enhanceCityMaterial } from './materials.js?v=13';
+import { DublinSemanticMap } from './semantic_map.js?v=13';
+import { DublinGrassField } from './grass.js?v=13';
+import { DublinParksManager } from './parks.js?v=13';
+import { DublinOcclusionCuller } from './occlusion.js?v=13';
+import { Dublin4StreetRealism } from './street_realism.js?v=13';
+import { Dublin4StreetLibrary } from './street_library.js?v=13';
+import { initNightOpsMenu } from './nvg_menu.js?v=13';
+import { AvivaMissionManager } from './mission_aviva.js?v=13';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -66,6 +67,13 @@ const reloadBarWrap = document.getElementById('reload-bar-wrap');
 const reloadBarFill = document.getElementById('reload-bar-fill');
 const compassStrip = document.getElementById('compass-strip');
 const sectorLabel = document.getElementById('sector-label');
+const missionPill = document.getElementById('mission-pill');
+const bossBarWrap = document.getElementById('boss-bar-wrap');
+const bossHpFill = document.getElementById('boss-hp-fill');
+const missionDoneModal = document.getElementById('mission-done-modal');
+const mdKills = document.getElementById('md-kills');
+const mdHs = document.getElementById('md-hs');
+const btnMissionContinue = document.getElementById('btn-mission-continue');
 const streamChip = document.getElementById('stream-chip');
 const killFeedEl = document.getElementById('kill-feed');
 const toastEl = document.getElementById('toast');
@@ -142,9 +150,16 @@ const btnCloseBigmap = document.getElementById('btn-close-bigmap');
 const bigmapHint = document.getElementById('bigmap-hint');
 
 // ---------------------------------------------------------------------------
-// Presets (Default: Daylight + Cloudy; Blue Hour available via [T])
+// Presets (Default: Very Dark Cloudy Winter Morning + Wet Floor, NO rain!)
 // ---------------------------------------------------------------------------
 const TIME_PRESETS = [
+  {
+    id: 'winter', label: 'Winter Morning', short: 'WNT',
+    sky: 0x1e2834, fog: 0x242f3c, fogDensity: 0.00155,
+    sunColor: 0x8ea4bc, sunIntensity: 0.78, sunPos: [140, 115, -110],
+    hemiSky: 0x526478, hemiGround: 0x20252b, hemiIntensity: 0.86,
+    exposure: 1.16, emissiveBoost: 2.15, stalkBoost: 1.85, windowGlow: 0.82, nightSkyOpacity: 0.0, waterColor: 0x09131c,
+  },
   {
     id: 'morning', label: 'Daylight', short: 'SUN',
     sky: 0x569ce0, fog: 0x8cb8dc, fogDensity: 0.00032,
@@ -183,6 +198,7 @@ const TIME_PRESETS = [
 ];
 
 const WEATHER_PRESETS = [
+  { id: 'wetovercast', label: 'Wet Overcast', short: 'WET', snow: false, rain: false, cloudDensity: 1.0, cloudOpacity: 0.98, cloudYOffset: -18, fogMul: 1.25, sunMul: 0.62, windSpeed: 3.2, wetness: 0.88 },
   { id: 'cloudy', label: 'Cloudy', short: 'CLD', snow: false, rain: false, cloudDensity: 0.92, cloudOpacity: 0.88, cloudYOffset: -4, fogMul: 1.0, sunMul: 0.86, windSpeed: 4.4 },
   { id: 'clear', label: 'Clear', short: 'CLR', snow: false, rain: false, cloudDensity: 0.42, cloudOpacity: 0.62, cloudYOffset: 16, fogMul: 0.72, sunMul: 1.10, windSpeed: 2.2 },
   { id: 'rain', label: 'Irish Rain', short: 'RAN', snow: false, rain: true, cloudDensity: 1.0, cloudOpacity: 0.96, cloudYOffset: -12, fogMul: 1.38, sunMul: 0.64, windSpeed: 7.4 },
@@ -272,6 +288,7 @@ let grassField = null;
 let parksMgr = null;
 let streetRealism = null;
 let streetLibrary = null;
+let missionAviva = null;
 let nvgMenu = null;
 
 let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
@@ -425,8 +442,14 @@ function getWorldRaycastTargets() {
 // Combat Callbacks
 // ---------------------------------------------------------------------------
 function onSoldierHit(soldier, part, dmg, _pt, def) {
-  if (!soldiers) return;
-  const res = soldiers.damageSoldier(soldier, dmg, part);
+  let res;
+  if (soldier && soldier.role && missionAviva) {
+    res = missionAviva.damageEnemy(soldier, dmg, part);
+  } else if (soldiers) {
+    res = soldiers.damageSoldier(soldier, dmg, part);
+  } else {
+    return;
+  }
   const isHs = part === 'head';
   audio.playHitmarker(isHs);
   hitmarkerTimer = 0.18;
@@ -438,13 +461,24 @@ function onSoldierHit(soldier, part, dmg, _pt, def) {
     killsCount += 1;
     if (res.headshot) hsCount += 1;
     pushKillFeed('YOU', def.name, soldier.name, res.headshot, true);
+    if (res.bossKilled) {
+      if (missionPill) {
+        missionPill.textContent = 'MISSION 01 COMPLETE: GANG LEADER ELIMINATED';
+        missionPill.classList.add('done');
+      }
+      if (bossBarWrap) bossBarWrap.classList.add('hidden');
+      if (mdKills) mdKills.textContent = String(killsCount);
+      if (mdHs) mdHs.textContent = String(hsCount);
+      if (missionDoneModal) missionDoneModal.classList.remove('hidden');
+    }
     updateHud();
   }
 }
 
 function onSoldierShot(soldier, start, end, hitsPlayer, dmg) {
   weapons.spawnEnemyTracer(start, end);
-  if (player) audio.playEnemyShot(Math.hypot(soldier.pos.x - player.pos.x, soldier.pos.z - player.pos.z));
+  const sp = soldier.pos || soldier.worldPos;
+  if (player && sp) audio.playEnemyShot(Math.hypot(sp.x - player.pos.x, sp.z - player.pos.z));
   if (hitsPlayer && player && state === 'playing') {
     damageFlashAlpha = 0.72;
     audio.playPlayerHurt();
@@ -1007,6 +1041,7 @@ btnMenuWeapon?.addEventListener('click', () => {
 btnMenuSky?.addEventListener('click', () => applyTimeAndWeather(timeIdx + 1, weatherIdx));
 btnMenuWeather?.addEventListener('click', () => applyTimeAndWeather(timeIdx, weatherIdx + 1));
 btnMenuAudio?.addEventListener('click', () => { audioOn = !audioOn; audio.setMuted(!audioOn); menuAudioLabel.textContent = audioOn ? 'On' : 'Off'; });
+btnMissionContinue?.addEventListener('click', () => { if (missionDoneModal) missionDoneModal.classList.add('hidden'); });
 btnCloseBigmap?.addEventListener('click', closeBigMap);
 btnBigmapStyle?.addEventListener('click', () => { minimapMode = minimapMode === 'sat' ? 'osm' : 'sat'; btnBigmapStyle.textContent = minimapMode === 'sat' ? 'SAT' : 'MAP'; drawBigMap(); });
 bigmapCanvas?.addEventListener('click', (e) => {
@@ -1149,6 +1184,9 @@ async function init() {
     player = new BattlefieldFPSPlayer(physics, perimeter, audio, walkData.ground_y || 4.68);
     if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
     soldiers = new Dublin4SoldierManager(scene, walkData, roadNet, physics, walkData.ground_y || 4.68);
+    missionAviva = new AvivaMissionManager(scene, physics, audio);
+    player.extraSurfaceFn = (wx, wz) => (missionAviva ? missionAviva.getWalkableY(wx, wz) : null);
+    soldiers.extraRaycastFn = (orig, dir, maxD) => (missionAviva ? missionAviva.raycastMissionEnemies(orig, dir, maxD) : null);
 
     cloudMgr = new DublinCloudManager(scene, walkData.bounds);
     crowd = new DublinCrowdManager(scene, walkData, physics, roadNet, semanticMap, parksData);
@@ -1180,12 +1218,35 @@ async function init() {
 
     window.__DUBLIN_FPS_QA__ = {
       deploy: () => deployNow(),
-      teleport: (x, z, yaw = 0) => { if (player) { player.teleport(x, z, yaw); _shadowDirty = true; } },
+      teleport: (x, z, yaw = 0, exactY = null) => { if (player) { player.teleport(x, z, yaw, exactY); _shadowDirty = true; } },
       equip: (id) => selectWeapon(id),
       setTouchMode: (on) => setTouchMode(on),
       setSkyWeather: (si, wi) => applyTimeAndWeather(si, wi),
       fireOne: () => fireCurrentWeapon(),
       drainAmmoToZero: () => { const am = weapons.getAmmo(); am.mag = 0; updateHud(); },
+      getMissionState: () => (missionAviva ? missionAviva.getMissionState() : null),
+      teleportToAvivaPitch: () => {
+        if (!missionAviva || !player) return null;
+        const t = missionAviva.getPitchTeleportTarget();
+        player.teleport(t.x, t.z, t.yaw, t.y);
+        _shadowDirty = true;
+        return t;
+      },
+      teleportToAvivaVIP: () => {
+        if (!missionAviva || !player) return null;
+        const t = missionAviva.getVIPTeleportTarget();
+        player.teleport(t.x, t.z, t.yaw, t.y);
+        _shadowDirty = true;
+        return t;
+      },
+      killGangLeader: () => {
+        const b = missionAviva && missionAviva.getBoss();
+        if (b && b.alive) {
+          onSoldierHit(b, 'head', b.hp + 50, b.worldPos, weapons.getDef());
+          return missionAviva.getMissionState();
+        }
+        return null;
+      },
       killFirstSoldier: () => {
         const s = soldiers && soldiers.getAliveSoldiers()[0];
         if (s) { onSoldierHit(s, 'head', 200, s.pos, weapons.getDef()); return { killed: s.name, killsCount }; }
@@ -1295,7 +1356,19 @@ function animate() {
       soldiers, onSoldierHit
     );
 
-    if (soldiers) soldiers.update(dt, player.pos, player.eyeHeight, player.speed, player.sprinting, onSoldierShot);
+    if (soldiers) soldiers.update(dt, player.pos, player.eyeHeight, player.speed, player.sprinting, onSoldierShot, elapsed);
+    if (missionAviva) {
+      missionAviva.update(dt, elapsed, player.pos, player.eyeHeight, onSoldierShot);
+      const boss = missionAviva.getBoss();
+      if (bossBarWrap && boss && boss.alive) {
+        const dBoss = Math.hypot(player.pos.x - boss.worldPos.x, player.pos.z - boss.worldPos.z);
+        const showBoss = dBoss < 58 && Math.abs(player.pos.y - boss.worldPos.y) < 14;
+        bossBarWrap.classList.toggle('hidden', !showBoss);
+        if (showBoss && bossHpFill) bossHpFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100).toFixed(1)}%`;
+      } else if (bossBarWrap) {
+        bossBarWrap.classList.add('hidden');
+      }
+    }
     if (physics && physics.getNearestWaterInfo) audio.updateWaterAmbience(physics.getNearestWaterInfo(player.pos.x, player.pos.z, 135), 2.0);
 
     camera.getWorldDirection(_camFwd);

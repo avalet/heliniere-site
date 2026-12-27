@@ -113,6 +113,9 @@ export class DublinPhysicsWorld {
     const rawB = [...(walkData.buildings || []), ...((walkData.void_colliders) || [])];
     for (let i = 0; i < rawB.length; i++) {
       const r = rawB[i];
+      // Skip the hollow Aviva Stadium solid AABB ([421.3..636.5, 467.3..669.7]) so players can enter the bowl,
+      // walk across the live rugby pitch, and climb to the top VIP seats!
+      if (r[0] < 430 && r[1] > 630 && r[2] < 475 && r[3] > 665) continue;
       const flat = r[5];
       const poly = [];
       for (let k = 0; k < flat.length; k += 2) poly.push([flat[k], flat[k + 1]]);

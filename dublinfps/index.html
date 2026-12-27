@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@500;600;700&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=13" />
   <script type="importmap">
   {
     "imports": {
@@ -74,7 +74,7 @@
       </div>
       <div class="nvg-cell" data-nvg-row data-key="time">
         <span class="nvg-lbl">LIGHTING</span>
-        <span class="nvg-ctrl"><button type="button" class="nvg-cyc" data-prev>&#9666;</button><span data-nvg-val="time">DAYLIGHT</span><button type="button" class="nvg-cyc" data-next>&#9656;</button></span>
+        <span class="nvg-ctrl"><button type="button" class="nvg-cyc" data-prev>&#9666;</button><span data-nvg-val="time">WINTER MORNING</span><button type="button" class="nvg-cyc" data-next>&#9656;</button></span>
       </div>
       <div class="nvg-cell" data-nvg-row data-key="audio">
         <span class="nvg-lbl">COMMS</span>
@@ -139,6 +139,11 @@
         <div class="bf-compass-caret"></div>
       </div>
       <div id="sector-label" class="bf-sector-label">BARROW ST &bull; GOOGLE HQ</div>
+      <div id="mission-pill" class="bf-mission-pill">MISSION 01: ELIMINATE THE GANG LEADER &mdash; AVIVA VIP SEATS</div>
+      <div id="boss-bar-wrap" class="bf-boss-wrap hidden">
+        <div class="bf-boss-name">GANG LEADER &bull; AVIVA VIP</div>
+        <div class="bf-boss-track"><div id="boss-hp-fill" class="bf-boss-fill"></div></div>
+      </div>
       <div id="stream-chip" class="bf-stream-chip hidden">STREAMING VISTA…</div>
     </div>
 
@@ -354,6 +359,20 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=12"></script>
+  <!-- Mission Accomplished Modal -->
+  <div id="mission-done-modal" class="bf-modal hidden" role="dialog" aria-label="Mission Accomplished">
+    <div class="bf-modal-card bf-kia-card" style="border-top-color:#22c55e">
+      <div class="bf-kicker" style="color:#22c55e">CONTRACT COMPLETE</div>
+      <h2 style="font-size:36px;margin:6px 0;color:#f0fdf4">MISSION ACCOMPLISHED</h2>
+      <p style="font-size:14px;color:#cbd5e1;margin-bottom:10px">Gang Leader eliminated in the Aviva Stadium VIP box.</p>
+      <div class="kia-stats">
+        <div><span>KILLS</span><b id="md-kills">0</b></div>
+        <div><span>HEADSHOTS</span><b id="md-hs">0</b></div>
+      </div>
+      <button type="button" id="btn-mission-continue" class="bf-item is-primary" style="justify-content:center;margin-top:16px">CONTINUE ROAMING D4</button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=13"></script>
 </body>
 </html>

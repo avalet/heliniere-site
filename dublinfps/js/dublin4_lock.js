@@ -291,9 +291,11 @@ export class Dublin4PerimeterBuilder {
     this.colliders = [];   // { x, z, hx, hz, cos, sin, h }
     this.raycastTargets = [];
     this.beaconMats = [];
+    this.fogSprites = [];
     this.dustPoints = null;
 
     this._buildCheckpoints();
+    this._buildRestrictedFogWalls();
     this._buildStreetHeroDressing();
     this._buildAmbientDust();
   }
@@ -411,6 +413,50 @@ export class Dublin4PerimeterBuilder {
         sin,
         h: 1.5,
       });
+    }
+    this._checkpoints = checkpoints;
+  }
+
+  _buildRestrictedFogWalls() {
+    // Soft billowing slate-grey winter fog banks sitting right outside every Dublin 4 checkpoint
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+    g.addColorStop(0.0, 'rgba(66, 78, 92, 0.72)');
+    g.addColorStop(0.45, 'rgba(54, 65, 78, 0.42)');
+    g.addColorStop(1.0, 'rgba(48, 58, 70, 0.0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    const mistTex = new THREE.CanvasTexture(c);
+
+    for (const cp of (this._checkpoints || [])) {
+      const y = this.physics ? this.physics.getSurfaceY(cp.x, cp.z, false) : this.groundY;
+      // Outward direction AWAY from Dublin 4 (opposite of cp.yaw facing direction +Z)
+      const ox = -Math.sin(cp.yaw);
+      const oz = -Math.cos(cp.yaw);
+      const tx = Math.cos(cp.yaw);
+      const tz = -Math.sin(cp.yaw);
+      for (let layer = 0; layer < 2; layer++) {
+        const distOut = 9.0 + layer * 16.0;
+        for (let k = -2; k <= 2; k++) {
+          const mat = new THREE.SpriteMaterial({
+            map: mistTex,
+            transparent: true,
+            opacity: layer === 0 ? 0.56 : 0.72,
+            depthWrite: false,
+          });
+          const sp = new THREE.Sprite(mat);
+          const bx = cp.x + ox * distOut + tx * (k * 10.5);
+          const bz = cp.z + oz * distOut + tz * (k * 10.5);
+          const by = y + 5.5 + (Math.abs(k) % 2) * 2.8 + layer * 2.0;
+          sp.position.set(bx, by, bz);
+          const sz = 28 + layer * 14;
+          sp.scale.set(sz * 1.45, sz * 0.92, 1);
+          this.group.add(sp);
+          this.fogSprites.push({ sp, bx, by, bz, phase: k * 1.3 + layer * 2.1 + cp.x * 0.05 });
+        }
+      }
     }
   }
 
@@ -574,6 +620,11 @@ export class Dublin4PerimeterBuilder {
       this.dustPoints.position.set(playerPos.x, this.groundY + Math.sin(elapsed * 0.35) * 0.25, playerPos.z);
       this.dustPoints.rotation.y = elapsed * 0.025;
       this.dustPoints.material.opacity = nightFactor > 0.4 ? 0.10 : 0.22 + pulse * 0.04;
+    }
+    for (let i = 0; i < this.fogSprites.length; i++) {
+      const fs = this.fogSprites[i];
+      fs.sp.position.x = fs.bx + Math.sin(elapsed * 0.28 + fs.phase) * 2.4;
+      fs.sp.position.y = fs.by + Math.cos(elapsed * 0.22 + fs.phase) * 0.8;
     }
   }
 }

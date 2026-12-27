@@ -167,7 +167,7 @@ export function initNightOpsMenu({ timeLabels = [], onDeploy, onTimeChange, onWe
       heroImg.classList.add('nvg-hero-enter');
     }
     if (heroRole) heroRole.textContent = op.role;
-    const tLabel = (timeLabels[state.timeIdx % Math.max(1, timeLabels.length)] || 'DAYLIGHT').toUpperCase();
+    const tLabel = (timeLabels[state.timeIdx % Math.max(1, timeLabels.length)] || 'WINTER MORNING').toUpperCase();
     const vals = {
       class: op.name,
       sector: sec.name,

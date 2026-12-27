@@ -353,4 +353,67 @@ export class BattlefieldAudio {
     s.connect(f); f.connect(g); g.connect(this.ctx.destination);
     s.start(t); s.stop(t + 0.13);
   }
+
+  _ensureCrowdAudio() {
+    if (this._crowdSrc || !this.ctx) return;
+    const len = this.ctx.sampleRate * 4;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.992 * b0 + w * 0.05;
+      b1 = 0.965 * b1 + w * 0.09;
+      b2 = 0.900 * b2 + w * 0.14;
+      data[i] = Math.max(-1, Math.min(1, (b0 + b1 + b2) * 1.4));
+    }
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass'; f.frequency.value = 640; f.Q.value = 0.55;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.0;
+    const lfo = this.ctx.createOscillator();
+    const lfoG = this.ctx.createGain();
+    lfo.type = 'sine'; lfo.frequency.value = 0.28; lfoG.gain.value = 0.0;
+    lfo.connect(lfoG); lfoG.connect(g.gain);
+    src.connect(f); f.connect(g); g.connect(this.ctx.destination);
+    src.start(); lfo.start();
+    this._crowdSrc = src; this._crowdFilter = f; this._crowdGain = g; this._crowdLfoGain = lfoG;
+  }
+
+  updateStadiumCrowd(distMeters) {
+    if (!this._ready()) {
+      if (this._crowdGain && this.ctx) this._crowdGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
+      return;
+    }
+    this._ensureCrowdAudio();
+    if (!this._crowdGain) return;
+    const t = this.ctx.currentTime;
+    const maxD = 260.0;
+    if (distMeters > maxD) {
+      this._crowdGain.gain.setTargetAtTime(0.0, t, 0.35);
+      this._crowdLfoGain.gain.setTargetAtTime(0.0, t, 0.35);
+      return;
+    }
+    const prox = Math.pow(Math.max(0, 1 - distMeters / maxD), 1.6);
+    this._crowdFilter.frequency.setTargetAtTime(420 + prox * 460, t, 0.25);
+    this._crowdGain.gain.setTargetAtTime(0.11 * prox, t, 0.25);
+    this._crowdLfoGain.gain.setTargetAtTime(0.042 * prox, t, 0.25);
+  }
+
+  playMissionComplete() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    [392.0, 523.25, 659.25, 783.99].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t + i * 0.11);
+      g.gain.setValueAtTime(0.11, t + i * 0.11);
+      g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.11 + 0.52);
+      osc.connect(g); g.connect(this.ctx.destination);
+      osc.start(t + i * 0.11); osc.stop(t + i * 0.11 + 0.55);
+    });
+  }
 }

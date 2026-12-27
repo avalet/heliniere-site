@@ -172,7 +172,7 @@ void main() {
   // Keep SSR strictly on horizontal water and wet road puddles (building glass uses flicker-free analytical sky + envMap)
   float windowAmt = 0.0;
 
-  float reflWeight = max(isWater * 0.68, max(wetRoadAmt * 0.64, windowAmt * 0.56)) * fresnel;
+  float reflWeight = max(isWater * 0.72, max(wetRoadAmt * 0.80, windowAmt * 0.56)) * fresnel;
   reflWeight *= (1.0 - smoothstep(260.0, 500.0, linDist));
   if (reflWeight < 0.025) { gl_FragColor = vec4(0.0); return; }
 

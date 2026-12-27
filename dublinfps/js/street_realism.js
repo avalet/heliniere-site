@@ -214,10 +214,10 @@ export class Dublin4StreetRealism {
   }
 
   _buildDynamicLightPool() {
-    // 4 dynamic alternating Warm Amber / Cold Cyan street lights bound to nearest active fixtures around player
-    const colors = [0xffa148, 0x4cc4ff, 0xffb15c, 0x56c8ff];
+    // 10 dynamic alternating Warm Amber / Cold Cyan street lights bound to nearest active fixtures around player
+    const colors = [0xffad52, 0x5ec8ff, 0xff9f40, 0x62d0ff, 0xffb866, 0x52c2ff, 0xffa84c, 0x5acaff, 0xffc070, 0x68d4ff];
     for (let i = 0; i < colors.length; i++) {
-      const pl = new THREE.PointLight(colors[i], 0, 26, 1.6);
+      const pl = new THREE.PointLight(colors[i], 0, 34, 1.45);
       pl.position.set(0, -100, 0);
       this.scene.add(pl);
       this.dynamicLights.push({ light: pl, isWarm: i % 2 === 0 });
@@ -527,12 +527,13 @@ export class Dublin4StreetRealism {
   }
 
   setTimeOfDay(presetId) {
-    const totemI = presetId === 'night' ? 1.85 : (presetId === 'bluehour' ? 1.55 : (presetId === 'golden' ? 1.15 : 0.48));
+    const isWinter = presetId === 'winter';
+    const totemI = presetId === 'night' ? 1.95 : (isWinter ? 1.85 : (presetId === 'bluehour' ? 1.65 : (presetId === 'golden' ? 1.15 : 0.48)));
     for (const m of this.totemEmissiveMats) m.emissiveIntensity = totemI;
     if (this.shopStripMat) {
-      this.shopStripMat.emissiveIntensity = presetId === 'night' ? 2.4 : (presetId === 'bluehour' ? 1.9 : (presetId === 'golden' ? 1.25 : 0.42));
+      this.shopStripMat.emissiveIntensity = presetId === 'night' ? 2.6 : (isWinter ? 2.55 : (presetId === 'bluehour' ? 2.1 : (presetId === 'golden' ? 1.25 : 0.42)));
     }
-    this._lightScale = presetId === 'night' ? 18.0 : (presetId === 'bluehour' ? 13.5 : (presetId === 'golden' ? 6.5 : (presetId === 'overcast' ? 4.2 : 1.8)));
+    this._lightScale = presetId === 'night' ? 24.0 : (isWinter ? 26.0 : (presetId === 'bluehour' ? 18.0 : (presetId === 'golden' ? 7.5 : (presetId === 'overcast' ? 5.2 : 2.0))));
   }
 
   getRaycastTargets() {
@@ -588,7 +589,7 @@ export class Dublin4StreetRealism {
       // Bind dynamic warm/cool PointLight pool to nearest matching street anchors (Tip 10!)
       const intensity = this._lightScale ?? 2.0;
       for (const dl of this.dynamicLights) {
-        let best = null, bestD = 900; // 30m max radius^2
+        let best = null, bestD = 1850; // 43m max radius^2 for rich overlapping street pools
         for (let i = 0; i < this.lightAnchors.length; i++) {
           const a = this.lightAnchors[i];
           if (a.isWarm !== dl.isWarm) continue;
