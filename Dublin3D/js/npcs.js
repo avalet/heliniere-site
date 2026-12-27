@@ -1,8 +1,8 @@
-// Dublin 3D v34 — Photorealistic Living Dublin Cast & DOUBLED 40-Car + 4-Bus Fleet!
-//   - 21 distinct diverse rigged & baked Dubliners (7,200+ total across 24 districts, shared 4096x2048 atlas!)
-//   - 40 distinct European/Irish cars, taxis, vans, GoCar, Garda, HSE Ambulance, Fire Brigade, Guinness/ESB trucks (2,400+ total!)
-//   - 4 sculpted Dublin buses & coaches (520 total: TFI Green, Classic Yellow/Blue, Single-Deck & Aircoach!)
-//   - 3 distinct cyclists + 2 online CC0 delivery mopeds/bikes (640 total!) + 3 CC0 Dublin Harbour Boats!
+// Dublin 3D v35 — Photorealistic Living Dublin Cast (27 Districts + Partial GPU Buffer Uploads & Cone-Culled Parked Cars!):
+//   - 21 distinct diverse rigged & baked Dubliners (8,400+ total across 27 districts, shared 4096x2048 atlas!)
+//   - 40 distinct European/Irish cars, taxis, vans, GoCar, Garda, HSE Ambulance, Fire Brigade, Guinness/ESB trucks (2,800+ total!)
+//   - 4 sculpted Dublin buses & coaches (600 total: TFI Green, Classic Yellow/Blue, Single-Deck & Aircoach!)
+//   - 3 distinct cyclists (760 total!) + 3 CC0 Dublin Harbour Boats!
 //   - 3 RARE exact henrystreetdash Horse & Carriages (2 Temple Bar/College Green + 1 St Stephen's Green!)
 //   - 3 exact henrystreetdash Luas Citadis 401 trams (2 Red Line + 1 Green Line!)
 //   - 3 Coastal DART Trains, Liffey Tour Boat, 6 Dublin Bay Sailboats & 60 GPU-Instanced Seagulls!
@@ -146,6 +146,18 @@ function weightedPick(weights, rnd) {
     if (r <= 0) return i;
   }
   return weights.length - 1;
+}
+
+function markAttrRange(attr, elemCount) {
+  if (!attr || elemCount <= 0) return;
+  if (typeof attr.clearUpdateRanges === 'function') {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, elemCount);
+  } else if (attr.updateRange) {
+    attr.updateRange.offset = 0;
+    attr.updateRange.count = elemCount;
+  }
+  attr.needsUpdate = true;
 }
 
 function makeInstMesh(geo, mat, count, castShadow = false) {
@@ -335,8 +347,8 @@ export class DublinCrowdManager {
       return npcPaths[idx % npcPaths.length];
     };
 
-    // 7,200 Bustling Dubliners across ALL 21 imported diverse humans strictly on semantic-verified footpaths, plazas & parks!
-    const TOTAL_PEOPLE = 7200;
+    // 8,400 Bustling Dubliners across ALL 21 imported diverse humans strictly on semantic-verified footpaths, plazas & parks!
+    const TOTAL_PEOPLE = 8400;
     const typeCounts = new Array(PEOPLE_IDS.length).fill(0);
     for (let i = 0; i < TOTAL_PEOPLE; i++) {
       const frac = i / TOTAL_PEOPLE;
@@ -424,8 +436,8 @@ export class DublinCrowdManager {
     }
     this._peopleTypeCounts = typeCounts;
 
-    // 2. 520 Dublin Buses & Coaches across 4 distinct models (52% TFI Green, 20% Classic, 16% Single-Deck, 12% Aircoach!)
-    const TOTAL_BUSES = 520;
+    // 2. 600 Dublin Buses & Coaches across 4 distinct models (52% TFI Green, 20% Classic, 16% Single-Deck, 12% Aircoach!)
+    const TOTAL_BUSES = 600;
     const busCounts = new Array(BUS_IDS.length).fill(0);
     if (busPaths.length > 0) {
       for (let i = 0; i < TOTAL_BUSES; i++) {
@@ -449,8 +461,8 @@ export class DublinCrowdManager {
     }
     this._busTypeCounts = busCounts;
 
-    // 3. 2,400 Moving Cars, Taxis, Vans, Emergency & Trucks across ALL 40 Models + Parked Cars!
-    const TOTAL_CARS = 2400;
+    // 3. 2,800 Moving Cars, Taxis, Vans, Emergency & Trucks across ALL 40 Models + Parked Cars!
+    const TOTAL_CARS = 2800;
     const carCounts = new Array(CAR_IDS.length).fill(0);
     const arterialCars = carObjs.filter((c) => c.tier === 'arterial' && c.pts && c.pts.length >= 2);
     const localCars = carObjs.filter((c) => c.tier !== 'arterial' && c.pts && c.pts.length >= 2);
@@ -485,8 +497,8 @@ export class DublinCrowdManager {
     }
     this._carTypeCounts = carCounts;
 
-    // 4. 640 Frequent Dublin Cyclists across all 24 districts!
-    const TOTAL_CYCLISTS = 640;
+    // 4. 760 Frequent Dublin Cyclists across all 27 districts!
+    const TOTAL_CYCLISTS = 760;
     const cycCounts = [0, 0, 0];
     if (cyclePaths.length > 0) {
       for (let i = 0; i < TOTAL_CYCLISTS; i++) {
@@ -552,8 +564,8 @@ export class DublinCrowdManager {
       let sharedHumanMat = null;
       PEOPLE_IDS.forEach((pid, ti) => {
         const subs = extractSubMeshes(peopleG.scene, pid);
-        // Visible radius <= 225m -> cap tightly at 220 visible slots per type (saves GPU buffer VRAM!)
-        const cap = Math.min(220, Math.max(16, this._peopleTypeCounts[ti]));
+        // Visible cone <= 225m -> cap tightly at 120 visible slots per type (saves GPU buffer VRAM & upload!)
+        const cap = Math.min(120, Math.max(16, this._peopleTypeCounts[ti]));
         const animArr = new Float32Array(cap * 2);
         const meshes = [];
         for (const sub of subs) {
@@ -591,7 +603,7 @@ export class DublinCrowdManager {
         if (!srcRoot) return;
         const subs = extractSubMeshes(srcRoot, cid);
         if (subs.length === 0) return;
-        const cap = Math.max(1, this._carTypeCounts[ti] || 1);
+        const cap = Math.min(48, Math.max(1, this._carTypeCounts[ti] || 1));
         const meshes = subs.map((s) => {
           // Polyfork CC0 vehicles face +Z natively -> rotate 180 deg so headlights face -Z matching c00..c19!
           if (isExtra) s.geo.rotateY(Math.PI);
@@ -607,7 +619,7 @@ export class DublinCrowdManager {
         if (!srcRoot) return;
         const subs = extractSubMeshes(srcRoot, bid);
         if (subs.length === 0) return;
-        const cap = Math.max(1, this._busTypeCounts[ti] || 1);
+        const cap = Math.min(64, Math.max(1, this._busTypeCounts[ti] || 1));
         const meshes = subs.map((s) => {
           if (isExtra) s.geo.rotateY(Math.PI);
           const im = makeInstMesh(s.geo, getSharedMat(s.mat), cap, false);
@@ -646,7 +658,7 @@ export class DublinCrowdManager {
       let sharedCycMat = null;
       CYCLIST_IDS.forEach((cid, ti) => {
         const subs = extractSubMeshes(cycG.scene, cid);
-        const cap = Math.max(1, this._cyclistTypeCounts[ti]);
+        const cap = Math.min(72, Math.max(1, this._cyclistTypeCounts[ti]));
         const meshes = subs.map((s) => {
           if (!sharedCycMat && s.mat) sharedCycMat = prepMat(s.mat.clone());
           const im = makeInstMesh(s.geo, sharedCycMat || prepMat(s.mat), cap, false);
@@ -1140,7 +1152,10 @@ export class DublinCrowdManager {
       for (const m of pool.meshes) {
         m.im.count = cnt;
         m.im.visible = cnt > 0;
-        if (cnt > 0) { m.im.instanceMatrix.needsUpdate = true; m.attr.needsUpdate = true; }
+        if (cnt > 0) {
+          markAttrRange(m.im.instanceMatrix, cnt * 16);
+          markAttrRange(m.attr, cnt * 2);
+        }
       }
     }
 
@@ -1242,8 +1257,9 @@ export class DublinCrowdManager {
                 continue;
               }
 
-              const needTick = dSq <= 165.0 * 165.0 || (v.idx & 1) === fBit;
-              const stepDt = dSq <= 165.0 * 165.0 ? dt : dt * 2.0;
+              const fMod3 = this.frameCount % 3;
+              const needTick = dSq <= 135.0 * 135.0 || (dSq <= 235.0 * 235.0 ? ((v.idx & 1) === fBit) : ((v.idx % 3) === fMod3));
+              const stepDt = dSq <= 135.0 * 135.0 ? dt : (dSq <= 235.0 * 235.0 ? dt * 2.0 : dt * 3.0);
               if (needTick) {
                 let speedMul = 1.0;
                 let panicRoll = 0.0;
@@ -1314,6 +1330,7 @@ export class DublinCrowdManager {
                 const dx = ex - actorPos.x, dz = ez - actorPos.z;
                 const dSq = dx * dx + dz * dz;
                 if (dSq > maxD2) continue;
+                if (!e.crashed && hasCone && dSq > 2500.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) continue;
 
                 // Crash parked cars on contact too!
                 if (!e.crashed && canSmash && dSq < 19.0 && actorPos.y < ey + 4.2 && actorPos.y + (isSantaMode ? 3.0 : 14.0) > ey - 0.8) {
@@ -1364,7 +1381,7 @@ export class DublinCrowdManager {
         for (const im of pool.meshes) {
           im.count = cnt;
           im.visible = cnt > 0;
-          if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+          if (cnt > 0) markAttrRange(im.instanceMatrix, cnt * 16);
         }
       }
     };

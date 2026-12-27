@@ -74,6 +74,19 @@ const CURATED_RELIC_IDS = [
   'harolds_cross_bridge',
   'mount_jerome_chapel',
   'sundrive_velodrome',
+  // v35: UCD Belfield, Donnybrook, RTÉ Montrose, Merrion Strand, Milltown Viaduct, Rathgar, Dunsink & Royal Canal!
+  'ucd_belfield',
+  'energia_donnybrook',
+  'rte_montrose',
+  'merrion_strand',
+  'milltown_viaduct',
+  'dodder_orwell_weir',
+  'rathgar_village',
+  'clonskeagh_dodder',
+  'dunsink_observatory',
+  'royal_canal_ashtown',
+  'tolka_valley_park',
+  'cabra_gaa_park',
 ];
 
 export const TREX_RANKS = [

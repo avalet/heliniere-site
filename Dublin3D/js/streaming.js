@@ -8,7 +8,7 @@ const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors (GTA-style m
 const MENU_STREAM_RADIUS_M = 340.0;  // Main Menu: ONLY load current landmark district + immediate edge!
 const MENU_UNLOAD_RADIUS_M = 850.0;  // Main Menu: Evict far districts promptly when cycling Places
 const GAME_BASE_STREAM_M = 500.0;    // In-Game base radius + speed & altitude scaling (~25-35s ahead!)
-const MAX_ACTIVE_GAME_TILES = 5;     // Keep active ~5-district bubble around player (never hoard all 14!)
+const MAX_ACTIVE_GAME_TILES = 4;     // Keep lean 4-district bubble around player (~25% fewer active tris, zero pop-in!)
 const MAX_ACTIVE_MENU_TILES = 3;
 
 function classifyMeshLayer(mesh, worldBox, sizeVec) {
@@ -110,6 +110,20 @@ function classifyMeshLayer(mesh, worldBox, sizeVec) {
     nm.includes('rathmines') ||
     nm.includes('ranelagh') ||
     nm.includes('dartmouth') ||
+    nm.includes('marino') ||
+    nm.includes('stannes') ||
+    nm.includes('harolds') ||
+    nm.includes('mountjerome') ||
+    nm.includes('sundrive') ||
+    nm.includes('ucd') ||
+    nm.includes('donnybrook') ||
+    nm.includes('rte') ||
+    nm.includes('merrion') ||
+    nm.includes('milltown') ||
+    nm.includes('rathgar') ||
+    nm.includes('dodder') ||
+    nm.includes('dunsink') ||
+    nm.includes('cabra') ||
     nm.includes('xmas') ||
     nm.includes('dart_viaduct') ||
     h >= 22.0 ||

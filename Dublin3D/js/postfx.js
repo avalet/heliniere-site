@@ -305,6 +305,8 @@ uniform vec2 uTexel;
 uniform mat4 uInvViewProj;
 uniform mat4 uPrevViewProj;
 uniform float uHasDepth;
+uniform float uHasSSR;
+uniform float uHasGodRays;
 uniform float uMotionBlur;
 uniform float uExposure;
 uniform float uBloomStrength;
@@ -414,18 +416,21 @@ void main() {
   }
 
   // Blend Screen-Space Reflections (SSR) cleanly on water, wet roads & glossy windows!
-  if (uHasDepth > 0.5) {
+  if (uHasSSR > 0.5) {
     vec4 ssr = texture2D(tSSR, vUv);
     if (ssr.a > 0.004) {
       hdr = mix(hdr, ssr.rgb, clamp(ssr.a, 0.0, 0.78));
     }
   }
 
-  vec3 bloom = texture2D(tBloom1, vUv).rgb * 0.58 + texture2D(tBloom2, vUv).rgb * 0.42;
-  vec3 col = hdr + bloom * uBloomStrength;
+  vec3 col = hdr;
+  if (uBloomStrength > 0.01) {
+    vec3 bloom = texture2D(tBloom1, vUv).rgb * 0.58 + texture2D(tBloom2, vUv).rgb * 0.42;
+    col += bloom * uBloomStrength;
+  }
 
   // Add Half-Res Volumetric Sun God Rays (with gentle 4-tap tent filter for silky shafts!)
-  if (uHasDepth > 0.5) {
+  if (uHasGodRays > 0.5) {
     vec2 gOff = uTexel * 1.5;
     vec3 gr = (
       texture2D(tGodRays, vUv + vec2(-gOff.x, -gOff.y)).rgb +
@@ -571,6 +576,8 @@ export class DublinPostFX {
         uInvViewProj: { value: new THREE.Matrix4() },
         uPrevViewProj: { value: new THREE.Matrix4() },
         uHasDepth: { value: this.hasDepth ? 1.0 : 0.0 },
+        uHasSSR: { value: 0.0 },
+        uHasGodRays: { value: 0.0 },
         uMotionBlur: { value: 0.0 },
         uExposure: { value: 1.0 },
         uBloomStrength: { value: 0.36 },
@@ -711,33 +718,34 @@ export class DublinPostFX {
     const ov = sharedUniforms.uOvercast.value;
     const sunDir = sharedUniforms.uSunDir.value;
 
-    // 2. 13-tap Karis-averaged anti-flicker bright extract -> bRT0 (1/2)
-    this._quadMesh.material = this._brightMat;
-    this._brightMat.uniforms.tInput.value = this.sceneRT.texture;
-    this._brightMat.uniforms.uTexel.value.set(1 / this.sceneRT.width, 1 / this.sceneRT.height);
-    this._brightMat.uniforms.uThreshold.value = nf > 0.3 ? 1.08 : 1.38;
-    this.renderer.setRenderTarget(this.bRT0);
-    this.renderer.render(this._quadScene, this._quadCam);
+    // 2-3. Skip entire bloom pyramid if bloomStrength <= 0.01
+    if (bloomStrength > 0.01) {
+      this._quadMesh.material = this._brightMat;
+      this._brightMat.uniforms.tInput.value = this.sceneRT.texture;
+      this._brightMat.uniforms.uTexel.value.set(1 / this.sceneRT.width, 1 / this.sceneRT.height);
+      this._brightMat.uniforms.uThreshold.value = nf > 0.3 ? 1.08 : 1.38;
+      this.renderer.setRenderTarget(this.bRT0);
+      this.renderer.render(this._quadScene, this._quadCam);
 
-    // 3. Soft multi-scale Dual-Kawase blur pyramid
-    this._quadMesh.material = this._kawaseMat;
-    this._kawaseMat.uniforms.tInput.value = this.bRT0.texture;
-    this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT0.width, 1 / this.bRT0.height);
-    this._kawaseMat.uniforms.uOffset.value = 1.4;
-    this.renderer.setRenderTarget(this.bRT1);
-    this.renderer.render(this._quadScene, this._quadCam);
+      this._quadMesh.material = this._kawaseMat;
+      this._kawaseMat.uniforms.tInput.value = this.bRT0.texture;
+      this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT0.width, 1 / this.bRT0.height);
+      this._kawaseMat.uniforms.uOffset.value = 1.4;
+      this.renderer.setRenderTarget(this.bRT1);
+      this.renderer.render(this._quadScene, this._quadCam);
 
-    this._kawaseMat.uniforms.tInput.value = this.bRT1.texture;
-    this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT1.width, 1 / this.bRT1.height);
-    this._kawaseMat.uniforms.uOffset.value = 2.1;
-    this.renderer.setRenderTarget(this.bRT2);
-    this.renderer.render(this._quadScene, this._quadCam);
+      this._kawaseMat.uniforms.tInput.value = this.bRT1.texture;
+      this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT1.width, 1 / this.bRT1.height);
+      this._kawaseMat.uniforms.uOffset.value = 2.1;
+      this.renderer.setRenderTarget(this.bRT2);
+      this.renderer.render(this._quadScene, this._quadCam);
 
-    this._kawaseMat.uniforms.tInput.value = this.bRT2.texture;
-    this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT2.width, 1 / this.bRT2.height);
-    this._kawaseMat.uniforms.uOffset.value = 1.6;
-    this.renderer.setRenderTarget(this.bRT3);
-    this.renderer.render(this._quadScene, this._quadCam);
+      this._kawaseMat.uniforms.tInput.value = this.bRT2.texture;
+      this._kawaseMat.uniforms.uTexel.value.set(1 / this.bRT2.width, 1 / this.bRT2.height);
+      this._kawaseMat.uniforms.uOffset.value = 1.6;
+      this.renderer.setRenderTarget(this.bRT3);
+      this.renderer.render(this._quadScene, this._quadCam);
+    }
 
     // 4. Compute sun screen position for God Rays + Solar Glare
     this.camera.getWorldDirection(this._tmpCamFwd);
@@ -757,8 +765,12 @@ export class DublinPostFX {
       godRayStrength = Math.pow(sunFacing, 1.45) * (1.0 - nf) * (1.0 - ov * 0.78) * (0.42 + 0.55 * gf);
     }
 
-    // 5. Half-Res Screen-Space Reflections (SSR) + Volumetric Sun God Rays!
-    if (hasDepth) {
+    // 5. Conditional Half-Res SSR + Volumetric Sun God Rays (ZERO-VISUAL-LOSS GPU pass skipping!)
+    //    - Skips entire 44-tap God Rays raymarch pass at night, overcast, or facing away from sun!
+    //    - Skips SSR raymarch pass when soaring >168m high in clouds or looking purely into open sky!
+    const runSSR = hasDepth && this.camera.position.y < 168.0 && this._tmpCamFwd.y < 0.38;
+    const runGodRays = hasDepth && godRayStrength > 0.005;
+    if (runSSR) {
       this.camera.updateMatrixWorld();
       this._quadMesh.material = this._ssrMat;
       const su = this._ssrMat.uniforms;
@@ -772,7 +784,8 @@ export class DublinPostFX {
       su.uTime.value = sharedUniforms.uTime ? sharedUniforms.uTime.value : 0.0;
       this.renderer.setRenderTarget(this.ssrRT);
       this.renderer.render(this._quadScene, this._quadCam);
-
+    }
+    if (runGodRays) {
       this._quadMesh.material = this._godRaysMat;
       const gu = this._godRaysMat.uniforms;
       gu.tDepth.value = this.sceneRT.depthTexture;
@@ -782,6 +795,8 @@ export class DublinPostFX {
       this.renderer.setRenderTarget(this.godRayRT);
       this.renderer.render(this._quadScene, this._quadCam);
     }
+    this._compMat.uniforms.uHasSSR.value = runSSR ? 1.0 : 0.0;
+    this._compMat.uniforms.uHasGodRays.value = runGodRays ? 1.0 : 0.0;
 
     // 6. Compute ViewProj & PrevViewProj for Depth-Reprojected Motion Blur (auto-reset on teleports!)
     this._curViewProj.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);

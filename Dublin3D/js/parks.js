@@ -598,15 +598,32 @@ export class DublinParksManager {
     return hits;
   }
 
-  _refreshStatic(actorPos) {
-    const ax = actorPos.x, az = actorPos.z;
+  _markRange(attr, elemCount) {
+    if (!attr || elemCount <= 0) return;
+    if (typeof attr.clearUpdateRanges === 'function') {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, elemCount);
+    } else if (attr.updateRange) {
+      attr.updateRange.offset = 0;
+      attr.updateRange.count = elemCount;
+    }
+    attr.needsUpdate = true;
+  }
 
-    // 1. Bushes & Flowerbeds (radius 340m via spatial grid, +16% fuller lush park undergrowth!)
+  _refreshStatic(actorPos, camFwd = null) {
+    const ax = actorPos.x, az = actorPos.z;
+    const hasCone = !!camFwd;
+    const cfx = camFwd ? camFwd.x : 0;
+    const cfz = camFwd ? camFwd.z : 0;
+
+    // 1. Bushes & Flowerbeds (radius 340m via spatial grid + behind-camera cone cull!)
     const bMaxR = 340.0, bMax2 = bMaxR * bMaxR;
     const bCounts = new Array(8).fill(0);
     queryGrid(this._bushGrid, ax, az, bMaxR, (b) => {
       const dx = b[0] - ax, dz = b[1] - az;
-      if (dx * dx + dz * dz > bMax2) return;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > bMax2) return;
+      if (hasCone && dSq > 3025.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) return;
       const ti = b[4];
       const pool = this.bushPools[ti];
       if (!pool || bCounts[ti] >= pool.cap) return;
@@ -617,19 +634,22 @@ export class DublinParksManager {
     for (let ti = 0; ti < this.bushPools.length; ti++) {
       const pool = this.bushPools[ti];
       if (!pool) continue;
+      const cnt = bCounts[ti];
       for (const im of pool.meshes) {
-        im.count = bCounts[ti];
-        im.visible = bCounts[ti] > 0;
-        if (bCounts[ti] > 0) im.instanceMatrix.needsUpdate = true;
+        im.count = cnt;
+        im.visible = cnt > 0;
+        if (cnt > 0) this._markRange(im.instanceMatrix, cnt * 16);
       }
     }
 
-    // 2. Georgian Iron Railings & Coastal Timber Fences (radius 360m via spatial grid!)
+    // 2. Georgian Iron Railings & Coastal Timber Fences (radius 360m via spatial grid + cone cull!)
     const fMaxR = 360.0, fMax2 = fMaxR * fMaxR;
     let ironC = 0, timbC = 0;
     queryGrid(this._fenceGrid, ax, az, fMaxR, (f) => {
       const dx = f[0] - ax, dz = f[1] - az;
-      if (dx * dx + dz * dz > fMax2) return;
+      const dSq = dx * dx + dz * dz;
+      if (dSq > fMax2) return;
+      if (hasCone && dSq > 3025.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) return;
       const pool = f[3] === 2 ? this.fenceTimberPool : this.fenceIronPool;
       if (!pool) return;
       const slot = f[3] === 2 ? timbC : ironC;
@@ -643,7 +663,7 @@ export class DublinParksManager {
       for (const im of pool.meshes) {
         im.count = cnt;
         im.visible = cnt > 0;
-        if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+        if (cnt > 0) this._markRange(im.instanceMatrix, cnt * 16);
       }
     };
     flushPool(this.fenceIronPool, ironC);
@@ -657,7 +677,9 @@ export class DublinParksManager {
       queryGrid(grid, ax, az, maxR, (p) => {
         if (cnt >= pool.cap) return;
         const dx = p[0] - ax, dz = p[1] - az;
-        if (dx * dx + dz * dz > m2) return;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > m2) return;
+        if (hasCone && dSq > 3025.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) return;
         this._placeWithSmash(p, p[0], p[1], p[2], 1.0);
         for (const im of pool.meshes) im.setMatrixAt(cnt, _DUMMY.matrix);
         cnt++;
@@ -670,10 +692,14 @@ export class DublinParksManager {
     placeSimple(this._picnicGrid, this.picnicPool, 260.0);
 
     this._lastStaticPos.set(ax, 0, az);
+    if (camFwd) {
+      if (!this._lastStaticFwd) this._lastStaticFwd = new THREE.Vector3();
+      this._lastStaticFwd.copy(camFwd);
+    }
     this._staticDirty = false;
   }
 
-  update(dt, elapsed, actorPos, camY = 20.0) {
+  update(dt, elapsed, actorPos, camY = 20.0, camFwd = null) {
     if (!this.ready || !actorPos) return;
     this.windUniform.value = elapsed;
 
@@ -724,8 +750,9 @@ export class DublinParksManager {
     }
 
     const ax = actorPos.x, az = actorPos.z;
-    if (this._staticDirty || (ax - this._lastStaticPos.x) ** 2 + (az - this._lastStaticPos.z) ** 2 > 324.0) {
-      this._refreshStatic(actorPos);
+    const rotChanged = camFwd && this._lastStaticFwd && (camFwd.x * this._lastStaticFwd.x + camFwd.z * this._lastStaticFwd.z) < 0.90;
+    if (this._staticDirty || rotChanged || (ax - this._lastStaticPos.x) ** 2 + (az - this._lastStaticPos.z) ** 2 > 324.0) {
+      this._refreshStatic(actorPos, camFwd);
     }
 
     // 1. Animated Dogs running & trotting across park lawns (spatial-grid culled!)
@@ -764,9 +791,9 @@ export class DublinParksManager {
         for (const im of pool.meshes) {
           im.count = cnt;
           im.visible = cnt > 0;
-          if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+          if (cnt > 0) this._markRange(im.instanceMatrix, cnt * 16);
         }
-        if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+        if (cnt > 0 && pool.animAttr) this._markRange(pool.animAttr, cnt * 2);
       }
     }
 
@@ -836,9 +863,9 @@ export class DublinParksManager {
         for (const im of pool.meshes) {
           im.count = cnt;
           im.visible = cnt > 0;
-          if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+          if (cnt > 0) this._markRange(im.instanceMatrix, cnt * 16);
         }
-        if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+        if (cnt > 0 && pool.animAttr) this._markRange(pool.animAttr, cnt * 2);
       }
     }
 
@@ -872,9 +899,9 @@ export class DublinParksManager {
         for (const im of pool.meshes) {
           im.count = cnt;
           im.visible = cnt > 0;
-          if (cnt > 0) im.instanceMatrix.needsUpdate = true;
+          if (cnt > 0) this._markRange(im.instanceMatrix, cnt * 16);
         }
-        if (cnt > 0 && pool.animAttr) pool.animAttr.needsUpdate = true;
+        if (cnt > 0 && pool.animAttr) this._markRange(pool.animAttr, cnt * 2);
       }
     }
 

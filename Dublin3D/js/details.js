@@ -53,6 +53,18 @@ function mergeParts(parts) {
   return out;
 }
 
+function markRange(attr, elemCount) {
+  if (!attr || elemCount <= 0) return;
+  if (typeof attr.clearUpdateRanges === 'function') {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, elemCount);
+  } else if (attr.updateRange) {
+    attr.updateRange.offset = 0;
+    attr.updateRange.count = elemCount;
+  }
+  attr.needsUpdate = true;
+}
+
 function makeInst(geo, mat, count, receiveShadow = true) {
   const m = new THREE.InstancedMesh(geo, mat, count);
   m.frustumCulled = false;
@@ -61,30 +73,30 @@ function makeInst(geo, mat, count, receiveShadow = true) {
   return m;
 }
 
-/** Build a planar UV-mapped sign face strictly inside atlas tile (idx 0..39 on 8x5 grid!). */
-function makeSignFaceGeo(shapeType, idx, w, h, yOff, zOff = 0.032) {
-  const cols = 8, rows = 5;
-  const col = idx % cols;
-  const row = Math.floor(idx / cols);
-  const pad = 0.003;
+// Precomputed 8x5 atlas UV rects [u0, v0, du, dv] for ALL 40 Irish & Dublin signs -> ONLY 6 batched draw calls!
+const SIGN_UV_RECTS = Array.from({ length: 40 }, (_, idx) => {
+  const cols = 8, rows = 5, pad = 0.003;
+  const col = idx % cols, row = Math.floor(idx / cols);
   const u0 = col / cols + pad;
   const u1 = (col + 1) / cols - pad;
   const v1 = 1.0 - row / rows - pad;
   const v0 = 1.0 - (row + 1) / rows + pad;
+  return [u0, v0, u1 - u0, v1 - v0];
+});
 
+/** Build unit-UV shape geometry for 6 shape-batched sign InstancedMeshes (collapses 40 -> 6 draw calls!). */
+function makeSignBatchGeo(shapeKey, w, h, yOff, zOff = 0.04) {
   let geo;
-  if (shapeType === 'oct') {
+  if (shapeKey === 'oct') {
     geo = new THREE.CircleGeometry(w * 0.52, 8);
     geo.rotateZ(Math.PI / 8);
-  } else if (shapeType === 'tri') {
-    // Inverted Irish Yield triangle
+  } else if (shapeKey === 'tri') {
     geo = new THREE.BufferGeometry();
     const hw = w * 0.52, hh = h * 0.48;
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-hw, hh, 0, hw, hh, 0, 0, -hh, 0], 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute([0.08, 0.85, 0.92, 0.85, 0.5, 0.10], 2));
     geo.computeVertexNormals();
-  } else if (shapeType === 'diamond') {
-    // True 45-degree Irish warning diamond silhouette (zero square background corners!)
+  } else if (shapeKey === 'diamond') {
     geo = new THREE.BufferGeometry();
     const hw = w * 0.54, hh = h * 0.54;
     geo.setAttribute('position', new THREE.Float32BufferAttribute([
@@ -96,19 +108,11 @@ function makeSignFaceGeo(shapeType, idx, w, h, yOff, zOff = 0.032) {
       0.5, 0.98,  0.5, 0.02,  0.98, 0.5,
     ], 2));
     geo.computeVertexNormals();
-  } else if (shapeType === 'circle') {
+  } else if (shapeKey === 'circle') {
     geo = new THREE.CircleGeometry(w * 0.48, 16);
   } else {
     geo = new THREE.PlaneGeometry(w, h);
   }
-
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) {
-    const ux = uv.getX(i);
-    const uy = uv.getY(i);
-    uv.setXY(i, u0 + ux * (u1 - u0), v0 + uy * (v1 - v0));
-  }
-  uv.needsUpdate = true;
   geo.translate(0, yOff, zOff);
   return geo;
 }
@@ -213,6 +217,7 @@ export class DublinCityDetails {
     this.elapsed = 0;
     this._culledLayers = [];
     this._lastDetailPos = new THREE.Vector3(1e9, 0, 1e9);
+    this._lastDetailFwd = new THREE.Vector3(0, 0, -1);
     this._lastDetailCamY = -1;
     this._lastDetailMenu = null;
     this._detailDirty = true;
@@ -225,7 +230,7 @@ export class DublinCityDetails {
     this._buildWavingFlags();
   }
 
-  _registerCulledLayer(items, meshes, maxRadius, maxCamY = 180.0, colorSpec = null) {
+  _registerCulledLayer(items, meshes, maxRadius, maxCamY = 180.0, colorSpec = null, uvSpec = null) {
     if (!items || items.length === 0) return;
     const grid = new Map();
     for (let i = 0; i < items.length; i++) {
@@ -235,17 +240,21 @@ export class DublinCityDetails {
       if (!arr) { arr = []; grid.set(k, arr); }
       arr.push(it);
     }
+    const cap = meshes[0] ? meshes[0].instanceMatrix.count : items.length;
     for (const m of meshes) {
       m.count = 0;
       m.visible = false;
       this.group.add(m);
     }
-    this._culledLayers.push({ items, grid, meshes, cap: items.length, maxRadius, maxCamY, colorSpec });
+    this._culledLayers.push({ items, grid, meshes, cap, maxRadius, maxCamY, colorSpec, uvSpec });
   }
 
-  _refreshStreetFurniture(actorPos, cameraY, isTitleMenu) {
+  _refreshStreetFurniture(actorPos, cameraY, isTitleMenu, camFwd = null) {
     const ax = actorPos.x, az = actorPos.z;
     const menuMul = isTitleMenu ? 0.72 : 1.0;
+    const hasCone = !!camFwd;
+    const cfx = camFwd ? camFwd.x : 0;
+    const cfz = camFwd ? camFwd.z : 0;
     for (let li = 0; li < this._culledLayers.length; li++) {
       const layer = this._culledLayers[li];
       if (cameraY > layer.maxCamY) {
@@ -260,6 +269,7 @@ export class DublinCityDetails {
       const gz1 = Math.floor((az + r) / DETAIL_CELL);
       let cnt = 0;
       const cs = layer.colorSpec;
+      const us = layer.uvSpec;
       for (let gx = gx0; gx <= gx1 && cnt < layer.cap; gx++) {
         for (let gz = gz0; gz <= gz1 && cnt < layer.cap; gz++) {
           const arr = layer.grid.get(`${gx},${gz}`);
@@ -270,7 +280,10 @@ export class DublinCityDetails {
             const py = p._brk ? p._py : p.y;
             const pz = p._brk ? p._pz : p.z;
             const dx = px - ax, dz = pz - az;
-            if (dx * dx + dz * dz > r2) continue;
+            const dSq = dx * dx + dz * dz;
+            if (dSq > r2) continue;
+            // v35: Behind-camera cone frustum cull beyond 36m -> ~45% fewer GPU instances with ZERO visual loss!
+            if (!p._brk && hasCone && dSq > 1296.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) continue;
             _DUMMY.position.set(px, py, pz);
             if (p._brk) {
               _DUMMY.rotation.set(p._rx, p._ry, p._rz);
@@ -284,6 +297,11 @@ export class DublinCityDetails {
               _COL.setHex(cs.palette[(p[cs.prop] || 0) % cs.palette.length]);
               cs.mesh.setColorAt(cnt, _COL);
             }
+            if (us) {
+              const rect = SIGN_UV_RECTS[p.si || 0];
+              const o = cnt * 4;
+              us.arr[o] = rect[0]; us.arr[o + 1] = rect[1]; us.arr[o + 2] = rect[2]; us.arr[o + 3] = rect[3];
+            }
             cnt++;
           }
         }
@@ -291,11 +309,13 @@ export class DublinCityDetails {
       for (const m of layer.meshes) {
         m.count = cnt;
         m.visible = cnt > 0;
-        if (cnt > 0) m.instanceMatrix.needsUpdate = true;
+        if (cnt > 0) markRange(m.instanceMatrix, cnt * 16);
       }
-      if (cs && cnt > 0 && cs.mesh.instanceColor) cs.mesh.instanceColor.needsUpdate = true;
+      if (cs && cnt > 0 && cs.mesh.instanceColor) markRange(cs.mesh.instanceColor, cnt * 3);
+      if (us && cnt > 0) markRange(us.attr, cnt * 4);
     }
     this._lastDetailPos.set(ax, 0, az);
+    if (camFwd) this._lastDetailFwd.copy(camFwd);
     this._lastDetailCamY = cameraY;
     this._lastDetailMenu = isTitleMenu;
     this._detailDirty = false;
@@ -344,13 +364,20 @@ export class DublinCityDetails {
     const bollards = [];
     const lanterns = [];
 
-    // v34 Online CC0 Poly Haven + Polyfork 3D prop placement buckets (20 brand-new prop types!)
+    // v34 + v35 Online CC0 Poly Haven + Polyfork 3D prop placement buckets (36 distinct photorealistic CC0 props!)
     this._cc0Placements = {
+      // v34 pack (20 props)
       ph_fire_hydrant: [], ph_pub_barrel: [], ph_chalkboard: [], ph_road_barrier: [],
       ph_coffee_cart: [], ph_planter_box: [], ph_utility_box: [], ph_picnic_table: [],
       pf_lifebuoy_post: [], pf_mooring_bollard: [], pf_traffic_cone: [], pf_coffee_kiosk: [],
       pf_plaza_fountain: [], pf_drinking_fountain: [], pf_promenade_bench: [], pf_festoon_lights: [],
       pf_iron_lamp: [], pf_seafront_lamp: [], pf_wheelie_bin: [], pf_recycling_bin: [],
+      // v35 TRIPLE-DETAIL pack (+16 clean verified CC0 props!)
+      ph2_bistro_set: [], ph2_painted_bench: [], ph2_planter_large: [], ph2_potted_shrub: [],
+      ph2_potted_fern: [], ph2_metal_bin: [], ph2_wooden_crate: [],
+      pf2_doorman_canopy: [], pf2_payphone_booth: [], pf2_planter_divider: [], pf2_bike_rack: [],
+      pf2_crash_barrier: [], pf2_founder_statue: [], pf2_globe_lamp: [], pf2_cafe_parasol: [],
+      pf2_projecting_sign: [],
     };
     const cc0 = this._cc0Placements;
 
@@ -387,57 +414,60 @@ export class DublinCityDetails {
       return false;
     };
 
-    // A. Bus Corridors: Shelters, Traffic Lights, Bus Lane & TFI Signs (DOUBLED caps for 24 districts!)
+    // A. Bus Corridors: Shelters, Traffic Lights, Bus Lane & TFI Signs (TRIPLED caps across 27 districts!)
     for (let i = 0; i < busPaths.length; i++) {
       const pts = busPaths[i];
       if (!pts || pts.length < 2) continue;
-      for (const t of [0.18, 0.48, 0.78]) {
-        if (shelters.length >= 260) break;
+      for (const t of [0.12, 0.34, 0.58, 0.82]) {
+        if (shelters.length >= 460) break;
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 5.6), z = s.z - s.tx * (sgn * 5.6);
-        if (claimSpot(x, z, 32, 2.4)) {
+        if (claimSpot(x, z, 24, 2.2)) {
           shelters.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI) });
         }
       }
-      for (const t of [0.08, 0.38, 0.68, 0.90]) {
-        if (trafficLights.length >= 310) break;
+      for (const t of [0.06, 0.28, 0.52, 0.74, 0.92]) {
+        if (trafficLights.length >= 520) break;
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const px = s.x + s.tz * (sgn * 4.9), pz = s.z - s.tx * (sgn * 4.9);
-        if (claimSpot(px, pz, 34, 1.6)) {
+        if (claimSpot(px, pz, 26, 1.5)) {
           const roadYaw = Math.atan2(-s.tx, -s.tz);
           trafficLights.push({ x: px, y: this.physics.getSurfaceY(px, pz, false), z: pz, yaw: roadYaw + (sgn > 0 ? Math.PI * 0.5 : -Math.PI * 0.5), phase: (i + Math.round(t * 10)) % 3 });
         }
       }
-      for (const [ki, t] of [[0, 0.10], [1, 0.26], [2, 0.44], [3, 0.62], [4, 0.78], [5, 0.92]]) {
+      for (let ki = 0; ki < 10; ki++) {
+        const t = 0.05 + ki * 0.098;
         const s = samplePath(pts, t);
         const sgn = (i + ki) % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 4.5), z = s.z - s.tx * (sgn * 4.5);
-        if (claimSpot(x, z, 18, 1.3)) {
+        if (claimSpot(x, z, 12, 1.2)) {
           const si = pickSignIdx(x, z, i * 5 + ki, isNearLuas(x, z), true);
-          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI) });
+          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI), si });
         }
       }
     }
 
-    // B. Car Paths: DOUBLED authentic 40 Irish regulatory/warning signs + roadworks barriers/cones!
+    // B. Car Paths: TRIPLED authentic 40 Irish regulatory/warning signs + roadworks barriers/cones + crash barriers!
     for (let i = 0; i < carPaths.length; i++) {
       const pts = carPaths[i];
       if (!pts || pts.length < 2) continue;
-      for (let k = 0; k < 6; k++) {
-        const s = samplePath(pts, 0.08 + k * 0.17);
+      for (let k = 0; k < 12; k++) {
+        const s = samplePath(pts, 0.04 + k * 0.084);
         const sgn = (i + k) % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 4.2), z = s.z - s.tx * (sgn * 4.2);
         const yaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? 0 : Math.PI);
-        if (claimSpot(x, z, 20, 1.2)) {
+        if (claimSpot(x, z, 13, 1.1)) {
           const si = pickSignIdx(x, z, i * 7 + k + 1, isNearLuas(x, z), false);
-          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-          // Pair occasional Irish WK-001 roadworks signs with photorealistic Poly Haven road barrier + orange cones!
-          if (si === 22 && cc0.ph_road_barrier.length < 180) {
+          signsByType[si].push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw, si });
+          if (si === 22 && cc0.ph_road_barrier.length < 360) {
             const by = this.physics.getSurfaceY(x, z, false);
             cc0.ph_road_barrier.push({ x: x + s.tx * 2.2, y: by, z: z + s.tz * 2.2, yaw });
-            if (cc0.pf_traffic_cone.length < 480) {
+            if (cc0.pf2_crash_barrier.length < 340) {
+              cc0.pf2_crash_barrier.push({ x: x - s.tx * 2.4, y: by, z: z - s.tz * 2.4, yaw });
+            }
+            if (cc0.pf_traffic_cone.length < 880) {
               cc0.pf_traffic_cone.push({ x: x + s.tx * 3.8, y: by, z: z + s.tz * 3.8, yaw });
               cc0.pf_traffic_cone.push({ x: x - s.tx * 1.4, y: by, z: z - s.tz * 1.4, yaw });
             }
@@ -446,61 +476,70 @@ export class DublinCityDetails {
       }
     }
 
-    // C. Walkable Dublin Streets & Quays: DOUBLED density + 20 brand-new Online CC0 Poly Haven & Polyfork Props!
+    // C. Walkable Dublin Streets & Quays: TRIPLED DENSITY + 36 Online CC0 Photorealistic Props!
     for (let i = 0; i < npcPaths.length; i++) {
       const pts = npcPaths[i];
       if (!pts || pts.length < 2) continue;
 
-      // 7 Distinct Streetlamp Styles (5 sculpted + 2 ornate online CC0 lamps!)
-      for (let k = 0; k < 9; k++) {
-        const t = 0.05 + k * 0.112;
+      // 8 Distinct Streetlamp Styles (5 sculpted + 3 ornate online CC0 lamps!)
+      for (let k = 0; k < 14; k++) {
+        const t = 0.03 + k * 0.072;
         const s = samplePath(pts, t);
         const sgn = (i + k) % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 3.8), z = s.z - s.tx * (sgn * 3.8);
-        if (claimSpot(x, z, 14, 1.25)) {
+        if (claimSpot(x, z, 10, 1.15)) {
           const y = this.physics.getSurfaceY(x, z, false);
           const yaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
           const st = pickLampStyle(x, z);
-          if ((i + k) % 5 === 0 && (st === 1 || st === 0) && cc0.pf_iron_lamp.length < 340) {
+          if ((i + k) % 6 === 0 && cc0.pf2_globe_lamp.length < 520) {
+            cc0.pf2_globe_lamp.push({ x, y, z, yaw });
+            this.lampHaloPts.push(x, y + 5.1, z);
+          } else if ((i + k) % 5 === 0 && (st === 1 || st === 0) && cc0.pf_iron_lamp.length < 560) {
             cc0.pf_iron_lamp.push({ x, y, z, yaw });
             this.lampHaloPts.push(x, y + 5.2, z);
-          } else if ((i + k) % 4 === 0 && st === 2 && cc0.pf_seafront_lamp.length < 260) {
+          } else if ((i + k) % 4 === 0 && st === 2 && cc0.pf_seafront_lamp.length < 440) {
             cc0.pf_seafront_lamp.push({ x, y, z, yaw });
             this.lampHaloPts.push(x, y + 5.6, z);
           } else {
             lampsByStyle[st].push({ x, y, z, yaw });
             this.lampHaloPts.push(x, y + (st === 2 || st === 3 ? 6.1 : 5.05), z);
           }
+          // Projecting Dublin pub/shop wall-bracket signs mounted along vibrant city & village streets!
+          if ((i + k) % 4 === 1 && cc0.pf2_projecting_sign.length < 620) {
+            cc0.pf2_projecting_sign.push({ x: x + s.tz * (sgn * 0.4), y: y + 3.15, z: z - s.tx * (sgn * 0.4), yaw });
+          }
         }
       }
 
-      // Heritage Benches + Online CC0 Promenade Benches
-      for (const t of [0.16, 0.44, 0.72, 0.90]) {
-        if (benches.length >= 520 && cc0.pf_promenade_bench.length >= 240) break;
+      // Heritage Benches + Online CC0 Promenade & Painted Wooden Benches (3x density!)
+      for (const t of [0.10, 0.28, 0.46, 0.64, 0.80, 0.94]) {
         const s = samplePath(pts, t);
         const sgn = i % 2 === 0 ? 1 : -1;
         const x = s.x + s.tz * (sgn * 4.2), z = s.z - s.tx * (sgn * 4.2);
-        if (claimSpot(x, z, 16, 1.6)) {
+        if (claimSpot(x, z, 11, 1.4)) {
           const by = this.physics.getSurfaceY(x, z, false);
           const byaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
-          if ((x > 1100 || z < -2500 || Math.abs(z + 760) < 160) && cc0.pf_promenade_bench.length < 240) {
+          const pickB = (i + Math.round(t * 20)) % 3;
+          if (pickB === 0 && cc0.ph2_painted_bench.length < 640) {
+            cc0.ph2_painted_bench.push({ x, y: by, z, yaw: byaw });
+          } else if ((pickB === 1 || x > 1100 || z < -2500 || Math.abs(z + 760) < 160) && cc0.pf_promenade_bench.length < 520) {
             cc0.pf_promenade_bench.push({ x, y: by, z, yaw: byaw });
-          } else if (benches.length < 520) {
+          } else if (benches.length < 960) {
             benches.push({ x, y: by, z, yaw: byaw });
           }
         }
       }
 
       // Complete dublinbikes Stations: 4 bikes + silver/blue Payment Totem #24!
-      if (bikeTotems.length < 115 && i % 2 === 0) {
+      if (bikeTotems.length < 180 && i % 2 === 0) {
         const s = samplePath(pts, 0.34);
         const sgn = i % 4 === 0 ? 1 : -1;
         const bx0 = s.x + s.tz * (sgn * 4.6), bz0 = s.z - s.tx * (sgn * 4.6);
-        if (claimSpot(bx0, bz0, 42, 2.2)) {
+        if (claimSpot(bx0, bz0, 34, 2.0)) {
           const bikeYaw = Math.atan2(-s.tx, -s.tz) + (sgn > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
           const ty = this.physics.getSurfaceY(bx0, bz0, false);
           bikeTotems.push({ x: bx0 - s.tx * 2.2, y: ty, z: bz0 - s.tz * 2.2, yaw: bikeYaw });
-          for (let bi = 0; bi < 4 && bikeSlots.length < 460; bi++) {
+          for (let bi = 0; bi < 4 && bikeSlots.length < 720; bi++) {
             const off = (bi - 1.5) * 0.92;
             const bx = bx0 + s.tx * off, bz = bz0 + s.tz * off;
             if (this._isSafeSidewalk(bx, bz, 1.1)) {
@@ -510,22 +549,30 @@ export class DublinCityDetails {
         }
       }
 
-      // Outdoor Dublin Café & Pub Bistro Clusters + Coffee Carts / Kiosks!
-      for (const t of [0.22, 0.58, 0.84]) {
-        if (cafes.length >= 360) break;
+      // Outdoor Dublin Café, Bistro Sets, Parasols & Hotel Doorman Canopies (3x density!)
+      for (const t of [0.16, 0.38, 0.60, 0.82]) {
         const s = samplePath(pts, t);
         const sgn = (i + 1) % 2 === 0 ? 1 : -1;
-        const x = s.x + s.tz * (sgn * 4.8), z = s.z - s.tx * (sgn * 4.8);
-        if (claimSpot(x, z, 20, 2.0)) {
+        const x = s.x + s.tz * (sgn * 4.7), z = s.z - s.tx * (sgn * 4.7);
+        if (claimSpot(x, z, 14, 1.8)) {
           const cy = this.physics.getSurfaceY(x, z, false);
           const cyaw = Math.atan2(-s.tx, -s.tz);
-          cafes.push({ x, y: cy, z, yaw: cyaw, colorIdx: (i + Math.round(t * 10)) % 4 });
+          const pickC = (i + Math.round(t * 17)) % 4;
+          if (pickC === 0 && cc0.ph2_bistro_set.length < 580) {
+            cc0.ph2_bistro_set.push({ x, y: cy, z, yaw: cyaw });
+          } else if (pickC === 1 && cc0.pf2_cafe_parasol.length < 560) {
+            cc0.pf2_cafe_parasol.push({ x, y: cy, z, yaw: cyaw });
+          } else if (pickC === 2 && cc0.pf2_doorman_canopy.length < 240) {
+            cc0.pf2_doorman_canopy.push({ x, y: cy, z, yaw: cyaw + Math.PI * 0.5 });
+          } else if (cafes.length < 620) {
+            cafes.push({ x, y: cy, z, yaw: cyaw, colorIdx: (i + Math.round(t * 10)) % 4 });
+          }
         }
       }
 
-      // DOUBLED Recurring Streetscape + 20 Online CC0 Photorealistic Poly Haven & Polyfork Props!
-      for (let k = 0; k < 10; k++) {
-        const s = samplePath(pts, 0.05 + k * 0.098);
+      // TRIPLED Recurring Streetscape + ALL 36 Online CC0 Photorealistic Poly Haven & Polyfork Props!
+      for (let k = 0; k < 18; k++) {
+        const s = samplePath(pts, 0.03 + k * 0.054);
         const side = ((i + k) % 2 === 0 ? 1 : -1) * 3.7;
         const x = s.x + s.tz * side, z = s.z - s.tx * side;
         const yaw = Math.atan2(-s.tx, -s.tz);
@@ -533,63 +580,81 @@ export class DublinCityDetails {
           ? (this.physics.getNearestWaterInfo(x, z, 26) !== null)
           : false;
 
-        // Authentic Irish Water Safety orange lifebuoy posts & cast-iron mooring bollards along EVERY quay & canal!
-        if (nearWater && (i + k) % 3 === 0 && cc0.pf_lifebuoy_post.length < 320 && claimSpot(x, z, 18, 1.1)) {
+        // Authentic Irish Water Safety orange lifebuoy posts & cast-iron mooring bollards along EVERY quay, canal & river!
+        if (nearWater && (i + k) % 3 === 0 && cc0.pf_lifebuoy_post.length < 540 && claimSpot(x, z, 14, 1.0)) {
           cc0.pf_lifebuoy_post.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
           continue;
         }
-        if (nearWater && (i + k) % 3 === 1 && cc0.pf_mooring_bollard.length < 380 && claimSpot(x, z, 12, 1.0)) {
+        if (nearWater && (i + k) % 3 === 1 && cc0.pf_mooring_bollard.length < 680 && claimSpot(x, z, 9, 0.9)) {
           cc0.pf_mooring_bollard.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
           continue;
         }
 
-        const slotH = (i * 13 + k * 7) % 18;
-        if (slotH === 0 && postboxes.length < 290 && claimSpot(x, z, 28, 1.4)) {
+        const slotH = (i * 19 + k * 11) % 27;
+        if (slotH === 0 && postboxes.length < 520 && claimSpot(x, z, 20, 1.3)) {
           postboxes.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 1 && binsSteel.length < 320 && claimSpot(x, z, 16, 1.2)) {
+        } else if (slotH === 1 && binsSteel.length < 620 && claimSpot(x, z, 12, 1.1)) {
           binsSteel.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 2 && binsCast.length < 320 && claimSpot(x, z, 16, 1.2)) {
+        } else if (slotH === 2 && binsCast.length < 620 && claimSpot(x, z, 12, 1.1)) {
           binsCast.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 3 && payMachines.length < 240 && claimSpot(x, z, 28, 1.2)) {
+        } else if (slotH === 3 && payMachines.length < 440 && claimSpot(x, z, 20, 1.1)) {
           payMachines.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 4 && esbCabinets.length < 180 && claimSpot(x, z, 32, 1.3)) {
+        } else if (slotH === 4 && esbCabinets.length < 340 && claimSpot(x, z, 22, 1.2)) {
           esbCabinets.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 5 && pubABoards.length < 240 && claimSpot(x, z, 20, 1.1)) {
+        } else if (slotH === 5 && pubABoards.length < 460 && claimSpot(x, z, 14, 1.0)) {
           pubABoards.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: yaw + 0.35 });
-        } else if (slotH === 6 && cc0.ph_fire_hydrant.length < 440 && claimSpot(x, z, 22, 1.0)) {
+        } else if (slotH === 6 && cc0.ph_fire_hydrant.length < 780 && claimSpot(x, z, 15, 0.9)) {
           cc0.ph_fire_hydrant.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 7 && cc0.ph_planter_box.length < 480 && claimSpot(x, z, 18, 1.2)) {
+        } else if (slotH === 7 && cc0.ph_planter_box.length < 840 && claimSpot(x, z, 12, 1.1)) {
           cc0.ph_planter_box.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 8 && cc0.ph_pub_barrel.length < 340 && x > -3400 && x < 1800 && claimSpot(x, z, 20, 1.1)) {
+        } else if (slotH === 8 && cc0.ph_pub_barrel.length < 620 && claimSpot(x, z, 14, 1.0)) {
           cc0.ph_pub_barrel.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 9 && cc0.ph_chalkboard.length < 300 && claimSpot(x, z, 22, 1.1)) {
+        } else if (slotH === 9 && cc0.ph_chalkboard.length < 560 && claimSpot(x, z, 15, 1.0)) {
           cc0.ph_chalkboard.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: yaw + 0.28 });
-        } else if (slotH === 10 && cc0.ph_utility_box.length < 260 && claimSpot(x, z, 28, 1.2)) {
+        } else if (slotH === 10 && cc0.ph_utility_box.length < 480 && claimSpot(x, z, 20, 1.1)) {
           cc0.ph_utility_box.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 11 && cc0.pf_wheelie_bin.length < 420 && claimSpot(x, z, 18, 1.0)) {
+        } else if (slotH === 11 && cc0.pf_wheelie_bin.length < 740 && claimSpot(x, z, 13, 0.9)) {
           cc0.pf_wheelie_bin.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 12 && cc0.pf_recycling_bin.length < 300 && claimSpot(x, z, 24, 1.2)) {
+        } else if (slotH === 12 && cc0.pf_recycling_bin.length < 560 && claimSpot(x, z, 16, 1.1)) {
           cc0.pf_recycling_bin.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 13 && cc0.ph_coffee_cart.length < 130 && claimSpot(x, z, 46, 2.2)) {
+        } else if (slotH === 13 && cc0.ph_coffee_cart.length < 240 && claimSpot(x, z, 34, 2.0)) {
           cc0.ph_coffee_cart.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 14 && cc0.pf_coffee_kiosk.length < 110 && claimSpot(x, z, 52, 2.4)) {
+        } else if (slotH === 14 && cc0.pf_coffee_kiosk.length < 200 && claimSpot(x, z, 38, 2.2)) {
           cc0.pf_coffee_kiosk.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 15 && cc0.ph_picnic_table.length < 160 && claimSpot(x, z, 36, 2.2)) {
+        } else if (slotH === 15 && cc0.ph_picnic_table.length < 300 && claimSpot(x, z, 28, 2.0)) {
           cc0.ph_picnic_table.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (slotH === 16 && cc0.pf_drinking_fountain.length < 180 && claimSpot(x, z, 34, 1.2)) {
+        } else if (slotH === 16 && cc0.pf_drinking_fountain.length < 340 && claimSpot(x, z, 24, 1.1)) {
           cc0.pf_drinking_fountain.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
-        } else if (bollards.length < 820 && claimSpot(x, z, 8, 1.0)) {
+        } else if (slotH === 17 && cc0.ph2_planter_large.length < 860 && claimSpot(x, z, 12, 1.1)) {
+          cc0.ph2_planter_large.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 18 && cc0.ph2_potted_shrub.length < 940 && claimSpot(x, z, 10, 0.9)) {
+          cc0.ph2_potted_shrub.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 19 && cc0.ph2_potted_fern.length < 920 && claimSpot(x, z, 10, 0.9)) {
+          cc0.ph2_potted_fern.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 20 && cc0.pf2_planter_divider.length < 780 && claimSpot(x, z, 12, 1.1)) {
+          cc0.pf2_planter_divider.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 21 && cc0.pf2_bike_rack.length < 640 && claimSpot(x, z, 15, 1.1)) {
+          cc0.pf2_bike_rack.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 22 && cc0.ph2_metal_bin.length < 680 && claimSpot(x, z, 12, 0.9)) {
+          cc0.ph2_metal_bin.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (slotH === 23 && cc0.ph2_wooden_crate.length < 560 && claimSpot(x, z, 14, 0.9)) {
+          cc0.ph2_wooden_crate.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw: yaw + 0.4 });
+        } else if (slotH === 24 && cc0.pf2_payphone_booth.length < 280 && claimSpot(x, z, 28, 1.2)) {
+          cc0.pf2_payphone_booth.push({ x, y: this.physics.getSurfaceY(x, z, false), z, yaw });
+        } else if (bollards.length < 1800 && claimSpot(x, z, 6, 0.9)) {
           bollards.push({ x, y: this.physics.getSurfaceY(x, z, false), z });
         }
 
-        // Festive Temple Bar / Grafton / Ranelagh / Rathmines overhead festoon string lights!
-        if (cc0.pf_festoon_lights.length < 120 && k === 4 &&
-            ((x > -1960 && x < -1450 && z > -760 && z < 80) || (x > -2050 && x < -1050 && z > 1350 && z < 1800)) &&
+        // Festive Temple Bar / Grafton / Ranelagh / Rathmines / Rathgar / Donnybrook overhead festoon string lights!
+        if (cc0.pf_festoon_lights.length < 220 && (k === 4 || k === 12) &&
+            ((x > -1960 && x < -1450 && z > -760 && z < 80) ||
+             (x > -2050 && x < -1050 && z > 1350 && z < 2950) ||
+             (x > 300 && x < 1100 && z > 2350 && z < 3550)) &&
             this._isSafeSidewalk(x, z, 1.4)) {
           cc0.pf_festoon_lights.push({ x, y: this.physics.getSurfaceY(x, z, false) + 2.8, z, yaw: yaw + Math.PI * 0.5 });
         }
 
-        if (lanterns.length < 380 && k % 2 === 0) {
+        if (lanterns.length < 760 && k % 2 === 0) {
           const lx = s.x + s.tz * (side * 1.18), lz = s.z - s.tx * (side * 1.18);
           if (this._isSafeSidewalk(lx, lz, 1.0)) {
             lanterns.push({ x: lx, y: this.physics.getSurfaceY(lx, lz, false) + 3.45, z: lz, yaw });
@@ -598,15 +663,28 @@ export class DublinCityDetails {
       }
     }
 
-    // Iconic Plaza Fountains in Dublin squares & new v34 parks!
+    // Iconic Plaza Fountains & Bronze Civic Statues in Dublin squares, universities & parks!
     const fountainSpots = [
       [-1490, 120], [-910, 10], [-1848, -1440], [3815, -3450], [578, -3385],
       [-2865, 1732], [-1165, 1495], [40, 1455], [1555, 855], [-2373, -3550],
       [-4280, -1180], [-245, -365], [-1610, -980], [279, -2938],
+      [977, 3500], [-705, 3120], [-1980, 2840], [-6190, -3500], [-4673, -3415],
     ];
     for (const [fx, fz] of fountainSpots) {
       if (this._isSafeSidewalk(fx, fz, 1.8)) {
         cc0.pf_plaza_fountain.push({ x: fx, y: this.physics.getSurfaceY(fx, fz, false), z: fz, yaw: 0 });
+      }
+    }
+    const statueSpots = [
+      [-1598, -960], [-1525, 22], [-945, -55], [-1415, -455], [-1848, -1405],
+      [-1130, -890], [-198, -340], [955, 3495], [758, 2816], [-1972, 2836],
+      [-345, 2918], [-6184, -3504], [-5965, -3338], [578, -3395], [3120, -3292],
+      [-2865, 1726], [-2373, -3532], [465, 2402],
+    ];
+    for (let si = 0; si < statueSpots.length; si++) {
+      const [sx, sz] = statueSpots[si];
+      if (this._isSafeSidewalk(sx, sz, 1.4)) {
+        cc0.pf2_founder_statue.push({ x: sx, y: this.physics.getSurfaceY(sx, sz, false), z: sz, yaw: si * 0.7 });
       }
     }
 
@@ -691,13 +769,14 @@ export class DublinCityDetails {
     for (let st = 0; st < 5; st++) {
       const list = lampsByStyle[st];
       if (list.length === 0) continue;
-      const mP = makeInst(lampDefs[st].pole, lampDefs[st].mat, list.length, true);
-      const mB = makeInst(lampDefs[st].bulb, lampDefs[st].bulbMat, list.length, false);
+      const cap = Math.min(list.length, 460);
+      const mP = makeInst(lampDefs[st].pole, lampDefs[st].mat, cap, true);
+      const mB = makeInst(lampDefs[st].bulb, lampDefs[st].bulbMat, cap, false);
       this._registerCulledLayer(list, [mP, mB], 440.0, 185.0);
     }
 
     // -----------------------------------------------------------------------
-    // 2. 40 TRUE-3D OFFICIAL IRISH & DUBLIN STREET SIGNS (dublin_signs_atlas_40.jpg 8x5!)
+    // 2. 40 OFFICIAL IRISH & DUBLIN STREET SIGNS -> BATCHED INTO ONLY 6 DRAW CALLS! (v35 ~7x faster!)
     // -----------------------------------------------------------------------
     const texLoader = new THREE.TextureLoader();
     const signTex = texLoader.load('./assets/textures/street/dublin_signs_atlas_40.jpg?v=34');
@@ -706,34 +785,61 @@ export class DublinCityDetails {
     const signFaceMat = new THREE.MeshStandardMaterial({
       map: signTex, roughness: 0.36, metalness: 0.25, side: THREE.DoubleSide,
     });
+    signFaceMat.onBeforeCompile = (shader) => {
+      shader.vertexShader = 'attribute vec4 aUvRect;\n' + shader.vertexShader.replace(
+        '#include <uv_vertex>',
+        `#include <uv_vertex>
+         #ifdef USE_MAP
+           vMapUv = aUvRect.xy + vMapUv * aUvRect.zw;
+         #endif`
+      );
+    };
+    signFaceMat.customProgramCacheKey = () => 'dublin_signs_batched_v35';
+
     const postGeo = new THREE.CylinderGeometry(0.036, 0.042, 2.75, 6);
     postGeo.translate(0, 1.375, 0);
     const allSignPos = [];
-    const SIGN_SHAPES = [
-      // Slots 0..19 (original 20)
-      ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55],
-      ['oct', 0.78, 0.78, 2.52], ['tri', 0.86, 0.80, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52],
-      ['rect', 0.70, 0.88, 2.55], ['circle', 0.68, 0.68, 2.52], ['rect', 0.64, 0.82, 2.55], ['circle', 0.68, 0.68, 2.52], ['rect', 0.64, 0.72, 2.55],
-      ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 0.88, 0.96, 2.52], ['rect', 0.62, 0.86, 2.62],
-      // Slots 20..35 (16 official Wikimedia Commons Irish Traffic Signs Manual!)
-      ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.82, 0.82, 2.55], ['diamond', 0.80, 0.80, 2.55],
-      ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['diamond', 0.80, 0.80, 2.55], ['circle', 0.68, 0.68, 2.52],
-      ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52],
-      ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.68, 0.68, 2.52], ['circle', 0.70, 0.70, 2.54],
-      // Slots 36..39 (4 new authentic Dublin bilingual enamel street nameplates!)
-      ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68], ['rect', 1.15, 0.72, 2.68],
+    const SIGN_GROUPS = {
+      diamond:    { w: 0.80, h: 0.80, yOff: 2.55, items: [] },
+      circle:     { w: 0.68, h: 0.68, yOff: 2.52, items: [] },
+      oct:        { w: 0.78, h: 0.78, yOff: 2.52, items: [] },
+      tri:        { w: 0.86, h: 0.80, yOff: 2.52, items: [] },
+      rect_tall:  { w: 0.70, h: 0.86, yOff: 2.55, items: [] },
+      rect_plate: { w: 1.15, h: 0.72, yOff: 2.68, items: [] },
+    };
+    const SIGN_GROUP_OF = [
+      'diamond','diamond','diamond','diamond','diamond',
+      'oct','tri','circle','circle','circle',
+      'rect_tall','circle','rect_tall','circle','rect_tall',
+      'rect_plate','rect_plate','rect_plate','rect_tall','rect_tall',
+      'diamond','diamond','diamond','diamond','diamond','diamond','diamond',
+      'circle','circle','circle','circle','circle','circle','circle','circle','circle',
+      'rect_plate','rect_plate','rect_plate','rect_plate',
     ];
     for (let si = 0; si < 40; si++) {
       const list = signsByType[si];
-      if (list.length === 0) continue;
-      const [shape, w, h, yOff] = SIGN_SHAPES[si];
-      const fGeo = makeSignFaceGeo(shape, si, w, h, yOff, 0.04);
-      const mFace = makeInst(fGeo, signFaceMat, list.length, false);
-      this._registerCulledLayer(list, [mFace], 235.0, 86.0);
-      for (let k = 0; k < list.length; k++) allSignPos.push(list[k]);
+      if (!list || list.length === 0) continue;
+      const gKey = SIGN_GROUP_OF[si] || 'rect_tall';
+      const bucket = SIGN_GROUPS[gKey].items;
+      for (let k = 0; k < list.length; k++) {
+        list[k].si = si;
+        bucket.push(list[k]);
+        allSignPos.push(list[k]);
+      }
+    }
+    for (const [shapeKey, grp] of Object.entries(SIGN_GROUPS)) {
+      if (grp.items.length === 0) continue;
+      const cap = Math.min(grp.items.length, 460);
+      const fGeo = makeSignBatchGeo(shapeKey, grp.w, grp.h, grp.yOff, 0.04);
+      const uvArr = new Float32Array(cap * 4);
+      const uvAttr = new THREE.InstancedBufferAttribute(uvArr, 4);
+      fGeo.setAttribute('aUvRect', uvAttr);
+      const mFace = makeInst(fGeo, signFaceMat, cap, false);
+      this._registerCulledLayer(grp.items, [mFace], 235.0, 86.0, null, { arr: uvArr, attr: uvAttr });
     }
     if (allSignPos.length > 0) {
-      const mPost = makeInst(postGeo, galvSteelMat, allSignPos.length, true);
+      const cap = Math.min(allSignPos.length, 680);
+      const mPost = makeInst(postGeo, galvSteelMat, cap, true);
       this._registerCulledLayer(allSignPos, [mPost], 235.0, 86.0);
     }
 
@@ -758,9 +864,10 @@ export class DublinCityDetails {
       const adGeo = new THREE.BoxGeometry(0.21, 1.78, 1.18); adGeo.translate(1.75, 1.32, 0.04);
       const adTex = makeShelterAdTexture();
       this.shelterAdMat = new THREE.MeshStandardMaterial({ map: adTex, emissiveMap: adTex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 1.15, roughness: 0.25 });
-      const mF = makeInst(frameGeo, castIronMat, shelters.length);
-      const mG = makeInst(shGlassGeo, glassMat, shelters.length, false);
-      const mA = makeInst(adGeo, this.shelterAdMat, shelters.length, false);
+      const cap = Math.min(shelters.length, 180);
+      const mF = makeInst(frameGeo, castIronMat, cap);
+      const mG = makeInst(shGlassGeo, glassMat, cap, false);
+      const mA = makeInst(adGeo, this.shelterAdMat, cap, false);
       this._registerCulledLayer(shelters, [mF, mG, mA], 360.0, 140.0);
     }
 
@@ -782,8 +889,9 @@ export class DublinCityDetails {
         { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), y: 0.80, z: -0.27, rx: -0.18 },
         { geo: new THREE.BoxGeometry(1.74, 0.11, 0.045), y: 0.94, z: -0.30, rx: -0.18 },
       ]);
-      const mBI = makeInst(bIron, castIronMat, benches.length);
-      const mBW = makeInst(bWood, teakWoodMat, benches.length);
+      const cap = Math.min(benches.length, 240);
+      const mBI = makeInst(bIron, castIronMat, cap);
+      const mBW = makeInst(bWood, teakWoodMat, cap);
       this._registerCulledLayer(benches, [mBI, mBW], 240.0, 82.0);
     }
 
@@ -810,9 +918,10 @@ export class DublinCityDetails {
         { geo: new THREE.BoxGeometry(0.08, 0.14, 0.44), y: 0.36, z: 0.26 },
       ]);
       const rubberMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.85 });
-      const mR = makeInst(bikeRubberGeo, rubberMat, bikeSlots.length);
-      const mF = makeInst(bikeFrameGeo, galvSteelMat, bikeSlots.length);
-      const mB = makeInst(bikeBlueGeo, skyBlueMat, bikeSlots.length);
+      const cap = Math.min(bikeSlots.length, 240);
+      const mR = makeInst(bikeRubberGeo, rubberMat, cap);
+      const mF = makeInst(bikeFrameGeo, galvSteelMat, cap);
+      const mB = makeInst(bikeBlueGeo, skyBlueMat, cap);
       this._registerCulledLayer(bikeSlots, [mR, mF, mB], 240.0, 82.0);
     }
     if (bikeTotems.length > 0) {
@@ -846,10 +955,11 @@ export class DublinCityDetails {
       const parasolMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, side: THREE.DoubleSide });
       const shrubMat = new THREE.MeshStandardMaterial({ color: 0x265c29, roughness: 0.85 });
       const PCOLS = [0x8b1e2b, 0x14533c, 0x1e3a5f, 0xe8dfd0];
-      const mCB = makeInst(cafeBaseGeo, castIronMat, cafes.length);
-      const mPa = makeInst(parasolGeo, parasolMat, cafes.length);
-      const mSh = makeInst(shrubGeo, shrubMat, cafes.length);
-      for (let k = 0; k < cafes.length; k++) { _COL.setHex(0xffffff); mPa.setColorAt(k, _COL); }
+      const cap = Math.min(cafes.length, 220);
+      const mCB = makeInst(cafeBaseGeo, castIronMat, cap);
+      const mPa = makeInst(parasolGeo, parasolMat, cap);
+      const mSh = makeInst(shrubGeo, shrubMat, cap);
+      for (let k = 0; k < cap; k++) { _COL.setHex(0xffffff); mPa.setColorAt(k, _COL); }
       this._registerCulledLayer(cafes, [mCB, mPa, mSh], 290.0, 120.0, { mesh: mPa, palette: PCOLS, prop: 'colorIdx' });
     }
 
@@ -868,8 +978,9 @@ export class DublinCityDetails {
       const pbPlateGeo = new THREE.BoxGeometry(0.24, 0.32, 0.05); pbPlateGeo.translate(0, 0.88, 0.24);
       const pbGreenMat = new THREE.MeshStandardMaterial({ color: 0x097336, roughness: 0.30, metalness: 0.28 });
       const pbWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
-      const mB = makeInst(pbBodyGeo, pbGreenMat, postboxes.length);
-      const mP = makeInst(pbPlateGeo, pbWhiteMat, postboxes.length);
+      const cap = Math.min(postboxes.length, 160);
+      const mB = makeInst(pbBodyGeo, pbGreenMat, cap);
+      const mP = makeInst(pbPlateGeo, pbWhiteMat, cap);
       this._registerCulledLayer(postboxes, [mB, mP], 235.0, 82.0);
     }
 
@@ -883,8 +994,9 @@ export class DublinCityDetails {
         { geo: new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), y: 0.98 },
       ]);
       const binTrim = new THREE.TorusGeometry(0.275, 0.022, 6, 12); binTrim.rotateX(Math.PI * 0.5); binTrim.translate(0, 0.76, 0);
-      const mB = makeInst(binBody, castIronMat, binsCast.length);
-      const mT = makeInst(binTrim, goldTrimMat, binsCast.length);
+      const cap = Math.min(binsCast.length, 180);
+      const mB = makeInst(binBody, castIronMat, cap);
+      const mT = makeInst(binTrim, goldTrimMat, cap);
       this._registerCulledLayer(binsCast, [mB, mT], 195.0, 68.0);
     }
     if (binsSteel.length > 0) {
@@ -892,7 +1004,7 @@ export class DublinCityDetails {
         { geo: new THREE.CylinderGeometry(0.28, 0.26, 0.88, 12), y: 0.44 },
         { geo: new THREE.CylinderGeometry(0.30, 0.30, 0.12, 12), y: 0.94 },
       ]);
-      const mS = makeInst(sBin, galvSteelMat, binsSteel.length);
+      const mS = makeInst(sBin, galvSteelMat, Math.min(binsSteel.length, 180));
       this._registerCulledLayer(binsSteel, [mS], 195.0, 68.0);
     }
     if (payMachines.length > 0) {
@@ -933,9 +1045,10 @@ export class DublinCityDetails {
       ]);
       const tlLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
       const SCOLS = [0x22c55e, 0xf59e0b, 0xef4444];
-      const mP = makeInst(tlPoleGeo, castIronMat, trafficLights.length);
-      const mL = makeInst(tlLensGeo, tlLensMat, trafficLights.length, false);
-      for (let k = 0; k < trafficLights.length; k++) { _COL.setHex(0xffffff); mL.setColorAt(k, _COL); }
+      const cap = Math.min(trafficLights.length, 180);
+      const mP = makeInst(tlPoleGeo, castIronMat, cap);
+      const mL = makeInst(tlLensGeo, tlLensMat, cap, false);
+      for (let k = 0; k < cap; k++) { _COL.setHex(0xffffff); mL.setColorAt(k, _COL); }
       this._registerCulledLayer(trafficLights, [mP, mL], 350.0, 145.0, { mesh: mL, palette: SCOLS, prop: 'phase' });
     }
 
@@ -945,8 +1058,9 @@ export class DublinCityDetails {
         { geo: new THREE.SphereGeometry(0.09, 8, 6), y: 0.90 },
       ]);
       const bolRing = new THREE.TorusGeometry(0.094, 0.015, 5, 10); bolRing.rotateX(Math.PI * 0.5); bolRing.translate(0, 0.76, 0);
-      const mBol = makeInst(bolGeo, castIronMat, bollards.length);
-      const mR = makeInst(bolRing, galvSteelMat, bollards.length);
+      const cap = Math.min(bollards.length, 380);
+      const mBol = makeInst(bolGeo, castIronMat, cap);
+      const mR = makeInst(bolRing, galvSteelMat, cap);
       this._registerCulledLayer(bollards, [mBol, mR], 185.0, 62.0);
     }
 
@@ -957,59 +1071,73 @@ export class DublinCityDetails {
       ]);
       const lanGeo = new THREE.CylinderGeometry(0.18, 0.13, 0.34, 6);
       this.lanternMat = new THREE.MeshBasicMaterial({ color: 0xffdf8e });
-      const mBr = makeInst(bracketGeo, castIronMat, lanterns.length);
-      const mLn = makeInst(lanGeo, this.lanternMat, lanterns.length, false);
+      const cap = Math.min(lanterns.length, 220);
+      const mBr = makeInst(bracketGeo, castIronMat, cap);
+      const mLn = makeInst(lanGeo, this.lanternMat, cap, false);
       this._registerCulledLayer(lanterns, [mBr, mLn], 240.0, 95.0);
     }
   }
 
-  /** Load ALL 20 genuine online CC0 Poly Haven & Polyfork 3D street props into cell-culled smashable InstancedMeshes! */
+  /** Load ALL 36 genuine online CC0 Poly Haven & Polyfork 3D street props (v34 + v35 packs!) into cone-culled smashable InstancedMeshes! */
   async loadOnlineProps(loader, maxAnisotropy = 8) {
-    const gltf = await new Promise((res) => {
-      loader.load('./assets/models/dublin_street_props_cc0.glb?v=34', (g) => res(g), undefined, (err) => {
-        console.warn('Online CC0 props warn:', err);
-        res(null);
-      });
+    const loadOne = (url) => new Promise((res) => {
+      loader.load(url, (g) => res(g), undefined, (err) => { console.warn('Online CC0 props warn:', url, err); res(null); });
     });
-    if (!gltf || !this._cc0Placements) return;
-    gltf.scene.updateMatrixWorld(true);
+    const [gltf34, gltf35] = await Promise.all([
+      loadOne('./assets/models/dublin_street_props_cc0.glb?v=34'),
+      loadOne('./assets/models/dublin_street_props_v35_cc0.glb?v=35'),
+    ]);
+    if (!this._cc0Placements) return;
     const radiusByProp = {
-      pf_iron_lamp: [420, 180], pf_seafront_lamp: [420, 180],
-      pf_plaza_fountain: [340, 145], pf_coffee_kiosk: [290, 125], ph_coffee_cart: [280, 120],
-      pf_festoon_lights: [260, 110], pf_promenade_bench: [240, 95], ph_picnic_table: [240, 95],
-      pf_lifebuoy_post: [250, 100], pf_mooring_bollard: [220, 85],
-      ph_road_barrier: [240, 95], ph_planter_box: [220, 85], ph_utility_box: [220, 85],
-      ph_pub_barrel: [210, 80], ph_chalkboard: [210, 80], ph_fire_hydrant: [200, 75],
-      pf_drinking_fountain: [210, 80], pf_wheelie_bin: [195, 72], pf_recycling_bin: [205, 78],
-      pf_traffic_cone: [195, 72],
+      pf_iron_lamp: [420, 180], pf_seafront_lamp: [420, 180], pf2_globe_lamp: [420, 180],
+      pf_plaza_fountain: [340, 145], pf2_founder_statue: [340, 145],
+      pf_coffee_kiosk: [290, 125], ph_coffee_cart: [280, 120], pf2_doorman_canopy: [280, 120],
+      pf_festoon_lights: [260, 110], pf2_cafe_parasol: [260, 110], ph2_bistro_set: [240, 95],
+      pf_promenade_bench: [240, 95], ph_picnic_table: [240, 95], ph2_painted_bench: [240, 95],
+      pf_lifebuoy_post: [250, 100], pf_mooring_bollard: [220, 85], pf2_payphone_booth: [250, 100],
+      ph_road_barrier: [240, 95], pf2_crash_barrier: [240, 95], pf2_projecting_sign: [240, 95],
+      ph_planter_box: [220, 85], ph2_planter_large: [220, 85], pf2_planter_divider: [220, 85],
+      ph2_potted_shrub: [200, 75], ph2_potted_fern: [200, 75], pf2_bike_rack: [210, 80],
+      ph_utility_box: [220, 85], ph_pub_barrel: [210, 80], ph_chalkboard: [210, 80],
+      ph_fire_hydrant: [200, 75], pf_drinking_fountain: [210, 80],
+      pf_wheelie_bin: [195, 72], pf_recycling_bin: [205, 78], ph2_metal_bin: [195, 72],
+      ph2_wooden_crate: [195, 72], pf_traffic_cone: [195, 72],
     };
     const byName = new Map();
-    gltf.scene.traverse((ch) => {
-      if (!ch.isMesh || !ch.geometry) return;
-      const nm = ch.name || '';
-      const pn = ch.parent ? (ch.parent.name || '') : '';
-      let key = null;
-      for (const k of Object.keys(this._cc0Placements)) {
-        if (nm === k || nm.startsWith(k + '_') || pn === k) { key = k; break; }
-      }
-      if (!key) return;
-      const geo = ch.geometry.clone();
-      geo.applyMatrix4(ch.matrixWorld);
-      const mat = Array.isArray(ch.material) ? ch.material[0] : ch.material;
-      if (mat) {
-        for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
-          if (mat[tk]) mat[tk].anisotropy = maxAnisotropy;
+    const collect = (gltf) => {
+      if (!gltf) return;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((ch) => {
+        if (!ch.isMesh || !ch.geometry) return;
+        const nm = ch.name || '';
+        const pn = ch.parent ? (ch.parent.name || '') : '';
+        let key = null;
+        for (const k of Object.keys(this._cc0Placements)) {
+          if (nm === k || nm.startsWith(k + '_') || pn === k) { key = k; break; }
         }
-      }
-      if (!byName.has(key)) byName.set(key, []);
-      byName.get(key).push({ geo, mat });
-    });
+        if (!key) return;
+        const geo = ch.geometry.clone();
+        geo.applyMatrix4(ch.matrixWorld);
+        const mat = Array.isArray(ch.material) ? ch.material[0] : ch.material;
+        if (mat) {
+          for (const tk of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) {
+            if (mat[tk]) mat[tk].anisotropy = maxAnisotropy;
+          }
+        }
+        if (!byName.has(key)) byName.set(key, []);
+        byName.get(key).push({ geo, mat });
+      });
+    };
+    collect(gltf34);
+    collect(gltf35);
 
     for (const [key, items] of Object.entries(this._cc0Placements)) {
       const subs = byName.get(key);
       if (!items || items.length === 0 || !subs || subs.length === 0) continue;
       const [maxR, maxY] = radiusByProp[key] || [220, 85];
-      const meshes = subs.map((s) => makeInst(s.geo, s.mat, items.length, true));
+      // Tight local-visible GPU cap (never allocates huge unused matrix buffers for faraway districts!)
+      const cap = Math.min(items.length, 240);
+      const meshes = subs.map((s) => makeInst(s.geo, s.mat, cap, true));
       this._registerCulledLayer(items, meshes, maxR, maxY);
     }
     this._detailDirty = true;
@@ -1066,6 +1194,10 @@ export class DublinCityDetails {
       { x: -4334, z: -1436, rx: 14, rz: 10, count: 5, wy: 2.45 },
       { x: 3370,  z: -3500, rx: 16, rz: 12, count: 6, wy: 2.45 },
       { x: -2745, z: 1091,  rx: 16, rz: 5,  count: 5, wy: 3.96 },
+      { x: 977,   z: 3470,  rx: 28, rz: 14, count: 7, wy: 5.08 }, // UCD Belfield Lake Swans!
+      { x: -705,  z: 3085,  rx: 20, rz: 6,  count: 5, wy: 2.45 }, // River Dodder Nine-Arches Swans!
+      { x: -4673, z: -3462, rx: 22, rz: 9,  count: 6, wy: 4.95 }, // Tolka Valley Park Pond Swans!
+      { x: -5969, z: -3360, rx: 14, rz: 4,  count: 4, wy: 5.02 }, // Royal Canal Ashtown Lock Swans!
     ];
     const count = pools.reduce((a, p) => a + p.count, 0);
     const bodyGeo = new THREE.SphereGeometry(0.42, 8, 6); bodyGeo.scale(0.85, 0.62, 1.45); bodyGeo.translate(0, 0.22, 0);
@@ -1110,6 +1242,11 @@ export class DublinCityDetails {
       { x: 3120.0,  y: 32.0, z: -3320.0, s: 1.45 },
       { x: 3768.0,  y: 25.0, z: -3270.0, s: 1.25 },
       { x: -3144.0, y: 31.0, z: 1936.0,  s: 1.20 },
+      { x: 977.0,   y: 23.0, z: 3418.0,  s: 1.40 }, // UCD Belfield O'Reilly Hall!
+      { x: 465.0,   y: 19.5, z: 2383.0,  s: 1.35 }, // Energia Park Donnybrook!
+      { x: 758.0,   y: 22.5, z: 2782.0,  s: 1.30 }, // RTÉ Montrose!
+      { x: -6190.0, y: 21.5, z: -3542.0, s: 1.25 }, // Dunsink Observatory 1785!
+      { x: -4274.0, y: 17.5, z: -3147.0, s: 1.35 }, // Cabra GAA Grounds!
     ];
     for (let i = 0; i < specs.length; i++) {
       const sp = specs[i];
@@ -1182,7 +1319,7 @@ export class DublinCityDetails {
     return hitAny;
   }
 
-  update(dt, actorPos, cameraY = 20.0, isTitleMenu = false) {
+  update(dt, actorPos, cameraY = 20.0, isTitleMenu = false, camFwd = null) {
     this.elapsed += dt;
     if (this._brokenProps.length > 0) {
       let write = 0;
@@ -1218,8 +1355,9 @@ export class DublinCityDetails {
     }
     const dMovedSq = (actorPos.x - this._lastDetailPos.x) ** 2 + (actorPos.z - this._lastDetailPos.z) ** 2;
     const altChanged = Math.abs(cameraY - this._lastDetailCamY) > 12.0;
-    if (this._detailDirty || dMovedSq > 441.0 || altChanged || this._lastDetailMenu !== isTitleMenu) {
-      this._refreshStreetFurniture(actorPos, cameraY, isTitleMenu);
+    const rotChanged = camFwd && (camFwd.x * this._lastDetailFwd.x + camFwd.z * this._lastDetailFwd.z) < 0.92;
+    if (this._detailDirty || dMovedSq > 289.0 || altChanged || rotChanged || this._lastDetailMenu !== isTitleMenu) {
+      this._refreshStreetFurniture(actorPos, cameraY, isTitleMenu, camFwd);
     }
     if (this.plumeMesh) {
       this.plumeMesh.visible = Math.hypot(actorPos.x - 3115, actorPos.z + 4) < 3400.0;

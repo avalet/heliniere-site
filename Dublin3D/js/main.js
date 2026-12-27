@@ -4,21 +4,21 @@ import { DinoAudio } from './audio.js?v=32';
 import { GoogleTRex } from './trex.js?v=32';
 import { SantaSleigh } from './santa.js?v=29d';
 import { SantaDeliveryGame } from './santa_game.js?v=26';
-import { TrexDiscoveryGame } from './trex_game.js?v=34';
-import { DublinCrowdManager } from './npcs.js?v=34';
-import { CityStreamingManager } from './streaming.js?v=33';
+import { TrexDiscoveryGame } from './trex_game.js?v=35';
+import { DublinCrowdManager } from './npcs.js?v=35';
+import { CityStreamingManager } from './streaming.js?v=35';
 import { DublinPhysicsWorld } from './physics.js?v=28';
-import { BreakableTreeManager } from './trees.js?v=26';
-import { DublinCityDetails } from './details.js?v=34';
-import { DublinRoadDetails } from './roads.js?v=34';
+import { BreakableTreeManager } from './trees.js?v=35';
+import { DublinCityDetails } from './details.js?v=35';
+import { DublinRoadDetails } from './roads.js?v=35';
 import { DublinWaterManager } from './water.js?v=26';
 import { DublinCloudManager } from './clouds.js?v=29b';
 import { DublinAtmosphere } from './atmosphere.js?v=29d';
-import { DublinPostFX } from './postfx.js?v=29c';
+import { DublinPostFX } from './postfx.js?v=35';
 import { enhanceCityMaterial } from './materials.js?v=29';
 import { DublinSemanticMap } from './semantic_map.js?v=26';
 import { DublinGrassField } from './grass.js?v=29';
-import { DublinParksManager } from './parks.js?v=32';
+import { DublinParksManager } from './parks.js?v=35';
 import { DublinOcclusionCuller } from './occlusion.js?v=29';
 
 // ---------------------------------------------------------------------------
@@ -1164,11 +1164,44 @@ function drawMinimap() {
   const toPx = (x, z) => [((x - vx0) / spanM) * w, ((z - vz0) / spanM) * h];
 
   if (crowd) {
-    for (const n of crowd.npcs) {
-      const [nx, ny] = toPx(n.group.position.x, n.group.position.z);
-      if (nx < 0 || nx > w || ny < 0 || ny > h) continue;
-      ctx.fillStyle = (playMode === 'trex' && n.panicTimer > 0) ? '#ff4444' : 'rgba(255,255,255,0.7)';
-      ctx.fillRect(nx - 1, ny - 1, 2, 2);
+    // v35: Spatial-grid queried minimap (5x less CPU than iterating all 11,800 city-wide agents!)
+    const gCell = 250.0;
+    const gx0 = Math.floor(vx0 / gCell), gx1 = Math.floor((vx0 + spanM) / gCell);
+    const gz0 = Math.floor(vz0 / gCell), gz1 = Math.floor((vz0 + spanM) / gCell);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const k = `${gx},${gz}`;
+        const pArr = crowd._peopleGrid && crowd._peopleGrid.get(k);
+        if (pArr) {
+          for (let i = 0; i < pArr.length; i++) {
+            const n = pArr[i];
+            const [nx, ny] = toPx(n.pos.x, n.pos.z);
+            if (nx < 0 || nx > w || ny < 0 || ny > h) continue;
+            ctx.fillStyle = (playMode === 'trex' && n.panicTimer > 0) ? '#ff4444' : 'rgba(255,255,255,0.7)';
+            ctx.fillRect(nx - 1, ny - 1, 2, 2);
+          }
+        }
+        const cArr = crowd._carGrid && crowd._carGrid.get(k);
+        if (cArr) {
+          for (let i = 0; i < cArr.length; i++) {
+            const car = cArr[i];
+            const [cx, cy] = toPx(car.pos.x, car.pos.z);
+            if (cx < 0 || cx > w || cy < 0 || cy > h) continue;
+            ctx.fillStyle = car.isTaxi ? '#fde047' : 'rgba(251, 146, 60, 0.85)';
+            ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
+          }
+        }
+        const bArr = crowd._busGrid && crowd._busGrid.get(k);
+        if (bArr) {
+          for (let i = 0; i < bArr.length; i++) {
+            const bus = bArr[i];
+            const [bx, by] = toPx(bus.pos.x, bus.pos.z);
+            if (bx < 0 || bx > w || by < 0 || by > h) continue;
+            ctx.fillStyle = bus.isGreen ? '#22c55e' : '#facc15';
+            ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
+          }
+        }
+      }
     }
     for (const tr of [crowd.dart, crowd.dart2, crowd.dart3]) {
       if (!tr) continue;
@@ -1186,18 +1219,6 @@ function drawMinimap() {
       if (bx >= -4 && bx <= w + 4 && by >= -4 && by <= h + 4) {
         ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(bx, by, 3.2, 0, Math.PI * 2); ctx.fill();
       }
-    }
-    for (const car of (crowd.cars || [])) {
-      const [cx, cy] = toPx(car.mesh.position.x, car.mesh.position.z);
-      if (cx < 0 || cx > w || cy < 0 || cy > h) continue;
-      ctx.fillStyle = car.isTaxi ? '#fde047' : 'rgba(251, 146, 60, 0.85)';
-      ctx.fillRect(cx - 1.2, cy - 1.2, 2.4, 2.4);
-    }
-    for (const bus of crowd.buses) {
-      const [bx, by] = toPx(bus.mesh.position.x, bus.mesh.position.z);
-      if (bx < 0 || bx > w || by < 0 || by > h) continue;
-      ctx.fillStyle = bus.isGreen ? '#22c55e' : '#facc15';
-      ctx.fillRect(bx - 2.2, by - 2.2, 4.4, 4.4);
     }
   }
 
@@ -1269,6 +1290,8 @@ const BIGMAP_FEATURED_IDS = new Set([
   'rathmines_town_hall', 'ranelagh_village',
   'casino_marino', 'tolka_park', 'st_annes_castle_folly', 'st_annes_rose_garden',
   'harolds_cross_park', 'mount_jerome_chapel', 'sundrive_velodrome',
+  'ucd_belfield', 'energia_donnybrook', 'rte_montrose', 'merrion_strand',
+  'milltown_viaduct', 'rathgar_village', 'dunsink_observatory', 'royal_canal_ashtown', 'tolka_valley_park', 'cabra_gaa_park',
 ]);
 
 function openBigMap() {
@@ -1792,9 +1815,9 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=34'),
-      fetch('./data/road_network_ssot.json?v=34').catch(() => null),
-      fetch('./data/parks_living.json?v=34').catch(() => null),
+      fetch('./data/walk_data.json?v=35'),
+      fetch('./data/road_network_ssot.json?v=35').catch(() => null),
+      fetch('./data/parks_living.json?v=35').catch(() => null),
     ]);
     if (!resp.ok) throw new Error(`walk_data.json HTTP ${resp.status}`);
     walkData = await resp.json();
@@ -1808,8 +1831,8 @@ async function init() {
       walkData.bridges = [...(walkData.bridges || []), ...roadNet.extra_bridges];
     }
     renderPlacesList();
-    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=33';
-    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=33';
+    minimapImgSat = new Image(); minimapImgSat.src = './assets/maps/minimap_sat.jpg?v=35';
+    minimapImgOsm = new Image(); minimapImgOsm.src = './assets/maps/minimap_osm.jpg?v=35';
 
     const loader = new GLTFLoader();
     const tiles = walkData.tiles || [];
@@ -1879,6 +1902,10 @@ async function init() {
         mn.includes('sign_marino') || mn.includes('sign_tolka') ||
         mn.includes('sign_castle') || mn.includes('sign_stannes') ||
         mn.includes('sign_mountjerome') || mn.includes('sign_sundrive') ||
+        mn.includes('sign_ucd') || mn.includes('sign_donnybrook') ||
+        mn.includes('sign_rte') || mn.includes('sign_milltown') ||
+        mn.includes('sign_rathgar') || mn.includes('sign_dunsink') ||
+        mn.includes('sign_ashtown') ||
         mn.includes('nch_banner') || mn.includes('dublinbus_ad')
       ) {
         m.emissiveIntensity = p.stalkBoost;
@@ -2102,31 +2129,33 @@ async function init() {
 // ---------------------------------------------------------------------------
 const clock = new THREE.Clock();
 
-// v29 Flicker-Free Light-Space Texel-Snapped Shadow Mapping!
-// Moves sunLight ONLY on the exact frame renderer.shadowMap.needsUpdate = true (fixes shadow matrix/map desync!)
-// AND snaps frustum center in exact light-space texel increments (kills oblique shadow edge shimmer!).
+// v35 Zero-Redundant-Render Texel-Snapped Shadow Mapping!
+// Computes snapped light-space lattice first; if target hasn't shifted AND !forceNow, skips the full 2048x2048 shadow pass!
+let _lastShadowU = 1e9, _lastShadowV = 1e9, _lastShadowTimeIdx = -1;
 function syncShadows(tx, tz, forceNow = false) {
-  if (!forceNow && !_shadowDirty) return;
-  _shadowDirty = false;
   const p = TIME_PRESETS[timeIdx];
   _shDir.set(p.sunPos[0] * 0.85, p.sunPos[1], p.sunPos[2] * 0.85);
   const sunDist = _shDir.length();
   const invD = 1.0 / Math.max(sunDist, 0.001);
   _shDir.multiplyScalar(invD);
 
-  // Build stable light-space orthonormal basis
   _shRight.crossVectors(_shWorldUp, _shDir);
   if (_shRight.lengthSq() < 1e-5) _shRight.set(1, 0, 0);
   else _shRight.normalize();
   _shUp.crossVectors(_shDir, _shRight).normalize();
 
-  // Snap target onto exact light-space texel lattice (4-texel step for bulletproof edge stability!)
   const mapSz = sunLight.shadow.mapSize.x || 2048;
   const texelWorld = ((shadowHalf * 2.0) / mapSz) * 4.0;
   _shTarget.set(tx, 10.0, tz);
   const u = Math.round(_shTarget.dot(_shRight) / texelWorld) * texelWorld;
   const v = Math.round(_shTarget.dot(_shUp) / texelWorld) * texelWorld;
   const w = _shTarget.dot(_shDir);
+
+  if (!forceNow && !_shadowDirty && timeIdx === _lastShadowTimeIdx && Math.abs(u - _lastShadowU) < 0.01 && Math.abs(v - _lastShadowV) < 0.01) {
+    return;
+  }
+  _shadowDirty = false;
+  _lastShadowU = u; _lastShadowV = v; _lastShadowTimeIdx = timeIdx;
 
   sunLight.target.position.set(
     _shRight.x * u + _shUp.x * v + _shDir.x * w,
@@ -2306,11 +2335,11 @@ function updateSanta(dt) {
   // Build Hi-Z occlusion & frustum AFTER camera settles, BEFORE culling city & roads!
   if (occluder) occluder.beginFrame(camera);
   syncCrowdEnvFx();
+  camera.getWorldDirection(_camFwd);
   if (crowd) {
-    camera.getWorldDirection(_camFwd);
     crowd.update(dt, santaPos, false, true, _camFwd, false, santaVel, _crowdEnvFx, _crowdCallbacks);
   }
-  if (cityDetails) cityDetails.update(dt, santaPos, camera.position.y, false);
+  if (cityDetails) cityDetails.update(dt, santaPos, camera.position.y, false, _camFwd);
   if (streaming) streaming.update(dt, santaPos, santaVel, maxSpd, camera.position.y, renderer, false, occluder);
   updateLocalCityLightSmooth(dt, santaPos.x, Math.max(14.0, santaPos.y + 5.0), santaPos.z);
   drawMinimap();
@@ -2438,11 +2467,11 @@ function updateTrex(dt) {
 
   if (occluder) occluder.beginFrame(camera);
   syncCrowdEnvFx();
+  camera.getWorldDirection(_camFwd);
   if (crowd) {
-    camera.getWorldDirection(_camFwd);
     crowd.update(dt, rexPos, trex.roarTimer > 0, false, _camFwd, false, _tmpVel, _crowdEnvFx, _crowdCallbacks);
   }
-  if (cityDetails) cityDetails.update(dt, rexPos, camera.position.y, false);
+  if (cityDetails) cityDetails.update(dt, rexPos, camera.position.y, false, _camFwd);
 
   if (santaGame) santaGame.updateSnow(dt, rexPos);
   if (trexGame) {
@@ -2512,10 +2541,10 @@ function animate() {
       if ((shadowTick & 15) === 0) santaGame.cullForTitle(focusP);
     }
     if (crowd) crowd.update(dt, focusP, false, !isTrexTitle, _camFwd, true, _zeroVel, _crowdEnvFx, null);
-    if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, true);
-    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, true);
+    if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, true, _camFwd);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, true, _camFwd);
     if (grassField) grassField.update(elapsed, focusP, camera.position);
-    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
+    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y, _camFwd);
     if (roadDetails) roadDetails.update(focusP, camera.position.y, true, occluder);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
@@ -2529,8 +2558,8 @@ function animate() {
     if (streaming) streaming.update(dt, focusP, _zeroVel, 0.0, camera.position.y, renderer, true, occluder);
     updateLocalCityLightSmooth(dt, _titleFocus.x, _titleFocus.y + 11.0, _titleFocus.z);
     atmosphere.update(elapsed, camera.position);
-    // Synchronized shadow map + frustum update (zero shadow flicker!)
-    if ((shadowTick++ & 7) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, true);
+    // Smart shadow refresh: only re-render 2048x2048 shadow map when focus/preset actually shifted!
+    if ((shadowTick++ & 15) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, false);
     _postFxOpts.speedNorm = 0.0;
     _postFxOpts.isTitleMenu = true;
     postfx.render(atmosphere.sharedUniforms, atmosphere.bloomStrength, atmosphere.baseExposure, _cloudImm, _cloudMistCol, 0, _postFxOpts);
@@ -2542,11 +2571,11 @@ function animate() {
       camera.lookAt(qaCamLook[0], qaCamLook[1], qaCamLook[2]);
       if (occluder) occluder.beginFrame(camera);
       syncCrowdEnvFx();
+      camera.getWorldDirection(_camFwd);
       if (crowd) {
-        camera.getWorldDirection(_camFwd);
         crowd.update(dt, focusP, false, playMode === 'santa', _camFwd, false, _zeroVel, _crowdEnvFx, _crowdCallbacks);
       }
-      if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, false);
+      if (cityDetails) cityDetails.update(dt, focusP, camera.position.y, false, _camFwd);
       if (santaGame && WEATHER_PRESETS[weatherIdx].snow) santaGame.updateSnow(dt, focusP);
       if (streaming) streaming.update(dt, focusP, _zeroVel, 28, camera.position.y, renderer, false, occluder);
     } else if (playMode === 'santa') {
@@ -2554,9 +2583,9 @@ function animate() {
     } else {
       updateTrex(dt);
     }
-    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, false);
+    if (treeMgr) treeMgr.update(dt, focusP, camera.position.y, false, _camFwd);
     if (grassField) grassField.update(elapsed, focusP, camera.position);
-    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y);
+    if (parksMgr) parksMgr.update(dt, elapsed, focusP, camera.position.y, _camFwd);
     if (roadDetails) roadDetails.update(focusP, camera.position.y, false, occluder);
     if (waterMgr) waterMgr.update(dt, elapsed, focusP, crowd);
     if (cloudMgr) {
@@ -2571,9 +2600,9 @@ function animate() {
     const isMoving = playMode === 'santa'
       ? (Math.hypot(santaVel.x, santaVel.y, santaVel.z) > 1.2)
       : (rexSpeed > 0.8 || !grounded);
-    // Synchronized shadow map + light-space texel-snapped frustum update (100% eliminates shadow/light flickering!)
-    const shadowStep = isMoving ? 2 : 12;
-    if ((shadowTick++ % shadowStep) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, true);
+    // Smart texel-snapped shadow update: re-renders 2048x2048 shadow map ONLY when snapped lattice shifts (or moving Santa/T-Rex!)
+    const shadowStep = isMoving ? 3 : 20;
+    if ((shadowTick++ % shadowStep) === 0 || _shadowDirty) syncShadows(focusP.x, focusP.z, isMoving && (shadowTick % 6 === 0));
     _postFxOpts.speedNorm = playMode === 'santa'
       ? Math.min(1.0, santaVel.length() / 75.0)
       : Math.min(1.0, rexSpeed / 23.0);

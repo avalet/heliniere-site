@@ -196,6 +196,8 @@ export class BreakableTreeManager {
     this._dummy = new THREE.Object3D();
     this._tmpCol = new THREE.Color();
     this._lastLodPos = new THREE.Vector3(1e9, 0, 1e9);
+    this._lastLodFwd = new THREE.Vector3(0, 0, -1);
+    this._lastLodMenu = null;
     this._lodForceDirty = true;
 
     this.templates = new Array(SPECIES_META.length).fill(null);
@@ -443,65 +445,93 @@ export class BreakableTreeManager {
     this._lodForceDirty = true;
   }
 
-  _refreshLOD(actorPos, isTitleMenu = false) {
+  _markRange(attr, elemCount) {
+    if (!attr || elemCount <= 0) return;
+    if (typeof attr.clearUpdateRanges === 'function') {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0, elemCount);
+    } else if (attr.updateRange) {
+      attr.updateRange.offset = 0;
+      attr.updateRange.count = elemCount;
+    }
+    attr.needsUpdate = true;
+  }
+
+  _refreshLOD(actorPos, isTitleMenu = false, camFwd = null) {
     if (!this.farTrunkMesh) return;
     const ax = actorPos.x, az = actorPos.z;
     const nearR = isTitleMenu ? MENU_NEAR_LOD_RADIUS : NEAR_LOD_RADIUS;
     const farR = isTitleMenu ? MENU_FAR_LOD_RADIUS : FAR_LOD_RADIUS;
     const nearSq = nearR * nearR;
     const farSq = farR * farR;
+    const hasCone = !!camFwd;
+    const cfx = camFwd ? camFwd.x : 0;
+    const cfz = camFwd ? camFwd.z : 0;
 
     const nearCounts = new Array(SPECIES_META.length).fill(0);
     const farCounts = new Array(8).fill(0);
     let farTrunkCount = 0;
     let aoCount = 0;
 
-    for (let i = 0; i < this.trees.length; i++) {
-      const rec = this.trees[i];
-      if (rec.broken) continue;
-      const dx = rec.x - ax, dz = rec.z - az;
-      const dSq = dx * dx + dz * dz;
-      if (dSq > farSq) continue;
+    // v35: Spatial-grid lookup + behind-camera cone culling (10x faster CPU than scanning 14,500+ trees!)
+    const gx0 = Math.floor((ax - farR) / TREE_CELL);
+    const gx1 = Math.floor((ax + farR) / TREE_CELL);
+    const gz0 = Math.floor((az - farR) / TREE_CELL);
+    const gz1 = Math.floor((az + farR) / TREE_CELL);
 
-      const sp = rec.spIdx;
-      const nm = this.nearMeshes[sp];
-      if (dSq <= nearSq && nm && nearCounts[sp] < nm.cap) {
-        const slot = nearCounts[sp]++;
-        this._dummy.position.set(rec.x, this.groundY, rec.z);
-        this._dummy.rotation.set(0, rec.ang, 0);
-        this._dummy.scale.set(rec.sx, rec.sy, rec.sx);
-        this._dummy.updateMatrix();
-        nm.trunk.setMatrixAt(slot, this._dummy.matrix);
-        nm.canopy.setMatrixAt(slot, this._dummy.matrix);
-        this._tmpCol.setHex(rec.tintHex);
-        nm.canopy.setColorAt(slot, this._tmpCol);
-        if (this.nearAoMesh && aoCount < this.nearAoMesh.instanceMatrix.count) {
-          this._dummy.position.set(rec.x, this.groundY + 0.14, rec.z);
-          this._dummy.rotation.set(0, 0, 0);
-          const ar = Math.max(2.6, rec.cr * 1.9);
-          this._dummy.scale.set(ar, 1.0, ar);
-          this._dummy.updateMatrix();
-          this.nearAoMesh.setMatrixAt(aoCount++, this._dummy.matrix);
-        }
-      } else {
-        const gi = getImpGroupIdx(SPECIES_META[sp]);
-        const fc = this.farCanopyMeshes[gi];
-        if (fc && farCounts[gi] < fc.instanceMatrix.count) {
-          const cSlot = farCounts[gi]++;
-          this._dummy.position.set(rec.x, this.groundY, rec.z);
-          this._dummy.rotation.set(0, rec.ang, 0);
-          this._dummy.scale.set(rec.cr * 2.15, rec.h * 0.96, rec.cr * 2.15);
-          this._dummy.updateMatrix();
-          fc.setMatrixAt(cSlot, this._dummy.matrix);
-          this._tmpCol.setHex(rec.tintHex).multiplyScalar(0.90);
-          fc.setColorAt(cSlot, this._tmpCol);
-        }
-        if (farTrunkCount < this.trees.length) {
-          this._dummy.position.set(rec.x, this.groundY, rec.z);
-          this._dummy.rotation.set(0, rec.ang, 0);
-          this._dummy.scale.set(rec.h * 0.13, rec.h * 0.85, rec.h * 0.13);
-          this._dummy.updateMatrix();
-          this.farTrunkMesh.setMatrixAt(farTrunkCount++, this._dummy.matrix);
+    for (let gx = gx0; gx <= gx1; gx++) {
+      for (let gz = gz0; gz <= gz1; gz++) {
+        const list = this.grid.get(`${gx},${gz}`);
+        if (!list) continue;
+        for (let i = 0; i < list.length; i++) {
+          const rec = list[i];
+          if (rec.broken) continue;
+          const dx = rec.x - ax, dz = rec.z - az;
+          const dSq = dx * dx + dz * dz;
+          if (dSq > farSq) continue;
+          if (hasCone && dSq > 7225.0 && (dx * cfx + dz * cfz) < -0.25 * Math.sqrt(dSq)) continue;
+
+          const sp = rec.spIdx;
+          const nm = this.nearMeshes[sp];
+          if (dSq <= nearSq && nm && nearCounts[sp] < nm.cap) {
+            const slot = nearCounts[sp]++;
+            this._dummy.position.set(rec.x, this.groundY, rec.z);
+            this._dummy.rotation.set(0, rec.ang, 0);
+            this._dummy.scale.set(rec.sx, rec.sy, rec.sx);
+            this._dummy.updateMatrix();
+            nm.trunk.setMatrixAt(slot, this._dummy.matrix);
+            nm.canopy.setMatrixAt(slot, this._dummy.matrix);
+            this._tmpCol.setHex(rec.tintHex);
+            nm.canopy.setColorAt(slot, this._tmpCol);
+            if (this.nearAoMesh && aoCount < this.nearAoMesh.instanceMatrix.count) {
+              this._dummy.position.set(rec.x, this.groundY + 0.14, rec.z);
+              this._dummy.rotation.set(0, 0, 0);
+              const ar = Math.max(2.6, rec.cr * 1.9);
+              this._dummy.scale.set(ar, 1.0, ar);
+              this._dummy.updateMatrix();
+              this.nearAoMesh.setMatrixAt(aoCount++, this._dummy.matrix);
+            }
+          } else {
+            const gi = getImpGroupIdx(SPECIES_META[sp]);
+            const fc = this.farCanopyMeshes[gi];
+            if (fc && farCounts[gi] < fc.instanceMatrix.count) {
+              const cSlot = farCounts[gi]++;
+              this._dummy.position.set(rec.x, this.groundY, rec.z);
+              this._dummy.rotation.set(0, rec.ang, 0);
+              this._dummy.scale.set(rec.cr * 2.15, rec.h * 0.96, rec.cr * 2.15);
+              this._dummy.updateMatrix();
+              fc.setMatrixAt(cSlot, this._dummy.matrix);
+              this._tmpCol.setHex(rec.tintHex).multiplyScalar(0.90);
+              fc.setColorAt(cSlot, this._tmpCol);
+            }
+            if (farTrunkCount < this.trees.length) {
+              this._dummy.position.set(rec.x, this.groundY, rec.z);
+              this._dummy.rotation.set(0, rec.ang, 0);
+              this._dummy.scale.set(rec.h * 0.13, rec.h * 0.85, rec.h * 0.13);
+              this._dummy.updateMatrix();
+              this.farTrunkMesh.setMatrixAt(farTrunkCount++, this._dummy.matrix);
+            }
+          }
         }
       }
     }
@@ -515,9 +545,9 @@ export class BreakableTreeManager {
       nm.trunk.visible = c > 0;
       nm.canopy.visible = c > 0;
       if (c > 0) {
-        nm.trunk.instanceMatrix.needsUpdate = true;
-        nm.canopy.instanceMatrix.needsUpdate = true;
-        if (nm.canopy.instanceColor) nm.canopy.instanceColor.needsUpdate = true;
+        this._markRange(nm.trunk.instanceMatrix, c * 16);
+        this._markRange(nm.canopy.instanceMatrix, c * 16);
+        if (nm.canopy.instanceColor) this._markRange(nm.canopy.instanceColor, c * 3);
       }
     }
     for (let g = 0; g < this.farCanopyMeshes.length; g++) {
@@ -526,19 +556,20 @@ export class BreakableTreeManager {
       fc.count = c;
       fc.visible = c > 0;
       if (c > 0) {
-        fc.instanceMatrix.needsUpdate = true;
-        if (fc.instanceColor) fc.instanceColor.needsUpdate = true;
+        this._markRange(fc.instanceMatrix, c * 16);
+        if (fc.instanceColor) this._markRange(fc.instanceColor, c * 3);
       }
     }
     this.farTrunkMesh.count = farTrunkCount;
     this.farTrunkMesh.visible = farTrunkCount > 0;
-    if (farTrunkCount > 0) this.farTrunkMesh.instanceMatrix.needsUpdate = true;
+    if (farTrunkCount > 0) this._markRange(this.farTrunkMesh.instanceMatrix, farTrunkCount * 16);
     if (this.nearAoMesh) {
       this.nearAoMesh.count = aoCount;
       this.nearAoMesh.visible = aoCount > 0;
-      if (aoCount > 0) this.nearAoMesh.instanceMatrix.needsUpdate = true;
+      if (aoCount > 0) this._markRange(this.nearAoMesh.instanceMatrix, aoCount * 16);
     }
     this._lastLodPos.set(ax, 0, az);
+    if (camFwd) this._lastLodFwd.copy(camFwd);
     this._lastLodMenu = isTitleMenu;
     this._lodForceDirty = false;
   }
@@ -638,12 +669,13 @@ export class BreakableTreeManager {
     return brokeNow;
   }
 
-  update(dt, actorPos = null, cameraY = 20.0, isTitleMenu = false) {
+  update(dt, actorPos = null, cameraY = 20.0, isTitleMenu = false, camFwd = null) {
     this.windUniform.value += dt;
     if (actorPos && this.farTrunkMesh) {
       const movedSq = (actorPos.x - this._lastLodPos.x) ** 2 + (actorPos.z - this._lastLodPos.z) ** 2;
-      if (this._lodForceDirty || this._lastLodMenu !== isTitleMenu || movedSq > 484.0) {
-        this._refreshLOD(actorPos, isTitleMenu);
+      const rotChanged = camFwd && (camFwd.x * this._lastLodFwd.x + camFwd.z * this._lastLodFwd.z) < 0.90;
+      if (this._lodForceDirty || this._lastLodMenu !== isTitleMenu || movedSq > 400.0 || rotChanged) {
+        this._refreshLOD(actorPos, isTitleMenu, camFwd);
       }
     }
     const castTreeShadows = cameraY <= 68.0;

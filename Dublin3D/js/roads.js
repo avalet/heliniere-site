@@ -90,7 +90,8 @@ export class DublinRoadDetails {
       loadGLB('./assets/models/dublin_roads_ssot.glb?v=33'),
       loadGLB('./assets/models/dublin_void_fill.glb?v=33'),
       loadGLB('./assets/models/dublin_roads_v34_exp.glb?v=34'),
-    ]).then(([roadsG, voidsG, expRoadsG]) => {
+      loadGLB('./assets/models/dublin_roads_v35_exp.glb?v=35'),
+    ]).then(([roadsG, voidsG, expRoadsG, expRoadsV35G]) => {
 
     const prepMesh = (root, castShadow) => {
       root.traverse((ch) => {
@@ -206,13 +207,14 @@ export class DublinRoadDetails {
       });
       this.group.add(voidsG.scene);
     }
-    if (expRoadsG) {
-      prepMesh(expRoadsG.scene, false);
-      expRoadsG.scene.updateMatrixWorld(true);
+    for (const expG of [expRoadsG, expRoadsV35G]) {
+      if (!expG) continue;
+      prepMesh(expG.scene, false);
+      expG.scene.updateMatrixWorld(true);
       const tmpBox = new THREE.Box3();
       const tmpC = new THREE.Vector3();
       const tmpS = new THREE.Vector3();
-      expRoadsG.scene.traverse((ch) => {
+      expG.scene.traverse((ch) => {
         if (!ch.isMesh) return;
         const nm = (ch.name || '').toLowerCase();
         if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
@@ -222,7 +224,7 @@ export class DublinRoadDetails {
         const tier = nm.includes('ped') || nm.includes('p13') || nm.includes('p15') ? 'ped' : (nm.includes('cyc') ? 'lane' : 'road');
         this._cullChunks.push({ mesh: ch, cx: tmpC.x, cz: tmpC.z, rad: tmpS.length() * 0.5, tier });
       });
-      this.group.add(expRoadsG.scene);
+      this.group.add(expG.scene);
     }
     });
   }
