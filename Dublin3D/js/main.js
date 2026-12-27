@@ -1777,7 +1777,7 @@ function startGame(chosenMode = 'santa') {
 async function init() {
   try {
     const [resp, rnResp, pkResp] = await Promise.all([
-      fetch('./data/walk_data.json?v=33'),
+      fetch('./data/walk_data.json?v=33b'),
       fetch('./data/road_network_ssot.json?v=33').catch(() => null),
       fetch('./data/parks_living.json?v=33').catch(() => null),
     ]);
