@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "totalCount": 30,
+  "totalBytes": 29744828,
+  "totalMB": 28.37,
+  "license": "CC0-1.0",
+  "source": "Poly Haven CC0-1.0 optimized standalone GLBs",
+  "assets": [
+    {
+      "id": "Megaphone_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/Megaphone_01.glb",
+      "height": 0.3,
+      "bytes": 461876,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "binoculars",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/binoculars.glb",
+      "height": 0.068,
+      "bytes": 688856,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "bolt_action_rifle_7_62",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/bolt_action_rifle_7_62.glb",
+      "height": 0.203,
+      "bytes": 880120,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "flood_lights",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/flood_lights.glb",
+      "height": 2.309,
+      "bytes": 2899184,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "medical_box",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/medical_box.glb",
+      "height": 0.12,
+      "bytes": 180360,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_detector",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/metal_detector.glb",
+      "height": 0.238,
+      "bytes": 561688,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_jerrycan",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/metal_jerrycan.glb",
+      "height": 0.455,
+      "bytes": 526736,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "old_gas_mask",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/old_gas_mask.glb",
+      "height": 1.126,
+      "bytes": 571748,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "old_military_compressor",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/old_military_compressor.glb",
+      "height": 1.179,
+      "bytes": 2418780,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "portable_generator",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/portable_generator.glb",
+      "height": 0.586,
+      "bytes": 1039208,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "portable_searchlight",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/portable_searchlight.glb",
+      "height": 0.185,
+      "bytes": 533856,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "signal_flashlight",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/signal_flashlight.glb",
+      "height": 0.196,
+      "bytes": 325024,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "vintage_radio_transceiver",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/vintage_radio_transceiver.glb",
+      "height": 0.442,
+      "bytes": 1862872,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_military_crate",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/wooden_military_crate.glb",
+      "height": 0.418,
+      "bytes": 735548,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "concrete_road_barrier",
+      "category": "cover",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/concrete_road_barrier.glb",
+      "height": 0.831,
+      "bytes": 1410012,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "large_iron_gate",
+      "category": "cover",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/large_iron_gate.glb",
+      "height": 2.929,
+      "bytes": 1015808,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "modular_chainlink_fence",
+      "category": "cover",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/modular_chainlink_fence.glb",
+      "height": 3.468,
+      "bytes": 3307424,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "industrial_storage_cart",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/industrial_storage_cart.glb",
+      "height": 1.377,
+      "bytes": 692376,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ladder_sectioned_01",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/ladder_sectioned_01.glb",
+      "height": 2.135,
+      "bytes": 962152,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_tool_chest",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/metal_tool_chest.glb",
+      "height": 0.498,
+      "bytes": 480464,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_toolbox",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/metal_toolbox.glb",
+      "height": 0.172,
+      "bytes": 509740,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "portable_welding_cart",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/portable_welding_cart.glb",
+      "height": 1.563,
+      "bytes": 936072,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "tool_cart",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/tool_cart.glb",
+      "height": 0.965,
+      "bytes": 937808,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "compost_bags",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/compost_bags.glb",
+      "height": 0.878,
+      "bytes": 528832,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "fire_hydrant",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/fire_hydrant.glb",
+      "height": 0.799,
+      "bytes": 2020108,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "modular_street_seating",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/modular_street_seating.glb",
+      "height": 0.733,
+      "bytes": 1109936,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "plastic_crate_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/plastic_crate_01.glb",
+      "height": 0.264,
+      "bytes": 831328,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "power_box_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/power_box_01.glb",
+      "height": 0.503,
+      "bytes": 820204,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "trashbag",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/trashbag.glb",
+      "height": 0.575,
+      "bytes": 147752,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_picnic_table",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack/wooden_picnic_table.glb",
+      "height": 0.746,
+      "bytes": 348956,
+      "license": "CC0-1.0"
+    }
+  ]
+}
