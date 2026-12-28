@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#1e64b8" />
+  <title>Heliniere Games — Play in 3D</title>
+  <meta name="description" content="Play browser 3D worlds from heliniere.fr: Dublin FPS, Dublin 3D, and Domaine." />
+  <meta property="og:title" content="Heliniere Games — Play in 3D" />
+  <meta property="og:description" content="Three playable 3D browser worlds: Dublin FPS, Dublin 3D, and Domaine." />
+  <meta property="og:image" content="https://heliniere.fr/games/assets/dublin3d.webp" />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" as="image" href="./assets/bg-meadow.webp" fetchpriority="high" />
+  <link rel="preload" as="image" href="./assets/dublin3d.webp" fetchpriority="high" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Hidden SVG optical refraction filter for authentic Liquid Glass rim distortion -->
+  <svg class="svg-defs" aria-hidden="true" width="0" height="0" focusable="false">
+    <defs>
+      <filter id="liquid-glass-lens" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.014 0.018" numOctaves="2" seed="7" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="2.2" result="softNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="11" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- Panoramic sunlit sky & meadow backdrop with subtle atmospheric motion -->
+  <div class="backdrop" aria-hidden="true">
+    <div class="backdrop__image" id="backdrop-image"></div>
+    <div class="backdrop__vignette"></div>
+  </div>
+
+  <!-- Minimal top bar -->
+  <header class="topbar">
+    <a class="glass-pill-link" href="/" aria-label="Back to heliniere.fr">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M19 12H5" />
+        <path d="m12 19-7-7 7-7" />
+      </svg>
+      <span>heliniere.fr</span>
+    </a>
+  </header>
+
+  <!-- Main Liquid Glass Arc Carousel Stage -->
+  <main class="stage" id="stage" aria-label="Heliniere Games Carousel">
+    <section class="carousel-stage" id="carousel-stage" role="region" aria-roledescription="carousel" aria-label="Playable 3D Games">
+      <div class="carousel-track" id="carousel-track"></div>
+    </section>
+
+    <!-- Nested Center Hero Lockup (anchored inside the glass arch) -->
+    <section class="hero-copy" aria-live="polite">
+      <h1 class="hero-copy__title">Heliniere Games</h1>
+      <p class="hero-copy__subtitle" id="hero-subtitle">Santa, a giant T-Rex &amp; open-world Vice ’86 Dublin.</p>
+
+      <div class="hero-copy__actions">
+        <button type="button" class="nav-orb" id="btn-prev" aria-label="Previous game">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+
+        <a class="hero-cta" id="hero-cta" href="/Dublin3D/">
+          <span class="hero-cta__label" id="hero-cta-label">Play Dublin 3D</span>
+          <svg class="hero-cta__icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z" />
+          </svg>
+        </a>
+
+        <button type="button" class="nav-orb" id="btn-next" aria-label="Next game">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="pager" id="pager" role="tablist" aria-label="Choose a game"></div>
+    </section>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

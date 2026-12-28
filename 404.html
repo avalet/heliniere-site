@@ -11,6 +11,8 @@
         window.location.replace(target + window.location.search + window.location.hash);
       } else if (/^\/(henrystreet|henry-street-dash)(\/|$)/i.test(p) && !/^\/henrystreet(\/|$)/.test(p)) {
         window.location.replace('/henrystreet/' + window.location.search + window.location.hash);
+      } else if (/^\/games(\/|$)/i.test(p) && !/^\/games(\/|$)/.test(p)) {
+        window.location.replace('/games/' + window.location.search + window.location.hash);
       }
     })();
   </script>
