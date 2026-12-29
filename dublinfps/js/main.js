@@ -32,7 +32,7 @@ import { Dublin4StreetLibrary } from './street_library.js?v=16';
 import { initNightOpsMenu } from './nvg_menu.js?v=16';
 import { AvivaMissionManager } from './mission_aviva.js?v=16';
 import { RooftopStairManager } from './rooftop_stairs.js?v=19';
-import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=19';
+import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=20';
 
 const RELOAD_RING_CIRC = 201.06;
 

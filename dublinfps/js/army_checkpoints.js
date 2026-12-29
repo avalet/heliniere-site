@@ -386,15 +386,105 @@ export class Dublin4ArmyCheckpoints {
     this.group.add(g);
   }
 
+  _addAPC(x, z, yaw) {
+    if (!this._isSafe(x, z, 2.2)) return;
+    const g = new THREE.Group();
+    g.position.set(x, this._gy(x, z), z);
+    g.rotation.y = yaw;
+    // 6-wheel heavy reactive-armor APC hull
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.85, 6.4), this.matSteel);
+    lower.position.set(0, 0.92, 0);
+    lower.castShadow = true; lower.receiveShadow = true;
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(2.74, 1.12, 6.2), this.matSlate);
+    hull.position.set(0, 1.72, 0.12);
+    hull.castShadow = true; hull.receiveShadow = true;
+    const glacis = new THREE.Mesh(new THREE.BoxGeometry(2.58, 0.65, 1.35), this.matOlive);
+    glacis.position.set(0, 1.56, -3.12);
+    glacis.rotation.x = 0.42;
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 1.05, 0.62, 8), this.matOlive);
+    turret.position.set(0, 2.52, -0.35);
+    turret.castShadow = true;
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 2.45, 6), this.matSteel);
+    barrel.rotation.x = Math.PI * 0.5;
+    barrel.position.set(0, 2.56, -1.78);
+    // 6 heavy off-road wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.62, 0.62, 0.42, 12);
+    wheelGeo.rotateZ(Math.PI * 0.5);
+    for (const wz of [-2.15, 0.0, 2.15]) {
+      for (const wx of [-1.32, 1.32]) {
+        const w = new THREE.Mesh(wheelGeo, this.matTire);
+        w.position.set(wx, 0.62, wz);
+        w.castShadow = true;
+        g.add(w);
+      }
+    }
+    const bMat = new THREE.MeshBasicMaterial({ color: 0x4dff91 });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), bMat);
+    beacon.position.set(0.62, 2.92, 0.1);
+    this.beaconMats.push(bMat);
+    g.add(lower, hull, glacis, turret, barrel, beacon);
+    this.group.add(g);
+    this.raycastTargets.push(hull, turret);
+    this._addCollider(x, z, 1.48, 3.32, yaw, 2.55);
+  }
+
+  _addFuelDepot(x, z, yaw = 0) {
+    if (!this._isSafe(x, z, 1.8)) return;
+    const g = new THREE.Group();
+    g.position.set(x, this._gy(x, z), z);
+    g.rotation.y = yaw;
+    const bund = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.34, 2.4), this.matHesco);
+    bund.position.y = 0.17;
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.88, 3.6, 12), this.matOlive);
+    tank.rotation.z = Math.PI * 0.5;
+    tank.position.set(0, 1.24, 0);
+    tank.castShadow = true; tank.receiveShadow = true;
+    const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.895, 0.895, 0.36, 12), new THREE.MeshBasicMaterial({ color: 0xf59e0b }));
+    stripe.rotation.z = Math.PI * 0.5;
+    stripe.position.set(0.8, 1.24, 0);
+    for (const cx of [-1.2, 1.2]) {
+      const cr = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.9, 1.35), this.matSteel);
+      cr.position.set(cx, 0.55, 0);
+      g.add(cr);
+    }
+    g.add(bund, tank, stripe);
+    this.group.add(g);
+    this.raycastTargets.push(tank);
+    this._addCollider(x, z, 2.25, 1.25, yaw, 2.1);
+  }
+
+  _addScaffolding(x, z, yaw = 0) {
+    if (!this._isSafe(x, z, 1.2)) return;
+    const g = new THREE.Group();
+    g.position.set(x, this._gy(x, z), z);
+    g.rotation.y = yaw;
+    const poleGeo = new THREE.CylinderGeometry(0.04, 0.04, 7.6, 6);
+    for (const [px, pz] of [[-2.0, -0.75], [2.0, -0.75], [-2.0, 0.75], [2.0, 0.75]]) {
+      const p = new THREE.Mesh(poleGeo, this.matSteel);
+      p.position.set(px, 3.8, pz);
+      g.add(p);
+    }
+    const deckGeo = new THREE.BoxGeometry(4.2, 0.12, 1.65);
+    for (const dy of [2.4, 4.8, 7.2]) {
+      const d = new THREE.Mesh(deckGeo, this.matSlate);
+      d.position.y = dy;
+      g.add(d);
+    }
+    this.group.add(g);
+  }
+
   _buildProceduralMilitarySites() {
     // 1. Barrow St / Gordon House — Forward Tactical Outpost right along main combat lane!
     this._addArmoredTruck(-22.2, 64.0, 0.08, true);
     this._addSandbagCover(-25.8, 56.5, 0.18, 4);
     this._addHescoWall(-19.5, 36.5, Math.PI * 0.5, 2);
     this._addCzechHedgehog(-26.8, 42.5, 0.3);
+    this._addScaffolding(-15.5, 38.0, Math.PI * 0.5);
 
-    // 2. South Lotts / Grand Canal Dock — Field Command Post & Watchtower
+    // 2. South Lotts / Grand Canal Dock — Field Command FOB, APC & Fuel Depot!
     this._addArmoredTruck(96.0, 122.0, -1.2, false);
+    this._addAPC(116.0, 128.0, -0.8);
+    this._addFuelDepot(118.0, 114.0, 0.25);
     this._addFieldTent(106.0, 114.0, -0.3);
     this._addWatchtower(88.0, 134.0, -0.8);
     this._addHescoWall(92.0, 115.0, 0.4, 3);
@@ -403,6 +493,7 @@ export class Dublin4ArmyCheckpoints {
     // 3. Locked Border Checkpoint — Bolands / Pearse North (z = -190)
     this._addWatchtower(14.0, -182.0, 0.0);
     this._addArmoredTruck(-4.0, -180.0, 0.35, false);
+    this._addAPC(8.0, -172.0, -0.22);
     this._addHescoWall(11.0, -186.0, 0.0, 4);
     this._addCzechHedgehog(-1.0, -186.0, 0.4);
     this._addConcertinaCoil(5.0, -188.2, 0.0, 5);
@@ -411,18 +502,36 @@ export class Dublin4ArmyCheckpoints {
     // 4. Locked Border Checkpoint — West Canal (x = -190)
     this._addArmoredTruck(-180.0, 36.0, Math.PI * 0.5, true);
     this._addWatchtower(-182.0, 22.0, Math.PI * 0.5);
+    this._addFuelDepot(-174.0, 26.0, 0.0);
     this._addConcertinaCoil(-188.0, 32.0, Math.PI * 0.5, 5);
 
     // 5. Locked Border Checkpoint — East-Link Bridge North (x = 575, z = -598)
     this._addWatchtower(564.0, -588.0, 0.1);
     this._addArmoredTruck(584.0, -586.0, -0.25, false);
+    this._addAPC(570.0, -578.0, 0.18);
     this._addHescoWall(575.0, -592.0, 0.0, 4);
 
-    // 6. Aviva Stadium Lansdowne Tactical Staging Zone (outside stadium approach!)
+    // 6. Aviva Stadium Lansdowne Tactical Staging Zone
     this._addArmoredTruck(398.0, 534.0, -1.45, true);
+    this._addAPC(388.0, 548.0, -1.25);
     this._addFieldTent(410.0, 522.0, -1.2);
+    this._addFuelDepot(412.0, 546.0, 0.4);
     this._addSandbagCover(402.0, 548.0, -0.6, 4);
     this._addHescoWall(414.0, 536.0, -1.4, 3);
+
+    // 7. Grand Canal Quay / Gasworks / Ringsend Extra Outposts
+    this._addFuelDepot(24.0, -98.0, 0.4);
+    this._addHescoWall(16.0, -104.0, 0.2, 3);
+    this._addScaffolding(48.0, 56.0, Math.PI * 0.5);
+    this._addSandbagCover(468.0, -138.0, 0.8, 5);
+    this._addArmoredTruck(476.0, -148.0, 0.5, false);
+    this._addFieldTent(464.0, -150.0, 0.2);
+    this._addWatchtower(458.0, -132.0, 0.6);
+    this._addConcertinaCoil(470.0, -132.0, 0.8, 4);
+    this._addAPC(310.0, -540.0, 0.3);
+    this._addHescoWall(295.0, -588.0, 0.0, 4);
+    this._addArmoredTruck(418.0, 2158.0, Math.PI, true);
+    this._addWatchtower(428.0, 2152.0, Math.PI);
   }
 
   _buildGlbSlots() {
@@ -481,6 +590,62 @@ export class Dublin4ArmyCheckpoints {
       [405.5, 526.0, 0.1, 'flood_lights'],
       [403.0, 530.0, 0.4, 'concrete_road_barrier'],
       [409.0, 524.0, 0.0, 'medical_box'],
+
+      // Wave 2 — 44 additional real CC0 Poly Haven army/ops/dock/industrial/street GLBs!
+      [-26.2, 59.0, 0.2, 'service_pistol'],
+      [-25.0, 59.2, -0.3, 'stick_grenade'],
+      [-24.4, 58.6, 0.5, 'machete'],
+      [-24.0, 58.0, 0.1, 'hatchet'],
+      [-17.8, 57.2, 0.4, 'crowbar_01'],
+      [-18.2, 55.6, -0.2, 'sledgehammer_01'],
+      [-17.6, 53.2, 0.3, 'bolt_cutters_01'],
+      [-17.4, 51.2, 0.0, 'rusted_spade_01'],
+      [-16.8, 48.0, 0.2, 'wooden_axe'],
+      [-26.4, 54.4, 0.4, 'russian_food_cans_01'],
+      [-25.6, 54.2, -0.1, 'long_life_food'],
+      [-26.8, 51.0, 0.2, 'vintage_binocular'],
+      [-25.2, 50.8, 0.3, 'vintage_flashlight'],
+      [-24.6, 49.5, -0.4, 'pastic_torch_6v'],
+      [-18.6, 45.8, 0.1, 'retro_multimeter'],
+      [-18.2, 44.2, -0.2, 'classic_laptop'],
+      [-17.8, 42.8, 0.5, 'clipboard'],
+      [-17.4, 41.4, 0.2, 'vintage_suitcase'],
+      [-17.0, 40.2, -0.3, 'vintage_video_camera'],
+      [-26.6, 46.2, 0.15, 'boombox'],
+      [-26.4, 44.0, 0.0, 'metal_office_desk'],
+      [-26.8, 41.0, -0.2, 'drawer_cabinet'],
+      [-18.4, 38.2, 0.3, 'propane_torch'],
+      [-18.0, 35.0, -0.1, 'tire_pump'],
+      [-17.6, 33.8, 0.4, 'rusted_wheel_rim_01'],
+      [-17.2, 32.2, -0.5, 'rusted_wheel_rim_02'],
+      [-18.8, 30.6, 0.2, 'lifebuoy'],
+      [-18.4, 29.8, 0.0, 'life_jacket'],
+      [-18.0, 28.4, 0.3, 'ocean_buoy'],
+      [-17.2, 27.2, 0.1, 'wooden_barrels_01'],
+      [-16.8, 25.8, -0.2, 'wine_barrel_01'],
+      [-26.2, 37.0, 0.25, 'standing_chalkboard_01'],
+      [-26.0, 33.5, 0.0, 'outdoor_table_chair_set_01'],
+      [-25.4, 31.8, -0.3, 'plastic_monobloc_chair_01'],
+      [-25.8, 30.2, 0.4, 'wooden_stool_01'],
+      [-25.2, 29.4, 0.1, 'metal_stool_01'],
+      [-16.4, 23.8, 0.0, 'fire_alarm'],
+      [-19.6, 20.4, 0.2, 'wooden_ladder_02'],
+      [-16.2, 18.8, 0.0, 'industrial_wall_lamp'],
+      [-16.4, 17.5, 0.0, 'industrial_caged_sconce'],
+      [-18.8, 15.2, 0.0, 'hanging_industrial_lamp'],
+      [-19.2, 14.0, 0.0, 'mounted_fluorescent_lights'],
+      [-16.5, 11.8, 0.0, 'garden_hose_wall_mounted_01'],
+      [-25.6, 22.8, 0.35, 'wheelchair_01'],
+
+      // Extra Wave 2 props scattered across South Lotts & Bolands FOBs
+      [105.0, 115.0, 0.2, 'metal_office_desk'],
+      [106.2, 114.6, -0.3, 'classic_laptop'],
+      [103.5, 117.2, 0.1, 'wooden_barrels_01'],
+      [109.5, 115.5, 0.4, 'outdoor_table_chair_set_01'],
+      [4.5, -182.5, 0.2, 'service_pistol'],
+      [6.2, -182.0, -0.3, 'crowbar_01'],
+      [2.8, -180.8, 0.1, 'russian_food_cans_01'],
+      [12.0, -181.5, 0.4, 'wooden_barrels_01'],
     ];
 
     for (const [x, z, yaw, id] of raw) {
@@ -491,14 +656,19 @@ export class Dublin4ArmyCheckpoints {
 
   async init(loader, startPos) {
     this.loader = loader;
-    try {
-      const resp = await fetch('./assets/army_pack/manifest.json?v=19');
-      if (!resp.ok) return;
-      this.manifest = await resp.json();
-      for (const a of (this.manifest.assets || [])) this.assetById.set(a.id, a);
-    } catch (_e) {
-      return;
+    const mergedAssets = [];
+    for (const url of ['./assets/army_pack/manifest.json?v=20', './assets/army_pack2/manifest.json?v=20']) {
+      try {
+        const resp = await fetch(url);
+        if (!resp.ok) continue;
+        const m = await resp.json();
+        for (const a of (m.assets || [])) {
+          this.assetById.set(a.id, a);
+          mergedAssets.push(a);
+        }
+      } catch (_e) { /* keep resilient */ }
     }
+    this.manifest = { totalCount: mergedAssets.length, assets: mergedAssets };
     this.update(0, startPos || new THREE.Vector3(-25, 4.82, 88));
   }
 

@@ -1,0 +1,406 @@
+{
+  "version": 1,
+  "totalCount": 44,
+  "totalBytes": 17142140,
+  "totalMB": 16.35,
+  "license": "CC0-1.0",
+  "source": "Poly Haven CC0-1.0 Wave 2 ultra-compressed standalone GLBs",
+  "assets": [
+    {
+      "id": "bolt_cutters_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/bolt_cutters_01.glb",
+      "height": 0.803,
+      "bytes": 114056,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "crowbar_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/crowbar_01.glb",
+      "height": 0.555,
+      "bytes": 72444,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "hatchet",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/hatchet.glb",
+      "height": 0.289,
+      "bytes": 182048,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "long_life_food",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/long_life_food.glb",
+      "height": 0.238,
+      "bytes": 183424,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "machete",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/machete.glb",
+      "height": 0.755,
+      "bytes": 92256,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "pastic_torch_6v",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/pastic_torch_6v.glb",
+      "height": 0.142,
+      "bytes": 159880,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "russian_food_cans_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/russian_food_cans_01.glb",
+      "height": 0.085,
+      "bytes": 52304,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "rusted_spade_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/rusted_spade_01.glb",
+      "height": 1.101,
+      "bytes": 298472,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "service_pistol",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/service_pistol.glb",
+      "height": 0.13,
+      "bytes": 1083508,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "sledgehammer_01",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/sledgehammer_01.glb",
+      "height": 1.006,
+      "bytes": 83604,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "stick_grenade",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/stick_grenade.glb",
+      "height": 0.379,
+      "bytes": 137384,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "vintage_binocular",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/vintage_binocular.glb",
+      "height": 0.073,
+      "bytes": 688416,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "vintage_flashlight",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/vintage_flashlight.glb",
+      "height": 0.144,
+      "bytes": 530076,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_axe",
+      "category": "army",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wooden_axe.glb",
+      "height": 0.63,
+      "bytes": 110172,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "life_jacket",
+      "category": "dock",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/life_jacket.glb",
+      "height": 0.992,
+      "bytes": 273992,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "lifebuoy",
+      "category": "dock",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/lifebuoy.glb",
+      "height": 0.841,
+      "bytes": 276320,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "ocean_buoy",
+      "category": "dock",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/ocean_buoy.glb",
+      "height": 2.656,
+      "bytes": 449108,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "garden_hose_wall_mounted_01",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/garden_hose_wall_mounted_01.glb",
+      "height": 0.557,
+      "bytes": 318300,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "hanging_industrial_lamp",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/hanging_industrial_lamp.glb",
+      "height": 1.355,
+      "bytes": 369660,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "industrial_caged_sconce",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/industrial_caged_sconce.glb",
+      "height": 0.382,
+      "bytes": 984304,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "industrial_wall_lamp",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/industrial_wall_lamp.glb",
+      "height": 0.43,
+      "bytes": 174252,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "mounted_fluorescent_lights",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/mounted_fluorescent_lights.glb",
+      "height": 0.035,
+      "bytes": 576880,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_ladder_02",
+      "category": "industrial",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wooden_ladder_02.glb",
+      "height": 1.722,
+      "bytes": 192156,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "boombox",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/boombox.glb",
+      "height": 0.47,
+      "bytes": 364208,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "classic_laptop",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/classic_laptop.glb",
+      "height": 0.466,
+      "bytes": 538032,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "clipboard",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/clipboard.glb",
+      "height": 0.042,
+      "bytes": 200456,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "drawer_cabinet",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/drawer_cabinet.glb",
+      "height": 1.881,
+      "bytes": 816840,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_office_desk",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/metal_office_desk.glb",
+      "height": 0.788,
+      "bytes": 251176,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "propane_torch",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/propane_torch.glb",
+      "height": 0.328,
+      "bytes": 152980,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "retro_multimeter",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/retro_multimeter.glb",
+      "height": 0.23,
+      "bytes": 303468,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "rusted_wheel_rim_01",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/rusted_wheel_rim_01.glb",
+      "height": 0.405,
+      "bytes": 671664,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "rusted_wheel_rim_02",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/rusted_wheel_rim_02.glb",
+      "height": 0.338,
+      "bytes": 628444,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "tire_pump",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/tire_pump.glb",
+      "height": 0.58,
+      "bytes": 208568,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "vintage_suitcase",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/vintage_suitcase.glb",
+      "height": 0.352,
+      "bytes": 504656,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "vintage_video_camera",
+      "category": "ops",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/vintage_video_camera.glb",
+      "height": 0.145,
+      "bytes": 736104,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "fire_alarm",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/fire_alarm.glb",
+      "height": 0.144,
+      "bytes": 135856,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "metal_stool_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/metal_stool_01.glb",
+      "height": 0.883,
+      "bytes": 234844,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "outdoor_table_chair_set_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/outdoor_table_chair_set_01.glb",
+      "height": 0.859,
+      "bytes": 491308,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "plastic_monobloc_chair_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/plastic_monobloc_chair_01.glb",
+      "height": 0.88,
+      "bytes": 147796,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "standing_chalkboard_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/standing_chalkboard_01.glb",
+      "height": 1.509,
+      "bytes": 121692,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wheelchair_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wheelchair_01.glb",
+      "height": 1.104,
+      "bytes": 1204372,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wine_barrel_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wine_barrel_01.glb",
+      "height": 0.871,
+      "bytes": 407404,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_barrels_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wooden_barrels_01.glb",
+      "height": 0.97,
+      "bytes": 1309224,
+      "license": "CC0-1.0"
+    },
+    {
+      "id": "wooden_stool_01",
+      "category": "street",
+      "source": "Poly Haven (https://polyhaven.com/models)",
+      "url": "./assets/army_pack2/wooden_stool_01.glb",
+      "height": 0.437,
+      "bytes": 310032,
+      "license": "CC0-1.0"
+    }
+  ]
+}
