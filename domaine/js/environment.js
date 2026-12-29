@@ -344,57 +344,205 @@ export class DomaineEnvironment {
   }
 
   applyToObjects(root) {
+    if (!root) return;
     const isNight = this.lighting === "night";
+    const isTwilight = this.lighting === "goldenHour" || this.lighting === "dawn";
     const isRain = this.weather === "rain";
     const isSnow = this.weather === "snow";
+    const isWinter = this.season === "winter";
+    const isAutumn = this.season === "autumn";
     const isDrought = this.weather === "drought";
 
+    const snowTint = new THREE.Color("#e8eef5");
+    const frostTint = new THREE.Color("#eef4f8");
+    const iceTint = new THREE.Color("#cce0ea");
+    const autumnFlowerTint = new THREE.Color("#b07a52");
+    const droughtFlowerTint = new THREE.Color("#c8b48a");
+    const droughtLeafTint = new THREE.Color("#b59c56");
+    const winterTwigTint = new THREE.Color("#7d6b58");
+
     root.traverse((obj) => {
-      if (obj.userData?.isFoliage && obj.material?.color) {
-        const { leafColor, autumnColor, evergreen, bloomColor } = obj.userData;
-        let col = leafColor.clone();
+      const ud = obj.userData || {};
+
+      // 1. Seasonal / weather overlay geometry (Snow_Cap & Autumn_Leaves)
+      if (ud.isSnowOnly) {
+        obj.visible = isSnow;
+        return;
+      }
+      if (ud.isAutumnOnly) {
+        obj.visible = isAutumn && !isSnow;
+        return;
+      }
+
+      // 2. Fountain water jets (freeze/pause in snowy winter)
+      if (ud.fountainJet) {
+        obj.visible = !(isWinter && isSnow);
+        return;
+      }
+
+      // 3. Foliage (deciduous trees hide leaves in winter to expose real bare branches!)
+      if (ud.isFoliage && obj.material?.color) {
+        const { leafColor, autumnColor, evergreen, bloomColor, hideInWinter } = ud;
+        if (hideInWinter && isWinter) {
+          obj.visible = false;
+          return;
+        }
+        obj.visible = true;
+        let col = leafColor ? leafColor.clone() : obj.material.color.clone();
         if (this.season === "spring" && bloomColor) {
           col.lerp(bloomColor, 0.72);
-        } else if (this.season === "autumn" && !evergreen) {
+        } else if (isAutumn && !evergreen && autumnColor) {
           col = autumnColor.clone();
-        } else if (this.season === "winter" && !evergreen) {
-          col.lerp(new THREE.Color("#7d6b58"), 0.75);
+        } else if (isWinter && !evergreen) {
+          col.lerp(winterTwigTint, 0.72);
         }
-        if (isDrought && !evergreen) col.lerp(new THREE.Color("#b59c56"), 0.45);
-        if (isSnow) col.lerp(new THREE.Color("#edf2f6"), 0.58);
+        if (isDrought && !evergreen) col.lerp(droughtLeafTint, 0.48);
+        if (isSnow) col.lerp(snowTint, evergreen ? 0.45 : 0.62);
         obj.material.color.copy(col);
 
-        if (obj.userData.baseScale) {
-          const s = (this.season === "winter" && !evergreen) ? 0.76 : 1.0;
-          obj.scale.copy(obj.userData.baseScale).multiplyScalar(s);
+        if (ud.baseScale && !hideInWinter) {
+          const s = (isWinter && !evergreen) ? 0.76 : 1.0;
+          obj.scale.copy(ud.baseScale).multiplyScalar(s);
         }
       }
 
-      if (obj.userData?.isRoof && obj.material) {
-        obj.material.roughness = isRain ? 0.18 : (obj.userData.baseRoughness || 0.62);
-        obj.material.envMapIntensity = isRain ? 1.55 : 0.85;
-        obj.material.color.set(isSnow ? "#e8eef3" : (isRain ? "#aeb8c0" : "#ffffff"));
+      // 4. Deciduous flower blooms (hide in winter, warm in autumn, mute in drought)
+      if (ud.isFlower && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
+        obj.visible = !isWinter;
+        if (!isWinter) {
+          const col = ud.baseColor.clone();
+          if (isAutumn) col.lerp(autumnFlowerTint, 0.35);
+          if (isDrought) col.lerp(droughtFlowerTint, 0.30);
+          if (isSnow) col.lerp(snowTint, 0.50);
+          obj.material.color.copy(col);
+        }
       }
 
-      if (obj.userData?.isWindow && obj.material?.emissive !== undefined) {
+      // 5. Roofs & canopies (check both obj.userData & material.userData; never clobber tinted baseColor!)
+      if ((ud.isRoof || obj.material?.userData?.isRoof) && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.62;
+        const col = ud.baseColor.clone();
+        if (isSnow) {
+          col.lerp(snowTint, 0.62);
+          obj.material.roughness = 0.85;
+          obj.material.envMapIntensity = 0.85;
+        } else if (isRain) {
+          col.multiplyScalar(0.82);
+          obj.material.roughness = 0.18;
+          obj.material.envMapIntensity = 1.55;
+        } else {
+          obj.material.roughness = ud.baseRoughness;
+          obj.material.envMapIntensity = 0.85;
+        }
+        obj.material.color.copy(col);
+      }
+
+      // 6. Stone & masonry surfaces (wet sheen in rain, subtle frost in snow, dry matte in drought)
+      if (ud.isStone && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.80;
+        const col = ud.baseColor.clone();
+        if (isRain) {
+          col.multiplyScalar(0.85);
+          obj.material.roughness = 0.28;
+        } else if (isSnow) {
+          col.lerp(frostTint, 0.16);
+          obj.material.roughness = ud.baseRoughness;
+        } else if (isDrought) {
+          obj.material.roughness = Math.min(1.0, ud.baseRoughness + 0.08);
+        } else {
+          obj.material.roughness = ud.baseRoughness;
+        }
+        obj.material.color.copy(col);
+      }
+
+      // 7. Wood & bark surfaces
+      if (ud.isWood && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.82;
+        const col = ud.baseColor.clone();
+        if (isRain) {
+          col.multiplyScalar(0.82);
+          obj.material.roughness = 0.34;
+        } else if (isSnow) {
+          col.lerp(frostTint, 0.12);
+          obj.material.roughness = ud.baseRoughness;
+        } else {
+          obj.material.roughness = ud.baseRoughness;
+        }
+        obj.material.color.copy(col);
+      }
+
+      // 8. Water surfaces (icy slate in snowy winter, deep reflections in rain)
+      if (ud.isWater && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.08;
+        const col = ud.baseColor.clone();
+        if (isWinter && isSnow) {
+          col.lerp(iceTint, 0.58);
+          obj.material.roughness = 0.18;
+        } else if (isRain) {
+          col.multiplyScalar(0.86);
+          obj.material.roughness = 0.05;
+        } else {
+          obj.material.roughness = ud.baseRoughness;
+        }
+        obj.material.color.copy(col);
+      }
+
+      // 9. Windows, interior night glow, pool underwater lighting, lanterns & firepits!
+      if (ud.isWindow && obj.material?.emissive !== undefined) {
         if (isNight) {
-          obj.material.emissive.set("#f5b95d");
-          obj.material.emissiveIntensity = 1.5;
+          obj.material.emissive.set("#f7bc5c");
+          obj.material.emissiveIntensity = 1.65;
+        } else if (isTwilight) {
+          obj.material.emissive.set("#f5b864");
+          obj.material.emissiveIntensity = 0.22;
         } else {
           obj.material.emissive.set("#000000");
           obj.material.emissiveIntensity = 0;
         }
       }
 
-      if (obj.userData?.nightGlow && obj.material) {
-        obj.material.opacity = isNight ? 0.5 : 0.0;
+      if (ud.nightGlow && obj.material) {
+        obj.material.opacity = isNight ? 0.45 : (isTwilight ? 0.10 : 0.0);
       }
 
-      if (obj.userData?.isLantern && obj.material?.emissiveIntensity !== undefined) {
-        obj.material.emissiveIntensity = isNight ? 2.6 : 0.15;
+      if (ud.isWarmInterior && obj.material?.emissive !== undefined) {
+        if (isNight) {
+          obj.material.emissive.set("#f5c278");
+          obj.material.emissiveIntensity = 0.28;
+        } else {
+          obj.material.emissive.set("#000000");
+          obj.material.emissiveIntensity = 0;
+        }
       }
-      if (obj.userData?.isLanternLight && obj.isLight) {
-        obj.intensity = isNight ? 20 : 0;
+
+      if (ud.isPoolLight && obj.material?.emissive !== undefined) {
+        obj.material.emissive.set("#4cdff2");
+        if (isNight) {
+          obj.material.emissiveIntensity = ud.poolNight ? 1.9 : 0.65;
+        } else if (isTwilight) {
+          obj.material.emissiveIntensity = ud.poolNight ? 0.65 : 0.18;
+        } else {
+          obj.material.emissiveIntensity = 0;
+        }
+      }
+
+      if (ud.isFire && obj.material?.emissive !== undefined) {
+        if (isRain) obj.material.emissiveIntensity = 0.45;
+        else if (isNight) obj.material.emissiveIntensity = 3.4;
+        else if (isTwilight) obj.material.emissiveIntensity = 2.1;
+        else obj.material.emissiveIntensity = 1.2;
+      }
+
+      if (ud.isLantern && obj.material?.emissiveIntensity !== undefined) {
+        obj.material.emissiveIntensity = isNight ? 2.8 : (isTwilight ? 0.9 : 0.15);
+      }
+      if (ud.isLanternLight && obj.isLight) {
+        obj.intensity = isNight ? 20 : (isTwilight ? 5 : 0);
       }
     });
   }

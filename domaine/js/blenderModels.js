@@ -10,7 +10,11 @@ const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "22";
+const V = "24";
+let postUpgradeHook = null;
+export function setBlenderPostUpgradeHook(fn) {
+  postUpgradeHook = typeof fn === "function" ? fn : null;
+}
 
 const EVERGREEN_SHAPES = new Set([
   "cypress", "cedar", "spruce", "pine", "pine_umbrella", "umbrella",
@@ -370,6 +374,38 @@ export const BLENDER_ARCHETYPES = [
     match: (item) => item?.kind === "vineyard",
     getTargetHeight: () => 1.85,
   },
+
+  // ---- Batch 6 (v24): Thumbnail-Faithful Architecture, Parterres & Water ----
+  {
+    key: "grange_french",
+    url: `./assets/models/grange_french.glb?v=${V}`,
+    match: (item) => item?.kind === "grange",
+    getTargetHeight: (item) => (Number(item?.params?.h) || 4.1) + 3.1,
+  },
+  {
+    key: "preau_french",
+    url: `./assets/models/preau_french.glb?v=${V}`,
+    match: (item) => item?.kind === "preau",
+    getTargetHeight: () => 5.55,
+  },
+  {
+    key: "parterre_broderie",
+    url: `./assets/models/parterre_broderie.glb?v=${V}`,
+    match: (item) => item?.kind === "parterre",
+    getTargetHeight: () => 1.42,
+  },
+  {
+    key: "pool_french",
+    url: `./assets/models/pool_french.glb?v=${V}`,
+    match: (item) => item?.kind === "pool",
+    getTargetHeight: () => 0.96,
+  },
+  {
+    key: "pond_basin",
+    url: `./assets/models/pond_basin.glb?v=${V}`,
+    match: (item) => item?.id === "pond_0" || item?.id === "pond_1",
+    getTargetHeight: () => 0.88,
+  },
 ];
 
 export function matchBlenderArchetype(item) {
@@ -386,6 +422,57 @@ function configureMaterialAndMeta(child, item, archKey) {
   // Fix double-sided rendering on thin botanical leaf/petal cards
   if (/leaf|leaves|twig|grass|foliage|bloom|wisteria/i.test(objName + " " + mName)) {
     mat.side = THREE.DoubleSide;
+  }
+
+  // ---- Universal seasonal/weather/night overlay hooks (apply before archetype early returns!) ----
+  if (/Snow_Cap|Mat_Snow_Cap/i.test(objName + " " + mName)) {
+    child.userData.isSnowOnly = true;
+    child.visible = false;
+    child.castShadow = false;
+    return;
+  }
+  if (/Autumn_Leaves|Mat_Autumn_Ground/i.test(objName + " " + mName)) {
+    child.userData.isAutumnOnly = true;
+    child.visible = false;
+    child.castShadow = false;
+    return;
+  }
+  if (/NightGlow|Mat_Night_Glass/i.test(objName + " " + mName)) {
+    const cloned = mat.clone();
+    cloned.transparent = true;
+    cloned.opacity = 0.0;
+    cloned.depthWrite = false;
+    cloned.emissive = new THREE.Color("#f5b95d");
+    cloned.emissiveIntensity = 1.0;
+    child.material = cloned;
+    child.castShadow = false;
+    child.userData.nightGlow = true;
+    return;
+  }
+  if (/Mat_Pool_Light/i.test(mName) || /Pool_NightGlow/i.test(objName)) {
+    const cloned = mat.clone();
+    cloned.emissive = new THREE.Color("#4cdff2");
+    cloned.emissiveIntensity = 0;
+    child.material = cloned;
+    child.userData.isPoolLight = true;
+    child.userData.poolNight = /night/i.test(item?.id || "");
+    return;
+  }
+  if (/Mat_(Turret|Pig|Chapel|Grange|Preau|Hive)_Roof|Mat_(Marquee|Parasol)_Fabric/i.test(mName)) {
+    child.userData.isRoof = true;
+    if (mName === "Mat_Marquee_Fabric") child.userData.isWarmInterior = true;
+  }
+  if (/Mat_.*_(Stone|Wall|Coping)|Mat_(Well|Bridge|Pond)_Stone/i.test(mName)) {
+    child.userData.isStone = true;
+  }
+  if (/Mat_.*_Wood|Mat_Bark|Mat_.*_Bark/i.test(mName)) {
+    child.userData.isWood = true;
+  }
+  if (/Mat_(Fnt|Pool|Pond)_Water/i.test(mName)) {
+    child.userData.isWater = true;
+  }
+  if (/Mat_Plant_Flower|Mat_Pergola_Bloom/i.test(mName)) {
+    child.userData.isFlower = true;
   }
 
   // ---- Trees: preserve exact species leaf/blossom colors + seasonal metadata ----
@@ -411,6 +498,7 @@ function configureMaterialAndMeta(child, item, archKey) {
     child.userData.leafColor = tintShade(leafHex, shade);
     child.userData.autumnColor = tintShade(autHex, shade);
     child.userData.evergreen = isEG;
+    child.userData.hideInWinter = !isEG;
     child.userData.bloomColor = bloomHex ? tintShade(bloomHex, shade) : null;
     child.userData.baseScale = child.scale.clone();
     return;
@@ -422,6 +510,7 @@ function configureMaterialAndMeta(child, item, archKey) {
     child.userData.leafColor = new THREE.Color("#6b8e4e");
     child.userData.autumnColor = new THREE.Color("#c9a83a");
     child.userData.evergreen = false;
+    child.userData.hideInWinter = true;
     child.userData.bloomColor = null;
     child.userData.baseScale = child.scale.clone();
     return;
@@ -637,6 +726,9 @@ function configureMaterialAndMeta(child, item, archKey) {
       const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
     } else if (mName === "Mat_Chapel_Roof" && p.roofColor) {
       const cloned = mat.clone(); cloned.color.set(p.roofColor); child.material = cloned;
+    } else if (mName === "Mat_Chapel_Glass") {
+      child.material = mat.clone();
+      child.userData.isWindow = true;
     }
     return;
   }
@@ -701,6 +793,7 @@ function configureMaterialAndMeta(child, item, archKey) {
       cloned.emissive = new THREE.Color(glow);
       cloned.emissiveIntensity = 1.65;
       child.material = cloned;
+      child.userData.isFire = true;
     }
     return;
   }
@@ -755,6 +848,51 @@ function configureMaterialAndMeta(child, item, archKey) {
     return;
   }
 
+  // ---- Batch 6 (v24): Grange, Préau, Parterre, Pool & Pond Basin ----
+  if (archKey === "grange_french") {
+    if (mName === "Mat_Grange_Wall" && p.stoneColor) { const c = mat.clone(); c.color.set(p.stoneColor); child.material = c; }
+    else if (mName === "Mat_Grange_Roof" && p.roofColor) { const c = mat.clone(); c.color.set(p.roofColor); child.material = c; }
+    else if (mName === "Mat_Grange_Glass") { child.material = mat.clone(); child.userData.isWindow = true; }
+    return;
+  }
+  if (archKey === "preau_french") {
+    if (mName === "Mat_Preau_Wall" && p.stoneColor) { const c = mat.clone(); c.color.set(p.stoneColor); child.material = c; }
+    else if (mName === "Mat_Preau_Roof" && p.roofColor) { const c = mat.clone(); c.color.set(p.roofColor); child.material = c; }
+    return;
+  }
+  if (archKey === "parterre_broderie") {
+    if (/Mat_Plant_Leaf/i.test(mName)) {
+      const shade = /Sun/i.test(mName) ? 1.18 : 1.0;
+      const base = p.boxwood || "#345930";
+      const c = mat.clone(); c.color.copy(tintShade(base, shade)); child.material = c;
+      child.userData.isFoliage = true; child.userData.leafColor = tintShade(base, shade);
+      child.userData.autumnColor = tintShade(base, shade); child.userData.evergreen = true;
+    } else if (mName === "Mat_Parterre_Gravel" && p.gravel) {
+      const c = mat.clone(); c.color.set(p.gravel); child.material = c;
+    }
+    return;
+  }
+  if (archKey === "pool_french") {
+    if (mName === "Mat_Pool_Coping" && p.coping) { const c = mat.clone(); c.color.set(p.coping); child.material = c; }
+    else if (mName === "Mat_Pool_Water") {
+      const c = mat.clone();
+      if (p.water) c.color.set(p.water);
+      c.transparent = true; c.opacity = 0.82; c.roughness = 0.06;
+      child.material = c;
+    }
+    return;
+  }
+  if (archKey === "pond_basin") {
+    if (mName === "Mat_Pond_Stone" && p.coping) { const c = mat.clone(); c.color.set(p.coping); child.material = c; }
+    else if (mName === "Mat_Pond_Water") {
+      const c = mat.clone();
+      if (p.water) c.color.set(p.water);
+      c.transparent = true; c.opacity = 0.84; c.roughness = 0.06;
+      child.material = c;
+    }
+    return;
+  }
+
   // ---- Generic optional tint hook ----
   if (p.tint && child.userData?.tintable) {
     const cloned = mat.clone();
@@ -784,6 +922,7 @@ function applyNormalizedClone(group, proto, targetHeight, item, archKey) {
   group.add(clone);
   group.userData.isBlenderRefined = true;
   group.userData.blenderArchetype = archKey;
+  postUpgradeHook?.(group);
 }
 
 function normalizeGltfRoot(gltfScene, arch = null) {

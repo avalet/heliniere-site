@@ -4,7 +4,7 @@
  * and articulated anatomical estate animals.
  */
 import * as THREE from "three";
-import { attachBlenderUpgrade } from "./blenderModels.js?v=22";
+import { attachBlenderUpgrade } from "./blenderModels.js?v=24";
 import {
   getStonePBR,
   getRoofPBR,
@@ -3042,7 +3042,10 @@ export function createAssetObject(item, envState = null, mergeFlags = null) {
   g.userData.kind = item.kind;
   g.userData.name = item.name;
   shadow(g, item.kind !== "ground_tile", true);
-  // Upgrade matching archetypes seamlessly with Blender-refined GLB models when available
-  attachBlenderUpgrade(g, item);
+  // Upgrade matching archetypes seamlessly with Blender-refined GLB models (keep procedural roof when grange/preau is merged!)
+  const isMergedSide = (item.kind === "grange" || item.kind === "preau") && (mf.left || mf.right || mf.front || mf.back);
+  if (!isMergedSide) {
+    attachBlenderUpgrade(g, item);
+  }
   return g;
 }

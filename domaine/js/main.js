@@ -14,7 +14,8 @@ import {
   getStructureFamily,
   getRecommendedStoneForBiome,
 } from "./catalog500.js?v=23";
-import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=22";
+import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=24";
+import { setBlenderPostUpgradeHook } from "./blenderModels.js?v=24";
 import {
   DomaineEnvironment,
   SEASON_LIST,
@@ -23,7 +24,7 @@ import {
   WEATHER_LABELS,
   LIGHT_LABELS,
   getAllowedWeathers,
-} from "./environment.js?v=21";
+} from "./environment.js?v=24";
 import { ESTATE_PRESETS, CAREER_PARCELS, getParcelPrice } from "./presets.js?v=23";
 import { INSPIRATION_PRESETS, getInspirationPresetById } from "./inspirationBuilds.js?v=21";
 import { computeAllBuildingMerges, MERGEABLE_KINDS } from "./buildingMerge.js?v=21";
@@ -208,6 +209,7 @@ function rebuildGridHelper() {
 
 const env = new DomaineEnvironment(scene, renderer, terrain);
 env.setTerrain(terrain);
+setBlenderPostUpgradeHook((g) => env.applyToObjects(g));
 
 const sim = new DomaineSimulation(scene, terrain);
 const perfMon = new DomainePerfMonitor(renderer);
@@ -2218,6 +2220,7 @@ function stepSeason(d = 1) {
   const allowedW = getAllowedWeathers(nextS);
   const safeW = allowedW.includes(env.weather) ? env.weather : "none";
   env.setState({ season: nextS, weather: safeW }, placedRoot);
+  env.applyToObjects(mergeConnectorsGroup);
   app.audio.setWeather(safeW);
   syncMenuLabels();
   syncHudLabels();
@@ -2228,6 +2231,7 @@ function stepWeather(d = 1) {
   const allowedW = getAllowedWeathers(env.season);
   const w = cycleList(allowedW, env.weather, d);
   env.setState({ weather: w }, placedRoot);
+  env.applyToObjects(mergeConnectorsGroup);
   app.audio.setWeather(w);
   syncMenuLabels();
   syncHudLabels();
@@ -2237,6 +2241,7 @@ function stepLight(d = 1) {
   if (guardCareerAutoClimate()) return;
   const l = cycleList(LIGHT_LIST, env.lighting, d);
   env.setState({ lighting: l }, placedRoot);
+  env.applyToObjects(mergeConnectorsGroup);
   app.audio.setLighting(l);
   syncMenuLabels();
   syncHudLabels();
