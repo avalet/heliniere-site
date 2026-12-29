@@ -1,7 +1,7 @@
 /* Domaine — Interactive Catalogue v5 (In-Game 546 First + Dual Thumbnail/3D Preview + Season Switcher + Specific Castle Builds + 5-Star Ratings) */
-import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=21";
-import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=15b";
-import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=9";
+import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=23";
+import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=21";
+import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=25";
 import { matchInspirationBuild } from "./inspirationBuilds.js?v=21";
 
 const PAGE_SIZE = 36;
@@ -33,7 +33,7 @@ const state = {
 
 const SECTION_META = {
   in_game: {
-    title: "Disponibles dans le jeu (528)",
+    title: "Disponibles dans le jeu",
     sub: "Vignette studio (sélecteur de saisons) + rendu réel du modèle 3D en jeu. Notez chaque élément avec ★ !",
   },
   trees: {
@@ -69,8 +69,8 @@ const SECTION_META = {
     sub: "Tennis, piscines, lacs, chevaux, animaux, véhicules, granges, préaux, pergolas, fontaines…",
   },
   estates: {
-    title: "Inspirations Patrimoine (200)",
-    sub: "Châteaux, maisons traditionnelles, jardins, potagers et serres — ouvrez un build similaire directement dans le jeu.",
+    title: "Inspirations Patrimoine",
+    sub: "Domaines, châteaux, maisons traditionnelles, jardins et orangeries uniques — cliquez une fiche pour parcourir sa galerie photo ou ouvrir le build 3D.",
   },
 };
 
@@ -218,16 +218,23 @@ async function init() {
 
   try {
     const [estRes, catRes] = await Promise.all([
-      fetch("./data/estates-200.json?v=2"),
+      fetch("./data/estates-200.json?v=3"),
       fetch("./data/catalogue-data.json?v=3"),
     ]);
     state.estates = await estRes.json();
     state.catalogue = await catRes.json();
   } catch (err) {
-    console.warn("Reference catalogue JSON unavailable, showing 528 in-game items:", err);
+    console.warn("Reference catalogue JSON unavailable, showing in-game items:", err);
     state.estates = { meta: { total: 0 }, chateaux: [], houses: [], gardens: [], greenhouses: [] };
     state.catalogue = { meta: { counts: { trees: 0, plants: 0, grounds: 0, stones: 0, walls: 0, roofs: 0, roads: 0, estate_categories: 0, estate_variants: 0 } } };
   }
+
+  const estCount = state.estates?.meta?.total || 0;
+  const estPhotos = state.estates?.meta?.total_photos || estCount;
+  SECTION_META.in_game.title = `Disponibles dans le jeu (${IN_GAME_ITEMS.length})`;
+  SECTION_META.estates.title = `Inspirations Patrimoine (${estCount} lieux • ${estPhotos} photos)`;
+  const availPill = document.querySelector('.pill-row[data-filter="availability"] .env-pill[data-val="available"]');
+  if (availPill) availPill.textContent = `En jeu (${IN_GAME_ITEMS.length})`;
 
   const c = state.catalogue.meta.counts;
   const totalRefs =
@@ -248,6 +255,7 @@ function buildQuickTabs() {
   const bar = $("cat-quick-tabs");
   if (!bar) return;
   bar.innerHTML = "";
+  const estCount = state.estates?.meta?.total || 0;
   const tabs = [
     { label: `★ Tout en jeu (${IN_GAME_ITEMS.length})`, section: "in_game", sub: "ALL", avail: "available" },
     ...BUILD_TABS.map((t) => ({
@@ -256,7 +264,7 @@ function buildQuickTabs() {
       sub: t.label,
       avail: "available",
     })),
-    { label: "Inspirations (200)", section: "estates", sub: "ALL", avail: "all", muted: true },
+    { label: `Inspirations (${estCount})`, section: "estates", sub: "ALL", avail: "all", muted: true },
   ];
   tabs.forEach((t) => {
     const b = document.createElement("button");
@@ -345,7 +353,7 @@ function buildTree() {
     { id: "roofs", label: "Toitures & Formes (70)" },
     { id: "roads", label: "Allées & Graviers (70)" },
     { id: "estate_categories", label: "100 Catégories × 50 var." },
-    { id: "estates", label: "Inspirations (200)" },
+    { id: "estates", label: "Inspirations Patrimoine" },
   ];
 
   order.forEach(({ id, label }) => {
@@ -616,10 +624,12 @@ function render() {
         </div>
       `;
     } else if (it._kind === "inspiration") {
+      const photoCnt = Array.isArray(it.photos) ? it.photos.length : 1;
       mediaHtml = `
         <div class="card-media">
           <img src="${it.img}" alt="${escapeAttr(it.fr)}" loading="lazy" referrerpolicy="no-referrer" />
           <span class="card-badge">${escapeHtml(it.subcategory || "")}</span>
+          ${photoCnt > 1 ? `<span class="card-photo-pill">📷 ${photoCnt} photos</span>` : ""}
         </div>
       `;
     } else {
@@ -753,7 +763,7 @@ function openModal(it) {
       });
     }
 
-    seasonBar.classList.remove("hidden");
+    seasonBar.classList.remove("hidden", "dm-gallery-strip");
     seasonBar.innerHTML = SEASON_MODES.map((m) => {
       const avail = m.key === "spring" || (m.key === "snow" ? SEASONAL_THUMBS.snow?.has(gameDef.id) : SEASONAL_THUMBS[m.season]?.has(gameDef.id));
       return `<button type="button" class="dm-s-btn${m.key === state.activeModalSeason ? " active" : ""}${avail ? "" : " soon"}" data-skey="${m.key}">${m.label}${avail ? "" : " (bientôt)"}</button>`;
@@ -768,12 +778,32 @@ function openModal(it) {
       });
     });
   } else {
-    $("dm-img").src = it.img;
-    $("dm-img").alt = it.fr;
-    $("dm-img-tag").textContent = "Photo de référence";
-    $("dm-credit").textContent = it.credit || "Wikimedia Commons";
+    const photos = Array.isArray(it.photos) && it.photos.length ? it.photos : [{ img: it.img, url: it.wiki_url || it.url, credit: it.credit || "Wikimedia Commons", caption: it.fr }];
+    const showPhoto = (idx) => {
+      const ph = photos[idx] || photos[0];
+      $("dm-img").src = ph.img;
+      $("dm-img").alt = ph.caption || it.fr;
+      $("dm-img-tag").textContent = photos.length > 1 ? `Photo ${idx + 1} / ${photos.length}` : "Photo de référence";
+      $("dm-credit").textContent = ph.credit || "Wikimedia Commons";
+      const wl = $("dm-wiki-link");
+      if (wl && ph.url) wl.href = ph.url;
+      seasonBar.querySelectorAll(".dm-gal-thumb").forEach((el, i) => el.classList.toggle("active", i === idx));
+    };
     wrap3d.classList.add("hidden");
-    seasonBar.classList.add("hidden");
+    if (photos.length > 1) {
+      seasonBar.classList.remove("hidden");
+      seasonBar.classList.add("dm-gallery-strip");
+      seasonBar.innerHTML = photos.map((ph, i) =>
+        `<button type="button" class="dm-gal-thumb${i === 0 ? " active" : ""}" data-gidx="${i}" title="${escapeAttr(ph.caption || `Vue ${i + 1}`)}"><img src="${ph.img}" alt="${escapeAttr(ph.caption || "")}" loading="lazy" referrerpolicy="no-referrer" /></button>`
+      ).join("");
+      seasonBar.querySelectorAll(".dm-gal-thumb").forEach((btn) => {
+        btn.addEventListener("click", () => showPhoto(Number(btn.dataset.gidx) || 0));
+      });
+    } else {
+      seasonBar.classList.remove("dm-gallery-strip");
+      seasonBar.classList.add("hidden");
+    }
+    showPhoto(0);
   }
 
   // Synchronized rating widget in modal

@@ -834,3 +834,49 @@ html, body {
   border-radius: 999px;
 }
 .dm-play-btn:hover { background: var(--sage-mid); }
+
+/* Merged inspiration multi-photo badge & modal gallery strip */
+.card-photo-pill {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(24, 34, 25, 0.78);
+  color: #fffdf7;
+  pointer-events: none;
+}
+.dm-season-bar.dm-gallery-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  scrollbar-width: thin;
+}
+.dm-gal-thumb {
+  flex: 0 0 54px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 7px;
+  overflow: hidden;
+  background: #e3dcc8;
+  cursor: pointer;
+  opacity: 0.72;
+  transition: opacity 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+.dm-gal-thumb:hover { opacity: 0.96; }
+.dm-gal-thumb.active {
+  border-color: var(--sage);
+  opacity: 1;
+  transform: translateY(-1px);
+}
+.dm-gal-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
