@@ -13,6 +13,8 @@
         window.location.replace('/henrystreet/' + window.location.search + window.location.hash);
       } else if (/^\/games(\/|$)/i.test(p) && !/^\/games(\/|$)/.test(p)) {
         window.location.replace('/games/' + window.location.search + window.location.hash);
+      } else if (/^\/(aetherlane|vaelor)(\/|$)/i.test(p) && !/^\/vaelor(\/|$)/.test(p)) {
+        window.location.replace('/vaelor/' + window.location.search + window.location.hash);
       }
     })();
   </script>

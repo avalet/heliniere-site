@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0d1726" />
-  <title>Aetherlane — 3D Fantasy Lane Arena</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M32 10 L50 32 L32 54 L14 32 Z' fill='%2338bdf8' stroke='%23f59e0b' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='7' fill='%23fef3c7'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=1" />
+  <title>Vaelor — 3D Fantasy Lane Arena</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css?v=2" />
   <script type="importmap">
   {
     "imports": {
@@ -19,7 +19,7 @@
   </script>
 </head>
 <body class="show-labels">
-  <canvas id="game-canvas" aria-label="Aetherlane 3D Arena"></canvas>
+  <canvas id="game-canvas" aria-label="Vaelor 3D Arena"></canvas>
 
   <!-- Subtle speed / damage screen vignettes -->
   <div id="sprint-vignette" class="screen-fx" aria-hidden="true"></div>
@@ -70,8 +70,8 @@
           <div class="bar-track mp-track"><div class="bar-fill mp-fill" id="hud-mp-fill"></div><span class="bar-text" id="hud-mp-text">100/100</span></div>
           <div class="bar-track xp-track"><div class="bar-fill xp-fill" id="hud-xp-fill"></div></div>
         </div>
-        <div class="minimap-wrap" id="minimap-wrap">
-          <canvas id="minimap" width="120" height="120"></canvas>
+        <div class="minimap-wrap" id="minimap-wrap" title="Tap to expand minimap">
+          <canvas id="minimap" width="160" height="160"></canvas>
         </div>
       </div>
       <div class="target-bar hidden" id="target-bar">
@@ -199,12 +199,12 @@
   </div>
 
   <!-- ==================== START / TITLE SCREEN ==================== -->
-  <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Aetherlane">
+  <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.1</span>
-        <h1 id="game-title">AETHERLANE</h1>
-        <p class="brand-sub">3-Lane Fantasy Arena · Dawn vs. Dusk</p>
+        <span class="brand-badge">3D MOBILE MOBA · v0.2</span>
+        <h1 id="game-title">VAELOR</h1>
+        <p class="brand-sub">340×340 3-Lane Fantasy Arena · Dawn vs. Dusk</p>
       </div>
 
       <div class="selector-section">
@@ -361,6 +361,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/game.js?v=1"></script>
+  <script type="module" src="./js/game.js?v=2"></script>
 </body>
 </html>

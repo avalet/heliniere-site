@@ -12,15 +12,15 @@ export function spawnMinionWave(game) {
     ['blue', 'red'].forEach((team) => {
       const pts = team === 'blue' ? basePts : [...basePts].reverse();
       const start = pts[0];
-      ['melee', 'melee', 'ranged'].forEach((kind, idx) => {
-        const offset = (idx - 1) * 1.9;
+      ['melee', 'melee', 'ranged', 'ranged'].forEach((kind, idx) => {
+        const offset = (idx - 1.5) * 1.9;
         const x = start.x + offset;
         const z = start.z - offset * 0.6;
         const visual = createMinionMesh(team, kind);
         visual.root.position.set(x, 0, z);
         game.scene.add(visual.root);
 
-        const maxHp = kind === 'melee' ? 210 : 140;
+        const maxHp = kind === 'melee' ? 230 : 155;
         game.minions.push({
           id: `m-${game.nextId++}`,
           kind: 'minion',
@@ -35,9 +35,9 @@ export function spawnMinionWave(game) {
           bodyHeight: 1.0,
           hp: maxHp,
           maxHp,
-          damage: kind === 'melee' ? 16 : 22,
-          range: kind === 'melee' ? 2.6 : 10.5,
-          speed: 5.8,
+          damage: kind === 'melee' ? 18 : 24,
+          range: kind === 'melee' ? 2.8 : 11.5,
+          speed: 8.2,
           fireInterval: 1.25,
           cooldown: Math.random() * 0.4,
           alive: true,
@@ -145,7 +145,7 @@ export function updateMinions(game, dt) {
       const dx = wp.x - m.x;
       const dz = wp.z - m.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 4.5 && m.wpIndex < m.waypoints.length - 1) {
+      if (dist < 6.5 && m.wpIndex < m.waypoints.length - 1) {
         m.wpIndex++;
       } else if (dist > 0.2) {
         m.x += (dx / dist) * m.speed * dt;
@@ -213,7 +213,7 @@ export function updateAiHero(game, hero, dt) {
       }
       return true;
     });
-    attackTarget = findClosestInRange(hero.x, hero.z, enemies, hero.attackRange + 7.5);
+    attackTarget = findClosestInRange(hero.x, hero.z, enemies, hero.attackRange + 11.0);
 
     if (attackTarget) {
       const dist = Math.hypot(attackTarget.x - hero.x, attackTarget.z - hero.z);
@@ -238,11 +238,11 @@ export function updateAiHero(game, hero, dt) {
       const wp = lanePts[Math.min(hero.wpIndex, lanePts.length - 1)];
       moveTx = wp.x;
       moveTz = wp.z;
-      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 6 && hero.wpIndex < lanePts.length - 1) {
+      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 9 && hero.wpIndex < lanePts.length - 1) {
         hero.wpIndex++;
       }
       // If far behind front, sprint
-      run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 16;
+      run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 22;
     }
   }
 
@@ -251,7 +251,7 @@ export function updateAiHero(game, hero, dt) {
   const dz = moveTz - hero.z;
   const d = Math.hypot(dx, dz);
   if (d > 0.7) {
-    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.hasteTimer > 0 ? 1.25 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
+    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.homeguardTimer > 0 ? 1.36 : 1) * (hero.hasteTimer > 0 ? 1.25 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     const nx = dx / d;
     const nz = dz / d;
     hero.x += nx * spd * dt;
@@ -305,7 +305,7 @@ export function updateJungleGolems(game, dt, time) {
     g.visual.core.rotation.y += dt * 1.6;
     g.visual.torso.position.y = 1.9 + Math.sin(time * 2.2 + g.homeX) * 0.1;
 
-    if (g.target && (!g.target.alive || Math.hypot(g.target.x - g.homeX, g.target.z - g.homeZ) > 15)) {
+    if (g.target && (!g.target.alive || Math.hypot(g.target.x - g.homeX, g.target.z - g.homeZ) > 18)) {
       g.target = null;
     }
 

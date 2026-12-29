@@ -19,7 +19,7 @@ const AI_NAMES = {
   red: ['Vexia', 'Darius', 'Nyx', 'Malakor', 'Riven'],
 };
 
-class AetherlaneGame {
+class VaelorGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.audio = new AudioEngine();
@@ -33,7 +33,7 @@ class AetherlaneGame {
     this.state = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
     this.time = 0;
     this.matchTime = 0;
-    this.waveTimer = 1.5;
+    this.waveTimer = 24.0;
     this.nextId = 1;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
@@ -73,7 +73,7 @@ class AetherlaneGame {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 320);
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, MAP_CONFIG.cameraFar);
 
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -85,21 +85,21 @@ class AetherlaneGame {
   _initScene() {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x8bc8f4);
-    this.scene.fog = new THREE.FogExp2(0x8bc8f4, 0.0046);
+    this.scene.fog = new THREE.Fog(0x8bc8f4, MAP_CONFIG.fogNear, MAP_CONFIG.fogFar);
 
     const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2d5a3b, 0.95);
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff4d6, 1.45);
-    sun.position.set(55, 88, 35);
+    sun.position.set(85, 130, 55);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -85;
-    sun.shadow.camera.right = 85;
-    sun.shadow.camera.top = 85;
-    sun.shadow.camera.bottom = -85;
+    sun.shadow.camera.left = -165;
+    sun.shadow.camera.right = 165;
+    sun.shadow.camera.top = 165;
+    sun.shadow.camera.bottom = -165;
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 220;
+    sun.shadow.camera.far = 360;
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
     this.sunLight = sun;
@@ -315,6 +315,11 @@ class AetherlaneGame {
       this.showMinimap = e.target.checked;
       this.dom.minimapWrap.classList.toggle('hidden', !this.showMinimap);
     });
+    this.dom.minimapWrap.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.playUiClick();
+      this.dom.minimapWrap.classList.toggle('expanded');
+    });
     document.getElementById('opt-quality').addEventListener('change', (e) => {
       this.quality = e.target.value;
       const high = this.quality === 'high';
@@ -415,6 +420,7 @@ class AetherlaneGame {
       shield: 0,
       shieldTimer: 0,
       hasteTimer: 0,
+      homeguardTimer: 4.5,
       slowTimer: 0,
       buffTimer: 0,
       recallTimer: 0,
@@ -445,27 +451,27 @@ class AetherlaneGame {
     this._clearEntities();
     this.world.resetStructures();
     this.matchTime = 0;
-    this.waveTimer = 20.0;
+    this.waveTimer = 24.0;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
     this.currentAimTarget = null;
     this.focusLock = false;
-    this.camYaw = -Math.PI * 0.25; // look toward (+x, -z) across Mid lane!
+    this.camYaw = -Math.PI * 0.25; // look toward (+x, -z) across Dawn Citadel out toward Mid lane
     this.camPitch = 0.24;
 
     const teamSize = MODE_TEAM_SIZE[this.mode] || 3;
     const laneAssign = ['mid', 'top', 'bot', 'mid', 'bot'];
     const classes = ['ranger', 'paladin', 'pyro'];
 
-    // Player hero spawns at Blue fountain terrace facing Mid
+    // Player hero spawns inside Blue Citadel courtyard facing the Mid gate
     this.player = this._createHero({
       name: `You (${HERO_CLASSES[this.selectedHero].short})`,
       team: 'blue',
       classId: this.selectedHero,
       isPlayer: true,
       lane: 'mid',
-      x: -54,
-      z: 54,
+      x: MAP_CONFIG.blueSpawn.x,
+      z: MAP_CONFIG.blueSpawn.z,
     });
     this.heroes.push(this.player);
 
@@ -477,8 +483,8 @@ class AetherlaneGame {
           classId: classes[(i + 1) % classes.length],
           isPlayer: false,
           lane: laneAssign[i],
-          x: -58 + i * 2.4,
-          z: 58 - i * 1.4,
+          x: MAP_CONFIG.blueSpawn.x - 4 + i * 3.8,
+          z: MAP_CONFIG.blueSpawn.z + 4 - i * 3.2,
         })
       );
     }
@@ -491,8 +497,8 @@ class AetherlaneGame {
           classId: classes[i % classes.length],
           isPlayer: false,
           lane: laneAssign[i],
-          x: 56 - i * 2.2,
-          z: -56 + i * 1.5,
+          x: MAP_CONFIG.redSpawn.x + 2 - i * 3.8,
+          z: MAP_CONFIG.redSpawn.z - 2 + i * 3.2,
         })
       );
     }
@@ -659,6 +665,7 @@ class AetherlaneGame {
     hero.attackCooldown = hero.attackInterval;
     hero.attackAnim = 1.0;
     hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
 
     let tx;
     let tz;
@@ -706,6 +713,7 @@ class AetherlaneGame {
     hero.mana -= s.mana;
     hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
     hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
     hero.attackAnim = 1.0;
 
     const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
@@ -926,6 +934,7 @@ class AetherlaneGame {
 
     if (target.kind === 'hero') {
       target.recallTimer = 0; // taking damage interrupts Recall
+      target.homeguardTimer = 0;
       if (target.shield > 0) {
         const absorbed = Math.min(target.shield, dmg);
         target.shield -= absorbed;
@@ -1131,6 +1140,54 @@ class AetherlaneGame {
     this.dom.towerWarn.classList.toggle('hidden', !playerTargeted);
   }
 
+  _isVisibleToBlue(entity) {
+    if (!entity || !entity.alive) return false;
+    if (entity.team === 'blue' || entity.isNexus || entity.turretOrigin) return true;
+
+    const inBrush = entity.kind === 'hero' && entity.inBrush;
+    for (const h of this.heroes) {
+      if (!h.alive || h.team !== 'blue') continue;
+      const d = Math.hypot(entity.x - h.x, entity.z - h.z);
+      if (inBrush) {
+        if (d <= 9.0) return true;
+      } else if (d <= 46.0) {
+        return true;
+      }
+    }
+    for (const m of this.minions) {
+      if (!m.alive || m.team !== 'blue') continue;
+      const d = Math.hypot(entity.x - m.x, entity.z - m.z);
+      if (inBrush) {
+        if (d <= 9.0) return true;
+      } else if (d <= 24.0) {
+        return true;
+      }
+    }
+    if (!inBrush) {
+      for (const t of [...this.world.towers, this.world.nexuses.blue]) {
+        if (!t.alive || t.team !== 'blue') continue;
+        if (Math.hypot(entity.x - t.x, entity.z - t.z) <= 32.0) return true;
+      }
+    }
+    return false;
+  }
+
+  _updateFogOfWar() {
+    for (const h of this.heroes) {
+      if (h.team !== 'blue') {
+        h.visual.root.visible = h.alive && this._isVisibleToBlue(h);
+      }
+    }
+    for (const m of this.minions) {
+      if (m.team !== 'blue') {
+        m.visual.root.visible = m.alive && this._isVisibleToBlue(m);
+      }
+    }
+    for (const g of this.golems) {
+      g.visual.root.visible = g.alive && this._isVisibleToBlue(g);
+    }
+  }
+
   _updateAimTarget() {
     const p = this.player;
     if (!p || !p.alive) {
@@ -1140,9 +1197,9 @@ class AetherlaneGame {
 
     const fwd = this._getForwardVector(this.camYaw);
     const candidates = [
-      ...this.heroes.filter((h) => h.alive && h.team === 'red' && !h.inBrush),
-      ...this.minions.filter((m) => m.alive && m.team === 'red'),
-      ...this.golems.filter((g) => g.alive),
+      ...this.heroes.filter((h) => h.alive && h.team === 'red' && this._isVisibleToBlue(h)),
+      ...this.minions.filter((m) => m.alive && m.team === 'red' && this._isVisibleToBlue(m)),
+      ...this.golems.filter((g) => g.alive && this._isVisibleToBlue(g)),
       ...this.world.towers.filter((t) => t.alive && t.team === 'red'),
     ];
     if (this.world.nexuses.red.alive) candidates.push(this.world.nexuses.red);
@@ -1202,7 +1259,7 @@ class AetherlaneGame {
       const isRun = this.controls.moveMode === 'run';
       const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
       const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
-      const spd = baseSpeed * scale * (p.hasteTimer > 0 ? 1.28 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+      const spd = baseSpeed * scale * (p.homeguardTimer > 0 ? 1.36 : 1) * (p.hasteTimer > 0 ? 1.28 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
       p.x += (dirX / dLen) * spd * dt;
       p.z += (dirZ / dLen) * spd * dt;
@@ -1222,6 +1279,7 @@ class AetherlaneGame {
   _updateHeroCommon(hero, dt) {
     hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
     hero.hasteTimer = Math.max(0, hero.hasteTimer - dt);
+    hero.homeguardTimer = Math.max(0, hero.homeguardTimer - dt);
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
 
@@ -1263,9 +1321,11 @@ class AetherlaneGame {
       }
     }
 
-    // Passive regen + fountain super regen
+    // Passive regen + fountain super regen + Homeguard exit haste
     const f = this.world.fountains[hero.team];
-    const inFountain = Math.hypot(hero.x - f.x, hero.z - f.z) <= f.radius;
+    const distF = Math.hypot(hero.x - f.x, hero.z - f.z);
+    const inFountain = distF <= f.radius;
+    if (distF <= 28) hero.homeguardTimer = 4.5;
     hero.hp = Math.min(hero.maxHp, hero.hp + (inFountain ? hero.maxHp * 0.24 : hero.hpRegen) * dt);
     hero.mana = Math.min(hero.maxMana, hero.mana + (inFountain ? hero.maxMana * 0.3 : hero.manaRegen) * dt);
 
@@ -1286,18 +1346,18 @@ class AetherlaneGame {
   _updateCamera(dt) {
     if (!this.player) return;
     if (this.state === 'title') {
-      // Gentle scenic orbit above the sunlit mid-lane arena behind title overlay
-      const ang = this.time * 0.12;
-      this.camera.position.set(Math.cos(ang) * 44, 24, Math.sin(ang) * 44);
-      this.camera.lookAt(0, 1.5, 0);
+      // Orbit around the central temple plaza (fog obscures the far opposite bases)
+      const ang = this.time * 0.14;
+      this.camera.position.set(Math.cos(ang) * 58, 28, Math.sin(ang) * 58);
+      this.camera.lookAt(0, 2.0, 0);
       return;
     }
 
     const fwd = this._getForwardVector(this.camYaw);
     const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
     const isPortrait = window.innerHeight > window.innerWidth;
-    const dist = isPortrait ? 10.6 : 8.8;
-    const height = isPortrait ? 4.9 : 3.9;
+    const dist = isPortrait ? 11.2 : 9.4;
+    const height = isPortrait ? 5.2 : 4.2;
     const shoulder = isPortrait ? 0.65 : 0.95;
 
     const targetPos = new THREE.Vector3(
@@ -1305,6 +1365,7 @@ class AetherlaneGame {
       height + Math.sin(this.camPitch) * 4.5,
       this.player.z - fwd.z * dist + right.z * shoulder
     );
+    this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
 
     const lookAt = new THREE.Vector3(
       this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
@@ -1415,21 +1476,22 @@ class AetherlaneGame {
     const S = this.dom.minimap.width;
     const w2m = (v) => ((v + MAP_CONFIG.half) / MAP_CONFIG.size) * S;
 
-    ctx.fillStyle = '#183f2c';
+    ctx.fillStyle = '#0f2d1f';
     ctx.fillRect(0, 0, S, S);
 
     // River
     ctx.strokeStyle = '#0ea5e9';
     ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.moveTo(w2m(-76), w2m(-76));
-    ctx.lineTo(w2m(76), w2m(76));
+    ctx.moveTo(w2m(-164), w2m(-164));
+    ctx.lineTo(w2m(164), w2m(164));
     ctx.stroke();
 
     // Lanes
     ctx.strokeStyle = '#b9a377';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 6.5;
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     Object.values(MAP_CONFIG.lanes).forEach((pts) => {
       ctx.beginPath();
       pts.forEach((pt, idx) => {
@@ -1437,6 +1499,29 @@ class AetherlaneGame {
         else ctx.lineTo(w2m(pt.x), w2m(pt.z));
       });
       ctx.stroke();
+    });
+
+    // Jungle cliff blocks & citadel walls in dark relief
+    ctx.fillStyle = 'rgba(15, 23, 32, 0.88)';
+    MAP_CONFIG.obstacles.forEach((o) => {
+      const rw = (o.w / MAP_CONFIG.size) * S;
+      const rd = (o.d / MAP_CONFIG.size) * S;
+      ctx.fillRect(w2m(o.x - o.w / 2), w2m(o.z - o.d / 2), rw, rd);
+    });
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+    MAP_CONFIG.citadelWalls.forEach((w) => {
+      const rw = Math.max(2, (w.w / MAP_CONFIG.size) * S);
+      const rd = Math.max(2, (w.d / MAP_CONFIG.size) * S);
+      ctx.fillRect(w2m(w.x - w.w / 2), w2m(w.z - w.d / 2), rw, rd);
+    });
+
+    // Subtle friendly hero vision circles
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    this.heroes.forEach((h) => {
+      if (!h.alive || h.team !== 'blue') return;
+      ctx.beginPath();
+      ctx.arc(w2m(h.x), w2m(h.z), (46 / MAP_CONFIG.size) * S, 0, Math.PI * 2);
+      ctx.fill();
     });
 
     // Towers & Nexuses
@@ -1447,31 +1532,37 @@ class AetherlaneGame {
       ctx.fill();
       if (stroke) {
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       }
     };
     this.world.towers.forEach((t) => {
-      if (t.alive) drawDot(t.x, t.z, 3.0, t.team === 'blue' ? '#38bdf8' : '#f87171', '#0f172a');
+      if (t.alive) drawDot(t.x, t.z, 2.8, t.team === 'blue' ? '#38bdf8' : '#f87171', '#0f172a');
     });
-    if (this.world.nexuses.blue.alive) drawDot(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 5.0, '#0ea5e9', '#fff');
-    if (this.world.nexuses.red.alive) drawDot(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 5.0, '#ef4444', '#fff');
+    if (this.world.nexuses.blue.alive) drawDot(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 4.8, '#0ea5e9', '#fff');
+    if (this.world.nexuses.red.alive) drawDot(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 4.8, '#ef4444', '#fff');
 
-    // Golems
+    // Golems (visible or epic river camps always marked subtly)
     this.golems.forEach((g) => {
-      if (g.alive) drawDot(g.x, g.z, 2.5, '#fbbf24');
+      if (!g.alive) return;
+      if (g.isEpic || this._isVisibleToBlue(g)) {
+        drawDot(g.x, g.z, g.isEpic ? 3.2 : 2.2, g.isEpic ? '#fde047' : '#fbbf24', '#000');
+      }
     });
 
-    // Minions
+    // Minions (only friendly or currently spotted enemies)
     this.minions.forEach((m) => {
-      if (m.alive) drawDot(m.x, m.z, 1.4, m.team === 'blue' ? '#93c5fd' : '#fca5a5');
+      if (!m.alive) return;
+      if (m.team === 'blue' || this._isVisibleToBlue(m)) {
+        drawDot(m.x, m.z, 1.35, m.team === 'blue' ? '#93c5fd' : '#fca5a5');
+      }
     });
 
-    // Heroes
+    // Heroes (fog-of-war enforced)
     this.heroes.forEach((h) => {
       if (!h.alive) return;
-      if (h.team === 'red' && h.inBrush) return;
-      drawDot(h.x, h.z, h.isPlayer ? 3.8 : 2.8, h.isPlayer ? '#fde047' : h.team === 'blue' ? '#38bdf8' : '#ef4444', '#000');
+      if (h.team === 'red' && !this._isVisibleToBlue(h)) return;
+      drawDot(h.x, h.z, h.isPlayer ? 4.2 : 3.0, h.isPlayer ? '#fde047' : h.team === 'blue' ? '#38bdf8' : '#ef4444', '#000');
     });
 
     // Player camera cone
@@ -1570,7 +1661,7 @@ class AetherlaneGame {
       this.controls.update(dt);
       this.waveTimer -= dt;
       if (this.waveTimer <= 0) {
-        this.waveTimer = 22.0;
+        this.waveTimer = 26.0;
         spawnMinionWave(this);
       }
 
@@ -1583,6 +1674,7 @@ class AetherlaneGame {
       updateJungleGolems(this, dt, this.time);
       this._updateTowers(dt);
       this._updateProjectiles(dt);
+      this._updateFogOfWar();
       this._updateAimTarget();
       this.vfx.update(dt);
       this._updateFloatingTexts(dt);
@@ -1605,12 +1697,13 @@ class AetherlaneGame {
   }
 
   _exposeDebug() {
-    window.__AETHERLANE__ = {
+    window.__VAELOR__ = {
       getState: () => ({
         state: this.state,
         mode: this.mode,
         hero: this.selectedHero,
         matchTime: this.matchTime,
+        mapSize: MAP_CONFIG.size,
         kills: { ...this.kills },
         moveMode: this.controls.moveMode,
         playerPos: this.player ? { x: +this.player.x.toFixed(2), z: +this.player.z.toFixed(2) } : null,
@@ -1626,4 +1719,4 @@ class AetherlaneGame {
   }
 }
 
-new AetherlaneGame();
+new VaelorGame();

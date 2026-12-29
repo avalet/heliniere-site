@@ -1,0 +1,891 @@
+import * as THREE from 'three';
+import { MAP_CONFIG } from './config.js';
+
+function createGroundTexture() {
+  const size = 2048;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  const w2c = (v) => ((v + MAP_CONFIG.half) / MAP_CONFIG.size) * size;
+  const scale = size / MAP_CONFIG.size;
+
+  // Base deep lush fantasy forest floor
+  const bg = ctx.createLinearGradient(0, size, size, 0);
+  bg.addColorStop(0, '#163f2c');
+  bg.addColorStop(0.5, '#1e5236');
+  bg.addColorStop(1, '#2f452d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle shadowed jungle canopy & meadow texture patches
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * size;
+    const y = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1) * size;
+    const r = 10 + (i % 34);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(134, 239, 172, 0.05)' : i % 3 === 1 ? 'rgba(10, 30, 18, 0.14)' : 'rgba(65, 118, 68, 0.06)';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft dirt trails connecting jungle camps so corridors read clearly
+  const paintTrail = (pts, width, color) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(w2c(p.x), w2c(p.z));
+      else ctx.lineTo(w2c(p.x), w2c(p.z));
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * scale;
+    ctx.stroke();
+    ctx.restore();
+  };
+  paintTrail([{ x: -134, z: 22 }, { x: -84, z: 14 }, { x: -66, z: 54 }], 5.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: 134, z: -22 }, { x: 84, z: -14 }, { x: 66, z: -54 }], 5.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: -18, z: 134 }, { x: 14, z: 96 }, { x: 54, z: 66 }], 5.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: 18, z: -134 }, { x: -14, z: -96 }, { x: -54, z: -66 }], 5.5, 'rgba(138, 118, 86, 0.42)');
+
+  // Diagonal fantasy river bed (NW to SE)
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#9c865e';
+  ctx.lineWidth = 22 * scale;
+  ctx.beginPath();
+  ctx.moveTo(w2c(-164), w2c(-164));
+  ctx.lineTo(w2c(164), w2c(164));
+  ctx.stroke();
+
+  ctx.strokeStyle = '#155e75';
+  ctx.lineWidth = 15 * scale;
+  ctx.beginPath();
+  ctx.moveTo(w2c(-164), w2c(-164));
+  ctx.lineTo(w2c(164), w2c(164));
+  ctx.stroke();
+  ctx.restore();
+
+  // Recessed river epic-camp sanctuaries
+  const paintPad = (cx, cz, r, outer, inner, ring) => {
+    ctx.save();
+    ctx.translate(w2c(cx), w2c(cz));
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.8 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.62 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+  paintPad(-42, -42, 16.5, '#7c6a4b', '#1b5a72', '#7dd3fc');
+  paintPad(42, 42, 16.5, '#7c6a4b', '#5c4b28', '#fbbf24');
+
+  // Jungle buff altar pads
+  MAP_CONFIG.golemCamps.filter((g) => !g.isEpic).forEach((g) => {
+    paintPad(g.x, g.z, 9.5, '#5b5346', '#2e3e33', g.id.includes('mana') ? '#60a5fa' : '#fb923c');
+  });
+
+  // Stone paved lanes
+  const paintLane = (pts, width, borderColor, fillColor) => {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    pts.forEach((p, idx) => {
+      if (idx === 0) ctx.moveTo(w2c(p.x), w2c(p.z));
+      else ctx.lineTo(w2c(p.x), w2c(p.z));
+    });
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = (width + 3.4) * scale;
+    ctx.stroke();
+    ctx.strokeStyle = fillColor;
+    ctx.lineWidth = width * scale;
+    ctx.stroke();
+    // Faint central flagstone seam line
+    ctx.setLineDash([12, 14]);
+    ctx.strokeStyle = 'rgba(255, 248, 224, 0.22)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  paintLane(MAP_CONFIG.lanes.top, 15.5, '#6b5c43', '#c8b288');
+  paintLane(MAP_CONFIG.lanes.bot, 15.5, '#6b5c43', '#c8b288');
+  paintLane(MAP_CONFIG.lanes.mid, 16.2, '#6d5d44', '#d4be94');
+
+  // Center Mid Plaza ring
+  paintPad(0, 0, 17, '#827154', '#cbb68d', '#fef3c7');
+  ctx.save();
+  ctx.translate(w2c(0), w2c(0));
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(0, 0, 7.2 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Grand Dawn & Dusk Citadel Marble Courtyards
+  const paintBase = (cx, cz, inner, ring, cornerX, cornerZ) => {
+    ctx.save();
+    ctx.fillStyle = '#8b99ab';
+    ctx.fillRect(
+      w2c(Math.min(cornerX, cx + (cx < 0 ? 36 : -36))),
+      w2c(Math.min(cornerZ, cz + (cz < 0 ? 36 : -36))),
+      74 * scale,
+      74 * scale
+    );
+    ctx.translate(w2c(cx), w2c(cz));
+    ctx.fillStyle = inner;
+    ctx.beginPath();
+    ctx.arc(0, 0, 32 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ring;
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  paintBase(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, '#1e3a5f', '#38bdf8', -170, 170);
+  paintBase(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, '#52242a', '#f87171', 170, -170);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeWorldBarSprite(width = 3.8, height = 0.56) {
+  const c = document.createElement('canvas');
+  c.width = 160;
+  c.height = 24;
+  const ctx = c.getContext('2d');
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(width, height, 1);
+  sprite.renderOrder = 10;
+
+  const update = (ratio, color, label = '') => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.fillStyle = 'rgba(5, 10, 20, 0.85)';
+    ctx.fillRect(2, 4, 156, 16);
+    const pct = Math.max(0, Math.min(1, ratio));
+    ctx.fillStyle = color;
+    ctx.fillRect(5, 7, Math.round(150 * pct), 10);
+    ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(2, 4, 156, 16);
+    if (label) {
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 80, 12);
+    }
+    tex.needsUpdate = true;
+  };
+
+  return { sprite, update };
+}
+
+function buildTowerEntity(def, isNexus, shadowOn) {
+  const group = new THREE.Group();
+  group.position.set(def.x, 0, def.z);
+  const isBlue = def.team === 'blue';
+  const teamColor = isBlue ? 0x38bdf8 : 0xf87171;
+  const accentColor = isBlue ? 0x0284c7 : 0xdc2626;
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: isBlue ? 0xdbeafe : 0xfee2e2,
+    roughness: 0.72,
+    metalness: 0.1,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: isBlue ? 0x1d4ed8 : 0xb91c1c,
+    roughness: 0.45,
+    metalness: 0.35,
+  });
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: teamColor,
+    emissive: accentColor,
+    emissiveIntensity: 0.85,
+    roughness: 0.18,
+    metalness: 0.45,
+  });
+
+  if (isNexus) {
+    const base1 = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 7.2, 1.3, 8), stoneMat);
+    base1.position.y = 0.65;
+    base1.castShadow = shadowOn;
+    base1.receiveShadow = true;
+    group.add(base1);
+
+    const base2 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.1, 1.5, 8), trimMat);
+    base2.position.y = 2.0;
+    base2.castShadow = shadowOn;
+    group.add(base2);
+
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.8, 0), crystalMat);
+    crystal.position.y = 6.2;
+    crystal.castShadow = shadowOn;
+    group.add(crystal);
+
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(4.1, 0.25, 8, 28),
+      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.25 })
+    );
+    ring.position.y = 6.2;
+    ring.rotation.x = Math.PI * 0.42;
+    group.add(ring);
+
+    const rangeRingMat = new THREE.MeshBasicMaterial({
+      color: teamColor,
+      transparent: true,
+      opacity: 0.22,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const rangeRing = new THREE.Mesh(new THREE.RingGeometry(def.range - 0.4, def.range, 48), rangeRingMat);
+    rangeRing.rotation.x = -Math.PI / 2;
+    rangeRing.position.y = 0.08;
+    group.add(rangeRing);
+
+    const bar = makeWorldBarSprite(5.6, 0.7);
+    bar.sprite.position.y = 10.6;
+    bar.update(1, isBlue ? '#38bdf8' : '#f87171', isBlue ? 'DAWN NEXUS' : 'DUSK NEXUS');
+    group.add(bar.sprite);
+
+    return {
+      ...def,
+      isNexus: true,
+      hp: def.maxHp,
+      alive: true,
+      cooldown: 0,
+      target: null,
+      group,
+      crystal,
+      ring,
+      rangeRingMat,
+      defaultColor: teamColor,
+      bar,
+      barColor: isBlue ? '#38bdf8' : '#f87171',
+      label: isBlue ? 'DAWN NEXUS' : 'DUSK NEXUS',
+      turretOrigin: new THREE.Vector3(def.x, 6.2, def.z),
+      radius: 4.9,
+      bodyHeight: 5.8,
+    };
+  }
+
+  // Standard lane turret
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.5, 1.1, 8), stoneMat);
+  plinth.position.y = 0.55;
+  plinth.castShadow = shadowOn;
+  plinth.receiveShadow = true;
+  group.add(plinth);
+
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.2, 6.4, 8), stoneMat);
+  shaft.position.y = 4.1;
+  shaft.castShadow = shadowOn;
+  shaft.receiveShadow = true;
+  group.add(shaft);
+
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 1.75, 1.2, 8), trimMat);
+  crown.position.y = 7.4;
+  crown.castShadow = shadowOn;
+  group.add(crown);
+
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.25, 0), crystalMat);
+  crystal.position.y = 9.4;
+  crystal.castShadow = shadowOn;
+  group.add(crystal);
+
+  const rangeRingMat = new THREE.MeshBasicMaterial({
+    color: teamColor,
+    transparent: true,
+    opacity: 0.2,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const rangeRing = new THREE.Mesh(new THREE.RingGeometry(def.range - 0.35, def.range, 48), rangeRingMat);
+  rangeRing.rotation.x = -Math.PI / 2;
+  rangeRing.position.y = 0.08;
+  group.add(rangeRing);
+
+  const bar = makeWorldBarSprite(3.9, 0.52);
+  bar.sprite.position.y = 11.7;
+  bar.update(1, isBlue ? '#38bdf8' : '#f87171', 'TOWER');
+  group.add(bar.sprite);
+
+  return {
+    ...def,
+    isNexus: false,
+    hp: def.maxHp,
+    alive: true,
+    cooldown: 0,
+    target: null,
+    group,
+    crystal,
+    ring: null,
+    rangeRingMat,
+    defaultColor: teamColor,
+    bar,
+    barColor: isBlue ? '#38bdf8' : '#f87171',
+    label: `${def.lane.toUpperCase()} TOWER`,
+    turretOrigin: new THREE.Vector3(def.x, 9.4, def.z),
+    radius: 3.0,
+    bodyHeight: 7.4,
+  };
+}
+
+function addStylizedTree(parent, x, baseY, z, scale, matTrunk, matFoliageA, matFoliageB, idx) {
+  const trunkH = 3.2 * scale;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.38 * scale, 0.58 * scale, trunkH, 6), matTrunk);
+  trunk.position.set(x, baseY + trunkH * 0.5, z);
+  parent.add(trunk);
+
+  if (idx % 2 === 0) {
+    // Layered fantasy pine
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(2.6 * scale, 4.4 * scale, 6), matFoliageA);
+    c1.position.set(x, baseY + trunkH + 1.5 * scale, z);
+    parent.add(c1);
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.9 * scale, 3.6 * scale, 6), matFoliageB);
+    c2.position.set(x, baseY + trunkH + 3.6 * scale, z);
+    parent.add(c2);
+  } else {
+    // Broad oak canopy
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.65 * scale, 0), matFoliageB);
+    crown.position.set(x, baseY + trunkH + 1.7 * scale, z);
+    parent.add(crown);
+    const side = new THREE.Mesh(new THREE.DodecahedronGeometry(1.8 * scale, 0), matFoliageA);
+    side.position.set(x + 1.4 * scale, baseY + trunkH + 1.1 * scale, z - 0.8 * scale);
+    parent.add(side);
+  }
+}
+
+function segmentIntersectsAABB(ax, az, bx, bz, col) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (Math.abs(dx) < 1e-6) {
+    if (ax < col.minX || ax > col.maxX) return null;
+  } else {
+    let t1 = (col.minX - ax) / dx;
+    let t2 = (col.maxX - ax) / dx;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return null;
+  }
+
+  if (Math.abs(dz) < 1e-6) {
+    if (az < col.minZ || az > col.maxZ) return null;
+  } else {
+    let t1 = (col.minZ - az) / dz;
+    let t2 = (col.maxZ - az) / dz;
+    if (t1 > t2) [t1, t2] = [t2, t1];
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    if (tMin > tMax) return null;
+  }
+
+  return tMin >= 0 && tMin <= 1 ? tMin : null;
+}
+
+function segmentIntersectsCircle(ax, az, bx, bz, col) {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const fx = ax - col.x;
+  const fz = az - col.z;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-6) return null;
+  const b = 2 * (fx * dx + fz * dz);
+  const c = fx * fx + fz * fz - col.r * col.r;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return null;
+  const sqrtD = Math.sqrt(disc);
+  const t1 = (-b - sqrtD) / (2 * a);
+  if (t1 >= 0 && t1 <= 1) return t1;
+  return null;
+}
+
+export function createWorld(scene, quality = 'high') {
+  const shadowOn = quality === 'high';
+  const colliders = [];
+
+  // Shared materials for rich cohesive fantasy architecture
+  const groundTex = createGroundTexture();
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(MAP_CONFIG.size, MAP_CONFIG.size),
+    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.92, metalness: 0.02 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x4b5866, roughness: 0.9, metalness: 0.06 });
+  const rockDarkMat = new THREE.MeshStandardMaterial({ color: 0x36414d, roughness: 0.92 });
+  const mossMat = new THREE.MeshStandardMaterial({ color: 0x2f6f44, roughness: 0.9 });
+  const ruinMat = new THREE.MeshStandardMaterial({ color: 0xb8ad98, roughness: 0.78 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.95 });
+  const pineMatA = new THREE.MeshStandardMaterial({ color: 0x1b4d3e, roughness: 0.85 });
+  const pineMatB = new THREE.MeshStandardMaterial({ color: 0x2c6e49, roughness: 0.82 });
+
+  // Shimmering diagonal river surface
+  const riverMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0c4a6e,
+    emissiveIntensity: 0.25,
+    transparent: true,
+    opacity: 0.42,
+    roughness: 0.14,
+    metalness: 0.36,
+  });
+  const riverLen = Math.hypot(328, 328);
+  const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.6, riverLen), riverMat);
+  riverMesh.rotation.x = -Math.PI / 2;
+  riverMesh.rotation.z = Math.PI / 4;
+  riverMesh.position.y = 0.04;
+  scene.add(riverMesh);
+
+  // Corner waterfalls
+  const wfMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
+  [
+    [-166, -166, -Math.PI / 4],
+    [166, 166, -Math.PI / 4],
+  ].forEach(([wx, wz, rot]) => {
+    const wf = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), wfMat);
+    wf.position.set(wx, 9, wz);
+    wf.rotation.y = rot;
+    scene.add(wf);
+  });
+
+  // Perimeter canyon cliff walls & dense rim forest
+  const half = MAP_CONFIG.half;
+  [
+    { x: 0, z: -half - 4, w: MAP_CONFIG.size + 18, d: 8 },
+    { x: 0, z: half + 4, w: MAP_CONFIG.size + 18, d: 8 },
+    { x: -half - 4, z: 0, w: 8, d: MAP_CONFIG.size + 18 },
+    { x: half + 4, z: 0, w: 8, d: MAP_CONFIG.size + 18 },
+  ].forEach((s) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, 16, s.d), rockDarkMat);
+    m.position.set(s.x, 8, s.z);
+    m.receiveShadow = true;
+    scene.add(m);
+  });
+
+  const rimGroup = new THREE.Group();
+  for (let p = -150; p <= 150; p += 30) {
+    addStylizedTree(rimGroup, p, 15, -half - 3, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p));
+    addStylizedTree(rimGroup, p, 15, half + 3, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
+    addStylizedTree(rimGroup, -half - 3, 15, p, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p));
+    addStylizedTree(rimGroup, half + 3, 15, p, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
+  }
+  scene.add(rimGroup);
+
+  // 8 Citadel Fortress Walls enclosing Dawn & Dusk bases
+  MAP_CONFIG.citadelWalls.forEach((w) => {
+    const isBlue = w.team === 'blue';
+    const stone = new THREE.MeshStandardMaterial({ color: isBlue ? 0xcad8ea : 0xe8d0d0, roughness: 0.72 });
+    const trim = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1d4ed8 : 0x991b1b, roughness: 0.48, metalness: 0.3 });
+
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), stone);
+    wall.position.set(w.x, w.h * 0.5, w.z);
+    wall.castShadow = shadowOn;
+    wall.receiveShadow = true;
+    scene.add(wall);
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.6, 1.1, w.d + 0.6), trim);
+    cornice.position.set(w.x, w.h + 0.25, w.z);
+    scene.add(cornice);
+
+    // Parapet merlons
+    const alongX = w.w >= w.d;
+    const len = alongX ? w.w : w.d;
+    const count = Math.max(2, Math.floor(len / 5));
+    for (let i = 0; i < count; i++) {
+      const offset = -len * 0.5 + (i + 0.5) * (len / count);
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 2.4 : w.w * 0.9, 1.4, alongX ? w.d * 0.9 : 2.4), stone);
+      merlon.position.set(alongX ? w.x + offset : w.x, w.h + 1.4, alongX ? w.z : w.z + offset);
+      scene.add(merlon);
+    }
+
+    colliders.push({
+      type: 'box',
+      minX: w.x - w.w / 2,
+      maxX: w.x + w.w / 2,
+      minZ: w.z - w.d / 2,
+      maxZ: w.z + w.d / 2,
+      blocksCamera: true,
+    });
+  });
+
+  // 22 Towering Jungle Cliff & Ancient Ruin Obstacles
+  MAP_CONFIG.obstacles.forEach((o, idx) => {
+    const h = o.h || 11;
+    const g = new THREE.Group();
+    g.position.set(o.x, 0, o.z);
+
+    // Lower flared cliff tier
+    const base = new THREE.Mesh(new THREE.BoxGeometry(o.w, h * 0.68, o.d), rockDarkMat);
+    base.position.y = h * 0.34;
+    base.castShadow = shadowOn;
+    base.receiveShadow = true;
+    g.add(base);
+
+    // Upper sculpted cliff plateau
+    const top = new THREE.Mesh(new THREE.BoxGeometry(o.w * 0.9, h * 0.36, o.d * 0.9), rockMat);
+    top.position.y = h * 0.82;
+    top.castShadow = shadowOn;
+    top.receiveShadow = true;
+    g.add(top);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(o.w * 0.86, 1.0, o.d * 0.86), mossMat);
+    cap.position.y = h + 0.35;
+    cap.receiveShadow = true;
+    g.add(cap);
+
+    // Optional ancient broken temple columns / lintel ruins
+    if (o.ruin) {
+      const col1 = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 6.2, 7), ruinMat);
+      col1.position.set(-o.w * 0.2, h + 3.6, -o.d * 0.15);
+      col1.castShadow = shadowOn;
+      g.add(col1);
+      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.15, 4.4, 7), ruinMat);
+      col2.position.set(o.w * 0.22, h + 2.7, o.d * 0.15);
+      g.add(col2);
+      const brokenLintel = new THREE.Mesh(new THREE.BoxGeometry(Math.min(o.w * 0.55, 8.5), 1.3, 1.8), ruinMat);
+      brokenLintel.position.set(-o.w * 0.04, h + 6.7, -o.d * 0.04);
+      brokenLintel.rotation.y = 0.45;
+      brokenLintel.rotation.z = -0.08;
+      g.add(brokenLintel);
+    }
+
+    // Lush cluster of tall canopy trees on cliff top to break lane-to-lane sightlines
+    const treeCount = o.trees || 3;
+    for (let t = 0; t < treeCount; t++) {
+      const ang = (t / treeCount) * Math.PI * 2 + idx * 0.7;
+      const rx = Math.cos(ang) * (o.w * 0.26);
+      const rz = Math.sin(ang) * (o.d * 0.26);
+      const sc = 1.05 + ((idx + t) % 3) * 0.28;
+      addStylizedTree(g, rx, h + 0.6, rz, sc, trunkMat, pineMatA, pineMatB, idx + t);
+    }
+
+    scene.add(g);
+    colliders.push({
+      type: 'box',
+      minX: o.x - o.w / 2,
+      maxX: o.x + o.w / 2,
+      minZ: o.z - o.d / 2,
+      maxZ: o.z + o.d / 2,
+      blocksCamera: true,
+    });
+  });
+
+  // 4 Mid-Lane Tactical Cover Piers
+  MAP_CONFIG.coverPiers.forEach((p) => {
+    const g = new THREE.Group();
+    g.position.set(p.x, 0, p.z);
+    const pier = new THREE.Mesh(new THREE.CylinderGeometry(p.r * 0.85, p.r, p.h, 8), ruinMat);
+    pier.position.y = p.h * 0.5;
+    pier.castShadow = shadowOn;
+    pier.receiveShadow = true;
+    g.add(pier);
+
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(p.r * 0.9, 0.14, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    band.rotation.x = Math.PI / 2;
+    band.position.y = p.h * 0.7;
+    g.add(band);
+
+    const topCap = new THREE.Mesh(new THREE.OctahedronGeometry(p.r * 0.65, 0), rockMat);
+    topCap.position.y = p.h + 0.55;
+    g.add(topCap);
+
+    scene.add(g);
+    colliders.push({ type: 'circle', x: p.x, z: p.z, r: p.r, blocksCamera: true });
+  });
+
+  // 12 Overhead Walk-Under Fantasy Archways (break long lane sightlines while keeping full lane clearance)
+  MAP_CONFIG.archways.forEach((a) => {
+    const g = new THREE.Group();
+    g.position.set(a.x, 0, a.z);
+    g.rotation.y = a.rotY;
+
+    const isBlue = a.team === 'blue';
+    const isRed = a.team === 'red';
+    const archStone = new THREE.MeshStandardMaterial({
+      color: isBlue ? 0xc8d9ee : isRed ? 0xe7cccc : 0xc0b49c,
+      roughness: 0.72,
+    });
+    const bannerMat = new THREE.MeshStandardMaterial({
+      color: isBlue ? 0x2563eb : isRed ? 0xb91c1c : 0xd97706,
+      emissive: isBlue ? 0x1e3a8a : isRed ? 0x7f1d1d : 0x78350f,
+      emissiveIntensity: 0.2,
+      roughness: 0.65,
+      side: THREE.DoubleSide,
+    });
+
+    const halfSpan = a.span * 0.5;
+    const h = a.h || 12;
+
+    // Two edge stone pillars
+    [-halfSpan, halfSpan].forEach((lx) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(3.2, h, 3.8), archStone);
+      pillar.position.set(lx, h * 0.5, 0);
+      pillar.castShadow = shadowOn;
+      pillar.receiveShadow = true;
+      g.add(pillar);
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.2, 4.6), rockMat);
+      cap.position.set(lx, h + 0.4, 0);
+      g.add(cap);
+
+      // Register world-space pillar collider at the outer edge of the lane
+      const wx = a.x + lx * Math.cos(a.rotY);
+      const wz = a.z - lx * Math.sin(a.rotY);
+      colliders.push({ type: 'circle', x: wx, z: wz, r: 1.55, blocksCamera: false });
+    });
+
+    // Overhead stone lintel & peaked crest
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(a.span + 4.4, 4.6, 4.0), archStone);
+    lintel.position.set(0, 9.4, 0);
+    lintel.castShadow = shadowOn;
+    g.add(lintel);
+
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.2, 4.6), bannerMat);
+    crest.position.set(0, 12.1, 0);
+    g.add(crest);
+
+    // Decorative hanging cloth banners (visual sightline break, non-colliding)
+    [-a.span * 0.26, a.span * 0.26].forEach((bx) => {
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.2), bannerMat);
+      banner.position.set(bx, 6.2, 0);
+      g.add(banner);
+    });
+
+    scene.add(g);
+  });
+
+  // 14 Dense Stealth Brush Patches
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.88 });
+  const bushTipMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.84, transparent: true, opacity: 0.9 });
+  const bushGroups = [];
+  MAP_CONFIG.brushes.forEach((b) => {
+    const g = new THREE.Group();
+    g.position.set(b.x, 0, b.z);
+    const pad = new THREE.Mesh(
+      new THREE.CircleGeometry(b.r, 18),
+      new THREE.MeshBasicMaterial({ color: 0x0f3f22, transparent: true, opacity: 0.56 })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.y = 0.06;
+    g.add(pad);
+
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const dist = i < 2 ? i * 1.1 : b.r * 0.58;
+      const h = 2.4 + (i % 3) * 0.45;
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(1.3, h, 5), i % 2 === 0 ? bushMat : bushTipMat);
+      tuft.position.set(Math.cos(ang) * dist, h * 0.46, Math.sin(ang) * dist);
+      tuft.rotation.y = ang;
+      g.add(tuft);
+    }
+    scene.add(g);
+    bushGroups.push(g);
+  });
+
+  // Glowing healing fountains at Dawn & Dusk bases
+  const makeFountain = (pos, color) => {
+    const g = new THREE.Group();
+    g.position.set(pos.x, 0.14, pos.z);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(MAP_CONFIG.fountainRadius * 0.72, 32),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, depthWrite: false })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    g.add(disc);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(MAP_CONFIG.fountainRadius * 0.72, 0.28, 8, 40),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.76 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    g.add(ring);
+    scene.add(g);
+    return { x: pos.x, z: pos.z, radius: MAP_CONFIG.fountainRadius, ring };
+  };
+
+  const fountains = {
+    blue: makeFountain(MAP_CONFIG.blueFountain, 0x38bdf8),
+    red: makeFountain(MAP_CONFIG.redFountain, 0xf87171),
+  };
+
+  // 14 Towers + 2 Nexuses
+  const towers = MAP_CONFIG.towers.map((def) => {
+    const t = buildTowerEntity(def, false, shadowOn);
+    scene.add(t.group);
+    colliders.push({ type: 'circle', x: def.x, z: def.z, r: 2.8, blocksCamera: true });
+    return t;
+  });
+
+  const nexuses = {
+    blue: buildTowerEntity({ id: 'b-nexus', team: 'blue', lane: 'base', x: MAP_CONFIG.blueBase.x, z: MAP_CONFIG.blueBase.z, ...MAP_CONFIG.nexusStats }, true, shadowOn),
+    red: buildTowerEntity({ id: 'r-nexus', team: 'red', lane: 'base', x: MAP_CONFIG.redBase.x, z: MAP_CONFIG.redBase.z, ...MAP_CONFIG.nexusStats }, true, shadowOn),
+  };
+  scene.add(nexuses.blue.group);
+  scene.add(nexuses.red.group);
+  colliders.push({ type: 'circle', x: nexuses.blue.x, z: nexuses.blue.z, r: 4.8, blocksCamera: true });
+  colliders.push({ type: 'circle', x: nexuses.red.x, z: nexuses.red.z, r: 4.8, blocksCamera: true });
+
+  // Mid arena runic ring
+  const midSign = new THREE.Mesh(
+    new THREE.RingGeometry(3.2, 4.0, 28),
+    new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+  );
+  midSign.rotation.x = -Math.PI / 2;
+  midSign.position.y = 0.08;
+  scene.add(midSign);
+
+  const resolveCollision = (pos, radius = 0.85) => {
+    const limit = MAP_CONFIG.half - 2.2 - radius;
+    if (pos.x < -limit) pos.x = -limit;
+    if (pos.x > limit) pos.x = limit;
+    if (pos.z < -limit) pos.z = -limit;
+    if (pos.z > limit) pos.z = limit;
+
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (col.type === 'circle') {
+        const dx = pos.x - col.x;
+        const dz = pos.z - col.z;
+        const dist = Math.hypot(dx, dz);
+        const minD = col.r + radius;
+        if (dist < minD && dist > 0.0001) {
+          const push = minD - dist;
+          pos.x += (dx / dist) * push;
+          pos.z += (dz / dist) * push;
+        }
+      } else {
+        const cx = Math.max(col.minX, Math.min(col.maxX, pos.x));
+        const cz = Math.max(col.minZ, Math.min(col.maxZ, pos.z));
+        const dx = pos.x - cx;
+        const dz = pos.z - cz;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < radius * radius) {
+          if (distSq > 0.00001) {
+            const dist = Math.sqrt(distSq);
+            pos.x = cx + (dx / dist) * radius;
+            pos.z = cz + (dz / dist) * radius;
+          } else {
+            const dL = pos.x - col.minX;
+            const dR = col.maxX - pos.x;
+            const dT = pos.z - col.minZ;
+            const dB = col.maxZ - pos.z;
+            const m = Math.min(dL, dR, dT, dB);
+            if (m === dL) pos.x = col.minX - radius;
+            else if (m === dR) pos.x = col.maxX + radius;
+            else if (m === dT) pos.z = col.minZ - radius;
+            else pos.z = col.maxZ + radius;
+          }
+        }
+      }
+    }
+  };
+
+  // Pull camera inward when a jungle cliff, citadel wall, or cover pier stands between hero and camera
+  const clampCameraPosition = (origin, target) => {
+    let minT = 1.0;
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (!col.blocksCamera) continue;
+      const t = col.type === 'box'
+        ? segmentIntersectsAABB(origin.x, origin.z, target.x, target.z, col)
+        : segmentIntersectsCircle(origin.x, origin.z, target.x, target.z, col);
+      if (t !== null && t < minT) {
+        minT = t;
+      }
+    }
+    if (minT < 1.0) {
+      const safeT = Math.max(0.28, minT - 0.14);
+      target.x = origin.x + (target.x - origin.x) * safeT;
+      target.z = origin.z + (target.z - origin.z) * safeT;
+    }
+    // Keep camera inside outer cliff perimeter
+    const lim = MAP_CONFIG.half - 2.4;
+    if (target.x < -lim) target.x = -lim;
+    if (target.x > lim) target.x = lim;
+    if (target.z < -lim) target.z = -lim;
+    if (target.z > lim) target.z = lim;
+  };
+
+  const isInBrush = (pos) => {
+    for (let i = 0; i < MAP_CONFIG.brushes.length; i++) {
+      const b = MAP_CONFIG.brushes[i];
+      if (Math.hypot(pos.x - b.x, pos.z - b.z) <= b.r) return true;
+    }
+    return false;
+  };
+
+  const updateWorld = (dt, time) => {
+    riverMat.opacity = 0.36 + Math.sin(time * 1.8) * 0.07;
+    towers.forEach((t, idx) => {
+      if (!t.alive) return;
+      t.crystal.rotation.y += dt * 1.3;
+      t.crystal.position.y = 9.4 + Math.sin(time * 2.4 + idx) * 0.28;
+    });
+    ['blue', 'red'].forEach((k) => {
+      const nx = nexuses[k];
+      if (!nx.alive) return;
+      nx.crystal.rotation.y += dt * 0.9;
+      nx.crystal.position.y = 6.2 + Math.sin(time * 2.0) * 0.36;
+      if (nx.ring) nx.ring.rotation.z += dt * 0.65;
+      fountains[k].ring.scale.setScalar(1 + Math.sin(time * 2.8) * 0.04);
+    });
+    bushGroups.forEach((bg, idx) => {
+      bg.rotation.y = Math.sin(time * 0.9 + idx) * 0.028;
+    });
+    midSign.rotation.z += dt * 0.25;
+  };
+
+  const resetStructures = () => {
+    [...towers, nexuses.blue, nexuses.red].forEach((s) => {
+      s.hp = s.maxHp;
+      s.alive = true;
+      s.cooldown = 0;
+      s.target = null;
+      s.crystal.visible = true;
+      s.rangeRingMat.color.setHex(s.defaultColor);
+      s.rangeRingMat.opacity = s.isNexus ? 0.22 : 0.2;
+      s.bar.sprite.visible = true;
+      s.bar.update(1, s.barColor, s.label);
+    });
+  };
+
+  return {
+    colliders,
+    brushes: MAP_CONFIG.brushes,
+    towers,
+    nexuses,
+    fountains,
+    updateWorld,
+    resolveCollision,
+    clampCameraPosition,
+    isInBrush,
+    resetStructures,
+  };
+}

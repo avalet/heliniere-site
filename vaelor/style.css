@@ -360,14 +360,25 @@ body.show-labels .ring-label {
 }
 
 .minimap-wrap {
-  width: 66px;
-  height: 66px;
+  width: 74px;
+  height: 74px;
   border-radius: 10px;
   overflow: hidden;
-  border: 1.5px solid rgba(148, 197, 255, 0.45);
-  background: rgba(8, 15, 28, 0.86);
+  border: 1.5px solid rgba(148, 197, 255, 0.48);
+  background: rgba(8, 15, 28, 0.88);
   flex-shrink: 0;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: width 0.16s ease, height 0.16s ease, box-shadow 0.16s ease;
+}
+
+.minimap-wrap.expanded {
+  width: 152px;
+  height: 152px;
+  border-color: var(--gold);
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.72);
+  z-index: 35;
 }
 
 #minimap {
