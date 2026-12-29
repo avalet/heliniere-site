@@ -132,7 +132,10 @@ const weaponJoy = document.getElementById('weapon-joy');
 const weaponKnob = document.getElementById('weapon-knob');
 const weaponKnobLbl = document.getElementById('weapon-knob-lbl');
 const weaponKnobAmmo = document.getElementById('weapon-knob-ammo');
-const btnJump = document.getElementById('btn-jump');
+const weaponOverlay = document.getElementById('weapon-wheel-overlay');
+const weaponOverlayHub = document.getElementById('weapon-overlay-hub');
+const stanceOverlay = document.getElementById('stance-wheel-overlay');
+const stanceOverlayHub = document.getElementById('stance-overlay-hub');
 const wOpts = [...document.querySelectorAll('.w-opt')];
 
 const kiaModal = document.getElementById('kia-modal');
@@ -543,6 +546,7 @@ function selectWeapon(id) {
 function updateStanceUI() {
   if (!player || !stanceLbl || !stanceDots) return;
   stanceLbl.textContent = STANCES[player.stance].label;
+  if (stanceOverlayHub) stanceOverlayHub.textContent = STANCES[player.stance].label;
   stanceDots.dataset.stance = player.stance;
   if (player.stance === 'stand') { stUpLbl.textContent = 'JUMP'; stDownLbl.textContent = 'CROUCH'; stDownOpt.classList.remove('disabled'); }
   else if (player.stance === 'crouch') { stUpLbl.textContent = 'STAND'; stDownLbl.textContent = 'KNEEL'; stDownOpt.classList.remove('disabled'); }
@@ -921,22 +925,29 @@ moveJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDef
 window.addEventListener('mousemove', (e) => { if (moveJoyMouse) updateMoveJoy(e.clientX, e.clientY); });
 window.addEventListener('mouseup', () => { if (moveJoyMouse) { moveJoyMouse = false; resetMoveJoy(); } });
 
-// Vertical Up/Down Stance & Jump Joystick
+// Vertical Up/Down Stance & Jump Joystick (shows labels in CENTER screen while dragging!)
 function openStanceJoy(y) {
   const rect = stanceJoy.getBoundingClientRect();
   stanceJoyOriginY = rect.top + rect.height / 2; stanceJoyOpen = true; stanceSelectedDir = null;
-  updateStanceUI(); stanceJoy.classList.add('open'); updateStanceJoy(y);
+  updateStanceUI(); stanceJoy.classList.add('open');
+  if (stanceOverlay) stanceOverlay.classList.add('is-open');
+  updateStanceJoy(y);
 }
 function updateStanceJoy(y) {
   if (!stanceJoyOpen) return;
   const dy = y - stanceJoyOriginY;
-  stanceKnob.style.transform = `translate(0, ${Math.max(-24, Math.min(24, dy))}px)`;
+  stanceKnob.style.transform = `translate(0, ${Math.max(-22, Math.min(22, dy))}px)`;
   const dir = Math.abs(dy) >= 16 ? (dy < 0 ? 'up' : 'down') : null;
   if (dir !== stanceSelectedDir) {
     stanceSelectedDir = dir;
     if (dir && navigator.vibrate) navigator.vibrate(6);
     stUpOpt.classList.toggle('selected', dir === 'up');
     stDownOpt.classList.toggle('selected', dir === 'down' && player && player.stance !== 'kneel');
+    if (stanceOverlayHub && player) {
+      if (dir === 'up') stanceOverlayHub.textContent = stUpLbl.textContent;
+      else if (dir === 'down' && player.stance !== 'kneel') stanceOverlayHub.textContent = stDownLbl.textContent;
+      else stanceOverlayHub.textContent = STANCES[player.stance].label;
+    }
   }
 }
 function closeStanceJoy() {
@@ -948,6 +959,7 @@ function closeStanceJoy() {
   }
   stanceJoyOpen = false; stanceJoyId = null; stanceJoyMouse = false; stanceSelectedDir = null;
   stanceJoy.classList.remove('open'); stanceKnob.style.transform = 'translate(0, 0)';
+  if (stanceOverlay) stanceOverlay.classList.remove('is-open');
   stUpOpt.classList.remove('selected'); stDownOpt.classList.remove('selected');
 }
 stanceJoy.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (stanceJoyId === null) { const t = e.changedTouches[0]; stanceJoyId = t.identifier; openStanceJoy(t.clientY); } }, { passive: false });
@@ -958,22 +970,29 @@ stanceJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventD
 window.addEventListener('mousemove', (e) => { if (stanceJoyMouse) updateStanceJoy(e.clientY); });
 window.addEventListener('mouseup', () => { if (stanceJoyMouse) closeStanceJoy(); });
 
-// Right 4-Way Radial Weapon Joystick
+// Right 4-Way Weapon Selector Joystick (shows + cross in CENTER screen ONLY while dragging!)
 function openWeaponJoy(x, y) {
   const rect = weaponJoy.getBoundingClientRect();
   weaponJoyOrigin.x = rect.left + rect.width / 2; weaponJoyOrigin.y = rect.top + rect.height / 2;
-  weaponJoyOpen = true; weaponSelectedDir = null; weaponJoy.classList.add('open'); updateWeaponJoy(x, y);
+  weaponJoyOpen = true; weaponSelectedDir = null; weaponJoy.classList.add('open');
+  if (weaponOverlay) weaponOverlay.classList.add('is-open');
+  if (weaponOverlayHub) weaponOverlayHub.textContent = weapons.getDef().name;
+  updateWeaponJoy(x, y);
 }
 function updateWeaponJoy(x, y) {
   if (!weaponJoyOpen) return;
   const dx = x - weaponJoyOrigin.x, dy = y - weaponJoyOrigin.y, d = Math.hypot(dx, dy);
-  const maxR = 32;
+  const maxR = 24;
   weaponKnob.style.transform = `translate(${d > maxR ? (dx / d) * maxR : dx}px, ${d > maxR ? (dy / d) * maxR : dy}px)`;
-  const dir = d >= 18 ? (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down')) : null;
+  const dir = d >= 16 ? (Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down')) : null;
   if (dir !== weaponSelectedDir) {
     weaponSelectedDir = dir;
     if (dir && navigator.vibrate) navigator.vibrate(6);
     for (const el of wOpts) el.classList.toggle('selected', el.dataset.dir === dir);
+    if (weaponOverlayHub) {
+      const targetId = dir ? WEAPON_DIR_MAP[dir] : weapons.currentId;
+      weaponOverlayHub.textContent = (BF_WEAPONS[targetId] && BF_WEAPONS[targetId].name) || weapons.getDef().name;
+    }
   }
 }
 function closeWeaponJoy() {
@@ -981,6 +1000,7 @@ function closeWeaponJoy() {
   if (weaponSelectedDir && WEAPON_DIR_MAP[weaponSelectedDir]) selectWeapon(WEAPON_DIR_MAP[weaponSelectedDir]);
   weaponJoyOpen = false; weaponJoyId = null; weaponJoyMouse = false; weaponSelectedDir = null;
   weaponJoy.classList.remove('open'); weaponKnob.style.transform = 'translate(0, 0)';
+  if (weaponOverlay) weaponOverlay.classList.remove('is-open');
   for (const el of wOpts) el.classList.remove('selected');
 }
 weaponJoy.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (weaponJoyId === null) { const t = e.changedTouches[0]; weaponJoyId = t.identifier; openWeaponJoy(t.clientX, t.clientY); } }, { passive: false });
@@ -991,18 +1011,7 @@ weaponJoy.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventD
 window.addEventListener('mousemove', (e) => { if (weaponJoyMouse) updateWeaponJoy(e.clientX, e.clientY); });
 window.addEventListener('mouseup', () => { if (weaponJoyMouse) closeWeaponJoy(); });
 
-// Reload, Aim, Jump & 1-Tap Weapon Cross Arm Listeners
-const trigJump = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); if (player) player.jump(); };
-if (btnJump) { btnJump.addEventListener('touchstart', trigJump, { passive: false }); btnJump.addEventListener('click', trigJump); }
-for (const opt of wOpts) {
-  const tapWeapon = (e) => {
-    e.preventDefault(); e.stopPropagation(); audio.unlock();
-    const wid = opt.dataset.weapon;
-    if (wid) selectWeapon(wid);
-  };
-  opt.addEventListener('touchstart', tapWeapon, { passive: false });
-  opt.addEventListener('click', tapWeapon);
-}
+// Reload & Aim Listeners (JUMP button removed — flick Stance Joystick UP to Jump!)
 const trigReload = (e) => { e.preventDefault(); e.stopPropagation(); audio.unlock(); weapons.startReload(); updateHud(); };
 btnReload.addEventListener('touchstart', trigReload, { passive: false });
 btnReload.addEventListener('click', trigReload);

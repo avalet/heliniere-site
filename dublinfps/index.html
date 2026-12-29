@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&family=Inter:wght@500;600;700&family=Rajdhani:wght@600;700&family=Share+Tech+Mono&family=Teko:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=22" />
+  <link rel="stylesheet" href="./style.css?v=23" />
   <script type="importmap">
   {
     "imports": {
@@ -241,7 +241,7 @@
         </div>
       </div>
 
-      <!-- Right-Side 2x2 Square Tactical Action Grid (RLD / AIM / JUMP / STAND) -->
+      <!-- Right-Side 2x2 Square Tactical Action Grid (RLD / AIM / WEAP JOY / STANCE JOY) -->
       <button id="btn-reload" class="ctx-btn reload-btn" aria-label="Reload">
         <svg class="reload-svg" viewBox="0 0 72 72">
           <rect class="rs-bg" x="3" y="3" width="66" height="66" rx="8"></rect>
@@ -254,10 +254,6 @@
         <span>⌖<small>AIM</small></span>
       </button>
 
-      <button id="btn-jump" class="ctx-btn jump-btn" aria-label="Jump">
-        <span>▲<small>JUMP</small></span>
-      </button>
-
       <!-- Symmetrical Mirrored Left & Right Horizontal FIRE Shoulder Bars -->
       <button id="btn-fire-left" class="ctx-btn fire-btn fire-btn-left" aria-label="Fire Left">
         <span class="fire-btn-lbl">◎<small>FIRE</small></span>
@@ -266,18 +262,17 @@
         <span class="fire-btn-lbl">◎<small>FIRE</small></span>
       </button>
 
-      <!-- Vertical Up/Down Stance Slot inside 2x2 Grid -->
-      <div id="stance-joy" class="stance-joy">
-        <div class="st-options">
-          <div id="st-up-opt" class="st-opt st-up">
-            <span class="st-opt-ico">▲</span>
-            <span id="st-up-lbl" class="st-opt-name">JUMP</span>
-          </div>
-          <div id="st-down-opt" class="st-opt st-down">
-            <span class="st-opt-ico">▼</span>
-            <span id="st-down-lbl" class="st-opt-name">CROUCH</span>
-          </div>
+      <!-- Right-Side 4-Way Weapon Selector Joystick (shows center + overlay ONLY while dragging!) -->
+      <div id="weapon-joy" class="weapon-joy" role="button" aria-label="Weapon Selector Joystick">
+        <div id="weapon-knob" class="weapon-knob">
+          <span class="w-dir-hints">▲▼◀▶</span>
+          <span id="weapon-knob-lbl">M416</span>
+          <small id="weapon-knob-ammo">30/120</small>
         </div>
+      </div>
+
+      <!-- Right-Side Vertical Stance & Jump Joystick (shows center labels ONLY while dragging!) -->
+      <div id="stance-joy" class="stance-joy" role="button" aria-label="Stance and Jump Joystick">
         <div id="stance-knob" class="stance-knob">
           <span class="st-arrows">▲▼</span>
           <span id="stance-lbl" class="st-lbl">STAND</span>
@@ -287,29 +282,37 @@
         </div>
       </div>
 
-      <!-- ALWAYS-VISIBLE Center + Weapon Swap Cross (1-tap arms + hold-flick hub!) -->
-      <div id="weapon-joy" class="weapon-joy">
-        <div class="w-options">
-          <div class="w-opt w-up" data-dir="up" data-weapon="m416">
-            <span class="w-opt-ico">▲</span>
-            <span class="w-opt-name">M416</span>
-          </div>
-          <div class="w-opt w-left" data-dir="left" data-weapon="m9">
-            <span class="w-opt-ico">◀</span>
-            <span class="w-opt-name">M9</span>
-          </div>
-          <div class="w-opt w-right" data-dir="right" data-weapon="mk14">
-            <span class="w-opt-ico">▶</span>
-            <span class="w-opt-name">MK14</span>
-          </div>
-          <div class="w-opt w-down" data-dir="down" data-weapon="knife">
-            <span class="w-opt-ico">▼</span>
-            <span class="w-opt-name">KNIFE</span>
-          </div>
+      <!-- CENTER OVERLAY: Weapon + Cross (HIDDEN until dragging #weapon-joy!) -->
+      <div id="weapon-wheel-overlay" class="center-joy-overlay weapon-wheel-overlay" aria-hidden="true">
+        <div class="cw-hub" id="weapon-overlay-hub">M416</div>
+        <div class="w-opt w-up" data-dir="up" data-weapon="m416">
+          <span class="w-opt-ico">▲</span>
+          <span class="w-opt-name">M416</span>
         </div>
-        <div id="weapon-knob" class="weapon-knob">
-          <span id="weapon-knob-lbl">M416</span>
-          <small id="weapon-knob-ammo">30/120</small>
+        <div class="w-opt w-left" data-dir="left" data-weapon="m9">
+          <span class="w-opt-ico">◀</span>
+          <span class="w-opt-name">M9</span>
+        </div>
+        <div class="w-opt w-right" data-dir="right" data-weapon="mk14">
+          <span class="w-opt-ico">▶</span>
+          <span class="w-opt-name">MK14</span>
+        </div>
+        <div class="w-opt w-down" data-dir="down" data-weapon="knife">
+          <span class="w-opt-ico">▼</span>
+          <span class="w-opt-name">KNIFE</span>
+        </div>
+      </div>
+
+      <!-- CENTER OVERLAY: Stance / Jump Labels (HIDDEN until dragging #stance-joy!) -->
+      <div id="stance-wheel-overlay" class="center-joy-overlay stance-wheel-overlay" aria-hidden="true">
+        <div id="st-up-opt" class="st-opt st-up">
+          <span class="st-opt-ico">▲</span>
+          <span id="st-up-lbl" class="st-opt-name">JUMP</span>
+        </div>
+        <div class="cw-hub" id="stance-overlay-hub">STAND</div>
+        <div id="st-down-opt" class="st-opt st-down">
+          <span class="st-opt-ico">▼</span>
+          <span id="st-down-lbl" class="st-opt-name">CROUCH</span>
         </div>
       </div>
     </div>
@@ -376,6 +379,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=22"></script>
+  <script type="module" src="./js/main.js?v=23"></script>
 </body>
 </html>

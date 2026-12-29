@@ -584,65 +584,125 @@ body.is-touch-mode .bf-mob-vitals { display: block !important; }
   border-color: var(--nvg-cyan) !important;
 }
 .aim-btn.active { background: rgba(2, 132, 199, 0.88) !important; border-color: #fff !important; }
-.jump-btn {
+
+/* Right-Side 4-Way Weapon Selector Joystick (replaces removed JUMP button in 2x2 grid!) */
+.weapon-joy {
+  position: fixed !important;
+  left: auto !important;
   right: max(88px, calc(env(safe-area-inset-right) + 66px)) !important;
   bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)) !important;
+  transform: none !important;
+  margin: 0 !important;
   width: 61px !important; height: 61px !important;
-  border-color: #94a3b8 !important;
+  touch-action: none !important;
+  z-index: 42 !important;
 }
+.weapon-knob {
+  width: 100% !important; height: 100% !important;
+  border-radius: 0 !important;
+  background: var(--nvg-bg) !important;
+  border: 1.5px solid var(--nvg-amber) !important;
+  font-family: var(--nvg-mono) !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: transform 0.06s ease-out, border-color 0.12s, background 0.12s !important;
+}
+.weapon-joy.open .weapon-knob {
+  background: rgba(255, 184, 77, 0.28) !important;
+  border-color: #fff !important;
+}
+.w-dir-hints { font-size: 7px !important; letter-spacing: 1px !important; color: rgba(77, 255, 145, 0.72) !important; margin-bottom: 1px !important; line-height: 1 !important; }
+.weapon-knob #weapon-knob-lbl { font-size: 11px !important; font-weight: 700 !important; color: #fff !important; line-height: 1.05 !important; }
+.weapon-knob small { font-size: 8px !important; color: var(--nvg-amber) !important; margin-top: 1px !important; letter-spacing: 0.04em !important; line-height: 1 !important; }
+
+/* Right-Side Stance & Jump Joystick */
 .stance-joy {
   right: max(22px, env(safe-area-inset-right)) !important;
   bottom: max(92px, calc(env(safe-area-inset-bottom) + 78px)) !important;
   width: 61px !important; height: 61px !important;
   margin-right: 0 !important; margin-bottom: 0 !important;
+  touch-action: none !important;
+  z-index: 42 !important;
 }
 .stance-knob {
+  width: 100% !important; height: 100% !important;
   border-radius: 0 !important;
   background: var(--nvg-bg) !important;
   border: 1.5px solid var(--nvg-green) !important;
   font-family: var(--nvg-mono) !important;
   clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  transition: transform 0.06s ease-out, border-color 0.12s, background 0.12s !important;
+}
+.stance-joy.open .stance-knob {
+  background: rgba(77, 255, 145, 0.24) !important;
+  border-color: #fff !important;
 }
 .st-dots[data-stance="stand"] i { background: var(--nvg-green) !important; }
 
-/* ALWAYS-VISIBLE CENTER + WEAPON SWAP CROSS (1-tap arms + hold-flick hub + live ammo inside hub!) */
-.weapon-joy {
-  left: 50% !important; right: auto !important;
-  transform: translateX(-50%) !important;
-  bottom: max(130px, calc(env(safe-area-inset-bottom) + 116px)) !important;
-  margin: 0 0 0 0 !important;
-  width: 68px !important; height: 48px !important;
+/* CENTER POP-UP OVERLAYS (HIDDEN by default — shown ONLY while dragging weapon/stance joystick!) */
+.center-joy-overlay {
+  position: fixed !important;
+  left: 50% !important; top: 50% !important;
+  width: 0 !important; height: 0 !important;
+  transform: translate(-50%, -50%) scale(0.86) !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  z-index: 65 !important;
+  transition: opacity 0.11s ease-out, transform 0.11s ease-out, visibility 0.11s !important;
 }
-.weapon-knob {
-  border-radius: 0 !important;
-  background: rgba(255, 184, 77, 0.24) !important;
-  border: 1.5px solid var(--nvg-amber) !important;
+.center-joy-overlay.is-open {
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: translate(-50%, -50%) scale(1) !important;
+}
+.center-joy-overlay .cw-hub {
+  position: absolute !important;
+  left: 0 !important; top: 0 !important;
+  transform: translate(-50%, -50%) !important;
+  min-width: 72px !important; padding: 8px 12px !important;
+  text-align: center !important;
+  font-family: var(--nvg-mono) !important;
+  font-size: 12px !important; font-weight: 800 !important; letter-spacing: 0.08em !important;
+  color: #fff !important;
+  background: rgba(8, 22, 18, 0.88) !important;
+  border: 1.5px solid var(--nvg-green) !important;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  box-shadow: 0 0 18px rgba(77, 255, 145, 0.28) !important;
+}
+.weapon-wheel-overlay .cw-hub { border-color: var(--nvg-amber) !important; color: var(--nvg-amber) !important; }
+.weapon-wheel-overlay .w-opt,
+.stance-wheel-overlay .st-opt {
+  position: absolute !important;
+  left: 0 !important; top: 0 !important;
+  margin: 0 !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  width: 86px !important; height: 42px !important;
+  background: rgba(8, 22, 18, 0.90) !important;
+  border: 1.5px solid rgba(77, 255, 145, 0.55) !important;
+  color: #e4fff0 !important;
   font-family: var(--nvg-mono) !important;
   clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+  opacity: 0.92 !important;
+  transition: border-color 0.08s, background 0.08s, transform 0.08s !important;
 }
-.weapon-knob span { font-size: 11px !important; color: #fff !important; }
-.weapon-knob small { font-size: 8px !important; color: var(--nvg-amber) !important; margin-top: 1px !important; letter-spacing: 0.04em !important; }
-.weapon-joy .w-options { pointer-events: auto !important; }
-.weapon-joy .w-opt {
-  opacity: 0.94 !important;
-  pointer-events: auto !important;
-  cursor: pointer !important;
-  border-radius: 0 !important;
-  background: var(--nvg-bg) !important;
-  border: 1px solid rgba(77, 255, 145, 0.45) !important;
-  width: 60px !important; height: 34px !important;
-  margin-left: -30px !important; margin-top: -17px !important;
-  font-family: var(--nvg-mono) !important;
-  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+.weapon-wheel-overlay .w-opt-ico, .stance-wheel-overlay .st-opt-ico { font-size: 9px !important; color: var(--nvg-green) !important; line-height: 1 !important; }
+.weapon-wheel-overlay .w-opt-name, .stance-wheel-overlay .st-opt-name { font-size: 12px !important; font-weight: 800 !important; letter-spacing: 0.08em !important; margin-top: 2px !important; }
+.weapon-wheel-overlay .w-up    { transform: translate(-50%, calc(-50% - 76px)) !important; }
+.weapon-wheel-overlay .w-down  { transform: translate(-50%, calc(-50% + 76px)) !important; }
+.weapon-wheel-overlay .w-left  { transform: translate(calc(-50% - 102px), -50%) !important; }
+.weapon-wheel-overlay .w-right { transform: translate(calc(-50% + 102px), -50%) !important; }
+.stance-wheel-overlay .st-up   { transform: translate(-50%, calc(-50% - 76px)) !important; }
+.stance-wheel-overlay .st-down { transform: translate(-50%, calc(-50% + 76px)) !important; }
+.weapon-wheel-overlay .w-opt.current { border-color: var(--nvg-amber) !important; background: rgba(255, 184, 77, 0.25) !important; }
+.weapon-wheel-overlay .w-opt.selected,
+.stance-wheel-overlay .st-opt.selected {
+  border-color: #fff !important;
+  background: rgba(77, 255, 145, 0.44) !important;
+  color: #fff !important;
+  box-shadow: 0 0 18px rgba(77, 255, 145, 0.48) !important;
 }
-.weapon-joy .w-opt .w-opt-ico { color: var(--nvg-green) !important; font-size: 8px !important; }
-.weapon-joy .w-opt .w-opt-name { font-size: 9px !important; color: #e4fff0 !important; }
-.weapon-joy .w-up    { transform: translate(0, -44px) scale(1) !important; }
-.weapon-joy .w-down  { transform: translate(0, 44px) scale(1) !important; }
-.weapon-joy .w-left  { transform: translate(-68px, 0) scale(1) !important; }
-.weapon-joy .w-right { transform: translate(68px, 0) scale(1) !important; }
-.weapon-joy .w-opt.current { border-color: var(--nvg-amber) !important; background: rgba(255, 184, 77, 0.24) !important; }
-.weapon-joy .w-opt.selected { border-color: #fff !important; background: rgba(77, 255, 145, 0.36) !important; }
+.stance-wheel-overlay .st-opt.disabled { opacity: 0.35 !important; }
 
 /* Bottom Centered Emerald Glass Vitals Strip */
 .bf-mob-vitals {
@@ -672,14 +732,13 @@ body.is-touch-mode .bf-mob-vitals { display: block !important; }
   .fire-btn-right { right: 10px !important; }
   .reload-btn { right: 64px !important; bottom: 222px !important; width: 50px !important; height: 50px !important; }
   .aim-btn { right: 10px !important; bottom: 222px !important; width: 50px !important; height: 50px !important; }
-  .jump-btn { right: 64px !important; bottom: 168px !important; width: 50px !important; height: 50px !important; }
+  .weapon-joy { right: 64px !important; bottom: 168px !important; width: 50px !important; height: 50px !important; }
   .stance-joy { right: 10px !important; bottom: 168px !important; width: 50px !important; height: 50px !important; }
-  .weapon-joy { bottom: 88px !important; width: 60px !important; height: 38px !important; }
-  .weapon-joy .w-opt { width: 52px !important; height: 28px !important; margin-left: -26px !important; margin-top: -14px !important; }
-  .weapon-joy .w-up { transform: translate(0, -35px) scale(1) !important; }
-  .weapon-joy .w-down { transform: translate(0, 35px) scale(1) !important; }
-  .weapon-joy .w-left { transform: translate(-58px, 0) scale(1) !important; }
-  .weapon-joy .w-right { transform: translate(58px, 0) scale(1) !important; }
+  .w-dir-hints { font-size: 6px !important; }
+  .weapon-knob #weapon-knob-lbl { font-size: 9.5px !important; }
+  .weapon-knob small { font-size: 7px !important; }
+  .weapon-wheel-overlay .w-left  { transform: translate(calc(-50% - 96px), -50%) !important; }
+  .weapon-wheel-overlay .w-right { transform: translate(calc(-50% + 96px), -50%) !important; }
   .bf-mob-vitals { bottom: 12px !important; padding: 4px 8px !important; }
   .mv-row { gap: 6px !important; font-size: 10px !important; }
 }
