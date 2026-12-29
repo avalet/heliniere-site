@@ -1,7 +1,7 @@
 /* Domaine — Interactive Catalogue v4 (In-Game 528 First + Dual Thumbnail/3D Preview + Season Switcher + Coming Soon + 5-Star Ratings) */
 import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=17";
 import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=15b";
-import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=7";
+import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=8";
 
 const PAGE_SIZE = 36;
 const RATINGS_KEY = "domaine_catalogue_ratings_v1";

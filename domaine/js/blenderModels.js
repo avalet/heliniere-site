@@ -10,7 +10,7 @@ const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "19";
+const V = "20";
 
 const EVERGREEN_SHAPES = new Set([
   "cypress", "cedar", "spruce", "pine", "pine_umbrella", "umbrella",
@@ -107,6 +107,118 @@ export const BLENDER_ARCHETYPES = [
     url: `./assets/models/pergola_french.glb?v=${V}`,
     match: (item) => item?.kind === "pergola",
     getTargetHeight: () => 3.55,
+  },
+
+  // ---- Batch 2: Vehicles, Garden Decor & Architecture ----
+  {
+    key: "car_2cv",
+    url: `./assets/models/car_2cv.glb?v=${V}`,
+    match: (item) => item?.kind === "car_vintage",
+    getTargetHeight: () => 1.56,
+  },
+  {
+    key: "car_sedan",
+    url: `./assets/models/car_sedan.glb?v=${V}`,
+    match: (item) => item?.kind === "car_sedan",
+    getTargetHeight: () => 1.44,
+  },
+  {
+    key: "truck_typeh",
+    url: `./assets/models/truck_typeh.glb?v=${V}`,
+    match: (item) => item?.kind === "truck",
+    getTargetHeight: () => 2.34,
+  },
+  {
+    key: "tractor_vintage",
+    url: `./assets/models/tractor_vintage.glb?v=${V}`,
+    match: (item) => item?.kind === "tractor",
+    getTargetHeight: () => 2.48,
+  },
+  {
+    key: "wheelbarrow_wood",
+    url: `./assets/models/wheelbarrow_wood.glb?v=${V}`,
+    match: (item) => item?.kind === "wheelbarrow",
+    getTargetHeight: () => 0.84,
+  },
+  {
+    key: "statue_classical",
+    url: `./assets/models/statue_classical.glb?v=${V}`,
+    match: (item) => item?.kind === "statue",
+    getTargetHeight: () => 3.05,
+  },
+  {
+    key: "dining_set",
+    url: `./assets/models/dining_set.glb?v=${V}`,
+    match: (item) => item?.kind === "dining",
+    getTargetHeight: () => 0.92,
+  },
+  {
+    key: "well_stone",
+    url: `./assets/models/well_stone.glb?v=${V}`,
+    match: (item) => item?.kind === "well",
+    getTargetHeight: () => 3.45,
+  },
+  {
+    key: "bridge_arch",
+    url: `./assets/models/bridge_arch.glb?v=${V}`,
+    match: (item) => item?.kind === "bridge",
+    getTargetHeight: () => 2.95,
+  },
+  {
+    key: "turret_french",
+    url: `./assets/models/turret_french.glb?v=${V}`,
+    match: (item) => item?.kind === "turret",
+    getTargetHeight: (item) => (Number(item?.params?.h) || 9.2) + 8.0,
+  },
+  {
+    key: "orangerie_glass",
+    url: `./assets/models/orangerie_glass.glb?v=${V}`,
+    match: (item) => item?.kind === "orangerie",
+    getTargetHeight: (item) => (Number(item?.params?.h) || 4.8) + 2.0,
+  },
+
+  // ---- Batch 3: Living Animals ----
+  {
+    key: "animal_horse",
+    url: `./assets/models/animal_horse.glb?v=${V}`,
+    match: (item) => item?.kind === "horse",
+    getTargetHeight: () => 2.25,
+  },
+  {
+    key: "animal_cow",
+    url: `./assets/models/animal_cow.glb?v=${V}`,
+    match: (item) => item?.kind === "cow",
+    getTargetHeight: () => 1.55,
+  },
+  {
+    key: "animal_sheep",
+    url: `./assets/models/animal_sheep.glb?v=${V}`,
+    match: (item) => item?.kind === "sheep",
+    getTargetHeight: () => 0.85,
+  },
+  {
+    key: "animal_swan",
+    url: `./assets/models/animal_swan.glb?v=${V}`,
+    match: (item) => item?.kind === "swan",
+    getTargetHeight: () => 0.92,
+  },
+  {
+    key: "animal_peacock",
+    url: `./assets/models/animal_peacock.glb?v=${V}`,
+    match: (item) => item?.kind === "peacock",
+    getTargetHeight: () => 1.28,
+  },
+  {
+    key: "animal_deer",
+    url: `./assets/models/animal_deer.glb?v=${V}`,
+    match: (item) => item?.kind === "deer",
+    getTargetHeight: () => 2.38,
+  },
+  {
+    key: "animal_dog",
+    url: `./assets/models/animal_dog.glb?v=${V}`,
+    match: (item) => item?.kind === "dog",
+    getTargetHeight: () => 0.78,
   },
 ];
 
@@ -240,6 +352,104 @@ function configureMaterialAndMeta(child, item, archKey) {
       child.userData.autumnColor = tintShade("#c79e34", shade);
       child.userData.evergreen = false;
       child.userData.bloomColor = null;
+    }
+    return;
+  }
+
+  // ---- Batch 2: Vehicles (preserve body color variants across 2CV, Sedan, Type H, Tractor) ----
+  if (["car_2cv", "car_sedan", "truck_typeh", "tractor_vintage"].includes(archKey)) {
+    if (mName === "Mat_Body" && p.color) {
+      const cloned = mat.clone();
+      cloned.color.set(p.color);
+      child.material = cloned;
+    } else if (mName === "Mat_Glass") {
+      const cloned = mat.clone();
+      cloned.roughness = 0.08;
+      cloned.metalness = 0.35;
+      child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "wheelbarrow_wood" && mName === "Mat_Wood" && p.color) {
+    const cloned = mat.clone();
+    cloned.color.set(p.color);
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "statue_classical" && mName === "Mat_Statue_Stone" && p.color) {
+    const cloned = mat.clone();
+    cloned.color.set(p.color);
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "dining_set" && mName === "Mat_Table_Top" && p.color) {
+    const cloned = mat.clone();
+    cloned.color.set(p.color);
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "well_stone" && mName === "Mat_Well_Stone" && p.stoneColor) {
+    const cloned = mat.clone();
+    cloned.color.set(p.stoneColor);
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "bridge_arch" && /Mat_Bridge_(Stone|Trim)/.test(mName) && p.stoneColor) {
+    const cloned = mat.clone();
+    cloned.color.copy(tintShade(p.stoneColor, mName.endsWith("Trim") ? 1.06 : 0.96));
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "turret_french") {
+    if (mName === "Mat_Turret_Wall" && p.stoneColor) {
+      const cloned = mat.clone();
+      cloned.color.set(p.stoneColor);
+      child.material = cloned;
+    } else if (mName === "Mat_Turret_Roof" && p.roofColor) {
+      const cloned = mat.clone();
+      cloned.color.set(p.roofColor);
+      child.material = cloned;
+    } else if (mName === "Mat_Turret_Glass") {
+      child.material = mat.clone();
+      child.userData.isWindow = true;
+    }
+    return;
+  }
+
+  if (archKey === "orangerie_glass") {
+    if (mName === "Mat_Orangerie_Frame" && p.frameColor) {
+      const cloned = mat.clone();
+      cloned.color.set(p.frameColor);
+      child.material = cloned;
+    } else if (mName === "Mat_Orangerie_Glass") {
+      const cloned = mat.clone();
+      cloned.transparent = true;
+      cloned.opacity = 0.42;
+      cloned.roughness = 0.08;
+      cloned.metalness = 0.18;
+      cloned.depthWrite = false;
+      child.material = cloned;
+      child.castShadow = false;
+    }
+    return;
+  }
+
+  // ---- Batch 3: Animals (coat/fleece/mane variants) ----
+  if (archKey.startsWith("animal_")) {
+    if ((mName === "Mat_Coat" || mName === "Mat_Wool") && p.coat) {
+      const cloned = mat.clone();
+      cloned.color.set(p.coat);
+      child.material = cloned;
+    } else if (mName === "Mat_Mane" && p.mane) {
+      const cloned = mat.clone();
+      cloned.color.set(p.mane);
+      child.material = cloned;
     }
     return;
   }

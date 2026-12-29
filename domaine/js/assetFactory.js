@@ -4,7 +4,7 @@
  * and articulated anatomical estate animals.
  */
 import * as THREE from "three";
-import { attachBlenderUpgrade } from "./blenderModels.js?v=19";
+import { attachBlenderUpgrade } from "./blenderModels.js?v=20";
 import {
   getStonePBR,
   getRoofPBR,
