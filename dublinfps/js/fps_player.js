@@ -1,6 +1,6 @@
 // Dublin 4 FPS Player Controller — Exact avalet.github.io/dublinfps Stances, Speeds & Combat Vitals
 import * as THREE from 'three';
-import { clampToDublin4, getDublin4SectorName } from './dublin4_lock.js';
+import { clampToDublin4, getDublin4SectorName } from './dublin4_lock.js?v=21';
 
 export const STANCES = {
   stand:  { id: 'stand',  label: 'STAND',  eyeH: 1.70, bodyH: 1.85, speedMult: 1.0,  quietMult: 1.0 },
@@ -8,8 +8,8 @@ export const STANCES = {
   kneel:  { id: 'kneel',  label: 'KNEEL',  eyeH: 0.78, bodyH: 0.90, speedMult: 0.42, quietMult: 0.32 },
 };
 
-const WALK_SPEED = 4.4;
-const RUN_SPEED = 8.8;
+const WALK_SPEED = 4.6;
+const RUN_SPEED = 8.2;
 const PLAYER_RADIUS = 1.05; // Strictly > camera.near (0.85m) so camera near-plane NEVER clips inside walls!
 
 export class BattlefieldFPSPlayer {
@@ -58,7 +58,7 @@ export class BattlefieldFPSPlayer {
     if (amount <= 0) return false;
     let rem = amount;
     if (this.armor > 0) {
-      const absorb = Math.min(this.armor, Math.round(amount * 0.45));
+      const absorb = Math.min(this.armor, Math.round(amount * 0.65));
       this.armor -= absorb;
       rem -= absorb;
     }
@@ -129,11 +129,18 @@ export class BattlefieldFPSPlayer {
     this.pitch = THREE.MathUtils.clamp(this.pitch - dPitch, -1.28, 1.28);
   }
 
+  rewardKill(isHeadshot = false) {
+    // Reward fighting & headshots strongly instead of fleeing!
+    this.hp = Math.min(100, this.hp + (isHeadshot ? 30 : 22));
+    this.armor = Math.min(100, this.armor + (isHeadshot ? 28 : 20));
+    this.sinceDamage = Math.max(this.sinceDamage, 4.0);
+  }
+
   update(dt, input, isAds, camera) {
-    // Gentle out-of-combat health regeneration
+    // Modest out-of-combat regen (killing enemies heals faster & refills armor!)
     this.sinceDamage += dt;
-    if (this.sinceDamage > 5.5 && this.hp > 0 && this.hp < 100) {
-      this.hp = Math.min(100, this.hp + dt * 10);
+    if (this.sinceDamage > 8.5 && this.hp > 0 && this.hp < 100) {
+      this.hp = Math.min(100, this.hp + dt * 5);
     }
 
     const st = STANCES[this.stance];

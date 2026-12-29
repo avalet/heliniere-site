@@ -15,10 +15,10 @@
 //              metal_tool_chest, metal_toolbox, tool_cart, portable_welding_cart, power_box_01,
 //              large_iron_gate, wooden_picnic_table, plastic_crate_01
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js?v=16';
+import { isInsideDublin4 } from './dublin4_lock.js?v=21';
 
-const ACTIVE_LOAD_RADIUS = 125.0;
-const MAX_CONCURRENT = 3;
+const ACTIVE_LOAD_RADIUS = 175.0;
+const MAX_CONCURRENT = 6;
 
 function makeHescoTex() {
   const c = document.createElement('canvas');
@@ -490,26 +490,26 @@ export class Dublin4ArmyCheckpoints {
     this._addHescoWall(92.0, 115.0, 0.4, 3);
     this._addCommsMast(111.0, 117.0);
 
-    // 3. Locked Border Checkpoint — Bolands / Pearse North (z = -190)
-    this._addWatchtower(14.0, -182.0, 0.0);
-    this._addArmoredTruck(-4.0, -180.0, 0.35, false);
-    this._addAPC(8.0, -172.0, -0.22);
-    this._addHescoWall(11.0, -186.0, 0.0, 4);
-    this._addCzechHedgehog(-1.0, -186.0, 0.4);
-    this._addConcertinaCoil(5.0, -188.2, 0.0, 5);
-    this._addCommsMast(17.0, -186.0);
+    // 3. Locked Border Checkpoint — Bolands / Grand Canal Quay North (z = -176)
+    this._addWatchtower(14.0, -172.0, 0.0);
+    this._addArmoredTruck(-4.0, -170.0, 0.35, false);
+    this._addAPC(8.0, -162.0, -0.22);
+    this._addHescoWall(11.0, -176.0, 0.0, 4);
+    this._addCzechHedgehog(-1.0, -176.0, 0.4);
+    this._addConcertinaCoil(5.0, -178.2, 0.0, 5);
+    this._addCommsMast(17.0, -176.0);
 
-    // 4. Locked Border Checkpoint — West Canal (x = -190)
-    this._addArmoredTruck(-180.0, 36.0, Math.PI * 0.5, true);
-    this._addWatchtower(-182.0, 22.0, Math.PI * 0.5);
-    this._addFuelDepot(-174.0, 26.0, 0.0);
-    this._addConcertinaCoil(-188.0, 32.0, Math.PI * 0.5, 5);
+    // 4. Locked Border Checkpoint — West Canal (x = -114)
+    this._addArmoredTruck(-108.0, 36.0, Math.PI * 0.5, true);
+    this._addWatchtower(-110.0, 22.0, Math.PI * 0.5);
+    this._addFuelDepot(-102.0, 26.0, 0.0);
+    this._addConcertinaCoil(-116.0, 32.0, Math.PI * 0.5, 5);
 
-    // 5. Locked Border Checkpoint — East-Link Bridge North (x = 575, z = -598)
-    this._addWatchtower(564.0, -588.0, 0.1);
-    this._addArmoredTruck(584.0, -586.0, -0.25, false);
-    this._addAPC(570.0, -578.0, 0.18);
-    this._addHescoWall(575.0, -592.0, 0.0, 4);
+    // 5. Locked Border Checkpoint — North-East Gasworks / Ringsend (z = -174)
+    this._addWatchtower(412.0, -168.0, 0.05);
+    this._addArmoredTruck(428.0, -166.0, -0.25, false);
+    this._addAPC(418.0, -158.0, 0.18);
+    this._addHescoWall(420.0, -174.0, 0.0, 4);
 
     // 6. Aviva Stadium Lansdowne Tactical Staging Zone
     this._addArmoredTruck(398.0, 534.0, -1.45, true);
@@ -519,7 +519,7 @@ export class Dublin4ArmyCheckpoints {
     this._addSandbagCover(402.0, 548.0, -0.6, 4);
     this._addHescoWall(414.0, 536.0, -1.4, 3);
 
-    // 7. Grand Canal Quay / Gasworks / Ringsend Extra Outposts
+    // 7. Grand Canal Quay / Gasworks / Ringsend / South Perimeter Outposts (tight compact ring)
     this._addFuelDepot(24.0, -98.0, 0.4);
     this._addHescoWall(16.0, -104.0, 0.2, 3);
     this._addScaffolding(48.0, 56.0, Math.PI * 0.5);
@@ -528,10 +528,11 @@ export class Dublin4ArmyCheckpoints {
     this._addFieldTent(464.0, -150.0, 0.2);
     this._addWatchtower(458.0, -132.0, 0.6);
     this._addConcertinaCoil(470.0, -132.0, 0.8, 4);
-    this._addAPC(310.0, -540.0, 0.3);
-    this._addHescoWall(295.0, -588.0, 0.0, 4);
-    this._addArmoredTruck(418.0, 2158.0, Math.PI, true);
-    this._addWatchtower(428.0, 2152.0, Math.PI);
+    this._addAPC(668.0, 245.0, -Math.PI * 0.5);
+    this._addHescoWall(676.0, 245.0, Math.PI * 0.5, 4);
+    this._addArmoredTruck(418.0, 694.0, Math.PI, true);
+    this._addWatchtower(428.0, 688.0, Math.PI);
+    this._addHescoWall(420.0, 700.0, 0.0, 4);
   }
 
   _buildGlbSlots() {
@@ -578,11 +579,11 @@ export class Dublin4ArmyCheckpoints {
       [94.5, 118.0, 0.6, 'concrete_road_barrier'],
 
       // Bolands North Checkpoint duplicates
-      [3.0, -184.0, 0.0, 'concrete_road_barrier'],
-      [7.0, -184.0, 0.2, 'flood_lights'],
-      [9.2, -182.5, -0.3, 'wooden_military_crate'],
-      [1.5, -181.5, 0.5, 'portable_generator'],
-      [13.0, -184.5, 0.0, 'modular_chainlink_fence'],
+      [3.0, -174.0, 0.0, 'concrete_road_barrier'],
+      [7.0, -174.0, 0.2, 'flood_lights'],
+      [9.2, -172.5, -0.3, 'wooden_military_crate'],
+      [1.5, -171.5, 0.5, 'portable_generator'],
+      [13.0, -174.5, 0.0, 'modular_chainlink_fence'],
 
       // Aviva Approach Staging Zone
       [408.0, 521.0, 0.2, 'wooden_military_crate'],
@@ -642,10 +643,10 @@ export class Dublin4ArmyCheckpoints {
       [106.2, 114.6, -0.3, 'classic_laptop'],
       [103.5, 117.2, 0.1, 'wooden_barrels_01'],
       [109.5, 115.5, 0.4, 'outdoor_table_chair_set_01'],
-      [4.5, -182.5, 0.2, 'service_pistol'],
-      [6.2, -182.0, -0.3, 'crowbar_01'],
-      [2.8, -180.8, 0.1, 'russian_food_cans_01'],
-      [12.0, -181.5, 0.4, 'wooden_barrels_01'],
+      [4.5, -172.5, 0.2, 'service_pistol'],
+      [6.2, -172.0, -0.3, 'crowbar_01'],
+      [2.8, -170.8, 0.1, 'russian_food_cans_01'],
+      [12.0, -171.5, 0.4, 'wooden_barrels_01'],
     ];
 
     for (const [x, z, yaw, id] of raw) {
@@ -657,7 +658,7 @@ export class Dublin4ArmyCheckpoints {
   async init(loader, startPos) {
     this.loader = loader;
     const mergedAssets = [];
-    for (const url of ['./assets/army_pack/manifest.json?v=20', './assets/army_pack2/manifest.json?v=20']) {
+    for (const url of ['./assets/army_pack/manifest.json?v=21', './assets/army_pack2/manifest.json?v=21']) {
       try {
         const resp = await fetch(url);
         if (!resp.ok) continue;

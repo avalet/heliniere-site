@@ -300,7 +300,7 @@ export class DublinCrowdManager {
   }
 
   _initLogicalPopulation() {
-    const inD4 = (x, z, pad = 220) => x >= -195 - pad && x <= 2020 + pad && z >= -605 - pad && z <= 2180 + pad;
+    const inD4 = (x, z, pad = 120) => x >= -125 - pad && x <= 690 + pad && z >= -185 - pad && z <= 715 + pad;
     const filterPathList = (list, pad = 220) => (list || []).filter((pts) => {
       if (!pts || pts.length < 2) return false;
       return pts.some((p) => inD4(p[0], p[1], pad));

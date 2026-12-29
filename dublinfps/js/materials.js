@@ -126,11 +126,11 @@ const UNIFIED_AERIAL_FOG_GLSL = `
   vec3 dubToPt = vDubWorldPos - cameraPosition;
   float dubDist = length(dubToPt);
   vec3 dubDir = dubToPt / max(dubDist, 0.001);
-  // Extra dense fog outside playable Dublin 4 envelope so locked outer sectors vanish into moody mist!
-  float d4OutX = max(max(-195.0 - vDubWorldPos.x, 0.0), max(vDubWorldPos.x - (vDubWorldPos.z < 720.0 ? 1295.0 : 2020.0), 0.0));
-  float d4OutZ = max(max((vDubWorldPos.x < 2.0 ? -195.0 : -605.0) - vDubWorldPos.z, 0.0), max(vDubWorldPos.z - 2180.0, 0.0));
+  // Extra dense fog outside compact playable Dublin 4 envelope so locked edges vanish smoothly into moody mist!
+  float d4OutX = max(max(-125.0 - vDubWorldPos.x, 0.0), max(vDubWorldPos.x - 690.0, 0.0));
+  float d4OutZ = max(max(-185.0 - vDubWorldPos.z, 0.0), max(vDubWorldPos.z - 715.0, 0.0));
   float d4Outside = max(d4OutX, d4OutZ);
-  float dubRestrictedFog = smoothstep(2.0, 145.0, d4Outside) * 0.90;
+  float dubRestrictedFog = smoothstep(0.0, 95.0, d4Outside) * 0.94;
   float dubDistFog = 1.0 - exp(-uDubFogDensity * uDubFogDensity * dubDist * dubDist);
   float dubAlt = max(0.0, vDubWorldPos.y - 2.4);
   float dubHMist = (1.0 - exp(-dubDist * uDubHeightFogDensity)) * exp(-dubAlt * uDubHeightFogFalloff);
@@ -358,15 +358,15 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          float dubGL = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
          float dubPaneM = 1.0 - smoothstep(0.36, 0.62, dubGL);
          // Procedural City Interior Parallax (grazing-angle faded to eliminate shimmer!)
-         float dubParFade = (1.0 - smoothstep(105.0, 210.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.4, 7.2, vDubWorldPos.y) * smoothstep(0.18, 0.42, dubNdV);
+         float dubParFade = (1.0 - smoothstep(135.0, 240.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.0, 6.8, vDubWorldPos.y) * smoothstep(0.16, 0.40, dubNdV);
          if (dubPaneM > 0.05 && dubParFade > 0.02) {
            vec3 dubRoom = dubInteriorParallax(vDubWorldPos, dubN, dubV, 3.2, 3.6, uDubNightFactor, uDubGoldenFactor);
-           totalEmissiveRadiance += dubRoom * dubPaneM * dubParFade * (1.0 - dubFr * 0.62) * 0.72;
+           totalEmissiveRadiance += dubRoom * dubPaneM * dubParFade * (1.0 - dubFr * 0.56) * 0.96;
          }
          vec3 dubRDir = reflect(-dubV, dubN);
-         vec3 dubSkyRef = mix(uDubSkyHorizon, uDubSkyTop, pow(clamp(dubRDir.y, 0.0, 1.0), 0.52));
+         vec3 dubSkyRef = mix(uDubSkyHorizon, uDubSkyTop, pow(clamp(dubRDir.y, 0.0, 1.0), 0.50));
          float dubPaneJit = dubVnoise(vec2(dubS * 0.35, vDubWorldPos.y * 0.25));
-         totalEmissiveRadiance += dubSkyRef * dubFr * dubPaneM * mix(0.68, 0.42, uDubNightFactor) * (0.85 + dubPaneJit * 0.30);`
+         totalEmissiveRadiance += dubSkyRef * dubFr * dubPaneM * mix(0.76, 0.50, uDubNightFactor) * (0.85 + dubPaneJit * 0.30);`
       ).replace('#include <aomap_fragment>', indirectAO(0.50, 13.5));
     } else if (cat === 'facade_masonry') {
       shader.fragmentShader = shader.fragmentShader.replace(
@@ -385,9 +385,9 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          // Subtle lime/salt efflorescence & plaster spalling
          float dubSpall = smoothstep(0.73, 0.90, dubFbm2(vec2(dubS * 1.4 + 9.2, vDubWorldPos.y * 1.1)));
          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.14 + vec3(0.032), dubSpall * 0.28);
-         // Deeper damp splash zone & mossy kerb grime at pavement level (y < 6.4m)
-         float dubSplash = 1.0 - smoothstep(4.68, 6.4, vDubWorldPos.y);
-         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.69, 0.62), dubSplash);
+         // Deeper damp splash zone & mossy kerb grime at pavement level (y < 6.8m)
+         float dubSplash = 1.0 - smoothstep(4.68, 6.8, vDubWorldPos.y);
+         diffuseColor.rgb *= mix(vec3(1.0), vec3(0.58, 0.62, 0.55), dubSplash);
          // Architectural depth (HUZZAIN Blender workflow): derivative-filtered window crevice AO (zero moire!)
          {
            float fY = (vDubWorldPos.y - 4.68) / 3.25;
@@ -403,8 +403,8 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float jambAO = (smoothstep(0.20, 0.28, fx) * (1.0 - smoothstep(0.28, 0.37, fx)) + smoothstep(0.63, 0.72, fx) * (1.0 - smoothstep(0.72, 0.80, fx))) * inWinY;
            float sillRim = smoothstep(0.17, 0.22, fy) * (1.0 - smoothstep(0.22, 0.26, fy)) * inWinX;
            float slabShadow = 1.0 - smoothstep(0.0, 0.08 + fwY, abs(fy - 0.04));
-           float depthFade = aa * (1.0 - smoothstep(18.0, 48.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.2, 6.6, vDubWorldPos.y);
-           diffuseColor.rgb *= mix(1.0, 1.0 - (lintelAO * 0.26 + jambAO * 0.16 + slabShadow * 0.16 - sillRim * 0.12), depthFade);
+           float depthFade = aa * (1.0 - smoothstep(24.0, 56.0, distance(cameraPosition, vDubWorldPos))) * smoothstep(5.0, 6.4, vDubWorldPos.y);
+           diffuseColor.rgb *= mix(1.0, 1.0 - (lintelAO * 0.30 + jambAO * 0.20 + slabShadow * 0.18 - sillRim * 0.14), depthFade);
          }`
       ).replace(
         '#include <roughnessmap_fragment>',
@@ -540,12 +540,12 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
            float dubGrit = smoothstep(0.70, 0.95, dubVnoise(vDubWorldPos.xz * 16.0)) * dubNearRd;
            diffuseColor.rgb += vec3(0.018) * dubGrit;
          }
-         // Explicit 2-layer puddle mask with dark damp capillary rim outside puddle edge
+         // Explicit 2-layer puddle mask with crisp dark damp capillary rim & subtle oily sheen
          float dubPuddleNoise = dubFbm2(vDubWorldPos.xz * 0.14 + vec2(3.1, 7.4)) * 0.78 + dubVnoise(vDubWorldPos.xz * 0.48 + vec2(1.9, 5.3)) * 0.22;
-         float dubPuddleCore = smoothstep(0.50, 0.59, dubPuddleNoise) * smoothstep(0.14, 0.45, uDubWetness);
-         float dubCapRim = smoothstep(0.41, 0.50, dubPuddleNoise) * (1.0 - dubPuddleCore) * smoothstep(0.14, 0.45, uDubWetness);
-         diffuseColor.rgb *= mix(1.0, 0.42, dubCapRim);
-         diffuseColor.rgb *= mix(1.0, 0.28, max(uDubWetness * 0.48, dubPuddleCore));`
+         float dubPuddleCore = smoothstep(0.49, 0.57, dubPuddleNoise) * smoothstep(0.14, 0.45, uDubWetness);
+         float dubCapRim = smoothstep(0.40, 0.49, dubPuddleNoise) * (1.0 - dubPuddleCore) * smoothstep(0.14, 0.45, uDubWetness);
+         diffuseColor.rgb *= mix(1.0, 0.36, dubCapRim);
+         diffuseColor.rgb *= mix(1.0, 0.24, max(uDubWetness * 0.52, dubPuddleCore));`
       ).replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
@@ -561,12 +561,12 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
          {
            // Photoscanned multi-octave tarmac aggregate micro-bump (smoothed flat inside liquid mirror puddles!)
            float dubRdD0 = distance(cameraPosition, vDubWorldPos);
-           float dubRdNF = (1.0 - smoothstep(16.0, 56.0, dubRdD0)) * (1.0 - dubPR * 0.96);
+           float dubRdNF = (1.0 - smoothstep(18.0, 64.0, dubRdD0)) * (1.0 - dubPR * 0.96);
            if (dubRdNF > 0.01) {
-             vec2 rp = vDubWorldPos.xz * 9.5;
-             vec2 rp2 = vDubWorldPos.xz * 28.0;
-             vec2 rn = vec2(dubVnoise(rp) - 0.5, dubVnoise(rp + vec2(17.3, 5.1)) - 0.5) * 0.52;
-             rn += vec2(dubVnoise(rp2) - 0.5, dubVnoise(rp2 + vec2(9.7, 23.1)) - 0.5) * 0.30 * (1.0 - smoothstep(8.0, 30.0, dubRdD0));
+             vec2 rp = vDubWorldPos.xz * 10.5;
+             vec2 rp2 = vDubWorldPos.xz * 30.0;
+             vec2 rn = vec2(dubVnoise(rp) - 0.5, dubVnoise(rp + vec2(17.3, 5.1)) - 0.5) * 0.64;
+             rn += vec2(dubVnoise(rp2) - 0.5, dubVnoise(rp2 + vec2(9.7, 23.1)) - 0.5) * 0.36 * (1.0 - smoothstep(10.0, 34.0, dubRdD0));
              normal = normalize(normal + (viewMatrix * vec4(rn.x, 0.0, rn.y, 0.0)).xyz * dubRdNF);
            }
          }`
@@ -591,12 +591,15 @@ export function enhanceCityMaterial(mat, sharedUniforms, hintName = '') {
              // Colliding emerald-jade & muted warm amber Docklands reflections stretched in dark mirror puddles!
              float lampW = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.26) * cos(vDubWorldPos.z * 0.22), 4.0);
              float lampC = pow(0.5 + 0.5 * sin(vDubWorldPos.x * 0.21 + 1.8) * cos(vDubWorldPos.z * 0.27 + 0.9), 4.0);
-             float eveAmt = clamp(max(uDubNightFactor * 1.18, max(uDubWetness * 0.88, uDubGoldenFactor * 0.55 + 0.25)), 0.0, 1.0);
-             vec3 cityPlanar = (vec3(0.32, 0.86, 0.60) * (0.22 + lampC * 1.05) + vec3(0.92, 0.64, 0.34) * (0.16 + lampW * 0.82)) * eveAmt * 0.78;
+             float eveAmt = clamp(max(uDubNightFactor * 1.18, max(uDubWetness * 0.85, uDubGoldenFactor * 0.50 + 0.25)), 0.0, 1.0);
+             vec3 cityPlanar = (vec3(0.24, 0.78, 0.52) * (0.12 + lampC * 1.15) + vec3(0.95, 0.62, 0.28) * (0.10 + lampW * 0.92)) * eveAmt * 0.72;
+             // Subtle oily thin-film sheen inside deep calm puddle cores
+             vec3 oilTint = vec3(0.05, 0.10, 0.08) * sin(vDubWorldPos.x * 1.4 + vDubWorldPos.z * 1.1) * dubP * dubFr * 0.22;
 
-             vec3 planarCol = pSkyRef * (0.34 + dubFr * 1.12) + cityPlanar * (0.42 + dubFr * 0.84);
-             float dayTone = mix(0.68, 0.96, max(uDubNightFactor, step(0.65, uDubWetness) * 0.82));
-             totalEmissiveRadiance += planarCol * dubSheet * dayTone * (0.88 + ring * 0.40);
+             // Keep tarmac rich dark wet charcoal so puddle reflections read glossy & photorealistic (not milky!)
+             vec3 planarCol = pSkyRef * (0.18 + dubFr * 0.68) + cityPlanar * (0.34 + dubFr * 0.82) + oilTint;
+             float dayTone = mix(0.46, 0.72, max(uDubNightFactor, step(0.65, uDubWetness) * 0.74));
+             totalEmissiveRadiance += planarCol * dubSheet * dayTone * (0.90 + ring * 0.40);
            }
          }`
       );

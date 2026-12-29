@@ -318,7 +318,7 @@ export class AvivaMissionManager {
       pos: bossWp,
       worldPos: bossWp,
       yaw: AVIVA_YAW - Math.PI * 0.5,
-      hp: 320, maxHp: 320,
+      hp: 180, maxHp: 180,
       alive: true, hitFlash: 0, deathTimer: 0,
       fireTimer: 1.0, mfTimer: 0, phase: 0,
       aimBlend: 0.25, neckYaw: 0,
@@ -346,7 +346,7 @@ export class AvivaMissionManager {
         pos: gWp,
         worldPos: gWp,
         yaw: AVIVA_YAW - Math.PI * 0.5,
-        hp: 130, maxHp: 130,
+        hp: 70, maxHp: 70,
         alive: true, hitFlash: 0, deathTimer: 0,
         fireTimer: 0.8 + i * 0.25, mfTimer: 0, phase: i * 1.4,
         aimBlend: 0.2, neckYaw: 0,
@@ -434,7 +434,7 @@ export class AvivaMissionManager {
       completed: this.completed,
       bossAlive: boss ? boss.alive : false,
       bossHp: boss ? boss.hp : 0,
-      bossMaxHp: boss ? boss.maxHp : 320,
+      bossMaxHp: boss ? boss.maxHp : 180,
       crowdCount: this.crowdBase.length,
       rugbyPlayerCount: this.rugbyPlayers.length,
       aliveGuards: this.enemies.filter((e) => e.role === 'bodyguard' && e.alive).length,
@@ -530,15 +530,15 @@ export class AvivaMissionManager {
 
         e.fireTimer -= dt;
         if (e.fireTimer <= 0) {
-          e.fireTimer = e.role === 'boss' ? (0.48 + Math.random() * 0.35) : (0.85 + Math.random() * 0.55);
+          e.fireTimer = e.role === 'boss' ? (1.05 + Math.random() * 0.60) : (1.45 + Math.random() * 0.80);
           e.rig.mf.visible = true;
           e.mfTimer = 0.055;
           if (onEnemyShot) {
             const start = new THREE.Vector3(e.worldPos.x, e.worldPos.y + 1.38, e.worldPos.z);
             const end = new THREE.Vector3(playerPos.x, playerPos.y + playerEyeY - 0.25, playerPos.z);
-            const hitProb = e.role === 'boss' ? 0.36 : 0.26;
+            const hitProb = e.role === 'boss' ? 0.22 : 0.16;
             const hit = Math.random() < hitProb;
-            const dmg = hit ? (e.role === 'boss' ? 10 : 7) : 0;
+            const dmg = hit ? (e.role === 'boss' ? 6 : 4) : 0;
             onEnemyShot(e, start, end, hit, dmg);
           }
         }

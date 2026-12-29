@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BattlefieldAudio } from './audio.js?v=16';
 import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=16';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=16';
-import { Dublin4SoldierManager } from './fps_soldiers.js?v=16';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=21';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=21';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,9 +11,9 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js?v=16';
-import { DublinCrowdManager } from './npcs.js?v=16';
-import { CityStreamingManager } from './streaming.js?v=16';
+} from './dublin4_lock.js?v=21';
+import { DublinCrowdManager } from './npcs.js?v=21';
+import { CityStreamingManager } from './streaming.js?v=21';
 import { DublinPhysicsWorld } from './physics.js?v=16';
 import { BreakableTreeManager } from './trees.js?v=16';
 import { DublinCityDetails } from './details.js?v=16';
@@ -21,18 +21,18 @@ import { DublinRoadDetails } from './roads.js?v=16';
 import { DublinWaterManager } from './water.js?v=16';
 import { DublinCloudManager } from './clouds.js?v=16';
 import { DublinAtmosphere } from './atmosphere.js?v=16';
-import { DublinPostFX } from './postfx.js?v=16';
-import { enhanceCityMaterial } from './materials.js?v=16';
+import { DublinPostFX } from './postfx.js?v=21';
+import { enhanceCityMaterial } from './materials.js?v=21';
 import { DublinSemanticMap } from './semantic_map.js?v=16';
 import { DublinGrassField } from './grass.js?v=16';
 import { DublinParksManager } from './parks.js?v=16';
 import { DublinOcclusionCuller } from './occlusion.js?v=16';
-import { Dublin4StreetRealism } from './street_realism.js?v=16';
-import { Dublin4StreetLibrary } from './street_library.js?v=16';
+import { Dublin4StreetRealism } from './street_realism.js?v=21';
+import { Dublin4StreetLibrary } from './street_library.js?v=21';
 import { initNightOpsMenu } from './nvg_menu.js?v=16';
-import { AvivaMissionManager } from './mission_aviva.js?v=16';
+import { AvivaMissionManager } from './mission_aviva.js?v=21';
 import { RooftopStairManager } from './rooftop_stairs.js?v=19';
-import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=20';
+import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=21';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -159,10 +159,10 @@ const bigmapHint = document.getElementById('bigmap-hint');
 const TIME_PRESETS = [
   {
     id: 'winter', label: 'Winter Morning', short: 'WNT',
-    sky: 0x3e3345, fog: 0x4a3e50, fogDensity: 0.00155,
-    sunColor: 0xb0a0b8, sunIntensity: 0.90, sunPos: [140, 115, -110],
-    hemiSky: 0x76687f, hemiGround: 0x1e2824, hemiIntensity: 1.05,
-    exposure: 1.20, emissiveBoost: 2.25, stalkBoost: 1.95, windowGlow: 0.78, nightSkyOpacity: 0.0, waterColor: 0x091110,
+    sky: 0x3e3345, fog: 0x4a3e50, fogDensity: 0.00175,
+    sunColor: 0xb0a0b8, sunIntensity: 0.96, sunPos: [140, 115, -110],
+    hemiSky: 0x7a6c84, hemiGround: 0x1e2c26, hemiIntensity: 1.12,
+    exposure: 1.22, emissiveBoost: 2.65, stalkBoost: 2.15, windowGlow: 0.96, nightSkyOpacity: 0.0, waterColor: 0x091110,
   },
   {
     id: 'morning', label: 'Daylight', short: 'SUN',
@@ -202,7 +202,7 @@ const TIME_PRESETS = [
 ];
 
 const WEATHER_PRESETS = [
-  { id: 'wetovercast', label: 'Wet Overcast', short: 'WET', snow: false, rain: false, cloudDensity: 1.0, cloudOpacity: 0.98, cloudYOffset: -18, fogMul: 1.25, sunMul: 0.62, windSpeed: 3.2, wetness: 0.88 },
+  { id: 'wetovercast', label: 'Wet Overcast', short: 'WET', snow: false, rain: false, cloudDensity: 1.0, cloudOpacity: 0.98, cloudYOffset: -18, fogMul: 1.25, sunMul: 0.62, windSpeed: 3.2, wetness: 0.92 },
   { id: 'cloudy', label: 'Cloudy', short: 'CLD', snow: false, rain: false, cloudDensity: 0.92, cloudOpacity: 0.88, cloudYOffset: -4, fogMul: 1.0, sunMul: 0.86, windSpeed: 4.4 },
   { id: 'clear', label: 'Clear', short: 'CLR', snow: false, rain: false, cloudDensity: 0.42, cloudOpacity: 0.62, cloudYOffset: 16, fogMul: 0.72, sunMul: 1.10, windSpeed: 2.2 },
   { id: 'rain', label: 'Irish Rain', short: 'RAN', snow: false, rain: true, cloudDensity: 1.0, cloudOpacity: 0.96, cloudYOffset: -12, fogMul: 1.38, sunMul: 0.64, windSpeed: 7.4 },
@@ -232,7 +232,7 @@ if (compassStrip) {
 // Three.js Engine
 // ---------------------------------------------------------------------------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchMode ? 1.35 : 1.5));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, touchMode ? 1.5 : 1.75));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -255,7 +255,7 @@ sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(touchMode ? 1024 : 2048, touchMode ? 1024 : 2048);
 sunLight.shadow.camera.near = 14;
 sunLight.shadow.camera.far = 360;
-const shadowHalf = 82;
+const shadowHalf = 50;
 sunLight.shadow.camera.left = -shadowHalf;
 sunLight.shadow.camera.right = shadowHalf;
 sunLight.shadow.camera.top = shadowHalf;
@@ -467,7 +467,15 @@ function onSoldierHit(soldier, part, dmg, _pt, def) {
   if (res.killed) {
     killsCount += 1;
     if (res.headshot) hsCount += 1;
+    if (player && player.rewardKill) player.rewardKill(res.headshot);
+    const activeW = weapons.currentId;
+    const wDef = BF_WEAPONS[activeW];
+    if (wDef && wDef.magSize && weapons.ammo && weapons.ammo[activeW]) {
+      const addRes = Math.max(4, Math.round(wDef.magSize * 0.35));
+      weapons.ammo[activeW].reserve = Math.min(wDef.reserveMax, weapons.ammo[activeW].reserve + addRes);
+    }
     pushKillFeed('YOU', def.name, soldier.name, res.headshot, true);
+    showToast(res.headshot ? 'HEADSHOT REWARD' : 'KILL REWARD', res.headshot ? '+30 HP • +28 AR • +AMMO' : '+22 HP • +20 AR • +AMMO');
     if (res.bossKilled) {
       if (missionPill) {
         missionPill.textContent = 'MISSION 01 COMPLETE: GANG LEADER ELIMINATED';
@@ -650,7 +658,7 @@ function drawMinimap() {
   ctx.clearRect(0, 0, w, h);
   const b = walkData.bounds;
   const worldW = Math.max(1, b.x_max - b.x_min), worldH = Math.max(1, b.z_max - b.z_min);
-  const spanM = 480.0, vx0 = player.pos.x - spanM * 0.5, vz0 = player.pos.z - spanM * 0.5;
+  const spanM = 340.0, vx0 = player.pos.x - spanM * 0.5, vz0 = player.pos.z - spanM * 0.5;
   const img = minimapMode === 'sat' ? minimapImgSat : minimapImgOsm;
   if (img && img.complete && img.naturalWidth > 0) {
     ctx.drawImage(img, ((vx0 - b.x_min) / worldW) * img.naturalWidth, ((vz0 - b.z_min) / worldH) * img.naturalHeight, (spanM / worldW) * img.naturalWidth, (spanM / worldH) * img.naturalHeight, 0, 0, w, h);
@@ -692,7 +700,7 @@ function drawBigMap() {
   }
   const ctx = bigmapCtx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#08101a'; ctx.fillRect(0, 0, cw, ch);
-  const vb = { x0: -900, x1: 2800, z0: -1200, z1: 2450 };
+  const vb = { x0: -340, x1: 900, z0: -380, z1: 920 };
   const vw = vb.x1 - vb.x0, vh = vb.z1 - vb.z0;
   const scale = Math.min(cw / vw, ch / vh);
   const rw = vw * scale, rh = vh * scale, ox = (cw - rw) * 0.5, oy = (ch - rh) * 0.5;
@@ -1040,7 +1048,7 @@ btnHudMenu?.addEventListener('click', () => {
 btnRedeploy?.addEventListener('click', () => {
   kiaModal.classList.add('hidden');
   if (player) { player.resetVitals(); if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0); }
-  if (soldiers && player) soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
+  if (soldiers && player) soldiers.spawnSquad(player.pos.x, player.pos.z, 10);
   state = 'playing'; updateStanceUI(); updateHud();
 });
 btnMenuSpawn?.addEventListener('click', () => {
@@ -1093,7 +1101,7 @@ function deployNow() {
   if (player) {
     player.resetVitals();
     if (selectedSpawnLm) player.teleport(selectedSpawnLm.pos[0], selectedSpawnLm.pos[2], selectedSpawnLm.yaw || 0);
-    if (soldiers && soldiers.soldiers.length === 0) soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
+    if (soldiers && soldiers.soldiers.length === 0) soldiers.spawnSquad(player.pos.x, player.pos.z, 10);
   }
   updateStanceUI(); updateHud(); _shadowDirty = true;
 }
@@ -1239,7 +1247,7 @@ async function init() {
       ...initialTiles.map((t, i) => loadInitial(t, i)),
     ]);
 
-    soldiers.spawnSquad(player.pos.x, player.pos.z, 14);
+    soldiers.spawnSquad(player.pos.x, player.pos.z, 10);
     cityDetails = new DublinCityDetails(scene, walkData, physics, maxAniso, roadNet);
     streetRealism = new Dublin4StreetRealism(scene, walkData, roadNet, physics, maxAniso);
     streetLibrary = new Dublin4StreetLibrary(scene, walkData, roadNet, physics, maxAniso);

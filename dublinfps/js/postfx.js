@@ -493,7 +493,7 @@ void main() {
         texture2D(tSSAO, vUv + vec2(-aOff.x,  aOff.y)).r +
         texture2D(tSSAO, vUv + vec2( aOff.x,  aOff.y)).r
       ) * 0.25;
-      hdr *= mix(1.0, clamp(ao, 0.58, 1.0), 0.26);
+      hdr *= mix(1.0, clamp(ao, 0.54, 1.0), 0.34);
     }
     vec4 ssr = texture2D(tSSR, vUv);
     if (ssr.a > 0.004) {

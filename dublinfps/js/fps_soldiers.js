@@ -7,7 +7,7 @@
 //   - Patrols strictly inside DUBLIN4_POLYGON along sidewalks & streets (zero clipping into water/buildings)
 //   - Real headshot/bodyshot raycast hitboxes + building-occluded Line-of-Sight + combat strafe & bursts
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js?v=16';
+import { isInsideDublin4 } from './dublin4_lock.js?v=21';
 import {
   loadImportedHumanoids,
   createImportedCharacter,
@@ -17,10 +17,10 @@ import {
 } from './char_rig.js?v=16';
 
 const ARCHETYPES = [
-  { role: 'breacher', label: 'BREACHER', hp: 110, speedMul: 1.18, skill: 0.56, preferDist: 10 },
-  { role: 'rifleman', label: 'RIFLEMAN', hp: 100, speedMul: 1.00, skill: 0.50, preferDist: 20 },
-  { role: 'recon',    label: 'RECON',    hp: 90,  speedMul: 0.96, skill: 0.66, preferDist: 32 },
-  { role: 'enforcer', label: 'ENFORCER', hp: 105, speedMul: 1.14, skill: 0.52, preferDist: 12 },
+  { role: 'breacher', label: 'BREACHER', hp: 65, speedMul: 1.16, skill: 0.48, preferDist: 10 },
+  { role: 'rifleman', label: 'RIFLEMAN', hp: 55, speedMul: 1.00, skill: 0.42, preferDist: 18 },
+  { role: 'recon',    label: 'RECON',    hp: 50, speedMul: 0.96, skill: 0.56, preferDist: 28 },
+  { role: 'enforcer', label: 'ENFORCER', hp: 60, speedMul: 1.12, skill: 0.45, preferDist: 12 },
 ];
 
 const SOLDIER_CALLSIGNS = [
@@ -297,16 +297,15 @@ export class Dublin4SoldierManager {
     };
   }
 
-  spawnSquad(spawnX, spawnZ, count = 14) {
+  spawnSquad(spawnX, spawnZ, count = 10) {
     for (const s of this.soldiers) this.group.remove(s.visual.root);
     this.soldiers = [];
 
-    // Place 4 immediate varied hostiles clearly spread out down Barrow St (never stacked!)
+    // Place 3 immediate hostiles further down Barrow St so player gets clean first-shot initiative!
     const guaranteed = [
-      [-21.2, 24.0],
-      [-26.2, 11.0],
-      [-18.8, -14.0],
-      [-25.5, -36.0],
+      [-21.2, 18.0],
+      [-26.2, -4.0],
+      [-18.8, -28.0],
     ];
     for (let i = 0; i < count; i++) {
       let px, pz;
@@ -525,18 +524,19 @@ export class Dublin4SoldierManager {
       s.losTimer -= dt;
       if (s.losTimer <= 0) {
         s.losTimer = 0.24;
-        s.hasLos = distP <= 84.0 ? this._hasLOS(s, playerPos) : false;
+        s.hasLos = distP <= 74.0 ? this._hasLOS(s, playerPos) : false;
         if (s.hasLos) {
-          s.spottedTimer = Math.max(s.spottedTimer, 3.5);
+          s.spottedTimer = Math.max(s.spottedTimer, 6.5);
           if (s.state === 'patrol' || s.state === 'investigate') {
-            s.reactionTimer = Math.max(0.32, 0.78 - s.skill * 0.3);
+            // Fair reaction window so player always gets first-shot initiative!
+            s.reactionTimer = Math.max(0.85, 1.38 - s.skill * 0.45);
             s.state = (s.role === 'breacher' || s.role === 'enforcer') ? 'flank' : 'cover_crouch';
-            s.stateTimer = 1.6 + Math.random() * 1.4;
+            s.stateTimer = 1.8 + Math.random() * 1.4;
             if (s.state === 'flank') this._pickFlankPoint(s, playerPos);
           }
         } else if (s.state === 'cover_crouch' || s.state === 'retreat') {
           s.state = 'advance';
-          s.stateTimer = 2.6;
+          s.stateTimer = 3.2;
           s.targetX = playerPos.x;
           s.targetZ = playerPos.z;
         }
@@ -637,10 +637,10 @@ export class Dublin4SoldierManager {
           s.state = 'patrol';
         } else {
           moveX = tdx / td; moveZ = tdz / td;
-          moveSpeed = 3.65 * s.speedMul;
+          moveSpeed = 5.05 * s.speedMul; // Active pursuit when player tries to flee!
           s.yaw = Math.atan2(-moveX, -moveZ);
-          tgtSpeedNorm = 0.78;
-          tgtAim = 0.52;
+          tgtSpeedNorm = 0.90;
+          tgtAim = 0.58;
           tgtNeckYaw = Math.sin(nowT * 1.8 + s.scanSeed) * 0.52;
         }
       } else {
@@ -712,30 +712,30 @@ export class Dublin4SoldierManager {
         }
       }
 
-      // Controlled bursts when holding Line of Sight (with visible recoil kick!)
+      // Controlled, fair bursts when holding Line of Sight (with visible recoil kick!)
       if (s.hasLos && s.state !== 'patrol') {
         s.reactionTimer -= dt;
         s.fireTimer -= dt;
         if (s.reactionTimer <= 0 && s.fireTimer <= 0) {
           s.fireTimer = s.role === 'recon'
-            ? (1.05 + Math.random() * 0.55)
-            : (0.58 + Math.random() * 0.52 - s.skill * 0.12);
+            ? (1.85 + Math.random() * 0.70)
+            : (1.28 + Math.random() * 0.78 - s.skill * 0.14);
           s.visual.mf.visible = true;
           s.mfTimer = 0.055;
           s.fireKick = 1.0;
-          s.spottedTimer = 3.5;
+          s.spottedTimer = 6.5;
 
           const start = new THREE.Vector3(s.pos.x, s.pos.y + (s.crouchBlend > 0.5 ? 0.92 : 1.24), s.pos.z);
-          const spread = (0.11 - s.skill * 0.03) * (1 + distP / 85);
+          const spread = (0.14 - s.skill * 0.025) * (1 + distP / 70);
           const end = new THREE.Vector3(
             playerPos.x + (Math.random() - 0.5) * spread * distP,
             playerPos.y + playerEyeY - 0.25 + (Math.random() - 0.5) * spread * distP * 0.5,
             playerPos.z + (Math.random() - 0.5) * spread * distP
           );
-          const crouchAccBonus = s.crouchBlend > 0.5 ? 1.18 : 1.0;
-          const hitProb = Math.max(0.08, Math.min(0.40, 0.34 * s.skill * crouchAccBonus - distP * 0.0036));
+          const crouchAccBonus = s.crouchBlend > 0.5 ? 1.12 : 1.0;
+          const hitProb = Math.max(0.05, Math.min(0.22, 0.26 * s.skill * crouchAccBonus - distP * 0.0028));
           const hitsPlayer = Math.random() < hitProb;
-          const dmg = hitsPlayer ? Math.round((s.role === 'recon' ? 11 : 7) + Math.random() * 5) : 0;
+          const dmg = hitsPlayer ? Math.round((s.role === 'recon' ? 5 : 3) + Math.random() * 3) : 0;
           if (onSoldierShot) onSoldierShot(s, start, end, hitsPlayer, dmg);
         }
       }

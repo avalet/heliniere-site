@@ -4,14 +4,12 @@ import * as THREE from 'three';
 export const FULL_D4_TILES = new Set([
   'tile_google_hq',
   'tile_ringsend_aviva_3arena',
-  'tile_ballsbridge_rds_sandymount',
 ]);
 
 export const BORDER_VISTA_TILES = new Set([
   'tile_grand_canal_square',
   'tile_merrion_baggot',
-  'tile_liffey_beckett',
-  'tile_poolbeg_chimneys',
+  'tile_ballsbridge_rds_sandymount',
   'tile_ranelagh_rathmines_canal',
 ]);
 
@@ -24,32 +22,23 @@ export const DUBLIN4_LANDMARK_IDS = new Set([
   'dart_viaduct',
   'alliance_gasometer',
   'south_lotts',
-  'capital_dock',
   'ringsend_bridge',
-  'irishtown_ringsend_park',
   'aviva_stadium',
-  'ballsbridge_dodder',
-  'herbert_park',
-  'rds_arena',
-  'sandymount_green',
-  'sandymount_strand',
 ]);
 
-// Playable Dublin 4 polygon (clockwise/CCW orthogonal hull south of River Liffey & east of Grand Canal)
+// Compact core Dublin 4 combat zone (~0.73 km², 86% smaller than old 5.4 km² sprawl!):
+// Tightly encloses Barrow St, Google Gordon House, Bolands Mills, Grand Canal Quay,
+// South Lotts, Ringsend approach, and Aviva Stadium (529.3, 568.9).
 export const DUBLIN4_POLYGON = [
-  [-195, -195],
-  [2, -195],
-  [2, -605],
-  [1295, -605],
-  [1295, 720],
-  [2020, 720],
-  [2020, 2180],
-  [-195, 2180],
+  [-125, -185],
+  [690, -185],
+  [690, 715],
+  [-125, 715],
 ];
 
 // Fast bounding envelope with optional margin for filtering NPCs, trees, roads, details & parks
 export function isInD4Envelope(x, z, pad = 0) {
-  return x >= -195 - pad && x <= 2020 + pad && z >= -605 - pad && z <= 2180 + pad;
+  return x >= -125 - pad && x <= 690 + pad && z >= -185 - pad && z <= 715 + pad;
 }
 
 export function isInsideDublin4(x, z) {
@@ -97,19 +86,15 @@ export function distanceOutsideDublin4(x, z) {
 }
 
 export function getDublin4SectorName(x, z) {
-  if (x >= -195 && x <= 140 && z >= -120 && z <= 185) {
+  if (x >= -125 && x <= 140 && z >= -120 && z <= 185) {
     if (x >= -65 && x <= 25 && z >= -15 && z <= 65) return 'GOOGLE GORDON HOUSE • BARROW ST';
     if (z >= 60) return 'BARROW ST • SKYBRIDGE';
     return 'GRAND CANAL DOCK • D4';
   }
-  if (x >= -195 && x <= 120 && z < -120) return 'BOLANDS MILLS • QUAY';
-  if (x >= 180 && x <= 560 && z < -340) return 'CAPITAL DOCK • LIFFEY SOUTH';
-  if (x >= 240 && x <= 680 && z >= 360 && z <= 730) return 'AVIVA STADIUM • LANSDOWNE';
-  if (x >= 350 && x <= 1295 && z < 360) return 'RINGSEND • IRISHTOWN';
-  if (x >= -195 && x <= 320 && z >= 1220 && z <= 1760) return 'HERBERT PARK • BALLSBRIDGE';
-  if (x >= 240 && x <= 900 && z >= 1050 && z <= 1850) return 'RDS ARENA • BALLSBRIDGE';
-  if (x >= 1150) return 'SANDYMOUNT • STRAND';
-  if (z >= 720) return 'BALLSBRIDGE • DUBLIN 4';
+  if (x >= -125 && x <= 140 && z < -120) return 'BOLANDS MILLS • QUAY';
+  if (x >= 240 && x <= 690 && z >= 340 && z <= 715) return 'AVIVA STADIUM • LANSDOWNE';
+  if (x >= 280 && z < 340) return 'RINGSEND • GASWORKS';
+  if (z >= 420 && x < 240) return 'BALLSBRIDGE • NORTH';
   return 'SOUTH LOTTS • DUBLIN 4';
 }
 
@@ -130,14 +115,9 @@ export function clampToDublin4(pos, margin = 2.0) {
       pos.x = ix;
       pos.z = iz;
     } else {
-      // Fallback: clamp against exact axis-aligned sub-rects
-      if (pos.z < -195 && pos.x < 2) {
-        if (Math.abs(pos.x - 2) < Math.abs(pos.z + 195)) pos.x = 2 + margin;
-        else pos.z = -195 + margin;
-      } else {
-        pos.x = Math.max(-195 + margin, Math.min(pos.z < 720 ? 1295 - margin : 2020 - margin, pos.x));
-        pos.z = Math.max(pos.x < 2 ? -195 + margin : -605 + margin, Math.min(2180 - margin, pos.z));
-      }
+      // Fallback: clamp against compact D4 combat rectangle
+      pos.x = Math.max(-125 + margin, Math.min(690 - margin, pos.x));
+      pos.z = Math.max(-185 + margin, Math.min(715 - margin, pos.z));
     }
     clamped = true;
   } else if (edge.dist < margin) {
@@ -329,24 +309,26 @@ export class Dublin4PerimeterBuilder {
     const signGeo = new THREE.BoxGeometry(2.55, 1.28, 0.07);
     const beaconGeo = new THREE.SphereGeometry(0.11, 10, 8);
 
-    // Street-level border checkpoints along Dublin 4 edges (x, z, yaw facing INTO D4, barrierCount)
+    // Compact Dublin 4 street-level border checkpoints (facing INTO playable zone)
     const checkpoints = [
-      // Checkpoints strictly on open Dublin 4 boundary roads/bridges (facing INTO D4)
-      { x: 5,    z: -190, yaw: 0,               count: 5 },
-      { x: -115, z: -190, yaw: 0,               count: 4 },
-      // West border along Grand Canal Dock / Pearse / Merrion approach
-      { x: -190, z: 32,   yaw: Math.PI * 0.5,   count: 5 },
-      { x: -190, z: 122,  yaw: Math.PI * 0.5,   count: 4 },
-      { x: -190, z: 390,  yaw: Math.PI * 0.5,   count: 4 },
-      { x: -190, z: 860,  yaw: Math.PI * 0.5,   count: 4 },
-      { x: -190, z: 1460, yaw: Math.PI * 0.5,   count: 4 },
-      // East-Link Bridge / Capital Dock north border along River Liffey
-      { x: 575,  z: -598, yaw: 0,               count: 5 },
-      { x: 295,  z: -598, yaw: 0,               count: 4 },
-      // Poolbeg / Irishtown east edge
-      { x: 1288, z: -135, yaw: -Math.PI * 0.5,  count: 4 },
-      // South border near Donnybrook / Sydney Parade
-      { x: 420,  z: 2170, yaw: Math.PI,         count: 5 },
+      // North border along Bolands / Grand Canal Quay / Gasworks (z = -180)
+      { x: 5,    z: -180, yaw: 0,               count: 5 },
+      { x: -86,  z: -180, yaw: 0,               count: 4 },
+      { x: 185,  z: -180, yaw: 0,               count: 5 },
+      { x: 420,  z: -180, yaw: 0,               count: 5 },
+      // West border along Grand Canal / Pearse / Merrion approach (x = -120)
+      { x: -120, z: 32,   yaw: Math.PI * 0.5,   count: 5 },
+      { x: -120, z: 165,  yaw: Math.PI * 0.5,   count: 4 },
+      { x: -120, z: 390,  yaw: Math.PI * 0.5,   count: 5 },
+      { x: -120, z: 585,  yaw: Math.PI * 0.5,   count: 4 },
+      // East border past Gasworks / Ringsend / Aviva East (x = 684)
+      { x: 684,  z: -45,  yaw: -Math.PI * 0.5,  count: 4 },
+      { x: 684,  z: 245,  yaw: -Math.PI * 0.5,  count: 5 },
+      { x: 684,  z: 560,  yaw: -Math.PI * 0.5,  count: 5 },
+      // South border behind Lansdowne / Aviva South (z = 708)
+      { x: 160,  z: 708,  yaw: Math.PI,         count: 5 },
+      { x: 420,  z: 708,  yaw: Math.PI,         count: 5 },
+      { x: 590,  z: 708,  yaw: Math.PI,         count: 4 },
     ];
 
     for (const cp of checkpoints) {
@@ -478,10 +460,17 @@ export class Dublin4PerimeterBuilder {
     ringGeo.rotateX(Math.PI * 0.5);
 
     const planterSpots = [
+      // Dense Barrow St / Gordon House streetscape
       [-14, 34, 0], [-28, 36, 0.05], [-14, 62, 0], [-36, 74, 0.2],
       [-22, 98, 0], [-10, 14, -0.04], [-40, 18, 0.1], [-48, -28, 0],
-      [-8, -72, 0], [18, -110, 0.2], [385, 512, 0], [412, 515, -0.1],
-      [290, -560, 0.05], [472, -145, 0.2], [492, 1515, 0],
+      [-14, 78, 0], [-30, 82, 0.08], [-15, 48, 0], [-31, 52, -0.04],
+      [-16, 4, 0], [-31, 6, 0.06], [-18, -16, 0], [-28, -32, 0.1],
+      // Bolands / South Lotts / Grand Canal Quay
+      [-8, -72, 0], [18, -110, 0.2], [44, 68, 0], [66, 86, 0.15],
+      [96, 98, 0], [122, 134, -0.08], [28, -142, 0.12], [68, -118, 0],
+      // Aviva / Lansdowne street approach
+      [385, 512, 0], [412, 515, -0.1], [362, 468, 0.2], [448, 492, 0],
+      [392, 566, 0.1], [430, 610, -0.05],
     ];
 
     for (const [px, pz, yaw] of planterSpots) {
@@ -511,9 +500,9 @@ export class Dublin4PerimeterBuilder {
       });
     }
 
-    // Stainless steel Barrow St / Gordon House security bollards
+    // Stainless steel Barrow St / Gordon House security bollards (tighter spacing for street-level realism)
     const bollardCoords = [];
-    for (let z = 6; z <= 96; z += 7.5) {
+    for (let z = -22; z <= 98; z += 4.5) {
       bollardCoords.push([-12.5, z], [-34.5, z]);
     }
     const instCount = bollardCoords.length;

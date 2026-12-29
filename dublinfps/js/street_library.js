@@ -7,13 +7,13 @@
 //   - Only props within ACTIVE_LOAD_RADIUS (110m) are loaded into WebGL VRAM (zero OOM / zero context loss!).
 //   - Distant props past EVICT_RADIUS (185m) are cleanly disposed so VRAM stays lean on desktop & mobile.
 import * as THREE from 'three';
-import { isInsideDublin4, isInD4Envelope } from './dublin4_lock.js';
+import { isInsideDublin4, isInD4Envelope } from './dublin4_lock.js?v=21';
 
-const ACTIVE_LOAD_RADIUS = 105.0;
-const EVICT_RADIUS = 185.0;
-const MAX_CONCURRENT_LOADS = 3;
-const MAX_RESIDENT_PH = 10;   // Keep VRAM rock-solid on both desktop & mobile alongside Dublin 4 PBR tiles!
-const MAX_RESIDENT_UK = 36;   // Low-poly CC0 urban_kit props are tiny (~15KB each, zero heavy textures)
+const ACTIVE_LOAD_RADIUS = 145.0;
+const EVICT_RADIUS = 240.0;
+const MAX_CONCURRENT_LOADS = 5;
+const MAX_RESIDENT_PH = 22;   // Doubled PH budget enabled by compact Dublin 4 core map!
+const MAX_RESIDENT_UK = 48;   // Low-poly CC0 urban_kit props are tiny (~15KB each, zero heavy textures)
 
 const WALL_HEIGHT_BY_ID = {
   exterior_aircon_unit: 3.1,

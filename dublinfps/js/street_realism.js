@@ -7,7 +7,7 @@
 //   Tip 12: Distance-gated cell culling strictly inside Dublin 4 envelope
 //   Tip 17: Soft radial manhole/vent steam wisps rising from key grates
 import * as THREE from 'three';
-import { isInD4Envelope } from './dublin4_lock.js';
+import { isInD4Envelope } from './dublin4_lock.js?v=21';
 
 const CELL = 140.0;
 const _DUMMY = new THREE.Object3D();
@@ -508,8 +508,9 @@ export class Dublin4StreetRealism {
   _buildSteamVents() {
     const tex = makeSteamTex();
     const spots = [
-      [-23, 38], [-19, 12], [-26, -18], [-14, -64], [5, -158], [6, -184],
-      [-108, -182], [295, -562], [476, -152], [386, 520], [496, 1520], [92, 1455],
+      [-23, 38], [-19, 12], [-26, -18], [-14, -64], [5, -158], [6, -172],
+      [-82, -168], [-22, 68], [-20, 82], [44, 52], [96, 118], [476, -148],
+      [386, 520], [418, 538], [658, 245], [418, 688],
     ];
     for (let i = 0; i < spots.length; i++) {
       const [sx, sz] = spots[i];
@@ -528,12 +529,12 @@ export class Dublin4StreetRealism {
 
   setTimeOfDay(presetId) {
     const isWinter = presetId === 'winter';
-    const totemI = presetId === 'night' ? 1.95 : (isWinter ? 1.85 : (presetId === 'bluehour' ? 1.65 : (presetId === 'golden' ? 1.15 : 0.48)));
+    const totemI = presetId === 'night' ? 1.35 : (isWinter ? 1.18 : (presetId === 'bluehour' ? 1.15 : (presetId === 'golden' ? 0.95 : 0.45)));
     for (const m of this.totemEmissiveMats) m.emissiveIntensity = totemI;
     if (this.shopStripMat) {
-      this.shopStripMat.emissiveIntensity = presetId === 'night' ? 2.6 : (isWinter ? 2.55 : (presetId === 'bluehour' ? 2.1 : (presetId === 'golden' ? 1.25 : 0.42)));
+      this.shopStripMat.emissiveIntensity = presetId === 'night' ? 1.85 : (isWinter ? 1.65 : (presetId === 'bluehour' ? 1.55 : (presetId === 'golden' ? 1.05 : 0.38)));
     }
-    this._lightScale = presetId === 'night' ? 24.0 : (isWinter ? 26.0 : (presetId === 'bluehour' ? 18.0 : (presetId === 'golden' ? 7.5 : (presetId === 'overcast' ? 5.2 : 2.0))));
+    this._lightScale = presetId === 'night' ? 24.0 : (isWinter ? 28.0 : (presetId === 'bluehour' ? 18.0 : (presetId === 'golden' ? 7.5 : (presetId === 'overcast' ? 5.2 : 2.0))));
   }
 
   getRaycastTargets() {

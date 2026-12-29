@@ -3,15 +3,15 @@
 // — Zero Visual Quality Loss!
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FULL_D4_TILES, BORDER_VISTA_TILES, distanceOutsideDublin4 } from './dublin4_lock.js';
+import { FULL_D4_TILES, BORDER_VISTA_TILES, distanceOutsideDublin4 } from './dublin4_lock.js?v=21';
 
 const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors
 const MENU_STREAM_RADIUS_M = 480.0;
 const MENU_UNLOAD_RADIUS_M = 1800.0;
-const GAME_BASE_STREAM_M = 620.0;
-const MAX_ACTIVE_GAME_TILES = 8;     // Max 3 full D4 + 5 lightweight border vista shells
+const GAME_BASE_STREAM_M = 580.0;
+const MAX_ACTIVE_GAME_TILES = 6;     // Max 2 full D4 + 4 lightweight border vista shells
 const MAX_ACTIVE_MENU_TILES = 5;
-const BORDER_VISTA_DEPTH_M = 210.0;  // Keep only first-row border buildings within 210m of D4 edge!
+const BORDER_VISTA_DEPTH_M = 135.0;  // Keep only first-row border buildings within 135m of compact D4 edge!
 
 function classifyMeshLayer(mesh, worldBox, sizeVec) {
   const nm = (mesh.name || '').toLowerCase();
@@ -222,7 +222,7 @@ export class CityStreamingManager {
 
     // Adaptive DPR + MSAA performance guard (keeps crisp retina on fast GPUs, smooths FPS cleanly on laptops/phones)
     const isTouch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-    this.maxDpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.35 : 1.5);
+    this.maxDpr = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 1.75);
     this.curDpr = this.maxDpr;
     this.targetMsaa = 4; // PostFX reads this (4 -> 2 -> 4 smoothly if GPU fill-rate bound)
     this.fpsAccum = 0;
@@ -290,11 +290,16 @@ export class CityStreamingManager {
 
     const isBorderVista = BORDER_VISTA_TILES.has(tileInfo.id);
     const keepForBorder = (layerName, nmLower, cx, cz) => {
-      if (!isBorderVista) return true;
+      const outDist = distanceOutsideDublin4(cx, cz);
+      if (!isBorderVista) {
+        // Inside full tiles, skip far-out micro props/trees well outside the compact combat perimeter!
+        if ((layerName === 'DETAIL' || layerName === 'TREES') && outDist > 95.0) return false;
+        return true;
+      }
       if (layerName === 'DETAIL' || layerName === 'TREES') return false;
       if (layerName === 'SKYLINE') return true;
       if (nmLower.includes('terrain') || nmLower.includes('water') || nmLower.includes('bridge') || nmLower.includes('quay')) return true;
-      return distanceOutsideDublin4(cx, cz) <= BORDER_VISTA_DEPTH_M;
+      return outDist <= BORDER_VISTA_DEPTH_M;
     };
 
     root.traverse((child) => {
