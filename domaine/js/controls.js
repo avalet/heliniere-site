@@ -38,6 +38,12 @@ export class OrbitControls {
     this._lastX = 0;
     this._lastY = 0;
 
+    // Reusable objects for zoom-at-point raycasting
+    this._raycaster = new THREE.Raycaster();
+    this._ndc = new THREE.Vector2();
+    this._groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._hitPt = new THREE.Vector3();
+
     this._syncFromCamera();
 
     this._onPointerDown = this._handlePointerDown.bind(this);
@@ -84,6 +90,60 @@ export class OrbitControls {
     this._panOffset.addScaledVector(fwd, dy * panSpeed);
   }
 
+  _screenToGround(clientX, clientY) {
+    const rect = this.domElement.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    this._ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this._ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this._raycaster.setFromCamera(this._ndc, this.camera);
+    // Plane y = target.y (plane.constant = -target.y)
+    this._groundPlane.constant = -this.target.y;
+    const dirY = this._raycaster.ray.direction.y;
+    if (Math.abs(dirY) < 0.04) return null;
+    const hit = this._raycaster.ray.intersectPlane(this._groundPlane, this._hitPt);
+    if (!hit) return null;
+    // Ensure hit is in front of camera
+    if (hit.clone().sub(this.camera.position).dot(this._raycaster.ray.direction) <= 0) return null;
+    hit.x = THREE.MathUtils.clamp(hit.x, -this.bounds, this.bounds);
+    hit.z = THREE.MathUtils.clamp(hit.z, -this.bounds, this.bounds);
+    return hit;
+  }
+
+  _applyZoomAtPoint(scaleRatio, clientX, clientY) {
+    const oldR = this._targetSpherical.radius;
+    const newR = THREE.MathUtils.clamp(oldR * scaleRatio, this.minDistance, this.maxDistance);
+    if (Math.abs(newR - oldR) < 1e-4) return;
+    const zoomFactor = newR / oldR;
+    this._targetSpherical.radius = newR;
+    const anchor = this._screenToGround(clientX, clientY);
+    if (anchor) {
+      const dx = (anchor.x - (this.target.x + this._panOffset.x)) * (1 - zoomFactor);
+      const dz = (anchor.z - (this.target.z + this._panOffset.z)) * (1 - zoomFactor);
+      this._panOffset.x += dx;
+      this._panOffset.z += dz;
+    }
+  }
+
+  syncExternalPointers(pointerMap) {
+    this._pointers.clear();
+    if (!pointerMap) return;
+    for (const [id, pt] of pointerMap.entries()) {
+      this._pointers.set(id, { x: pt.x, y: pt.y, type: pt.type || "touch" });
+    }
+    if (this._pointers.size >= 2) {
+      this.wasMultiTouch = true;
+      this._dragging = true;
+      this._reanchorTwoFinger();
+    } else if (this._pointers.size === 1) {
+      const rem = [...this._pointers.values()][0];
+      this._dragging = true;
+      this._lastX = rem.x;
+      this._lastY = rem.y;
+      this._mode = rem.type === "touch" ? this.touchOneFingerMode : "orbit";
+      this._prevPinch = 0;
+    }
+  }
+
   _handlePointerDown(e) {
     if (!this.enabled) return;
     this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
@@ -120,15 +180,10 @@ export class OrbitControls {
       const angle = Math.atan2(dy, dx);
       const mid = { x: (pts[0].x + pts[1].x) * 0.5, y: (pts[0].y + pts[1].y) * 0.5 };
 
-      // 1. Pinch zoom
+      // 1. Pinch zoom anchored at finger midpoint
       const pinchDelta = Math.abs(dist - this._prevPinch);
       if (this._prevPinch > 8 && dist > 8) {
-        const ratio = this._prevPinch / dist;
-        this._targetSpherical.radius = THREE.MathUtils.clamp(
-          this._targetSpherical.radius * ratio,
-          this.minDistance,
-          this.maxDistance
-        );
+        this._applyZoomAtPoint(this._prevPinch / dist, mid.x, mid.y);
       }
 
       // 2. Two-finger horizontal drag -> yaw rotation; vertical drag -> pitch tilt (no twist/crossing)
@@ -192,11 +247,7 @@ export class OrbitControls {
   _handleWheel(e) {
     e.preventDefault();
     const scale = e.deltaY > 0 ? 1.09 : 0.91;
-    this._targetSpherical.radius = THREE.MathUtils.clamp(
-      this._targetSpherical.radius * scale,
-      this.minDistance,
-      this.maxDistance
-    );
+    this._applyZoomAtPoint(scale, e.clientX, e.clientY);
   }
 
   update() {

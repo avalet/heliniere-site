@@ -254,10 +254,10 @@ export function buildDomainePdfBytes({
   p2 += rectFill(MARGIN_X, boxY, CONTENT_W, boxH, C_CREAM);
   p2 += rectStroke(MARGIN_X, boxY, CONTENT_W, boxH, C_BORDER, 0.75);
   p2 += rectFill(MARGIN_X, boxY, 4.5, boxH, C_GOLD);
-  p2 += textCmd(MARGIN_X + 14, boxTop - 16, "INSTRUCTIONS STRICTES POUR L'IA (RENDU FIDÈLE + ESTIMATION)", "F2", 9.2, C_SAGE);
+  p2 += textCmd(MARGIN_X + 14, boxTop - 16, "ACTION IMMÉDIATE : GÉNÈRE L'IMAGE PHOTORÉALISTE MAINTENANT", "F2", 9.2, C_SAGE);
   const instrText = [
-    "1) REPAINT PHOTORÉALISTE IN-PLACE : Utilise l'image pleine page de la PAGE 1 comme calque de référence EXACT. Transforme uniquement les matériaux, pierres, ardoises, feuillages, eaux et lumières en photographie réelle (magazine Architectural Digest France). NE déplace, NE supprime, NE rajoute AUCUN bâtiment, tourelle, bassin ou arbre et NE change PAS l'angle de caméra.",
-    "2) ESTIMATION IMMOBILIÈRE : En tant qu'agent immobilier de prestige français (Barnes / Sotheby's), estime le prix de vente réaliste (€) avec justification, 3 points forts et 2 aménagements prioritaires.",
+    "1) GÉNÈRE LA PHOTO MAINTENANT : Utilise immédiatement ton outil de génération d'image (ne réponds pas que tu ne peux pas) pour transformer la PAGE 1 en photographie architecturale réelle (Nikon Z8 / Fujifilm GFX 35 mm, Architectural Digest France). Supprime totalement l'aspect maquette 3D, dessin ou quadrillage : vraie pierre patinée, ardoises individuelles, feuillages denses, pelouse naturelle et reflets réalistes.",
+    "2) RESPECT STRICT & ESTIMATION : Garde à l'identique la caméra, les bâtiments, tourelles, bassins et arbres de la page 1 & du plan ci-dessous, puis ajoute une estimation immobilière réaliste (€).",
   ].join("\n");
   let iy = boxTop - 31;
   for (const line of wrapLines(instrText, CONTENT_W - 26, 8.5, false)) {

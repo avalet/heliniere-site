@@ -10,7 +10,7 @@ const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "20";
+const V = "21";
 
 const EVERGREEN_SHAPES = new Set([
   "cypress", "cedar", "spruce", "pine", "pine_umbrella", "umbrella",
@@ -177,48 +177,55 @@ export const BLENDER_ARCHETYPES = [
     getTargetHeight: (item) => (Number(item?.params?.h) || 4.8) + 2.0,
   },
 
-  // ---- Batch 3: Living Animals ----
+  // ---- Batch 3: Living Animals (all Blender animal GLBs face -Z; rotate PI to match +Z forward in simulation.js) ----
   {
     key: "animal_horse",
     url: `./assets/models/animal_horse.glb?v=${V}`,
     match: (item) => item?.kind === "horse",
     getTargetHeight: () => 2.25,
+    rotY: Math.PI,
   },
   {
     key: "animal_cow",
     url: `./assets/models/animal_cow.glb?v=${V}`,
     match: (item) => item?.kind === "cow",
     getTargetHeight: () => 1.55,
+    rotY: Math.PI,
   },
   {
     key: "animal_sheep",
     url: `./assets/models/animal_sheep.glb?v=${V}`,
     match: (item) => item?.kind === "sheep",
     getTargetHeight: () => 0.85,
+    rotY: Math.PI,
   },
   {
     key: "animal_swan",
     url: `./assets/models/animal_swan.glb?v=${V}`,
     match: (item) => item?.kind === "swan",
     getTargetHeight: () => 0.92,
+    rotY: Math.PI,
   },
   {
     key: "animal_peacock",
     url: `./assets/models/animal_peacock.glb?v=${V}`,
     match: (item) => item?.kind === "peacock",
     getTargetHeight: () => 1.28,
+    rotY: Math.PI,
   },
   {
     key: "animal_deer",
     url: `./assets/models/animal_deer.glb?v=${V}`,
     match: (item) => item?.kind === "deer",
     getTargetHeight: () => 2.38,
+    rotY: Math.PI,
   },
   {
     key: "animal_dog",
     url: `./assets/models/animal_dog.glb?v=${V}`,
     match: (item) => item?.kind === "dog",
     getTargetHeight: () => 0.78,
+    rotY: Math.PI,
   },
 ];
 
@@ -485,8 +492,9 @@ function applyNormalizedClone(group, proto, targetHeight, item, archKey) {
   group.userData.blenderArchetype = archKey;
 }
 
-function normalizeGltfRoot(gltfScene) {
+function normalizeGltfRoot(gltfScene, arch = null) {
   const wrapper = new THREE.Group();
+  if (arch?.rotY) gltfScene.rotation.y = arch.rotY;
   wrapper.add(gltfScene);
   wrapper.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(wrapper);
@@ -508,7 +516,7 @@ function ensureArchetypeLoaded(arch) {
     arch.url,
     (gltf) => {
       loadingKeys.delete(arch.key);
-      const proto = normalizeGltfRoot(gltf.scene);
+      const proto = normalizeGltfRoot(gltf.scene, arch);
       protoCache.set(arch.key, proto);
       const waiters = pendingMap.get(arch.key) || [];
       pendingMap.delete(arch.key);

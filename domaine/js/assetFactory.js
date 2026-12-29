@@ -4,7 +4,7 @@
  * and articulated anatomical estate animals.
  */
 import * as THREE from "three";
-import { attachBlenderUpgrade } from "./blenderModels.js?v=20";
+import { attachBlenderUpgrade } from "./blenderModels.js?v=21";
 import {
   getStonePBR,
   getRoofPBR,
@@ -361,14 +361,21 @@ function seededRand(seed) {
 
 /* ---------- ARCHITECTURAL HELPERS ---------- */
 
-function addQuoins(group, w, d, h, baseY = 0.4) {
+function addQuoins(group, w, d, h, baseY = 0.4, skip = null) {
   const qGeo = new THREE.BoxGeometry(0.48, 0.42, 0.48);
   const rows = Math.floor(h / 0.52);
+  const skipLeft = Boolean(skip?.left);
+  const skipRight = Boolean(skip?.right);
+  const skipCorners = new Set(skip?.skipCorners || []);
   for (let r = 0; r < rows; r++) {
     const y = baseY + 0.25 + r * 0.52;
     const wide = r % 2 === 0;
     for (const sx of [-1, 1]) {
+      if (sx === -1 && skipLeft) continue;
+      if (sx === 1 && skipRight) continue;
       for (const sz of [-1, 1]) {
+        const cKey = (sx < 0 ? "L" : "R") + (sz > 0 ? "F" : "B");
+        if (skipCorners.has(cKey)) continue;
         const q = new THREE.Mesh(qGeo, matPool.trim);
         q.scale.set(wide ? 1.28 : 0.86, 0.92, wide ? 0.86 : 1.28);
         q.position.set(sx * (w / 2 - 0.05), y, sz * (d / 2 - 0.05));
@@ -557,55 +564,65 @@ function addChimney(group, x, y, z, wallMat) {
   }
 }
 
-function buildFrenchPavilionRoof(w, d, h, roofMat) {
-  // Authentic French Château truncated pavilion / mansard roof (flat zinc crest deck + 4 sloped slate faces + zinc hip rolls!)
+function buildFrenchPavilionRoof(w, d, h, roofMat, mergeFlags = null) {
+  // Authentic French Château truncated pavilion / mansard roof — extends flush on merged ends with zero hip seams!
   const grp = new THREE.Group();
+  const mf = mergeFlags || {};
   const topW = Math.max(1.8, w * 0.56);
   const topD = Math.max(1.0, d * 0.26);
   const hw = w / 2, hd = d / 2, tw = topW / 2, td = topD / 2;
+  const leftBotX = mf.left ? (-hw - 0.08) : -hw;
+  const rightBotX = mf.right ? (hw + 0.08) : hw;
+  const leftTopX = mf.left ? (-hw - 0.08) : -tw;
+  const rightTopX = mf.right ? (hw + 0.08) : tw;
 
-  const verts = new Float32Array([
+  const verts = [
     // Front slope
-    -hw, 0, hd,   hw, 0, hd,   tw, h, td,
-    -hw, 0, hd,   tw, h, td,  -tw, h, td,
+    leftBotX, 0, hd,   rightBotX, 0, hd,   rightTopX, h, td,
+    leftBotX, 0, hd,   rightTopX, h, td,   leftTopX, h, td,
     // Back slope
-    hw, 0, -hd,  -hw, 0, -hd, -tw, h, -td,
-    hw, 0, -hd,  -tw, h, -td,  tw, h, -td,
-    // Left slope
-    -hw, 0, -hd, -hw, 0, hd,  -tw, h, td,
-    -hw, 0, -hd, -tw, h, td,  -tw, h, -td,
-    // Right slope
-    hw, 0, hd,    hw, 0, -hd,  tw, h, -td,
-    hw, 0, hd,    tw, h, -td,  tw, h, td,
-  ]);
-  const uvs = new Float32Array([
+    rightBotX, 0, -hd, leftBotX, 0, -hd,   leftTopX, h, -td,
+    rightBotX, 0, -hd, leftTopX, h, -td,   rightTopX, h, -td,
+  ];
+  const uvs = [
     0, 0, 2, 0, 1.5, 1.5,  0, 0, 1.5, 1.5, 0.5, 1.5,
     0, 0, 2, 0, 1.5, 1.5,  0, 0, 1.5, 1.5, 0.5, 1.5,
-    0, 0, 1.2, 0, 1, 1.5,  0, 0, 1, 1.5, 0.2, 1.5,
-    0, 0, 1.2, 0, 1, 1.5,  0, 0, 1, 1.5, 0.2, 1.5,
-  ]);
+  ];
+  if (!mf.left) {
+    verts.push(
+      leftBotX, 0, -hd, leftBotX, 0, hd, leftTopX, h, td,
+      leftBotX, 0, -hd, leftTopX, h, td, leftTopX, h, -td,
+    );
+    uvs.push(0, 0, 1.2, 0, 1, 1.5,  0, 0, 1, 1.5, 0.2, 1.5);
+  }
+  if (!mf.right) {
+    verts.push(
+      rightBotX, 0, hd, rightBotX, 0, -hd, rightTopX, h, -td,
+      rightBotX, 0, hd, rightTopX, h, -td, rightTopX, h, td,
+    );
+    uvs.push(0, 0, 1.2, 0, 1, 1.5,  0, 0, 1, 1.5, 0.2, 1.5);
+  }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
-  geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(verts), 3));
+  geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
   geo.computeVertexNormals();
   grp.add(new THREE.Mesh(geo, roofMat));
 
-  // Zinc flat crest cap deck + raised lead ridge beam
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(topW + 0.14, 0.16, topD + 0.14), matPool.zinc);
-  deck.position.y = h + 0.06;
+  // Zinc flat crest cap deck + raised lead ridge beam spanning continuously across merged wings
+  const deckSpan = rightTopX - leftTopX;
+  const deckCenterX = (leftTopX + rightTopX) * 0.5;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(deckSpan + 0.14, 0.16, topD + 0.14), matPool.zinc);
+  deck.position.set(deckCenterX, h + 0.06, 0);
   grp.add(deck);
-  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, topW + 0.16, 8), matPool.zinc);
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, deckSpan + 0.16, 8), matPool.zinc);
   ridge.rotation.z = Math.PI / 2;
-  ridge.position.y = h + 0.18;
+  ridge.position.set(deckCenterX, h + 0.18, 0);
   grp.add(ridge);
 
-  // 4 lead hip roll seams along corners
-  const corners = [
-    [[-hw, 0, hd], [-tw, h, td]],
-    [[hw, 0, hd], [tw, h, td]],
-    [[-hw, 0, -hd], [-tw, h, -td]],
-    [[hw, 0, -hd], [tw, h, -td]],
-  ];
+  // Lead hip roll seams only on unmerged exposed corners
+  const corners = [];
+  if (!mf.left) corners.push([[leftBotX, 0, hd], [leftTopX, h, td]], [[leftBotX, 0, -hd], [leftTopX, h, -td]]);
+  if (!mf.right) corners.push([[rightBotX, 0, hd], [rightTopX, h, td]], [[rightBotX, 0, -hd], [rightTopX, h, -td]]);
   for (const [p0, p1] of corners) {
     const a = new THREE.Vector3(...p0), b = new THREE.Vector3(...p1);
     const len = a.distanceTo(b);
@@ -615,9 +632,11 @@ function buildFrenchPavilionRoof(w, d, h, roofMat) {
     grp.add(hip);
   }
 
-  // Twin gilded end finials (épis de faîtage)
+  // Twin gilded end finials only on exposed ends
   for (const sgn of [-1, 1]) {
-    const fx = sgn * (tw - 0.05);
+    if (sgn === -1 && mf.left) continue;
+    if (sgn === 1 && mf.right) continue;
+    const fx = sgn === -1 ? leftTopX + 0.05 : rightTopX - 0.05;
     const fb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.16, 0.35, 8), matPool.gold);
     fb.position.set(fx, h + 0.34, 0);
     grp.add(fb);
@@ -639,29 +658,38 @@ function buildHippedRoof(w, d, h, roofMat) {
   return m;
 }
 
-function buildPitchedRoof(w, d, h, roofMat, addStoneVerges = false) {
+function buildPitchedRoof(w, d, h, roofMat, addStoneVerges = false, mergeFlags = null) {
+  const mf = mergeFlags || {};
   const grp = new THREE.Group();
+  const extL = mf.left ? 0.38 : 0.31;
+  const extR = mf.right ? 0.38 : 0.31;
+  const totalLen = w + extL + extR;
+  const centerShiftX = (extR - extL) * 0.5;
   const shape = new THREE.Shape();
   shape.moveTo(-d / 2 - 0.38, 0);
   shape.lineTo(0, h);
   shape.lineTo(d / 2 + 0.38, 0);
   shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: w + 0.62, bevelEnabled: false });
-  geo.translate(0, 0, -(w + 0.62) / 2);
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: totalLen, bevelEnabled: false });
+  geo.translate(0, 0, -totalLen / 2);
   geo.rotateY(Math.PI / 2);
-  grp.add(new THREE.Mesh(geo, roofMat));
+  const mesh = new THREE.Mesh(geo, roofMat);
+  mesh.position.x = centerShiftX;
+  grp.add(mesh);
 
   // Zinc ridge roll
-  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, w + 0.68, 8), matPool.zinc);
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, totalLen + 0.06, 8), matPool.zinc);
   ridge.rotation.z = Math.PI / 2;
-  ridge.position.y = h + 0.04;
+  ridge.position.set(centerShiftX, h + 0.04, 0);
   grp.add(ridge);
 
-  // Contrasting pale limestone gable verges (rampants) — signature look of manoir_schist.webp!
+  // Contrasting pale limestone gable verges (rampants) — omit on merged sides!
   if (addStoneVerges) {
     const slopeLen = Math.hypot(d / 2 + 0.42, h);
     const slopeAng = Math.atan2(h, d / 2 + 0.42);
     for (const sx of [-1, 1]) {
+      if (sx === -1 && mf.left) continue;
+      if (sx === 1 && mf.right) continue;
       for (const sz of [-1, 1]) {
         const verge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, slopeLen), matPool.trim);
         verge.position.set(sx * (w / 2 + 0.22), h * 0.5 + 0.06, sz * (d / 4 + 0.2));
@@ -767,10 +795,41 @@ function addBranchingTrunk(g, trunkMat, h, r, rnd, boughCount = 5) {
 }
 
 /* ---------- MAIN EXPORTED FACTORY ---------- */
-export function createAssetObject(item, envState = null) {
+export function createCornerSolderObject(desc, envState = null) {
+  ensureShared();
+  const g = new THREE.Group();
+  const { w, d, h, roofH, isChateau, wallParams, roofParams } = desc;
+  const wallMat = getWallMat(wallParams, [2, 2]);
+  const roofMat = getRoofMat(roofParams, [2, 2]);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.35, 0.56, d + 0.35), matPool.plinth);
+  plinth.position.y = 0.28;
+  g.add(plinth);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+  body.position.y = h / 2 + 0.5;
+  g.add(body);
+  const c2 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.46, 0.24, d + 0.46), matPool.trim);
+  c2.position.y = h + 0.65;
+  g.add(c2);
+  const roof = isChateau
+    ? buildFrenchPavilionRoof(w + 0.6, d + 0.6, roofH, roofMat, null)
+    : buildHippedRoof(w + 0.85, d + 0.85, roofH, roofMat);
+  roof.position.y = h + (isChateau ? 0.74 : 0.74 + roofH * 0.5);
+  g.add(roof);
+  g.position.set(desc.x, 0, desc.z);
+  g.traverse((c) => {
+    if (c.isMesh) {
+      c.castShadow = true;
+      c.receiveShadow = true;
+    }
+  });
+  return g;
+}
+
+export function createAssetObject(item, envState = null, mergeFlags = null) {
   ensureShared();
   const g = new THREE.Group();
   const p = item.params || {};
+  const mf = mergeFlags || {};
   const isNight = envState?.lighting === "night";
 
   switch (item.kind) {
@@ -780,27 +839,30 @@ export function createAssetObject(item, envState = null) {
       const isChateau = item.kind === "chateau_wing";
       const wallMat = getWallMat(p, [Math.max(1, Math.round(w / 5)), Math.max(1, Math.round(h / 4))]);
       const roofMat = getRoofMat(p, [Math.max(2, Math.round(w / 3.5)), 2]);
+      const extL = mf.left ? 0.08 : 0;
+      const extR = mf.right ? 0.08 : 0;
+      const bodyW = w + extL + extR;
+      const bodyShiftX = (extR - extL) * 0.5;
 
       // Stepped limestone plinth base
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.56, d + 0.45), matPool.plinth);
-      plinth.position.y = 0.28;
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(bodyW + (mf.left && mf.right ? 0.02 : 0.36), 0.56, d + 0.45), matPool.plinth);
+      plinth.position.set(bodyShiftX, 0.28, 0);
       g.add(plinth);
-      const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.54, 0.14, d + 0.54), matPool.trim);
-      plinthCap.position.y = 0.58;
+      const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(bodyW + (mf.left && mf.right ? 0.04 : 0.44), 0.14, d + 0.54), matPool.trim);
+      plinthCap.position.set(bodyShiftX, 0.58, 0);
       g.add(plinthCap);
 
       // Main masonry body
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-      body.position.y = h / 2 + 0.5;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(bodyW, h, d), wallMat);
+      body.position.set(bodyShiftX, h / 2 + 0.5, 0);
       g.add(body);
 
-      // Projecting central Avant-Corps bay on Château Wings (matches wing_tuffeau_slate.webp!)
-      const avantW = isChateau ? Math.min(4.2, w * 0.34) : 0;
+      // Projecting central Avant-Corps bay on Château Wings
+      const avantW = (isChateau && !mf.front) ? Math.min(4.2, w * 0.34) : 0;
       if (avantW > 0) {
         const avant = new THREE.Mesh(new THREE.BoxGeometry(avantW, h + 0.12, 0.42), wallMat);
         avant.position.set(0, h / 2 + 0.56, d / 2 + 0.18);
         g.add(avant);
-        // Quoins along avant-corps vertical edges
         for (let r = 0; r < Math.floor(h / 0.52); r++) {
           for (const sx of [-1, 1]) {
             const q = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.38, 0.46), matPool.trim);
@@ -810,32 +872,34 @@ export function createAssetObject(item, envState = null) {
         }
       }
 
-      // Alternating corner quoins & floor stringcourse belt
-      if (p.stone !== "colombage") addQuoins(g, w, d, h, 0.52);
+      // Alternating corner quoins (omitted automatically on merged ends & turret sockets!) & floor belt
+      if (p.stone !== "colombage") addQuoins(g, w, d, h, 0.52, mf);
       if (h > 5.6) {
-        const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.24, d + 0.28), matPool.trim);
-        belt.position.y = h * 0.5 + 0.56;
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.14, 0.24, d + 0.28), matPool.trim);
+        belt.position.set(bodyShiftX, h * 0.5 + 0.56, 0);
         g.add(belt);
       }
 
       // Molded corbelled cornice under eaves
-      const c1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.18, d + 0.36), matPool.trim);
-      c1.position.y = h + 0.46;
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.2, 0.18, d + 0.36), matPool.trim);
+      c1.position.set(bodyShiftX, h + 0.46, 0);
       g.add(c1);
-      const c2 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.68, 0.24, d + 0.68), matPool.trim);
-      c2.position.y = h + 0.65;
+      const c2 = new THREE.Mesh(new THREE.BoxGeometry(bodyW + 0.34, 0.24, d + 0.68), matPool.trim);
+      c2.position.set(bodyShiftX, h + 0.65, 0);
       g.add(c2);
 
-      // Authentic French Pavilion/Mansard Roof for Châteaux; Pitched Roof with Stone Gable Verges for Manoirs!
+      // Authentic French Pavilion/Mansard Roof or Pitched Roof — seamless across merged wings!
       const rh = isChateau ? 4.35 : 3.35;
       const roof = isChateau
-        ? buildFrenchPavilionRoof(w + 0.78, d + 0.78, rh, roofMat)
-        : buildPitchedRoof(w, d, rh, roofMat, p.stone === "schist" || p.stone === "granit_gris" || p.stone === "granit_rose");
+        ? buildFrenchPavilionRoof(w + (mf.left && mf.right ? 0.16 : 0.62), d + 0.78, rh, roofMat, mf)
+        : buildPitchedRoof(w, d, rh, roofMat, p.stone === "schist" || p.stone === "granit_gris" || p.stone === "granit_rose", mf);
       roof.position.y = h + 0.74;
       g.add(roof);
 
-      // Zinc gutters & downspouts
+      // Zinc gutters & downspouts only on unmerged exposed ends
       for (const sx of [-1, 1]) {
+        if (sx === -1 && mf.left) continue;
+        if (sx === 1 && mf.right) continue;
         const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, h + 0.2, 6), matPool.zinc);
         pipe.position.set(sx * (w / 2 + 0.12), h / 2 + 0.5, d / 2 + 0.12);
         g.add(pipe);
@@ -850,9 +914,11 @@ export function createAssetObject(item, envState = null) {
         }
       }
 
-      // Tall sculpted chimneys with terracotta mitrons
+      // Tall sculpted chimneys only on unmerged exposed sides
       const chX = isChateau ? w * 0.33 : w * 0.46;
       for (const sgn of [-1, 1]) {
+        if (sgn === -1 && mf.left) continue;
+        if (sgn === 1 && mf.right) continue;
         addChimney(g, sgn * chX, h + rh - 0.15, 0, wallMat);
       }
 
@@ -862,8 +928,10 @@ export function createAssetObject(item, envState = null) {
       const shutterCol = (p.stone === "provence" || p.stone === "ochre") ? "#799b82" : (p.stone === "schist" ? "#6d7b85" : "#788fa0");
       addWindowGrid(g, w, d, h + 0.3, cols, rows, isNight, shutterCol, true, avantW);
 
-      // Grand carved pediment entrance portal with stone steps
-      addEntrancePortal(g, d, isNight, avantW > 0 ? 0.38 : 0);
+      // Grand carved pediment entrance portal with stone steps (skip if blocked on front)
+      if (!mf.front && mf.keepDoor !== false) {
+        addEntrancePortal(g, d, isNight, avantW > 0 ? 0.38 : 0);
+      }
       break;
     }
 
@@ -1121,11 +1189,13 @@ export function createAssetObject(item, envState = null) {
       const w = p.w || 11, d = p.d || 6, h = p.h || 4.8;
       const wallMat = getWallMat(p, [2, 1]);
       const roofMat = getRoofMat(p, [3, 2]);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-      body.position.y = h / 2;
+      const extL = mf.left ? 0.08 : 0;
+      const extR = mf.right ? 0.08 : 0;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w + extL + extR, h, d), wallMat);
+      body.position.set((extR - extL) * 0.5, h / 2, 0);
       g.add(body);
-      if (p.stone !== "colombage") addQuoins(g, w, d, h, 0);
-      const roof = buildPitchedRoof(w, d, 3.4, roofMat, true);
+      if (p.stone !== "colombage") addQuoins(g, w, d, h, 0, mf);
+      const roof = buildPitchedRoof(w, d, 3.4, roofMat, true, mf);
       roof.position.y = h;
       g.add(roof);
       // Arched stone carriage portal + oak double barn doors + iron strap hinges

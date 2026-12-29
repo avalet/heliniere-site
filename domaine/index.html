@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=17" />
+  <link rel="stylesheet" href="./style.css?v=21" />
   <script type="importmap">
   {
     "imports": {
@@ -153,7 +153,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v2.0</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v2.1</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -162,7 +162,7 @@
         <button type="button" id="btn-mode-play" class="ms-btn active">🎨 Bac à sable</button>
         <button type="button" id="btn-mode-career" class="ms-btn">🏆 Carrière</button>
       </div>
-      <p id="mode-hint" class="mode-hint">Liberté totale • 528 éléments débloqués • Coût 0 €</p>
+      <p id="mode-hint" class="mode-hint">Liberté totale • 546 éléments débloqués • Coût 0 €</p>
       <div id="menu-career-summary" class="career-summary-card hidden"></div>
 
       <nav class="menu-nav" aria-label="Options du domaine">
@@ -267,8 +267,12 @@
           <span id="hud-budget-val">€ 1,45 M</span>
           <span id="hud-budget-rate" class="hud-budget-rate hud-career-only hidden"></span>
         </button>
-        <button type="button" id="hud-career-rank" class="hud-pill hud-career-only hidden" title="Succès &amp; Carrière">
-          <span id="hud-rank-stars">★</span> <span id="hud-ach-count">0/16</span>
+        <button type="button" id="hud-career-rank" class="hud-pill hud-career-only hidden" title="Note Clients, Succès &amp; Carrière">
+          <span id="hud-rank-stars">⭐ 3,0★</span> <span id="hud-rating-mult" class="hud-rating-mult">×1,04</span>
+        </button>
+        <button type="button" id="hud-maint" class="hud-pill hud-maint hud-career-only hidden" title="Entretien du domaine &amp; équipes">
+          <i id="hud-maint-dot" class="gpu-dot ok"></i>
+          <span id="hud-maint-val">🧹 100%</span>
         </button>
         <button type="button" id="hud-gpu" class="hud-pill hud-gpu" title="Charge GPU estimée (smartphone)">
           <i id="hud-gpu-dot" class="gpu-dot ok"></i>
@@ -278,7 +282,7 @@
 
       <!-- Desktop Full Controls -->
       <div class="hud-top-right desktop-only">
-        <button type="button" id="hud-next-season" class="hud-pill hud-accent hud-career-only hidden" title="Encaisser la saison et passer à la suivante">Saison ▶</button>
+        <button type="button" id="hud-next-season" class="hud-pill hud-accent hud-career-only hidden" title="Bilan financier et cycle des saisons">📊 Bilan</button>
         <button type="button" id="hud-ai-render" class="hud-pill hud-accent" title="Générer un rendu photoréaliste &amp; estimation">✨ Rendu IA</button>
         <div class="env-mini-group" title="Saison">
           <button type="button" id="hud-season" class="hud-pill">Printemps</button>
@@ -311,7 +315,8 @@
       </div>
       <div class="ep-actions">
         <button type="button" id="m-env-ai" class="hud-pill hud-accent">✨ Rendu IA &amp; Prix</button>
-        <button type="button" id="m-env-season-next" class="hud-pill hud-career-only hidden">Saison ▶</button>
+        <button type="button" id="m-env-maint" class="hud-pill hud-career-only hidden">🧹 Entretien</button>
+        <button type="button" id="m-env-season-next" class="hud-pill hud-career-only hidden">📊 Bilan</button>
         <button type="button" id="m-env-photo" class="hud-pill">📷 Photo</button>
         <button type="button" id="m-env-save" class="hud-pill">Sauver</button>
         <button type="button" id="m-env-load" class="hud-pill">Ouvrir</button>
@@ -355,6 +360,7 @@
         </div>
       </div>
       <p id="oc-desc" class="oc-desc">Un couple souhaite privatiser votre domaine ce week-end !</p>
+      <div id="oc-meta" class="oc-meta"></div>
       <div class="oc-actions">
         <button type="button" id="oc-accept" class="ab-btn ab-primary">✓ Accepter</button>
         <button type="button" id="oc-decline" class="ab-btn">Décliner</button>
@@ -364,10 +370,9 @@
     <!-- Floating Achievement / Career Event Toast -->
     <div id="career-toast" class="career-toast hidden" role="status"></div>
 
-    <!-- Floating Mobile Camera Mode Pill & Terrain Shortcut -->
+    <!-- Floating Mobile Terrain Shortcut (Déplacer/Tourner removed per playtest) -->
     <div class="mob-left-pills mobile-only">
-      <button type="button" id="btn-cam-mode" class="cam-mode-pill" title="Changer le geste 1 doigt">✋ Déplacer</button>
-      <button type="button" id="btn-mobile-terrain" class="cam-mode-pill" title="Sculpter le terrain">⛰ Terrain</button>
+      <button type="button" id="btn-mobile-terrain" class="cam-mode-pill" title="Sculpter le terrain et peindre les sols">⛰ Terrain</button>
     </div>
 
     <!-- Desktop Left Vertical Tool Rail -->
@@ -379,27 +384,46 @@
       <button type="button" class="tool-btn" data-tool="eyedrop" title="Pipette [I]">Pipette</button>
       <button type="button" id="btn-rotate" class="tool-btn" title="Pivoter [R]">Pivoter ↻</button>
       <button type="button" id="btn-snap" class="tool-btn active" title="Grille 1 m [G]">Grille</button>
+      <button type="button" id="btn-merge-toggle" class="tool-btn active" title="Fusion automatique des bâtiments voisins">🔗 Fusion</button>
+      <button type="button" id="btn-anchor-toggle" class="tool-btn active" title="Auto-ancrage &amp; guides de symétrie">🧲 Ancrer</button>
       <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
     </aside>
 
-    <!-- Floating Terrain Sculpting & Surface Painting Action Bar -->
-    <div id="terrain-action-bar" class="action-bar hidden" role="toolbar" aria-label="Outils de relief et peinture du terrain">
-      <div class="ab-title" id="tab-title">Paysage • Brosse Ronde M (9 m)</div>
-      <div id="terrain-paint-bar" class="terrain-sub-bar hidden" role="group" aria-label="Peintures de sol"></div>
+    <!-- Floating Terrain Sculpting & Floor Painting Action Bar (Spacious Mobile 3-Row Layout!) -->
+    <div id="terrain-action-bar" class="action-bar terrain-bar-v2 hidden" role="toolbar" aria-label="Outils de relief et sols du terrain">
+      <div class="tab-head-row">
+        <div class="ab-title" id="tab-title">Paysage • Colline • Brosse Ronde 2²</div>
+        <div class="tab-head-actions">
+          <button type="button" id="tab-undo" class="ab-btn ab-mini" title="Annuler">↶</button>
+          <button type="button" id="tab-done" class="ab-btn ab-mini ab-primary">✓ OK</button>
+        </div>
+      </div>
+      <div class="tab-brush-row">
+        <button type="button" id="tab-brush-shape" class="brush-shape-btn" title="Forme de brosse : ronde / carrée">
+          <span id="tab-shape-ico">◯</span>
+          <span id="tab-shape-lbl">Ronde</span>
+        </button>
+        <div class="brush-rocker" aria-label="Taille de la brosse">
+          <button type="button" id="tab-brush-dec" class="brush-step-btn" aria-label="Réduire la brosse">−</button>
+          <input type="range" id="tab-brush-slider" class="brush-slider" min="1" max="10" step="0.5" value="2" />
+          <button type="button" id="tab-brush-inc" class="brush-step-btn" aria-label="Agrandir la brosse">+</button>
+          <span id="tab-brush-readout" class="brush-readout">2² (4 m)</span>
+        </div>
+      </div>
+      <div id="terrain-paint-bar" class="terrain-sub-bar hidden" role="group" aria-label="Revêtements de sol"></div>
       <div id="terrain-rock-bar" class="terrain-sub-bar hidden" role="group" aria-label="Rochers et rocailles"></div>
-      <div class="ab-buttons ab-stacked">
+      <div class="ab-buttons ab-stacked ab-terrain-modes">
         <button type="button" class="ab-btn active" data-sculpt="hill"><span class="ab-ico">⛰</span><span class="ab-lbl">Colline</span></button>
         <button type="button" class="ab-btn" data-sculpt="hole"><span class="ab-ico">🕳</span><span class="ab-lbl">Creuser</span></button>
         <button type="button" class="ab-btn" data-sculpt="lake"><span class="ab-ico">🌊</span><span class="ab-lbl">Lac</span></button>
-        <button type="button" class="ab-btn" data-sculpt="paint"><span class="ab-ico">🎨</span><span class="ab-lbl">Peindre</span></button>
+        <button type="button" class="ab-btn" data-sculpt="paint"><span class="ab-ico">🟫</span><span class="ab-lbl">Sol</span></button>
         <button type="button" class="ab-btn" data-sculpt="flatten"><span class="ab-ico">📐</span><span class="ab-lbl">Aplanir</span></button>
         <button type="button" id="tab-rock-toggle" class="ab-btn"><span class="ab-ico">🪨</span><span class="ab-lbl">Rochers</span></button>
-        <button type="button" id="tab-brush-shape" class="ab-btn" title="Forme de brosse : ronde / carrée"><span class="ab-ico" id="tab-shape-ico">◯</span><span class="ab-lbl" id="tab-shape-lbl">Ronde</span></button>
-        <button type="button" id="tab-brush-size" class="ab-btn"><span class="ab-ico">◎</span><span class="ab-lbl" id="tab-brush-lbl">M</span></button>
-        <button type="button" id="tab-undo" class="ab-btn"><span class="ab-ico">↶</span><span class="ab-lbl">Annul.</span></button>
-        <button type="button" id="tab-done" class="ab-btn ab-primary"><span class="ab-ico">✓</span><span class="ab-lbl">OK</span></button>
       </div>
     </div>
+
+    <!-- Floating Smart Symmetry / Auto-Anchor Live Guide Pill -->
+    <div id="guide-pill" class="guide-pill hidden" role="status"></div>
 
     <!-- Active Selection Toast (Desktop) -->
     <div id="hud-status-pill" class="hud-status-pill desktop-only">Glissez pour orbiter • Touchez un objet pour le modifier • [1] Placer</div>
@@ -407,10 +431,14 @@
     <!-- Floating Confirm-to-Place Action Bar (Staging Mode) -->
     <div id="place-action-bar" class="action-bar hidden" role="toolbar" aria-label="Placement de l'objet">
       <div class="ab-title" id="pab-name">Chêne pédonculé</div>
+      <div id="pab-variant-bar" class="terrain-sub-bar hidden" role="group" aria-label="Variantes de pierre"></div>
       <div class="ab-buttons">
         <button type="button" id="pab-rot-l" class="ab-btn" title="Pivoter -45°">↶</button>
         <button type="button" id="pab-rot-r" class="ab-btn" title="Pivoter +45°">↻</button>
         <button type="button" id="pab-snap" class="ab-btn active" title="Grille 1 m">⬚</button>
+        <button type="button" id="pab-anchor" class="ab-btn active" title="Auto-ancrage &amp; symétrie">🧲</button>
+        <button type="button" id="pab-merge" class="ab-btn active hidden" title="Fusion automatique des bâtiments">🔗</button>
+        <button type="button" id="pab-variants" class="ab-btn hidden" title="Choisir la pierre / toiture">🪨</button>
         <button type="button" id="pab-confirm" class="ab-btn ab-primary">✓ Placer</button>
         <button type="button" id="pab-cancel" class="ab-btn ab-danger" title="Annuler">✕</button>
       </div>
@@ -430,16 +458,17 @@
 
     <!-- Mobile Open-Catalog Floating Button (when dock minimized) -->
     <button type="button" id="btn-open-build" class="open-build-pill hidden">
-      + Construire <span>(528)</span>
+      + Construire <span id="open-build-cnt">(546)</span>
     </button>
 
     <!-- Bottom Collapsible Catalog Dock -->
     <section id="build-dock" class="build-dock" aria-label="Catalogue de construction 3D">
+      <div id="building-variant-bar" class="terrain-sub-bar dock-variant-bar hidden" role="group" aria-label="Choisir la pierre ou toiture"></div>
       <div class="dock-head">
         <div id="dock-tabs" class="dock-tabs"></div>
         <div class="dock-search-wrap">
-          <input id="dock-search" type="search" placeholder="Filtrer 528…" />
-          <span id="dock-count" class="dock-count">528</span>
+          <input id="dock-search" type="search" placeholder="Filtrer 546…" />
+          <span id="dock-count" class="dock-count">546</span>
           <button type="button" id="btn-dock-toggle" class="dock-collapse" title="Réduire / Ouvrir">▾</button>
         </div>
       </div>
@@ -500,30 +529,44 @@
     </div>
   </div>
 
-  <!-- Cloudflare Free Workers AI Setup Popup -->
-  <div id="cf-connect-modal" class="preset-drawer hidden" role="dialog" aria-label="Configurer Cloudflare Workers AI">
+  <!-- Cloudflare Free Workers AI Setup Popup (Simplified Step-by-Step + Clickable Links) -->
+  <div id="cf-connect-modal" class="preset-drawer hidden" role="dialog" aria-label="Générer votre rendu photoréaliste gratuitement">
     <div class="drawer-backdrop" id="cf-connect-backdrop"></div>
     <div class="drawer-card modal-sm">
       <div class="drawer-head">
         <div>
-          <h2>Rendu gratuit (Cloudflare AI)</h2>
-          <p class="drawer-sub">Connectez votre proxy gratuit <code>domaine-ai-render</code> (quota quotidien offert, sans carte)</p>
+          <h2>Générer votre rendu gratuit</h2>
+          <p class="drawer-sub">Choisissez la méthode la plus simple pour vous</p>
         </div>
         <button type="button" id="btn-cf-modal-close" class="drawer-close">&times;</button>
       </div>
-      <ol class="gemini-steps">
-        <li>Dans <code>domaine/worker/</code>, déployez le proxy en 2 commandes :<br />
-          <code>cf auth login</code> puis <code>cf deploy</code>
-        </li>
-        <li>Collez ci-dessous l'URL <code>https://domaine-ai-render.….workers.dev</code> affichée après déploiement.</li>
-      </ol>
-      <div class="ai-byok-inner">
-        <input type="url" id="ai-cf-url" placeholder="https://domaine-ai-render.xxx.workers.dev" autocomplete="off" />
-        <button type="button" id="btn-cf-save-run" class="ab-btn ab-primary">Connecter &amp; Générer</button>
+
+      <div class="cf-quick-box">
+        <strong>⚡ Option 1 — La plus rapide (0 configuration)</strong>
+        <p>Téléchargez le PDF puis déposez-le simplement dans l'un de ces sites gratuits :</p>
+        <div class="cf-link-row">
+          <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer" class="gemini-link">✨ Ouvrir Gemini ↗</a>
+          <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer" class="gemini-link">💬 Ouvrir ChatGPT ↗</a>
+        </div>
       </div>
-      <div class="gemini-modal-foot">
-        <small id="ai-cf-status" class="ai-gemini-status"></small>
-        <button type="button" id="btn-cf-clear-url" class="ai-key-link hidden">Effacer l'URL</button>
+
+      <div class="cf-divider"><span>OU</span></div>
+
+      <div class="cf-worker-box">
+        <strong>☁️ Option 2 — Rendu intégré gratuit (Cloudflare AI)</strong>
+        <ol class="gemini-steps">
+          <li><a href="https://dash.cloudflare.com/sign-up/workers-and-pages" target="_blank" rel="noopener noreferrer" class="gemini-link">1. Créer un compte Cloudflare gratuit ↗</a><br /><small>Sans carte bancaire • quota quotidien offert.</small></li>
+          <li><a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener noreferrer" class="gemini-link">2. Ouvrir Workers &amp; Pages ↗</a><br /><button type="button" id="btn-copy-cf-cmd" class="copy-mini-btn">📋 Copier la commande de déploiement</button></li>
+          <li>Collez l'URL <code>https://domaine-ai-render.….workers.dev</code> obtenue :</li>
+        </ol>
+        <div class="ai-byok-inner">
+          <input type="url" id="ai-cf-url" placeholder="https://domaine-ai-render.xxx.workers.dev" autocomplete="off" />
+          <button type="button" id="btn-cf-save-run" class="ab-btn ab-primary">Connecter &amp; Générer</button>
+        </div>
+        <div class="gemini-modal-foot">
+          <small id="ai-cf-status" class="ai-gemini-status"></small>
+          <button type="button" id="btn-cf-clear-url" class="ai-key-link hidden">Effacer l'URL</button>
+        </div>
       </div>
     </div>
   </div>
@@ -580,6 +623,27 @@
     </div>
   </div>
 
+  <!-- Maintenance, Staff & Client Satisfaction Drawer -->
+  <div id="maintenance-drawer" class="preset-drawer hidden" role="dialog" aria-label="Entretien et satisfaction clients">
+    <div class="drawer-backdrop" id="maint-backdrop"></div>
+    <div class="drawer-card drawer-card-wide">
+      <div class="drawer-head">
+        <div>
+          <h2>Entretien &amp; Satisfaction Clients</h2>
+          <p class="drawer-sub">Propreté, équipes et cuisine du potager influencent votre note ★ et vos revenus</p>
+        </div>
+        <button type="button" id="btn-maint-close" class="drawer-close">&times;</button>
+      </div>
+      <div id="md-rating-card" class="md-rating-card"></div>
+      <div id="md-catering-banner" class="md-catering-banner is-warn"></div>
+      <div class="md-clean-all-row">
+        <button type="button" id="btn-maint-all" class="ab-btn ab-primary">✨ Tout entretenir (0 €)</button>
+        <span id="md-auto-cost" class="md-auto-cost">Équipes auto : 0 €/min</span>
+      </div>
+      <div id="md-crew-list" class="md-crew-list"></div>
+    </div>
+  </div>
+
   <!-- Seasonal Revenue Report Modal (Bilan de Saison) -->
   <div id="season-report-modal" class="preset-drawer hidden" role="dialog" aria-label="Bilan de saison">
     <div class="drawer-backdrop" id="sr-backdrop"></div>
@@ -596,6 +660,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=20"></script>
+  <script type="module" src="./js/main.js?v=21"></script>
 </body>
 </html>

@@ -11,17 +11,17 @@ export const PLOT_SIZES = {
 export const PLOT_SIZE_LIST = ["classic", "grand", "royal"];
 
 export const BIOMES = {
-  loire: { id: "loire", name: "Vallée de la Loire", prestige: 1.35, landMult: 1.25, appreciationRate: 0.0055, waterColor: "#3a7688" },
-  mayenne: { id: "mayenne", name: "Bocage de Mayenne", prestige: 1.12, landMult: 0.92, appreciationRate: 0.0042, waterColor: "#396e68" },
-  provence: { id: "provence", name: "Coteaux de Provence", prestige: 1.45, landMult: 1.38, appreciationRate: 0.0062, waterColor: "#3b92a8" },
-  normandy_beach: { id: "normandy_beach", name: "Côte de Normandie (Plage)", prestige: 1.44, landMult: 1.48, appreciationRate: 0.0065, waterColor: "#2f7894" },
-  bordeaux_valley: { id: "bordeaux_valley", name: "Vallée de Bordeaux", prestige: 1.38, landMult: 1.28, appreciationRate: 0.0056, waterColor: "#3b7684" },
-  alps_mountain: { id: "alps_mountain", name: "Sommet des Alpes", prestige: 1.52, landMult: 1.58, appreciationRate: 0.0068, waterColor: "#368ea4" },
-  ruisseau_meadow: { id: "ruisseau_meadow", name: "Prairie au Ruisseau", prestige: 1.18, landMult: 0.88, appreciationRate: 0.0046, waterColor: "#3d8696" },
-  massif_central: { id: "massif_central", name: "Forêt du Massif Central", prestige: 1.16, landMult: 0.95, appreciationRate: 0.0044, waterColor: "#346468" },
+  loire: { id: "loire", name: "Vallée de la Loire", prestige: 1.35, landMult: 1.25, appreciationRate: 0.0022, waterColor: "#3a7688" },
+  mayenne: { id: "mayenne", name: "Bocage de Mayenne", prestige: 1.12, landMult: 0.92, appreciationRate: 0.0016, waterColor: "#396e68" },
+  provence: { id: "provence", name: "Coteaux de Provence", prestige: 1.45, landMult: 1.38, appreciationRate: 0.0025, waterColor: "#3b92a8" },
+  normandy_beach: { id: "normandy_beach", name: "Côte de Normandie (Plage)", prestige: 1.44, landMult: 1.48, appreciationRate: 0.0026, waterColor: "#2f7894" },
+  bordeaux_valley: { id: "bordeaux_valley", name: "Vallée de Bordeaux", prestige: 1.38, landMult: 1.28, appreciationRate: 0.0022, waterColor: "#3b7684" },
+  alps_mountain: { id: "alps_mountain", name: "Sommet des Alpes", prestige: 1.52, landMult: 1.58, appreciationRate: 0.0027, waterColor: "#368ea4" },
+  ruisseau_meadow: { id: "ruisseau_meadow", name: "Prairie au Ruisseau", prestige: 1.18, landMult: 0.88, appreciationRate: 0.0018, waterColor: "#3d8696" },
+  massif_central: { id: "massif_central", name: "Forêt du Massif Central", prestige: 1.16, landMult: 0.95, appreciationRate: 0.0017, waterColor: "#346468" },
 };
 
-const SEGS = 112;
+const SEGS = 160;
 const WATER_Y = -0.35;
 
 export function ruisseauCenterZ(x) {
@@ -477,6 +477,8 @@ export class DomaineTerrain {
     const pg = targetRgb ? Math.round(targetRgb.g * 255) : 0;
     const pb = targetRgb ? Math.round(targetRgb.b * 255) : 0;
 
+    const cellSpacing = this.size / SEGS;
+    const effR = Math.max(radius, cellSpacing * 0.85);
     const pos = this.mesh.geometry.attributes.position;
     const count = pos.count;
     let changedGeo = false;
@@ -488,8 +490,8 @@ export class DomaineTerrain {
       const dx = Math.abs(vx - wx);
       const dz = Math.abs(vz - wz);
       const normDist = shape === "square"
-        ? Math.max(dx, dz) / radius
-        : Math.hypot(dx, dz) / radius;
+        ? Math.max(dx, dz) / effR
+        : Math.hypot(dx, dz) / effR;
       if (normDist > 1) continue;
 
       const falloff = shape === "square"
@@ -707,7 +709,7 @@ export class DomaineTerrain {
         paint.push([i, a, this.paintColors[k3], this.paintColors[k3 + 1], this.paintColors[k3 + 2]]);
       }
     }
-    return paint.length ? { deltas, paint } : deltas;
+    return paint.length ? { segs: SEGS, deltas, paint } : { segs: SEGS, deltas };
   }
 
   deserialize(sparse) {
@@ -715,6 +717,12 @@ export class DomaineTerrain {
     this.sculptDeltas.fill(0);
     this.paintAlpha.fill(0);
     this.paintColors.fill(0);
+    const savedSegs = (!Array.isArray(sparse) && Number(sparse.segs)) || 112;
+    if (savedSegs !== SEGS) {
+      // Skip incompatible vertex indices cleanly when loading saves from an older mesh resolution
+      this.restoreDeltas(this.sculptDeltas);
+      return;
+    }
     const deltaList = Array.isArray(sparse) ? sparse : (Array.isArray(sparse.deltas) ? sparse.deltas : []);
     for (const pair of deltaList) {
       if (!Array.isArray(pair) || pair.length < 2) continue;

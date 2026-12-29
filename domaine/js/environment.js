@@ -6,6 +6,12 @@ export const SEASON_LIST = ["spring", "summer", "autumn", "winter"];
 export const WEATHER_LIST = ["none", "rain", "snow", "drought"];
 export const LIGHT_LIST = ["dawn", "midday", "goldenHour", "night"];
 
+export function getAllowedWeathers(season) {
+  if (season === "winter") return ["none", "rain", "snow"];
+  if (season === "summer") return ["none", "rain", "drought"];
+  return ["none", "rain"];
+}
+
 export const SEASON_LABELS = { spring: "Printemps", summer: "Été", autumn: "Automne", winter: "Hiver" };
 export const WEATHER_LABELS = { none: "Clair", rain: "Pluie", snow: "Neige", drought: "Sécheresse" };
 export const LIGHT_LABELS = { dawn: "Aube", midday: "Zénith", goldenHour: "Dorée", night: "Nuit" };
@@ -265,6 +271,11 @@ export class DomaineEnvironment {
     if (season) this.season = season;
     if (weather) this.weather = weather;
     if (lighting) this.lighting = lighting;
+    // Enforce seasonal weather rules (snow ONLY in winter, drought ONLY in summer)
+    const allowed = getAllowedWeathers(this.season);
+    if (!allowed.includes(this.weather)) {
+      this.weather = "none";
+    }
     this.apply(placedRoot);
   }
 

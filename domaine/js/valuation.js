@@ -1,7 +1,7 @@
 /* Domaine — Real Estate Valuation Engine (Flip Margins, Diminishing Returns, Style/Biome Synergies, Appreciation & AI Render) */
-import { getCatalogById, formatEuro } from "./catalog500.js?v=17";
-import { BIOMES, PLOT_SIZES } from "./terrain.js?v=17";
-import { SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS } from "./environment.js?v=14";
+import { getCatalogById, formatEuro } from "./catalog500.js?v=21";
+import { BIOMES, PLOT_SIZES } from "./terrain.js?v=21";
+import { SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS } from "./environment.js?v=21";
 
 const MODULAR_KINDS = new Set(["ground_tile", "wall", "balustrade", "hedge", "vineyard", "lavender_row"]);
 
@@ -55,7 +55,7 @@ export function computeEstateValuation(placedItems, biomeId, plotSizeId, terrain
       else if (copyNum >= 3) dimMult = 0.80;
     }
 
-    const baseMarginVal = cost * 1.28;
+    const baseMarginVal = cost * 1.14;
     const effVal = baseMarginVal * dimMult;
     adjustedItemsValue += effVal;
     diminishingPenaltyEur += baseMarginVal - effVal;
@@ -188,10 +188,12 @@ export function buildRenderPrompt(val, presetName, env, spatialLines = []) {
   const speciesList = val.inventoryLines.slice(0, 18).join(", ") || "Prairie naturelle vierge";
 
   const lines = [
-    `MODE REPAINT ARCHITECTURAL STRICT (IN-PLACE IMAGE-TO-IMAGE) :`,
-    `Transforme UNIQUEMENT les textures, matériaux, feuillages et lumières de la capture 3D brute (page 1) en photographie d'architecture ultra-photoréaliste (magazine Architectural Digest France).`,
-    `• INTERDICTIONS ABSOLUES : NE déplace, NE supprime, NE rajoute et NE redimensionne AUCUN bâtiment, tourelle, toit, bassin, piscine, allée ou arbre. NE change PAS l'angle de caméra, la ligne d'horizon ni la perspective. Conserve à l'identique la silhouette et l'emplacement exact de chaque volume présent sur la capture 3D page 1.`,
+    `ACTION IMMÉDIATE : GÉNÈRE L'IMAGE PHOTORÉALISTE MAINTENANT`,
+    `Génère directement une photographie architecturale réelle et ultra-photoréaliste de la propriété visible en page 1 (ne réponds pas que tu ne peux pas : utilise immédiatement ton outil de génération d'image pour produire la photo maintenant, puis ajoute une courte estimation immobilière en texte).`,
     ``,
+    `RENDU STRICTEMENT PHOTOGRAPHIQUE (Nikon Z8 / Fujifilm GFX, objectif 35 mm, lumière naturelle réelle, style Architectural Digest France) : supprime totalement l'aspect maquette 3D, jeu vidéo, dessin, illustration, surfaces lisses ou toute trace de quadrillage. Chaque volume doit devenir réel : vraie pierre française patinée avec joints et mousse, vraies ardoises/tuiles individuelles, vrais feuillages botaniques denses, vraie pelouse naturelle texturée, gravier fin réel, reflets réalistes du ciel dans les vitres et l'eau.`,
+    ``,
+    `• RESPECT STRICT DU PLAN (PAGE 1 & PAGE 2) : NE déplace, NE supprime, NE rajoute et NE redimensionne AUCUN bâtiment, tourelle, toit, bassin, piscine, allée ou arbre. Conserve à l'identique l'angle de caméra, la ligne d'horizon, la perspective et la silhouette exacte de chaque volume présent sur la capture 3D page 1.`,
     `• Domaine : ${presetName} — ${val.biome.name} (${val.plot.label})`,
     `• Ambiance : Saison ${season}, Météo ${weather}, Lumière ${light}`,
     `• Matériaux, essences & éléments visibles : ${speciesList}`,
@@ -204,9 +206,7 @@ export function buildRenderPrompt(val, presetName, env, spatialLines = []) {
 
   lines.push(
     ``,
-    `• Rendu photoréaliste attendu : pierre française patinée authentique, ardoises/tuiles réalistes, vitrages avec reflets du ciel, feuillage botanique dense et naturel, pelouses finement texturées, ombres douces réalistes, personnages et animaux naturels.`,
-    ``,
-    `Ensuite, en tant qu'agent immobilier de prestige français (type Barnes / Sotheby's International Realty), donne une estimation réaliste du prix de vente sur le marché français avec une brève justification (valeur indicative du jeu : ${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}).`,
+    `Après avoir généré la photographie, en tant qu'agent immobilier de prestige français (type Barnes / Sotheby's International Realty), ajoute une brève estimation réaliste du prix de vente sur le marché français avec justification (valeur indicative du jeu : ${formatEuro(val.minPrice)} – ${formatEuro(val.maxPrice)}).`,
   );
 
   return lines.join("\n");

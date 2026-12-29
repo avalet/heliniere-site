@@ -842,6 +842,55 @@ export function isSeasonalItem(item) {
   return ["trees", "plants", "grounds", "estate"].includes(def?.tab);
 }
 
+export const BIOME_LOCAL_STONE = {
+  loire: "tuffeau",
+  mayenne: "schist",
+  provence: "provence",
+  normandy_beach: "caen",
+  bordeaux_valley: "bourgogne",
+  alps_mountain: "granit_gris",
+  ruisseau_meadow: "tuffeau",
+  massif_central: "granit_gris",
+};
+
+const FAMILY_LABELS = {
+  wing: "Aile Château",
+  turret: "Tourelle",
+  manoir: "Manoir",
+  longere: "Longère",
+  grange: "Grange",
+  preau: "Préau",
+  pigeonnier: "Pigeonnier",
+  orangerie: "Orangerie Royale",
+  greenhouse: "Serre Victorienne",
+  pavilion_glass: "Jardin d'hiver",
+  wall: "Mur d'enceinte",
+  balustrade: "Balustrade",
+};
+
+export function getStructureFamily(item) {
+  const def = typeof item === "string" ? getCatalogById(item) : item;
+  if (!def || def.tab !== "structures") return null;
+  const id = def.id || "";
+  if (id.startsWith("wing_")) return { familyId: "wing", familyName: FAMILY_LABELS.wing, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Aile\s+/, "") };
+  if (id.startsWith("turret_")) return { familyId: "turret", familyName: FAMILY_LABELS.turret, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Tourelle\s+/, "") };
+  if (id.startsWith("manoir_")) return { familyId: "manoir", familyName: FAMILY_LABELS.manoir, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Manoir\s+/, "") };
+  if (id.startsWith("longere_")) return { familyId: "longere", familyName: FAMILY_LABELS.longere, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Longère\s+/, "") };
+  if (id.startsWith("grange_")) return { familyId: "grange", familyName: FAMILY_LABELS.grange, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Grange\s+/, "") };
+  if (id.startsWith("preau_")) return { familyId: "preau", familyName: FAMILY_LABELS.preau, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Préau\s+/, "") };
+  if (id.startsWith("pigeonnier_")) return { familyId: "pigeonnier", familyName: FAMILY_LABELS.pigeonnier, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Pigeonnier\s+/, "") };
+  if (id.startsWith("orangerie_")) return { familyId: "orangerie", familyName: FAMILY_LABELS.orangerie, stoneId: null, variantLabel: def.name.split("•")[1]?.trim() || def.name };
+  if (id.startsWith("greenhouse_")) return { familyId: "greenhouse", familyName: FAMILY_LABELS.greenhouse, stoneId: null, variantLabel: def.name.split("•")[1]?.trim() || def.name };
+  if (id.startsWith("pavilion_glass_")) return { familyId: "pavilion_glass", familyName: FAMILY_LABELS.pavilion_glass, stoneId: null, variantLabel: def.name.split("•")[1]?.trim() || def.name };
+  if (id.startsWith("wall_seg_")) return { familyId: "wall", familyName: FAMILY_LABELS.wall, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Mur d'enceinte\s+/, "") };
+  if (id.startsWith("balustrade_")) return { familyId: "balustrade", familyName: FAMILY_LABELS.balustrade, stoneId: def.params?.stone || null, variantLabel: def.name.replace(/^Balustrade\s+/, "") };
+  return null;
+}
+
+export function getRecommendedStoneForBiome(biomeId) {
+  return BIOME_LOCAL_STONE[biomeId] || "tuffeau";
+}
+
 export function formatEuro(n, compact = false) {
   const val = Math.round(Number(n) || 0);
   if (compact) {

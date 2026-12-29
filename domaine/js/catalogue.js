@@ -1,7 +1,8 @@
-/* Domaine — Interactive Catalogue v4 (In-Game 528 First + Dual Thumbnail/3D Preview + Season Switcher + Coming Soon + 5-Star Ratings) */
-import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=17";
+/* Domaine — Interactive Catalogue v5 (In-Game 546 First + Dual Thumbnail/3D Preview + Season Switcher + Specific Castle Builds + 5-Star Ratings) */
+import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=21";
 import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=15b";
-import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=8";
+import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=9";
+import { matchInspirationBuild } from "./inspirationBuilds.js?v=21";
 
 const PAGE_SIZE = 36;
 const RATINGS_KEY = "domaine_catalogue_ratings_v1";
@@ -125,17 +126,10 @@ function norm(s) {
     .trim();
 }
 
-// Match an inspiration card region/title to one of our 9 live game presets
+// Match an inspiration card to its specific 3D castle/garden reconstruction in inspirationBuilds.js
 function matchPresetForInspiration(it) {
-  const hay = norm(`${it.region || ""} ${it.title || ""} ${it.subcategory || ""}`);
-  if (/normand|manche|calvados|bretagn|cote|plage|mer|atlantiq/.test(hay)) return { id: "normandy_beach", label: "Côte de Normandie" };
-  if (/provenc|luberon|var|vaucluse|mediter|alpilles|cote d azur|nice|marseill/.test(hay)) return { id: "provence", label: "Bastide de Provence" };
-  if (/bordeaux|gironde|dordogne|perigord|aquitain|medoc|lot|gascogn|vign/.test(hay)) return { id: "bordeaux_valley", label: "Vallée de Bordeaux" };
-  if (/alpes|savoie|montagn|chamonix|annecy|isere|pyrene/.test(hay)) return { id: "alps_mountain", label: "Alpage des Alpes" };
-  if (/massif central|auvergn|cantal|lozere|correze|limousin|foret|ceven/.test(hay)) return { id: "massif_central", label: "Forêt Massif Central" };
-  if (/mayenn|sarthe|anjou|maine|perche|bourgogn|manoir|ferme/.test(hay)) return { id: "mayenne", label: "Manoir de Mayenne" };
-  if (/ruisseau|moulin|prairie|etang|champetr/.test(hay)) return { id: "ruisseau_meadow", label: "Prairie au Ruisseau" };
-  return { id: "loire", label: "Château de la Loire" };
+  const m = matchInspirationBuild(it);
+  return { id: m.id, label: m.name };
 }
 
 function getThumbForMode(itemId, modeKey) {
@@ -646,7 +640,7 @@ function render() {
           ${gameDef ? `<span class="card-price">${escapeHtml(formatEuro(gameDef.cost, true))}</span>` : ""}
         </div>
         ${it.latin || it.en ? `<div class="card-latin">${escapeHtml(it.latin || it.en)}</div>` : ""}
-        ${it._kind === "inspiration" ? `<a class="card-build-btn" href="./index.html?preset=${encodeURIComponent(it.presetMatch.id)}">Voir un build (${escapeHtml(it.presetMatch.label)}) →</a>` : ""}
+        ${it._kind === "inspiration" ? `<a class="card-build-btn" href="./index.html?preset=${encodeURIComponent(it.presetMatch.id)}&mode=sandbox">Voir en 3D : ${escapeHtml(it.presetMatch.label)} →</a>` : ""}
         <div class="card-rate-slot"></div>
       </div>
     `;
@@ -791,7 +785,7 @@ function openModal(it) {
   const aWrap = $("dm-actions-wrap");
   if (it._kind === "inspiration" && it.presetMatch) {
     aWrap.classList.remove("hidden");
-    aWrap.innerHTML = `<a class="dm-play-btn" href="./index.html?preset=${encodeURIComponent(it.presetMatch.id)}">Voir un build similaire (${escapeHtml(it.presetMatch.label)}) dans le jeu →</a>`;
+    aWrap.innerHTML = `<a class="dm-play-btn" href="./index.html?preset=${encodeURIComponent(it.presetMatch.id)}&mode=sandbox">Voir en 3D : ${escapeHtml(it.presetMatch.label)} (Bac à sable) →</a>`;
   } else if (gameDef) {
     aWrap.classList.remove("hidden");
     aWrap.innerHTML = `<a class="dm-play-btn" href="./index.html">Construire avec cet élément dans Domaine 3D →</a>`;

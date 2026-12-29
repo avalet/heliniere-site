@@ -3,7 +3,7 @@
  * caching data URLs in memory so scrolling all 528 items stays smooth with zero WebGL context leaks.
  */
 import * as THREE from "three";
-import { createAssetObject } from "./assetFactory.js?v=20";
+import { createAssetObject } from "./assetFactory.js?v=21";
 
 const PREVIEW_W = 280;
 const PREVIEW_H = 220;
