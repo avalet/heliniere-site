@@ -316,6 +316,53 @@ function buildGrounds() {
   return out; // 60
 }
 
+function buildRocks() {
+  const rockTypes = [
+    { key: "calcaire", label: "Calcaire Loire", color: "#e0d5bc", accent: "#c5b79b", rough: 0.90 },
+    { key: "granit_gris", label: "Granit gris", color: "#8a8f96", accent: "#62676e", rough: 0.86 },
+    { key: "granit_rose", label: "Granit rose", color: "#c29280", accent: "#986e60", rough: 0.86 },
+    { key: "schiste", label: "Schiste noir", color: "#4d535c", accent: "#32373e", rough: 0.82 },
+    { key: "gres", label: "Grès ocre", color: "#b87f54", accent: "#8d5e3c", rough: 0.91 },
+    { key: "moussu", label: "Roche moussue", color: "#6d7265", accent: "#4c6e35", rough: 0.94, mossy: true },
+  ];
+  const shapes = [
+    { key: "boulder", label: "Bloc", size: 2.2 },
+    { key: "cluster", label: "Amas rocheux", size: 3.4 },
+    { key: "flat_slab", label: "Dalle plate", size: 3.2 },
+    { key: "standing", label: "Pierre dressée", size: 2.0 },
+    { key: "rockery", label: "Rocaille & galets", size: 3.6 },
+    { key: "bank", label: "Éboulis de berge", size: 3.8 },
+  ];
+  const out = [];
+  rockTypes.forEach((rt, ti) => {
+    // 3 diverse shapes per rock type = 18 distinct sculpted rocks
+    const shapeIdxList = [ti % 6, (ti + 2) % 6, (ti + 4) % 6];
+    shapeIdxList.forEach((si, k) => {
+      const sh = shapes[si];
+      out.push({
+        id: `rock_${rt.key}_${sh.key}`,
+        tab: "grounds",
+        sub: "Rochers & Rocailles",
+        name: `${sh.label} • ${rt.label}`,
+        kind: "rock",
+        swatch: rt.color,
+        accent: rt.accent,
+        params: {
+          rockType: rt.key,
+          shape: sh.key,
+          color: rt.color,
+          accent: rt.accent,
+          rough: rt.rough,
+          mossy: Boolean(rt.mossy),
+          scale: sh.size,
+          seed: ti * 17 + k * 7 + 3,
+        },
+      });
+    });
+  });
+  return out; // 18
+}
+
 function buildWater() {
   const out = [];
   const poolSpecs = [
@@ -696,6 +743,13 @@ function enrichCatalogItem(it) {
       footprint = { w: 2, d: 3.1, stride: 4, flush: false };
       break;
     case "wheelbarrow": cost = 320; footprint = { w: 0.9, d: 1.6, stride: 2.2, flush: false }; break;
+    case "rock": {
+      const sh = it.params?.shape || "boulder";
+      cost = sh === "boulder" ? 420 : sh === "flat_slab" ? 560 : sh === "standing" ? 890 : sh === "cluster" ? 1150 : 980;
+      const sz = it.params?.scale || 2.8;
+      footprint = { w: sz, d: sz, stride: sz + 1.0, flush: false };
+      break;
+    }
     default: break;
   }
 
@@ -762,6 +816,7 @@ export const CATALOG_ITEMS = [
   ...buildTrees(),      // 100
   ...buildPlants(),     // 110
   ...buildGrounds(),    // 60
+  ...buildRocks(),      // 18
   ...buildWater(),      // 32
   ...buildEstate(),     // 77
   ...buildLife(),       // 35

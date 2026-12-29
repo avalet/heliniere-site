@@ -1,7 +1,7 @@
 /* Domaine — Hybrid Career Mode Engine (House Flipper Parcels, Timers, Live Offers, Seasons, Land Appreciation & Achievements) */
 import * as THREE from "three";
-import { getCatalogById, getBuildSeconds, formatEuro } from "./catalog500.js?v=14";
-import { BIOMES } from "./terrain.js?v=14";
+import { getCatalogById, getBuildSeconds, formatEuro } from "./catalog500.js?v=17";
+import { BIOMES } from "./terrain.js?v=17";
 
 export const CAREER_STARTER_BUDGET = 280000;
 const STORAGE_KEY = "domaine_career_v14";

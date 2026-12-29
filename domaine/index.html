@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=16b" />
+  <link rel="stylesheet" href="./style.css?v=17" />
   <script type="importmap">
   {
     "imports": {
@@ -153,7 +153,7 @@
     <!-- Desktop Cozy Botanical Left Sidebar -->
     <aside class="botanical-sidebar desktop-only">
       <header class="menu-lockup">
-        <div class="lockup-eyebrow">Édition Extérieur • v1.6b</div>
+        <div class="lockup-eyebrow">Édition Extérieur • v1.7</div>
         <h1 class="lockup-title">Domaine</h1>
         <p id="menu-subtitle" class="lockup-sub">Château de la Loire — Tuffeau, parterres et orangerie</p>
       </header>
@@ -382,15 +382,20 @@
       <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
     </aside>
 
-    <!-- Floating Terrain Sculpting Action Bar -->
-    <div id="terrain-action-bar" class="action-bar hidden" role="toolbar" aria-label="Outils de relief terrain">
-      <div class="ab-title" id="tab-title">Relief du Terrain • Brosse M (9 m)</div>
+    <!-- Floating Terrain Sculpting & Surface Painting Action Bar -->
+    <div id="terrain-action-bar" class="action-bar hidden" role="toolbar" aria-label="Outils de relief et peinture du terrain">
+      <div class="ab-title" id="tab-title">Paysage • Brosse Ronde M (9 m)</div>
+      <div id="terrain-paint-bar" class="terrain-sub-bar hidden" role="group" aria-label="Peintures de sol"></div>
+      <div id="terrain-rock-bar" class="terrain-sub-bar hidden" role="group" aria-label="Rochers et rocailles"></div>
       <div class="ab-buttons ab-stacked">
         <button type="button" class="ab-btn active" data-sculpt="hill"><span class="ab-ico">⛰</span><span class="ab-lbl">Colline</span></button>
         <button type="button" class="ab-btn" data-sculpt="hole"><span class="ab-ico">🕳</span><span class="ab-lbl">Creuser</span></button>
         <button type="button" class="ab-btn" data-sculpt="lake"><span class="ab-ico">🌊</span><span class="ab-lbl">Lac</span></button>
+        <button type="button" class="ab-btn" data-sculpt="paint"><span class="ab-ico">🎨</span><span class="ab-lbl">Peindre</span></button>
         <button type="button" class="ab-btn" data-sculpt="flatten"><span class="ab-ico">📐</span><span class="ab-lbl">Aplanir</span></button>
-        <button type="button" id="tab-brush-size" class="ab-btn"><span class="ab-ico">◯</span><span class="ab-lbl" id="tab-brush-lbl">M</span></button>
+        <button type="button" id="tab-rock-toggle" class="ab-btn"><span class="ab-ico">🪨</span><span class="ab-lbl">Rochers</span></button>
+        <button type="button" id="tab-brush-shape" class="ab-btn" title="Forme de brosse : ronde / carrée"><span class="ab-ico" id="tab-shape-ico">◯</span><span class="ab-lbl" id="tab-shape-lbl">Ronde</span></button>
+        <button type="button" id="tab-brush-size" class="ab-btn"><span class="ab-ico">◎</span><span class="ab-lbl" id="tab-brush-lbl">M</span></button>
         <button type="button" id="tab-undo" class="ab-btn"><span class="ab-ico">↶</span><span class="ab-lbl">Annul.</span></button>
         <button type="button" id="tab-done" class="ab-btn ab-primary"><span class="ab-ico">✓</span><span class="ab-lbl">OK</span></button>
       </div>
@@ -591,6 +596,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=16b"></script>
+  <script type="module" src="./js/main.js?v=17"></script>
 </body>
 </html>

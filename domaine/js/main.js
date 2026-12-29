@@ -3,8 +3,8 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "./controls.js?v=14";
-import { BUILD_TABS, CATALOG_ITEMS, getCatalogById, getItemFootprint, getBuildSeconds, formatEuro } from "./catalog500.js?v=14";
-import { createAssetObject } from "./assetFactory.js?v=14";
+import { BUILD_TABS, CATALOG_ITEMS, getCatalogById, getItemFootprint, getBuildSeconds, formatEuro } from "./catalog500.js?v=17";
+import { createAssetObject } from "./assetFactory.js?v=17";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
@@ -13,7 +13,7 @@ import {
 import { ESTATE_PRESETS, CAREER_PARCELS } from "./presets.js?v=14";
 import { DomaineAudio } from "./audio.js?v=14";
 import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=15b";
-import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js?v=14";
+import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, BIOMES } from "./terrain.js?v=17";
 import { DomaineSimulation } from "./simulation.js?v=14";
 import {
   computeEstateValuation,
@@ -40,6 +40,31 @@ const BRUSH_SIZES = [
   { id: "L", label: "L (15 m)", r: 15 },
 ];
 
+const PAINT_SWATCHES = [
+  { id: "anglaise", label: "Anglaise", color: "#6b9248" },
+  { id: "bandes", label: "Bandes", color: "#6f974b" },
+  { id: "prairie", label: "Prairie", color: "#78984c" },
+  { id: "trefle", label: "Trèfle", color: "#5b8640" },
+  { id: "mousse", label: "Mousse", color: "#476e36" },
+  { id: "sec", label: "Sec Prov.", color: "#9b995e" },
+  { id: "loire_gr", label: "Gravier Loire", color: "#e7dfd0" },
+  { id: "versailles_gr", label: "Gravier crème", color: "#e4d5b7" },
+  { id: "rose_gr", label: "Gravier rose", color: "#dbbda9" },
+  { id: "granit_gr", label: "Gravier gris", color: "#a7abb0" },
+  { id: "ocre_gr", label: "Gravier ocre", color: "#cfa878" },
+  { id: "basalte_gr", label: "Basalte", color: "#4d5056" },
+  { id: "pouzzolane", label: "Pouzzolane", color: "#8f4b3e" },
+  { id: "sable", label: "Sable doré", color: "#d9c293" },
+  { id: "terre", label: "Terre potager", color: "#5c4532" },
+  { id: "paillis", label: "Paillis pin", color: "#6d4c37" },
+  { id: "paille", label: "Paille", color: "#c7ad69" },
+  { id: "battue", label: "Terre battue", color: "#b85c3b" },
+  { id: "erase", label: "⌫ Gomme", color: "__erase__" },
+];
+
+const PAINTABLE_GROUND_KINDS = new Set(["grass", "striped", "checker", "gravel"]);
+const PAINTABLE_LAKE_IDS = new Set(["pond_2", "pond_3", "pond_4"]); // Mare, Étang, Lac miroir
+
 const $ = (id) => document.getElementById(id);
 const isMobileUI = () => window.innerWidth <= 768 || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
@@ -48,7 +73,11 @@ const app = {
   presetIndex: 0,
   plotSizeId: "classic",
   tool: "select", // select | place | stage | terrain | bulldoze | eyedrop
-  sculptMode: "hill", // hill | hole | lake | flatten
+  sculptMode: "hill", // hill | hole | lake | paint | flatten
+  brushShape: "round", // round | square
+  paintHex: "#6b9248",
+  paintLabel: "Anglaise",
+  rockBarOpen: false,
   brushIdx: 1,
   sculpting: false,
   sculptSnapshot: null,
@@ -156,13 +185,49 @@ selectRing.position.y = 0.1;
 selectRing.visible = false;
 scene.add(selectRing);
 
+const brushMat = new THREE.MeshBasicMaterial({ color: "#f2c14e", side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
 const brushRing = new THREE.Mesh(
-  new THREE.RingGeometry(0.92, 1.0, 40),
-  new THREE.MeshBasicMaterial({ color: "#f2c14e", side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+  new THREE.RingGeometry(0.92, 1.0, 44),
+  brushMat
 );
 brushRing.rotation.x = -Math.PI / 2;
 brushRing.visible = false;
 scene.add(brushRing);
+
+const sqShape = new THREE.Shape();
+sqShape.moveTo(-1, -1); sqShape.lineTo(1, -1); sqShape.lineTo(1, 1); sqShape.lineTo(-1, 1); sqShape.closePath();
+const sqHole = new THREE.Path();
+sqHole.moveTo(-0.92, -0.92); sqHole.lineTo(-0.92, 0.92); sqHole.lineTo(0.92, 0.92); sqHole.lineTo(0.92, -0.92); sqHole.closePath();
+sqShape.holes.push(sqHole);
+const brushSquare = new THREE.Mesh(new THREE.ShapeGeometry(sqShape), brushMat);
+brushSquare.rotation.x = -Math.PI / 2;
+brushSquare.visible = false;
+scene.add(brushSquare);
+
+function getActiveBrushCursor() {
+  return app.brushShape === "square" ? brushSquare : brushRing;
+}
+function hideBrushCursors() {
+  brushRing.visible = false;
+  brushSquare.visible = false;
+}
+function syncBrushCursorAppearance() {
+  const bs = BRUSH_SIZES[app.brushIdx];
+  brushRing.scale.set(bs.r, bs.r, 1);
+  brushSquare.scale.set(bs.r, bs.r, 1);
+  if (app.sculptMode === "lake") brushMat.color.set("#38b8e0");
+  else if (app.sculptMode === "paint") brushMat.color.set(app.paintHex === "__erase__" ? "#ffffff" : app.paintHex);
+  else brushMat.color.set("#f2c14e");
+  const shapeWord = app.brushShape === "square" ? "Carrée" : "Ronde";
+  $("tab-shape-ico").textContent = app.brushShape === "square" ? "□" : "◯";
+  $("tab-shape-lbl").textContent = shapeWord;
+  $("tab-brush-lbl").textContent = bs.id;
+  const modeLbl = app.sculptMode === "paint" ? `Peindre (${app.paintLabel})` : app.sculptMode === "lake" ? "Lac" : app.sculptMode === "hill" ? "Colline" : app.sculptMode === "hole" ? "Creuser" : "Aplanir";
+  $("tab-title").textContent = `Paysage • ${modeLbl} • Brosse ${shapeWord} ${bs.label}`;
+  $("terrain-paint-bar")?.classList.toggle("hidden", app.sculptMode !== "paint");
+  $("terrain-rock-bar")?.classList.toggle("hidden", !app.rockBarOpen);
+  $("tab-rock-toggle")?.classList.toggle("active", app.rockBarOpen);
+}
 
 const raycaster = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -343,7 +408,7 @@ function enterMenuMode() {
   $("gpu-popover").classList.add("hidden");
   $("career-offer-card").classList.add("hidden");
   gridHelper.visible = false;
-  brushRing.visible = false;
+  hideBrushCursors();
   exitStaging(false);
   clearSelection();
   syncMenuLabels();
@@ -527,6 +592,9 @@ function undoLast() {
   } else if (last.action === "remove") {
     spawnItem(last.id, last.x, last.z, last.rot, false, false);
     env.applyToObjects(placedRoot);
+  } else if (last.action === "sculpt" && last.prevState) {
+    terrain.restoreState(last.prevState);
+    reseatObjectsInBounds(null);
   } else if (last.action === "sculpt" && last.prevDeltas) {
     terrain.restoreDeltas(last.prevDeltas);
     reseatObjectsInBounds(null);
@@ -735,6 +803,58 @@ function confirmStaging() {
   }
 }
 
+function renderTerrainSubBars() {
+  const pBar = $("terrain-paint-bar");
+  if (pBar) {
+    pBar.innerHTML = "";
+    PAINT_SWATCHES.forEach((sw) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "paint-chip" + (app.paintHex === sw.color ? " active" : "");
+      b.innerHTML = sw.color === "__erase__"
+        ? `<span>${sw.label}</span>`
+        : `<i style="background:${sw.color}"></i><span>${sw.label}</span>`;
+      b.addEventListener("click", () => {
+        app.audio.playTick();
+        app.sculptMode = "paint";
+        app.paintHex = sw.color;
+        app.paintLabel = sw.label;
+        app.rockBarOpen = false;
+        document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((x) => x.classList.toggle("active", x.dataset.sculpt === "paint"));
+        renderTerrainSubBars();
+        syncBrushCursorAppearance();
+      });
+      pBar.appendChild(b);
+    });
+  }
+  const rBar = $("terrain-rock-bar");
+  if (rBar) {
+    rBar.innerHTML = "";
+    CATALOG_ITEMS.filter((it) => it.kind === "rock").forEach((rk) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "rock-chip";
+      b.innerHTML = `<i style="background:${rk.swatch}"></i><span>${rk.name}</span>`;
+      b.addEventListener("click", () => {
+        app.audio.playTick();
+        app.selectedCatalogId = rk.id;
+        app.placeHistory = [];
+        exitTerrainMode();
+        if (isMobileUI()) {
+          startStaging(rk.id);
+        } else {
+          app.tool = "place";
+          clearSelection();
+          updateToolButtons();
+          rebuildDesktopGhost();
+          $("hud-status-pill").textContent = `Rocher : ${rk.name} (${formatEuro(rk.cost)}) • [R] Pivoter • [T] Paysage`;
+        }
+      });
+      rBar.appendChild(b);
+    });
+  }
+}
+
 function enterTerrainMode() {
   exitStaging(true);
   clearSelection();
@@ -742,18 +862,20 @@ function enterTerrainMode() {
   $("terrain-action-bar").classList.remove("hidden");
   $("btn-open-build").classList.add("hidden");
   if (isMobileUI()) $("build-dock").classList.add("hidden");
-  const bs = BRUSH_SIZES[app.brushIdx];
-  brushRing.scale.set(bs.r, bs.r, 1);
-  $("tab-brush-lbl").textContent = bs.id;
-  $("tab-title").textContent = `Relief du Terrain • Brosse ${bs.label}`;
+  document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((b) => b.classList.toggle("active", b.dataset.sculpt === app.sculptMode));
+  renderTerrainSubBars();
+  syncBrushCursorAppearance();
   updateToolButtons();
 }
 
 function exitTerrainMode() {
   if (app.tool === "terrain") app.tool = "select";
-  brushRing.visible = false;
+  hideBrushCursors();
   app.sculpting = false;
+  app.rockBarOpen = false;
   $("terrain-action-bar").classList.add("hidden");
+  $("terrain-paint-bar")?.classList.add("hidden");
+  $("terrain-rock-bar")?.classList.add("hidden");
   updateToolButtons();
   if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && !app.selectedUid) {
     $("btn-open-build").classList.remove("hidden");
@@ -978,6 +1100,30 @@ function renderDockItems() {
       + `<div class="cic-price${cantAfford ? " unaffordable" : ""}"><span>${formatEuro(it.cost, true)}</span>${buildSec > 0 ? `<span class="cic-time">⏱${buildSec}s</span>` : ""}</div>`;
     card.addEventListener("click", () => {
       app.audio.playTick();
+      // Route soft grass/dirt/gravel/sand/mulch/clay & natural lakes straight into the Landscape Paintbrush tool!
+      const isPaintableGround = it.kind === "ground_tile"
+        && PAINTABLE_GROUND_KINDS.has(it.params?.gkind)
+        && !it.name.toLowerCase().includes("marbre");
+      const isNaturalLake = PAINTABLE_LAKE_IDS.has(it.id);
+
+      if (isPaintableGround) {
+        app.sculptMode = "paint";
+        app.paintHex = it.params?.c1 || "#6b9248";
+        app.paintLabel = it.name.replace(/\s*\(.*?\)\s*/g, "");
+        app.rockBarOpen = false;
+        enterTerrainMode();
+        showCareerToast(`🖌 Pinceau sol : ${app.paintLabel} (Ronde / Carrée)`, 2800);
+        return;
+      }
+      if (isNaturalLake) {
+        app.sculptMode = "lake";
+        app.rockBarOpen = false;
+        app.brushIdx = it.id === "pond_2" ? 0 : (it.id === "pond_3" ? 1 : 2);
+        enterTerrainMode();
+        showCareerToast(`🌊 Pinceau lac : ${it.name} (Ronde / Carrée)`, 2800);
+        return;
+      }
+
       if (app.selectedCatalogId !== it.id) app.placeHistory = [];
       app.selectedCatalogId = it.id;
       renderDockItems();
@@ -1086,7 +1232,9 @@ function renderTopDownSitePlanDataUrl() {
 
   for (const entry of sorted) {
     const def = getCatalogById(entry.id);
-    const [fpW, fpD] = getItemFootprint(def);
+    const fp = getItemFootprint(def);
+    const fpW = fp.w || 4;
+    const fpD = fp.d || 4;
     const [px, py] = toPx(entry.x, entry.z);
     const pw = Math.max(4, (fpW / plotSpan) * inner);
     const pd = Math.max(4, (fpD / plotSpan) * inner);
@@ -1300,10 +1448,15 @@ function hitGhost(ev) {
 
 function applySculptAt(raw) {
   const bs = BRUSH_SIZES[app.brushIdx];
-  const bounds = terrain.sculpt(app.sculptMode, raw.x, raw.z, bs.r, 0.28, app.sculptTargetY);
-  if (bounds) reseatObjectsInBounds(bounds);
-  brushRing.position.set(raw.x, terrain.getHeight(raw.x, raw.z) + 0.16, raw.z);
-  brushRing.visible = true;
+  const bounds = terrain.sculpt(app.sculptMode, raw.x, raw.z, bs.r, 0.28, app.sculptTargetY, {
+    shape: app.brushShape,
+    paintHex: app.paintHex,
+  });
+  if (bounds && app.sculptMode !== "paint") reseatObjectsInBounds(bounds);
+  hideBrushCursors();
+  const cursor = getActiveBrushCursor();
+  cursor.position.set(raw.x, terrain.getHeight(raw.x, raw.z) + 0.16, raw.z);
+  cursor.visible = true;
 }
 
 renderer.domElement.addEventListener("pointerdown", (ev) => {
@@ -1316,7 +1469,7 @@ renderer.domElement.addEventListener("pointerdown", (ev) => {
     const raw = getHitGroundRaw(ev);
     if (raw) {
       app.sculpting = true;
-      app.sculptSnapshot = terrain.snapshotDeltas();
+      app.sculptSnapshot = terrain.snapshotState();
       app.sculptTargetY = raw.y;
       controls.enabled = false;
       controls.cancelActiveDrag();
@@ -1338,8 +1491,10 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
   if (app.tool === "terrain") {
     const raw = getHitGroundRaw(ev);
     if (raw) {
-      brushRing.position.set(raw.x, raw.y + 0.16, raw.z);
-      brushRing.visible = true;
+      hideBrushCursors();
+      const cursor = getActiveBrushCursor();
+      cursor.position.set(raw.x, raw.y + 0.16, raw.z);
+      cursor.visible = true;
       if (app.sculpting) applySculptAt(raw);
     }
     return;
@@ -1376,7 +1531,7 @@ renderer.domElement.addEventListener("pointerup", (ev) => {
     app.sculpting = false;
     controls.enabled = true;
     if (app.sculptSnapshot) {
-      app.undoStack.push({ action: "sculpt", prevDeltas: app.sculptSnapshot });
+      app.undoStack.push({ action: "sculpt", prevState: app.sculptSnapshot });
       app.sculptSnapshot = null;
       refreshValuation(true);
     }
@@ -1807,16 +1962,27 @@ document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((btn) => 
   btn.addEventListener("click", () => {
     app.audio.playTick();
     app.sculptMode = btn.dataset.sculpt;
+    app.rockBarOpen = false;
     document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderTerrainSubBars();
+    syncBrushCursorAppearance();
   });
+});
+$("tab-rock-toggle").addEventListener("click", () => {
+  app.audio.playTick();
+  app.rockBarOpen = !app.rockBarOpen;
+  if (app.rockBarOpen) renderTerrainSubBars();
+  syncBrushCursorAppearance();
+});
+$("tab-brush-shape").addEventListener("click", () => {
+  app.audio.playTick();
+  app.brushShape = app.brushShape === "round" ? "square" : "round";
+  syncBrushCursorAppearance();
 });
 $("tab-brush-size").addEventListener("click", () => {
   app.audio.playTick();
   app.brushIdx = (app.brushIdx + 1) % BRUSH_SIZES.length;
-  const bs = BRUSH_SIZES[app.brushIdx];
-  brushRing.scale.set(bs.r, bs.r, 1);
-  $("tab-brush-lbl").textContent = bs.id;
-  $("tab-title").textContent = `Relief du Terrain • Brosse ${bs.label}`;
+  syncBrushCursorAppearance();
 });
 $("tab-undo").addEventListener("click", undoLast);
 $("tab-done").addEventListener("click", () => { app.audio.playTick(); exitTerrainMode(); });

@@ -121,6 +121,8 @@ export class DomaineTerrain {
     this.bgAnimals = [];
     this.baseHeights = new Float32Array((SEGS + 1) * (SEGS + 1));
     this.sculptDeltas = new Float32Array((SEGS + 1) * (SEGS + 1));
+    this.paintAlpha = new Float32Array((SEGS + 1) * (SEGS + 1));
+    this.paintColors = new Uint8Array((SEGS + 1) * (SEGS + 1) * 3);
     this._colorCache = {
       grass: new THREE.Color("#6c9149"),
       grassAlt: new THREE.Color("#5d813f"),
@@ -128,6 +130,7 @@ export class DomaineTerrain {
       bed: new THREE.Color("#3a3a2f"),
       rock: new THREE.Color("#7f8286"),
       snow: new THREE.Color("#eef3f7"),
+      paint: new THREE.Color("#6b9248"),
       tmp: new THREE.Color(),
     };
     this._backdropMats = { hills: null, trees: null, peaks: null, snow: null, cliff: null, vines: null };
@@ -145,6 +148,8 @@ export class DomaineTerrain {
     this.plotSizeId = PLOT_SIZES[plotSizeId] ? plotSizeId : "classic";
     const size = this.size;
     const oldDeltas = preserveDeltas ? this.sculptDeltas.slice() : null;
+    const oldPaintAlpha = preserveDeltas ? this.paintAlpha.slice() : null;
+    const oldPaintColors = preserveDeltas ? this.paintColors.slice() : null;
 
     // Clean old mesh & water
     if (this.mesh) {
@@ -171,6 +176,8 @@ export class DomaineTerrain {
     const count = pos.count;
     this.baseHeights = new Float32Array(count);
     this.sculptDeltas = oldDeltas && oldDeltas.length === count ? oldDeltas : new Float32Array(count);
+    this.paintAlpha = oldPaintAlpha && oldPaintAlpha.length === count ? oldPaintAlpha : new Float32Array(count);
+    this.paintColors = oldPaintColors && oldPaintColors.length === count * 3 ? oldPaintColors : new Uint8Array(count * 3);
 
     const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -460,39 +467,81 @@ export class DomaineTerrain {
     return hx0 + (hx1 - hx0) * tz;
   }
 
-  sculpt(mode, wx, wz, radius = 9, strength = 0.22, targetY = 0) {
+  sculpt(mode, wx, wz, radius = 9, strength = 0.22, targetY = 0, options = {}) {
     if (!this.mesh) return null;
+    const shape = options.shape === "square" ? "square" : "round";
+    const paintHex = options.paintHex || "#6b9248";
+    const isErase = paintHex === "__erase__";
+    const targetRgb = (!isErase && mode === "paint") ? this._colorCache.paint.set(paintHex) : null;
+    const pr = targetRgb ? Math.round(targetRgb.r * 255) : 0;
+    const pg = targetRgb ? Math.round(targetRgb.g * 255) : 0;
+    const pb = targetRgb ? Math.round(targetRgb.b * 255) : 0;
+
     const pos = this.mesh.geometry.attributes.position;
     const count = pos.count;
-    const r2 = radius * radius;
-    let changed = false;
+    let changedGeo = false;
+    let changedPaint = false;
 
     for (let i = 0; i < count; i++) {
       const vx = pos.getX(i);
       const vz = pos.getZ(i);
-      const dx = vx - wx;
-      const dz = vz - wz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > r2) continue;
+      const dx = Math.abs(vx - wx);
+      const dz = Math.abs(vz - wz);
+      const normDist = shape === "square"
+        ? Math.max(dx, dz) / radius
+        : Math.hypot(dx, dz) / radius;
+      if (normDist > 1) continue;
 
-      const falloff = Math.exp(-d2 / (r2 * 0.34));
+      const falloff = shape === "square"
+        ? (mode === "paint" ? (1 - smoothstep(0.76, 1.0, normDist)) : (1 - smoothstep(0.68, 1.0, normDist)))
+        : Math.exp(-(normDist * normDist) / 0.34);
+
+      if (mode === "paint") {
+        if (isErase) {
+          this.paintAlpha[i] = Math.max(0, this.paintAlpha[i] - Math.min(1, falloff * 0.65));
+        } else {
+          const blend = Math.min(1, falloff * (shape === "square" ? 0.78 : 0.56));
+          const k3 = i * 3;
+          const prevA = this.paintAlpha[i];
+          const nextA = Math.min(1, prevA + (1 - prevA) * blend);
+          if (prevA <= 0.01) {
+            this.paintColors[k3] = pr;
+            this.paintColors[k3 + 1] = pg;
+            this.paintColors[k3 + 2] = pb;
+          } else {
+            this.paintColors[k3] = Math.round(this.paintColors[k3] * (1 - blend) + pr * blend);
+            this.paintColors[k3 + 1] = Math.round(this.paintColors[k3 + 1] * (1 - blend) + pg * blend);
+            this.paintColors[k3 + 2] = Math.round(this.paintColors[k3 + 2] * (1 - blend) + pb * blend);
+          }
+          this.paintAlpha[i] = nextA;
+        }
+        changedPaint = true;
+        continue;
+      }
+
       const curY = this.baseHeights[i] + this.sculptDeltas[i];
       let nextY = curY;
 
       if (mode === "hill") nextY = curY + strength * falloff;
       else if (mode === "hole") nextY = curY - strength * falloff;
-      else if (mode === "lake") nextY = Math.min(curY, curY + (-1.95 - curY) * Math.min(1, falloff * 0.36));
-      else if (mode === "flatten") nextY = curY + (targetY - curY) * Math.min(1, falloff * 0.42);
+      else if (mode === "lake") {
+        const lakeRate = shape === "square" ? 0.52 : 0.36;
+        nextY = Math.min(curY, curY + (-1.95 - curY) * Math.min(1, falloff * lakeRate));
+      } else if (mode === "flatten") {
+        nextY = curY + (targetY - curY) * Math.min(1, falloff * 0.42);
+      }
 
       nextY = Math.max(-4.2, Math.min(14.0, nextY));
       this.sculptDeltas[i] = nextY - this.baseHeights[i];
       pos.setY(i, nextY);
-      changed = true;
+      changedGeo = true;
     }
 
-    if (changed) {
+    if (changedGeo) {
       pos.needsUpdate = true;
       this.mesh.geometry.computeVertexNormals();
+      this._recolorAllVertices();
+    } else if (changedPaint) {
       this._recolorAllVertices();
     }
     return { minX: wx - radius, maxX: wx + radius, minZ: wz - radius, maxZ: wz + radius };
@@ -534,6 +583,17 @@ export class DomaineTerrain {
       if (this.biome === "normandy_beach" && z < -size * 0.21) {
         const sT = smoothstep(-size * 0.21, -size * 0.26, z);
         tmp.lerp(sand, sT * 0.92);
+      }
+      // User-painted grass, dirt, gravel, sand, mulch, clay surface layer!
+      const pa = this.paintAlpha[i];
+      if (pa > 0.01 && y >= -0.45) {
+        const k3 = i * 3;
+        this._colorCache.paint.setRGB(
+          this.paintColors[k3] / 255,
+          this.paintColors[k3 + 1] / 255,
+          this.paintColors[k3 + 2] / 255
+        );
+        tmp.lerp(this._colorCache.paint, pa * (isSnowWeather ? 0.35 : 0.96));
       }
       // Wet shoreline sand around ruisseau, lakes & holes
       if (y < 0.26 && y >= -0.58) {
@@ -597,6 +657,30 @@ export class DomaineTerrain {
 
   snapshotDeltas() { return this.sculptDeltas.slice(); }
 
+  snapshotState() {
+    return {
+      deltas: this.sculptDeltas.slice(),
+      paintAlpha: this.paintAlpha.slice(),
+      paintColors: this.paintColors.slice(),
+    };
+  }
+
+  restoreState(snap) {
+    if (!snap) return;
+    if (snap instanceof Float32Array) {
+      this.restoreDeltas(snap);
+      return;
+    }
+    if (snap.paintAlpha && snap.paintAlpha.length === this.paintAlpha.length) {
+      this.paintAlpha.set(snap.paintAlpha);
+    }
+    if (snap.paintColors && snap.paintColors.length === this.paintColors.length) {
+      this.paintColors.set(snap.paintColors);
+    }
+    if (snap.deltas) this.restoreDeltas(snap.deltas);
+    else this._recolorAllVertices();
+  }
+
   restoreDeltas(arr) {
     if (!this.mesh || !arr || arr.length !== this.sculptDeltas.length) return;
     this.sculptDeltas.set(arr);
@@ -610,21 +694,44 @@ export class DomaineTerrain {
   }
 
   serialize() {
-    const out = [];
+    const deltas = [];
     for (let i = 0; i < this.sculptDeltas.length; i++) {
       const v = Math.round(this.sculptDeltas[i] * 100);
-      if (v !== 0) out.push([i, v]);
+      if (v !== 0) deltas.push([i, v]);
     }
-    return out;
+    const paint = [];
+    for (let i = 0; i < this.paintAlpha.length; i++) {
+      const a = Math.round(this.paintAlpha[i] * 100);
+      if (a > 0) {
+        const k3 = i * 3;
+        paint.push([i, a, this.paintColors[k3], this.paintColors[k3 + 1], this.paintColors[k3 + 2]]);
+      }
+    }
+    return paint.length ? { deltas, paint } : deltas;
   }
 
   deserialize(sparse) {
-    if (!this.mesh || !Array.isArray(sparse)) return;
+    if (!this.mesh || !sparse) return;
     this.sculptDeltas.fill(0);
-    for (const pair of sparse) {
+    this.paintAlpha.fill(0);
+    this.paintColors.fill(0);
+    const deltaList = Array.isArray(sparse) ? sparse : (Array.isArray(sparse.deltas) ? sparse.deltas : []);
+    for (const pair of deltaList) {
       if (!Array.isArray(pair) || pair.length < 2) continue;
       const [idx, val] = pair;
       if (idx >= 0 && idx < this.sculptDeltas.length) this.sculptDeltas[idx] = val / 100;
+    }
+    const paintList = (!Array.isArray(sparse) && Array.isArray(sparse.paint)) ? sparse.paint : [];
+    for (const p of paintList) {
+      if (!Array.isArray(p) || p.length < 5) continue;
+      const [idx, a, r, g, b] = p;
+      if (idx >= 0 && idx < this.paintAlpha.length) {
+        this.paintAlpha[idx] = Math.min(1, a / 100);
+        const k3 = idx * 3;
+        this.paintColors[k3] = r;
+        this.paintColors[k3 + 1] = g;
+        this.paintColors[k3 + 2] = b;
+      }
     }
     this.restoreDeltas(this.sculptDeltas);
   }

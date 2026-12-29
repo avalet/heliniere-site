@@ -1,6 +1,6 @@
 /* Domaine — Real Estate Valuation Engine (Flip Margins, Diminishing Returns, Style/Biome Synergies, Appreciation & AI Render) */
-import { getCatalogById, formatEuro } from "./catalog500.js?v=14";
-import { BIOMES, PLOT_SIZES } from "./terrain.js?v=14";
+import { getCatalogById, formatEuro } from "./catalog500.js?v=17";
+import { BIOMES, PLOT_SIZES } from "./terrain.js?v=17";
 import { SEASON_LABELS, WEATHER_LABELS, LIGHT_LABELS } from "./environment.js?v=14";
 
 const MODULAR_KINDS = new Set(["ground_tile", "wall", "balustrade", "hedge", "vineyard", "lavender_row"]);

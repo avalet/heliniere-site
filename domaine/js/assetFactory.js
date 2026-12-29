@@ -1874,6 +1874,113 @@ export function createAssetObject(item, envState = null) {
       break;
     }
 
+    case "rock": {
+      const rnd = seededRand(p.seed || 7);
+      const baseColor = new THREE.Color(p.color || "#8a8f96");
+      const accentColor = new THREE.Color(p.accent || "#5e6268");
+      const rockMat = new THREE.MeshStandardMaterial({
+        color: baseColor,
+        roughness: p.rough ?? 0.88,
+        metalness: 0.04,
+        flatShading: true,
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: accentColor,
+        roughness: 0.94,
+        metalness: 0.02,
+        flatShading: true,
+      });
+
+      const makeMineralMesh = (rx, ry, rz, detail = 1, mat = rockMat, flatTop = false) => {
+        const geo = new THREE.IcosahedronGeometry(1, detail);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+          const n = 0.82 + 0.34 * (0.5 + 0.5 * Math.sin(vx * 3.1 + vz * 2.7 + (p.seed || 3)) * Math.cos(vy * 2.9 - vx * 1.9));
+          let ny = vy * ry * n;
+          if (flatTop && vy > 0.35) ny = ry * (0.48 + (vy - 0.35) * 0.22);
+          if (vy < -0.55) ny *= 0.65;
+          pos.setXYZ(i, vx * rx * n, ny, vz * rz * n);
+        }
+        geo.computeVertexNormals();
+        const m = new THREE.Mesh(geo, mat);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        return m;
+      };
+
+      const sh = p.shape || "boulder";
+      if (sh === "boulder") {
+        const main = makeMineralMesh(1.15, 0.92, 1.0, 1, rockMat);
+        main.position.y = 0.42;
+        g.add(main);
+        if (p.mossy) {
+          const cap = makeMineralMesh(0.88, 0.26, 0.78, 1, accentMat, true);
+          cap.position.y = 0.96;
+          g.add(cap);
+        }
+      } else if (sh === "flat_slab") {
+        const slab = makeMineralMesh(1.75, 0.42, 1.25, 1, rockMat, true);
+        slab.position.y = 0.16;
+        g.add(slab);
+        const slab2 = makeMineralMesh(0.92, 0.28, 0.75, 1, p.mossy ? accentMat : rockMat, true);
+        slab2.position.set(0.75, 0.2, 0.55);
+        slab2.rotation.y = 0.6;
+        g.add(slab2);
+      } else if (sh === "standing") {
+        const spire = makeMineralMesh(0.72, 1.95, 0.62, 1, rockMat);
+        spire.position.y = 1.25;
+        spire.rotation.z = (rnd() - 0.5) * 0.14;
+        g.add(spire);
+        const foot = makeMineralMesh(0.65, 0.48, 0.58, 0, p.mossy ? accentMat : rockMat);
+        foot.position.set(0.52, 0.25, 0.22);
+        g.add(foot);
+      } else if (sh === "cluster") {
+        const specs = [
+          [0, 0.52, 0, 1.15, 0.95, 0.92],
+          [0.95, 0.34, 0.52, 0.78, 0.62, 0.68],
+          [-0.82, 0.28, 0.45, 0.68, 0.54, 0.62],
+          [0.25, 0.22, -0.78, 0.62, 0.42, 0.55],
+        ];
+        specs.forEach(([sx, sy, sz, rx, ry, rz], idx) => {
+          const m = makeMineralMesh(rx, ry, rz, 1, idx === 0 || !p.mossy ? rockMat : accentMat);
+          m.position.set(sx, sy, sz);
+          m.rotation.y = rnd() * Math.PI * 2;
+          g.add(m);
+        });
+      } else if (sh === "rockery") {
+        const base = makeMineralMesh(1.85, 0.34, 1.45, 1, accentMat, true);
+        base.position.y = 0.08;
+        g.add(base);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2 + rnd() * 0.4;
+          const dist = 0.35 + rnd() * 1.05;
+          const s = 0.28 + rnd() * 0.42;
+          const rMesh = makeMineralMesh(s * 1.2, s * 0.75, s, 0, i % 3 === 0 && p.mossy ? accentMat : rockMat);
+          rMesh.position.set(Math.cos(ang) * dist, s * 0.42 + 0.14, Math.sin(ang) * dist);
+          rMesh.rotation.y = rnd() * Math.PI;
+          g.add(rMesh);
+        }
+      } else {
+        // bank (shoreline/lakeside rock pile)
+        const specs = [
+          [-0.95, 0.36, 0.15, 0.95, 0.68, 0.78],
+          [0.05, 0.5, -0.1, 1.25, 0.85, 0.92],
+          [1.1, 0.28, 0.25, 0.85, 0.55, 0.72],
+          [-0.35, 0.18, 0.72, 0.65, 0.36, 0.58],
+          [0.58, 0.22, 0.65, 0.55, 0.38, 0.52],
+        ];
+        specs.forEach(([sx, sy, sz, rx, ry, rz], idx) => {
+          const m = makeMineralMesh(rx, ry, rz, 1, p.mossy && idx % 2 === 1 ? accentMat : rockMat);
+          m.position.set(sx, sy, sz);
+          m.rotation.y = rnd() * Math.PI * 2;
+          g.add(m);
+        });
+      }
+      g.userData.isRock = true;
+      break;
+    }
+
     case "ground_tile": {
       const w = p.w || 6, d = p.d || 6;
       const gp = getGroundPBR(p.gkind || "grass", p.c1, p.c2, p.seed || 1, [Math.max(1, w / 4), Math.max(1, d / 4)]);
