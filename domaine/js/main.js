@@ -13,7 +13,7 @@ import {
   formatEuro,
   getStructureFamily,
   getRecommendedStoneForBiome,
-} from "./catalog500.js?v=21";
+} from "./catalog500.js?v=23";
 import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=22";
 import {
   DomaineEnvironment,
@@ -24,13 +24,13 @@ import {
   LIGHT_LABELS,
   getAllowedWeathers,
 } from "./environment.js?v=21";
-import { ESTATE_PRESETS, CAREER_PARCELS, getParcelPrice } from "./presets.js?v=21b";
+import { ESTATE_PRESETS, CAREER_PARCELS, getParcelPrice } from "./presets.js?v=23";
 import { INSPIRATION_PRESETS, getInspirationPresetById } from "./inspirationBuilds.js?v=21";
 import { computeAllBuildingMerges, MERGEABLE_KINDS } from "./buildingMerge.js?v=21";
 import { DomaineSmartGuides } from "./smartGuides.js?v=21";
 import { DomaineAudio } from "./audio.js?v=21";
 import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=21";
-import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST } from "./terrain.js?v=21";
+import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, GRASS_CUTS } from "./terrain.js?v=23";
 import { DomaineSimulation } from "./simulation.js?v=21";
 import {
   computeEstateValuation,
@@ -52,25 +52,27 @@ const SLIDES = [
 ];
 
 const PAINT_SWATCHES = [
-  { id: "anglaise", label: "Anglaise", color: "#6b9248" },
-  { id: "bandes", label: "Bandes", color: "#6f974b" },
-  { id: "prairie", label: "Prairie", color: "#78984c" },
-  { id: "trefle", label: "Trèfle", color: "#5b8640" },
-  { id: "mousse", label: "Mousse", color: "#476e36" },
-  { id: "sec", label: "Sec Prov.", color: "#9b995e" },
-  { id: "loire_gr", label: "Gravier Loire", color: "#e7dfd0" },
-  { id: "versailles_gr", label: "Gravier crème", color: "#e4d5b7" },
-  { id: "rose_gr", label: "Gravier rose", color: "#dbbda9" },
-  { id: "granit_gr", label: "Gravier gris", color: "#a7abb0" },
-  { id: "ocre_gr", label: "Gravier ocre", color: "#cfa878" },
-  { id: "basalte_gr", label: "Basalte", color: "#4d5056" },
-  { id: "pouzzolane", label: "Pouzzolane", color: "#8f4b3e" },
-  { id: "sable", label: "Sable doré", color: "#d9c293" },
-  { id: "terre", label: "Terre potager", color: "#5c4532" },
-  { id: "paillis", label: "Paillis pin", color: "#6d4c37" },
-  { id: "paille", label: "Paille", color: "#c7ad69" },
-  { id: "battue", label: "Terre battue", color: "#b85c3b" },
-  { id: "erase", label: "⌫ Gomme", color: "__erase__" },
+  { id: "anglaise", label: "✂️ Tondue court", color: "#668e44", cut: GRASS_CUTS.SHORT },
+  { id: "bandes", label: "🏟️ Bandes", color: "#6c9648", cut: GRASS_CUTS.STRIPED },
+  { id: "damier", label: "♟️ Damier", color: "#709a4b", cut: GRASS_CUTS.CHECKER },
+  { id: "overgrown", label: "🌾 Herbe haute", color: "#66873d", cut: GRASS_CUTS.OVERGROWN },
+  { id: "prairie", label: "🌼 Prairie sauvage", color: "#779546", cut: GRASS_CUTS.WILD },
+  { id: "trefle", label: "☘️ Trèfle", color: "#5b8640", cut: GRASS_CUTS.SHORT },
+  { id: "mousse", label: "🌿 Mousse", color: "#476e36", cut: GRASS_CUTS.SHORT },
+  { id: "sec", label: "🏜️ Herbe sèche", color: "#9b995e", cut: GRASS_CUTS.DRY },
+  { id: "loire_gr", label: "Gravier Loire", color: "#e7dfd0", cut: GRASS_CUTS.BARREN },
+  { id: "versailles_gr", label: "Gravier crème", color: "#e4d5b7", cut: GRASS_CUTS.BARREN },
+  { id: "rose_gr", label: "Gravier rose", color: "#dbbda9", cut: GRASS_CUTS.BARREN },
+  { id: "granit_gr", label: "Gravier gris", color: "#a7abb0", cut: GRASS_CUTS.BARREN },
+  { id: "ocre_gr", label: "Gravier ocre", color: "#cfa878", cut: GRASS_CUTS.BARREN },
+  { id: "basalte_gr", label: "Basalte", color: "#4d5056", cut: GRASS_CUTS.BARREN },
+  { id: "pouzzolane", label: "Pouzzolane", color: "#8f4b3e", cut: GRASS_CUTS.BARREN },
+  { id: "sable", label: "Sable doré", color: "#d9c293", cut: GRASS_CUTS.BARREN },
+  { id: "terre", label: "Terre potager", color: "#5c4532", cut: GRASS_CUTS.BARREN },
+  { id: "paillis", label: "Paillis pin", color: "#6d4c37", cut: GRASS_CUTS.BARREN },
+  { id: "paille", label: "Paille", color: "#c7ad69", cut: GRASS_CUTS.BARREN },
+  { id: "battue", label: "Terre battue", color: "#b85c3b", cut: GRASS_CUTS.BARREN },
+  { id: "erase", label: "⌫ Gomme", color: "__erase__", cut: GRASS_CUTS.DEFAULT },
 ];
 
 const PAINTABLE_GROUND_KINDS = new Set(["grass", "striped", "checker", "gravel"]);
@@ -109,8 +111,9 @@ const app = {
   brushSquares: 2, // continuous 1..10 (step 0.5), radius = brushSquares * 1.0
   brushNeedsPreview: false,
   lastBrushPos: null,
-  paintHex: "#6b9248",
-  paintLabel: "Anglaise",
+  paintHex: "#668e44",
+  paintLabel: "✂️ Tondue court",
+  paintCut: GRASS_CUTS.SHORT,
   rockBarOpen: false,
   sculpting: false,
   sculptSnapshot: null,
@@ -869,6 +872,7 @@ function loadPreset(idxOrPreset, customPlotSize = null, isCareerPurchase = false
       terrain.sculpt(sc.mode || "lake", sc.x || 0, sc.z || 0, sc.r || 10, sc.strength ?? 1.0, 0, {
         shape: sc.shape || "round",
         paintHex: sc.paintHex,
+        grassCut: sc.grassCut,
       });
     }
   }
@@ -1226,7 +1230,7 @@ function renderTerrainSubBars() {
     PAINT_SWATCHES.forEach((sw) => {
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "paint-chip" + (app.paintHex === sw.color ? " active" : "");
+      b.className = "paint-chip" + (app.paintHex === sw.color && app.paintCut === sw.cut ? " active" : "");
       b.innerHTML = sw.color === "__erase__"
         ? `<span>${sw.label}</span>`
         : `<i style="background:${sw.color}"></i><span>${sw.label}</span>`;
@@ -1235,6 +1239,7 @@ function renderTerrainSubBars() {
         app.sculptMode = "paint";
         app.paintHex = sw.color;
         app.paintLabel = sw.label;
+        app.paintCut = sw.cut;
         app.rockBarOpen = false;
         app.brushNeedsPreview = true;
         document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((x) => x.classList.toggle("active", x.dataset.sculpt === "paint"));
@@ -1513,8 +1518,13 @@ function handleCatalogItemClick(it, fam = null) {
 
   if (isPaintableGround) {
     app.sculptMode = "paint";
-    app.paintHex = it.params?.c1 || "#6b9248";
+    app.paintHex = it.params?.c1 || "#668e44";
     app.paintLabel = it.name.replace(/\s*\(.*?\)\s*/g, "");
+    app.paintCut = typeof it.params?.grassCut === "number"
+      ? it.params.grassCut
+      : (it.params?.gkind === "striped" ? GRASS_CUTS.STRIPED
+        : (it.params?.gkind === "checker" ? GRASS_CUTS.CHECKER
+          : (it.params?.gkind === "gravel" ? GRASS_CUTS.BARREN : GRASS_CUTS.SHORT)));
     app.rockBarOpen = false;
     enterTerrainMode();
     showCareerToast(`🖌 Pinceau sol : ${app.paintLabel} (Ronde / Carrée)`, 2600);
@@ -1911,6 +1921,7 @@ function applySculptAt(raw) {
   const bounds = terrain.sculpt(app.sculptMode, raw.x, raw.z, r, 0.28, app.sculptTargetY, {
     shape: app.brushShape,
     paintHex: app.paintHex,
+    grassCut: app.paintCut,
   });
   if (bounds && app.sculptMode !== "paint") reseatObjectsInBounds(bounds);
   showBrushCursorAt(raw.x, raw.z);
@@ -2288,6 +2299,7 @@ $("hud-gpu").addEventListener("click", (e) => {
 $("btn-gpu-close").addEventListener("click", () => $("gpu-popover").classList.add("hidden"));
 function setLiteMode(on) {
   sim.setLiteMode(on);
+  terrain.setLiteMode(on);
   renderer.shadowMap.enabled = !on;
   renderer.setPixelRatio(on ? 1 : Math.min(window.devicePixelRatio || 1, 2));
   $("chk-lite-mode").checked = on;

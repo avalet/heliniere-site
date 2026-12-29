@@ -277,43 +277,45 @@ function buildPlants() {
 
 function buildGrounds() {
   const tiles = [
-    ["Pelouse à l'anglaise", "grass", "#6b9248", "#5f8440"],
-    ["Pelouse bandes droites", "striped", "#6f974b", "#5d823e"],
-    ["Pelouse en damier", "checker", "#729b4d", "#5e833e"],
-    ["Prairie fleurie", "grass", "#78984c", "#c8b95b"],
-    ["Trèfle nain", "grass", "#5b8640", "#4d7434"],
-    ["Mousse sous-bois", "grass", "#476e36", "#395c2b"],
-    ["Gazon sec Provence", "grass", "#9b995e", "#8a864e"],
-    ["Gravier blanc Loire", "gravel", "#e7dfd0", "#d4cab8"],
-    ["Gravier crème Versailles", "gravel", "#e4d5b7", "#ccb996"],
-    ["Gravier rose Provence", "gravel", "#dbbda9", "#c29f88"],
-    ["Gravier gris granit", "gravel", "#a7abb0", "#898d94"],
-    ["Gravier ocre stabilisé", "gravel", "#cfa878", "#b58b58"],
-    ["Gravier basalte noir", "gravel", "#4d5056", "#36383d"],
-    ["Pouzzolane rouge", "gravel", "#8f4b3e", "#6d352a"],
-    ["Sable doré", "gravel", "#d9c293", "#c4ab7a"],
-    ["Pavés granit gris", "cobble", "#92959a", "#5f6166"],
-    ["Pavés grès anciens", "cobble", "#b5a085", "#7a6852"],
-    ["Pavés porphyre", "cobble", "#8f6f74", "#5c464a"],
-    ["Dalles travertin", "tiles", "#e3d6be", "#bfb098"],
-    ["Dalles Bourgogne", "tiles", "#dbc396", "#b3996e"],
-    ["Dalles schiste Anjou", "tiles", "#5d626a", "#3f434a"],
-    ["Tomettes terre cuite", "tiles", "#b86b4a", "#8f4e34"],
-    ["Briques anciennes", "cobble", "#a65440", "#c9baa2"],
-    ["Damier marbre N/B", "checker", "#ece8df", "#2d3035"],
-    ["Deck chêne", "deck", "#9e774e", "#694a2d"],
-    ["Deck ipé exotique", "deck", "#784c31", "#4a2d1c"],
-    ["Terre bêchée potager", "grass", "#5c4532", "#473424"],
-    ["Paillis écorce pin", "gravel", "#6d4c37", "#4d3323"],
-    ["Paille dorée", "gravel", "#c7ad69", "#a38a4b"],
-    ["Terre battue tennis", "gravel", "#b85c3b", "#96462a"],
+    ["Pelouse à l'anglaise", "grass", "#6b9248", "#5f8440", 1],
+    ["Pelouse bandes droites", "striped", "#6f974b", "#5d823e", 2],
+    ["Pelouse en damier", "checker", "#729b4d", "#5e833e", 3],
+    ["Prairie fleurie", "grass", "#78984c", "#c8b95b", 5],
+    ["Trèfle nain", "grass", "#5b8640", "#4d7434", 1],
+    ["Mousse sous-bois", "grass", "#476e36", "#395c2b", 1],
+    ["Gazon sec Provence", "grass", "#9b995e", "#8a864e", 6],
+    ["Gravier blanc Loire", "gravel", "#e7dfd0", "#d4cab8", 7],
+    ["Gravier crème Versailles", "gravel", "#e4d5b7", "#ccb996", 7],
+    ["Gravier rose Provence", "gravel", "#dbbda9", "#c29f88", 7],
+    ["Gravier gris granit", "gravel", "#a7abb0", "#898d94", 7],
+    ["Gravier ocre stabilisé", "gravel", "#cfa878", "#b58b58", 7],
+    ["Gravier basalte noir", "gravel", "#4d5056", "#36383d", 7],
+    ["Pouzzolane rouge", "gravel", "#8f4b3e", "#6d352a", 7],
+    ["Sable doré", "gravel", "#d9c293", "#c4ab7a", 7],
+    ["Pavés granit gris", "cobble", "#92959a", "#5f6166", 7],
+    ["Pavés grès anciens", "cobble", "#b5a085", "#7a6852", 7],
+    ["Pavés porphyre", "cobble", "#8f6f74", "#5c464a", 7],
+    ["Dalles travertin", "tiles", "#e3d6be", "#bfb098", 7],
+    ["Dalles Bourgogne", "tiles", "#dbc396", "#b3996e", 7],
+    ["Dalles schiste Anjou", "tiles", "#5d626a", "#3f434a", 7],
+    ["Tomettes terre cuite", "tiles", "#b86b4a", "#8f4e34", 7],
+    ["Briques anciennes", "cobble", "#a65440", "#c9baa2", 7],
+    ["Damier marbre N/B", "checker", "#ece8df", "#2d3035", 7],
+    ["Deck chêne", "deck", "#9e774e", "#694a2d", 7],
+    ["Deck ipé exotique", "deck", "#784c31", "#4a2d1c", 7],
+    ["Terre bêchée potager", "grass", "#5c4532", "#473424", 7],
+    ["Paillis écorce pin", "gravel", "#6d4c37", "#4d3323", 7],
+    ["Paille dorée", "gravel", "#c7ad69", "#a38a4b", 7],
+    ["Terre battue tennis", "gravel", "#b85c3b", "#96462a", 7],
   ];
   const out = [];
-  tiles.forEach(([name, gkind, c1, c2], i) => {
-    out.push({ id: `gnd_m_${i}`, tab: "grounds", sub: "Dalles 6×6 m", name: `${name} (6×6 m)`, kind: "ground_tile", swatch: c1, accent: c2, params: { w: 6, d: 6, gkind, c1, c2, seed: i + 1 } });
-    out.push({ id: `gnd_l_${i}`, tab: "grounds", sub: "Grandes dalles 12×12 m", name: `${name} (12×12 m)`, kind: "ground_tile", swatch: c1, accent: c2, params: { w: 12, d: 12, gkind, c1, c2, seed: i + 50 } });
+  tiles.forEach(([name, gkind, c1, c2, grassCut], i) => {
+    out.push({ id: `gnd_m_${i}`, tab: "grounds", sub: "Dalles 6×6 m", name: `${name} (6×6 m)`, kind: "ground_tile", swatch: c1, accent: c2, params: { w: 6, d: 6, gkind, c1, c2, grassCut, seed: i + 1 } });
+    out.push({ id: `gnd_l_${i}`, tab: "grounds", sub: "Grandes dalles 12×12 m", name: `${name} (12×12 m)`, kind: "ground_tile", swatch: c1, accent: c2, params: { w: 12, d: 12, gkind, c1, c2, grassCut, seed: i + 50 } });
   });
-  return out; // 60
+  out.push({ id: "gnd_m_overgrown", tab: "grounds", sub: "Herbes & Prairies", name: "Herbe haute non tondue (6×6 m)", kind: "ground_tile", swatch: "#66873d", accent: "#88a449", params: { w: 6, d: 6, gkind: "grass", c1: "#66873d", c2: "#4f6d2c", grassCut: 4, seed: 91 } });
+  out.push({ id: "gnd_l_overgrown", tab: "grounds", sub: "Herbes & Prairies", name: "Herbe haute non tondue (12×12 m)", kind: "ground_tile", swatch: "#66873d", accent: "#88a449", params: { w: 12, d: 12, gkind: "grass", c1: "#66873d", c2: "#4f6d2c", grassCut: 4, seed: 92 } });
+  return out; // 62
 }
 
 function buildRocks() {

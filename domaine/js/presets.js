@@ -191,6 +191,11 @@ export const ESTATE_PRESETS = [
     weather: "none",
     lighting: "goldenHour",
     camera: { pos: [30, 18, 32], target: [0, 1, 0] },
+    terrainSculpts: [
+      { mode: "paint", x: -24, z: -18, r: 12, paintHex: "#779546", grassCut: 5 },
+      { mode: "paint", x: 24, z: -16, r: 12, paintHex: "#66873d", grassCut: 4 },
+      { mode: "paint", x: -26, z: 12, r: 10, paintHex: "#66873d", grassCut: 4 },
+    ],
     items: [
       item("gnd_l_7", 0, 20, 0),
       item("gate_iron", 0, 28, 0),
@@ -216,6 +221,11 @@ export const ESTATE_PRESETS = [
     weather: "none",
     lighting: "goldenHour",
     camera: { pos: [26, 16, 30], target: [0, 2, -4] },
+    terrainSculpts: [
+      { mode: "paint", x: -16, z: -6, r: 9, paintHex: "#66873d", grassCut: 4 },
+      { mode: "paint", x: 18, z: -12, r: 10, paintHex: "#779546", grassCut: 5 },
+      { mode: "paint", x: -14, z: 18, r: 9, paintHex: "#779546", grassCut: 5 },
+    ],
     items: [
       item("longere_tuffeau", 0, 8, 0),
       item("bridge_0", 0, -12, Math.PI / 2),
@@ -322,6 +332,11 @@ export const ESTATE_PRESETS = [
     weather: "none",
     lighting: "goldenHour",
     camera: { pos: [28, 18, 32], target: [0, 3, 2] },
+    terrainSculpts: [
+      { mode: "paint", x: -16, z: 14, r: 10, paintHex: "#779546", grassCut: 5 },
+      { mode: "paint", x: 16, z: 12, r: 11, paintHex: "#66873d", grassCut: 4 },
+      { mode: "paint", x: 0, z: -20, r: 12, paintHex: "#66873d", grassCut: 4 },
+    ],
     items: [
       item("grange_schist", -6, -4, 0.08),
       item("preau_schist", 8, -2, 0),

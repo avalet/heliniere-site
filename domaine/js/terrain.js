@@ -1,6 +1,82 @@
-/* Domaine — Sculptable 3D Terrain, Plot Sizes, 8 French Biomes & Extended Living Backdrops (v14) */
+/* Domaine — Sculptable 3D Terrain, Multi-Cut GPU-Instanced Grass, Plot Sizes, 8 French Biomes & Living Backdrops (v23) */
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { getGroundPBR, getWaterBumpTexture } from "./textures.js?v=14";
+
+export const GRASS_CUTS = {
+  DEFAULT: 0,
+  SHORT: 1,       // Tondue court (velvety low lawn, clears tall 3D tufts)
+  STRIPED: 2,     // Bandes tondues (alternating mowed 3m stripes, clears tall tufts)
+  CHECKER: 3,     // Damier tondu (alternating 3m×3m mowed squares, clears tall tufts)
+  OVERGROWN: 4,   // Herbe haute non tondue (spawns instanced 3D overgrown clumps ~0.48m)
+  WILD: 5,        // Prairie sauvage haute (spawns instanced 3D wild meadow + wildflowers ~0.78m)
+  DRY: 6,         // Herbe sèche Provence (spawns sparse dry bunchgrass ~0.36m)
+  BARREN: 7,      // Gravel / dirt / sand / mulch / clay (clears all 3D grass tufts)
+};
+
+const GRASS_GLB_URLS = {
+  [GRASS_CUTS.OVERGROWN]: "./assets/models/grass_tuft_overgrown.glb?v=23",
+  [GRASS_CUTS.WILD]: "./assets/models/grass_tuft_wild.glb?v=23",
+  [GRASS_CUTS.DRY]: "./assets/models/grass_tuft_dry.glb?v=23",
+};
+
+const grassLoader = new GLTFLoader();
+const grassProtoCache = new Map();
+const grassLoading = new Set();
+
+function makeFallbackGrassProto(cutId) {
+  const geo = new THREE.BufferGeometry();
+  const h = cutId === GRASS_CUTS.WILD ? 0.68 : (cutId === GRASS_CUTS.OVERGROWN ? 0.44 : 0.30);
+  const w = 0.28;
+  const verts = new Float32Array([
+    -w, 0, 0,   w, 0, 0,   0, h, 0,
+     0, 0, -w,  0, 0, w,   0, h, 0,
+    -w * 0.7, 0, -w * 0.7,  w * 0.7, 0, w * 0.7,  0, h * 0.9, 0,
+  ]);
+  geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+  geo.computeVertexNormals();
+  const colorHex = cutId === GRASS_CUTS.DRY ? "#9f9756" : (cutId === GRASS_CUTS.WILD ? "#6d8f3c" : "#5e8034");
+  const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.80, side: THREE.DoubleSide });
+  return [{ geometry: geo, material: mat, baseColor: new THREE.Color(colorHex), isFlower: false }];
+}
+
+function ensureGrassProtoLoaded(cutId, onReady) {
+  if (grassProtoCache.has(cutId) || grassLoading.has(cutId)) return;
+  const url = GRASS_GLB_URLS[cutId];
+  if (!url) return;
+  grassLoading.add(cutId);
+  grassLoader.load(
+    url,
+    (gltf) => {
+      grassLoading.delete(cutId);
+      const parts = [];
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((ch) => {
+        if (!ch.isMesh || !ch.geometry) return;
+        const g = ch.geometry.clone();
+        g.applyMatrix4(ch.matrixWorld);
+        const origMat = ch.material;
+        const mName = origMat?.name || "";
+        const baseColor = origMat?.color ? origMat.color.clone() : new THREE.Color("#6a8c3c");
+        const mat = new THREE.MeshStandardMaterial({
+          color: baseColor.clone(),
+          roughness: origMat?.roughness ?? 0.78,
+          side: THREE.DoubleSide,
+        });
+        const isFlower = /Wildflower/i.test(mName);
+        parts.push({ geometry: g, material: mat, baseColor, isFlower });
+      });
+      if (parts.length) {
+        grassProtoCache.set(cutId, parts);
+        onReady?.();
+      }
+    },
+    undefined,
+    () => {
+      grassLoading.delete(cutId);
+    }
+  );
+}
 
 export const PLOT_SIZES = {
   classic: { id: "classic", label: "Classique (160 m)", shortLabel: "160 m", size: 160, bounds: 68, gridSpan: 120, gridDivs: 60, maxCamDist: 145, landCost: 145000 },
@@ -117,12 +193,17 @@ export class DomaineTerrain {
     this.foamStrip = null;
     this.backdropGroup = new THREE.Group();
     this.scene.add(this.backdropGroup);
+    this.grassGroup = new THREE.Group();
+    this.grassGroup.name = "estate-grass-cuts";
+    this.scene.add(this.grassGroup);
+    this.liteMode = false;
 
     this.bgAnimals = [];
     this.baseHeights = new Float32Array((SEGS + 1) * (SEGS + 1));
     this.sculptDeltas = new Float32Array((SEGS + 1) * (SEGS + 1));
     this.paintAlpha = new Float32Array((SEGS + 1) * (SEGS + 1));
     this.paintColors = new Uint8Array((SEGS + 1) * (SEGS + 1) * 3);
+    this.grassCut = new Uint8Array((SEGS + 1) * (SEGS + 1));
     this._colorCache = {
       grass: new THREE.Color("#6c9149"),
       grassAlt: new THREE.Color("#5d813f"),
@@ -150,6 +231,7 @@ export class DomaineTerrain {
     const oldDeltas = preserveDeltas ? this.sculptDeltas.slice() : null;
     const oldPaintAlpha = preserveDeltas ? this.paintAlpha.slice() : null;
     const oldPaintColors = preserveDeltas ? this.paintColors.slice() : null;
+    const oldGrassCut = preserveDeltas ? this.grassCut.slice() : null;
 
     // Clean old mesh & water
     if (this.mesh) {
@@ -178,6 +260,7 @@ export class DomaineTerrain {
     this.sculptDeltas = oldDeltas && oldDeltas.length === count ? oldDeltas : new Float32Array(count);
     this.paintAlpha = oldPaintAlpha && oldPaintAlpha.length === count ? oldPaintAlpha : new Float32Array(count);
     this.paintColors = oldPaintColors && oldPaintColors.length === count * 3 ? oldPaintColors : new Uint8Array(count * 3);
+    this.grassCut = oldGrassCut && oldGrassCut.length === count ? oldGrassCut : new Uint8Array(count);
 
     const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
@@ -238,6 +321,12 @@ export class DomaineTerrain {
 
     this._buildExtendedBackdrop();
     this._recolorAllVertices();
+    this._rebuildGrassInstances();
+  }
+
+  setLiteMode(on) {
+    this.liteMode = Boolean(on);
+    this._rebuildGrassInstances();
   }
 
   _clearBackdrop() {
@@ -483,6 +572,8 @@ export class DomaineTerrain {
     const count = pos.count;
     let changedGeo = false;
     let changedPaint = false;
+    let changedGrass = false;
+    const hasCutOpt = typeof opts.grassCut === "number";
 
     for (let i = 0; i < count; i++) {
       const vx = pos.getX(i);
@@ -501,6 +592,10 @@ export class DomaineTerrain {
       if (mode === "paint") {
         if (isErase) {
           this.paintAlpha[i] = Math.max(0, this.paintAlpha[i] - Math.min(1, falloff * 0.65));
+          if (falloff > 0.35 && this.grassCut[i] !== GRASS_CUTS.DEFAULT) {
+            this.grassCut[i] = GRASS_CUTS.DEFAULT;
+            changedGrass = true;
+          }
         } else {
           const blend = Math.min(1, falloff * (shape === "square" ? 0.78 : 0.56));
           const k3 = i * 3;
@@ -516,6 +611,10 @@ export class DomaineTerrain {
             this.paintColors[k3 + 2] = Math.round(this.paintColors[k3 + 2] * (1 - blend) + pb * blend);
           }
           this.paintAlpha[i] = nextA;
+          if (hasCutOpt && falloff > 0.30 && this.grassCut[i] !== opts.grassCut) {
+            this.grassCut[i] = opts.grassCut;
+            changedGrass = true;
+          }
         }
         changedPaint = true;
         continue;
@@ -536,6 +635,10 @@ export class DomaineTerrain {
       nextY = Math.max(-4.2, Math.min(14.0, nextY));
       this.sculptDeltas[i] = nextY - this.baseHeights[i];
       pos.setY(i, nextY);
+      if (nextY < WATER_Y + 0.12 && this.grassCut[i] !== GRASS_CUTS.DEFAULT) {
+        this.grassCut[i] = GRASS_CUTS.DEFAULT;
+        changedGrass = true;
+      }
       changedGeo = true;
     }
 
@@ -543,8 +646,10 @@ export class DomaineTerrain {
       pos.needsUpdate = true;
       this.mesh.geometry.computeVertexNormals();
       this._recolorAllVertices();
+      this._rebuildGrassInstances();
     } else if (changedPaint) {
       this._recolorAllVertices();
+      if (changedGrass) this._rebuildGrassInstances();
     }
     return { minX: wx - radius, maxX: wx + radius, minZ: wz - radius, maxZ: wz + radius };
   }
@@ -586,8 +691,9 @@ export class DomaineTerrain {
         const sT = smoothstep(-size * 0.21, -size * 0.26, z);
         tmp.lerp(sand, sT * 0.92);
       }
-      // User-painted grass, dirt, gravel, sand, mulch, clay surface layer!
+      // User-painted grass cuts, dirt, gravel, sand, mulch & clay surface layer!
       const pa = this.paintAlpha[i];
+      const cut = this.grassCut[i];
       if (pa > 0.01 && y >= -0.45) {
         const k3 = i * 3;
         this._colorCache.paint.setRGB(
@@ -595,6 +701,13 @@ export class DomaineTerrain {
           this.paintColors[k3 + 1] / 255,
           this.paintColors[k3 + 2] / 255
         );
+        if (cut === GRASS_CUTS.STRIPED) {
+          const stripe = Math.floor((x + size * 0.5) / 3.0) % 2 === 0 ? 1.09 : 0.85;
+          this._colorCache.paint.multiplyScalar(stripe);
+        } else if (cut === GRASS_CUTS.CHECKER) {
+          const chk = (Math.floor((x + size * 0.5) / 3.0) + Math.floor((z + size * 0.5) / 3.0)) % 2 === 0 ? 1.10 : 0.84;
+          this._colorCache.paint.multiplyScalar(chk);
+        }
         tmp.lerp(this._colorCache.paint, pa * (isSnowWeather ? 0.35 : 0.96));
       }
       // Wet shoreline sand around ruisseau, lakes & holes
@@ -625,6 +738,7 @@ export class DomaineTerrain {
     this.weather = weather;
     this.lighting = lighting;
     this._recolorAllVertices();
+    this._rebuildGrassInstances();
     const { hills, trees, peak } = this._backdropMats;
     if (hills) {
       let hc = "#5e7844";
@@ -659,11 +773,91 @@ export class DomaineTerrain {
 
   snapshotDeltas() { return this.sculptDeltas.slice(); }
 
+  _rebuildGrassInstances() {
+    if (!this.mesh || !this.grassGroup) return;
+    while (this.grassGroup.children.length > 0) {
+      const ch = this.grassGroup.children.pop();
+      if (ch.dispose) ch.dispose();
+    }
+
+    const pos = this.mesh.geometry.attributes.position;
+    const rowLen = SEGS + 1;
+    const step = this.plotSizeId === "classic" ? 2 : 3;
+    const maxPerType = this.liteMode ? 320 : 1200;
+
+    const buckets = {
+      [GRASS_CUTS.OVERGROWN]: [],
+      [GRASS_CUTS.WILD]: [],
+      [GRASS_CUTS.DRY]: [],
+    };
+
+    for (let r = 0; r <= SEGS; r += step) {
+      for (let c = 0; c <= SEGS; c += step) {
+        const idx = r * rowLen + c;
+        const cut = this.grassCut[idx];
+        const arr = buckets[cut];
+        if (!arr || arr.length >= maxPerType) continue;
+        const y = pos.getY(idx);
+        if (y < -0.15) continue;
+        const x = pos.getX(idx);
+        const z = pos.getZ(idx);
+        arr.push({ idx, x, y, z });
+      }
+    }
+
+    const dummy = new THREE.Object3D();
+    const isSnow = this.weather === "snow";
+    const isDrought = this.weather === "drought";
+
+    for (const [cutStr, spots] of Object.entries(buckets)) {
+      if (!spots.length) continue;
+      const cutId = Number(cutStr);
+      ensureGrassProtoLoaded(cutId, () => this._rebuildGrassInstances());
+      const parts = grassProtoCache.get(cutId) || makeFallbackGrassProto(cutId);
+      const scaleMult = this.plotSizeId === "classic" ? 1.05 : 1.38;
+
+      for (const part of parts) {
+        const mat = part.material.clone();
+        mat.color.copy(part.baseColor);
+        if (!part.isFlower) {
+          if (isSnow) mat.color.lerp(this._colorCache.snow, 0.72);
+          else if (isDrought) mat.color.lerp(new THREE.Color("#b8a056"), 0.58);
+          else if (this.season === "autumn") mat.color.lerp(new THREE.Color("#a88b3d"), 0.42);
+          else if (this.season === "winter") mat.color.lerp(new THREE.Color("#737d5c"), 0.35);
+        } else if (isSnow || this.season === "winter") {
+          mat.color.lerp(new THREE.Color("#d8e0d8"), 0.7);
+        }
+
+        const im = new THREE.InstancedMesh(part.geometry, mat, spots.length);
+        im.castShadow = false;
+        im.receiveShadow = true;
+        im.frustumCulled = false;
+
+        for (let i = 0; i < spots.length; i++) {
+          const sp = spots[i];
+          const rnd = seededRand(sp.idx * 97 + cutId * 31 + 7);
+          const jx = (rnd() - 0.5) * 1.15;
+          const jz = (rnd() - 0.5) * 1.15;
+          const scXZ = (0.80 + rnd() * 0.52) * scaleMult;
+          const scY = (0.76 + rnd() * 0.56) * scaleMult;
+          dummy.position.set(sp.x + jx, sp.y - 0.02, sp.z + jz);
+          dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+          dummy.scale.set(scXZ, scY, scXZ);
+          dummy.updateMatrix();
+          im.setMatrixAt(i, dummy.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        this.grassGroup.add(im);
+      }
+    }
+  }
+
   snapshotState() {
     return {
       deltas: this.sculptDeltas.slice(),
       paintAlpha: this.paintAlpha.slice(),
       paintColors: this.paintColors.slice(),
+      grassCut: this.grassCut.slice(),
     };
   }
 
@@ -679,8 +873,14 @@ export class DomaineTerrain {
     if (snap.paintColors && snap.paintColors.length === this.paintColors.length) {
       this.paintColors.set(snap.paintColors);
     }
+    if (snap.grassCut && snap.grassCut.length === this.grassCut.length) {
+      this.grassCut.set(snap.grassCut);
+    }
     if (snap.deltas) this.restoreDeltas(snap.deltas);
-    else this._recolorAllVertices();
+    else {
+      this._recolorAllVertices();
+      this._rebuildGrassInstances();
+    }
   }
 
   restoreDeltas(arr) {
@@ -693,6 +893,7 @@ export class DomaineTerrain {
     pos.needsUpdate = true;
     this.mesh.geometry.computeVertexNormals();
     this._recolorAllVertices();
+    this._rebuildGrassInstances();
   }
 
   serialize() {
@@ -704,9 +905,9 @@ export class DomaineTerrain {
     const paint = [];
     for (let i = 0; i < this.paintAlpha.length; i++) {
       const a = Math.round(this.paintAlpha[i] * 100);
-      if (a > 0) {
+      if (a > 0 || this.grassCut[i] > 0) {
         const k3 = i * 3;
-        paint.push([i, a, this.paintColors[k3], this.paintColors[k3 + 1], this.paintColors[k3 + 2]]);
+        paint.push([i, a, this.paintColors[k3], this.paintColors[k3 + 1], this.paintColors[k3 + 2], this.grassCut[i]]);
       }
     }
     return paint.length ? { segs: SEGS, deltas, paint } : { segs: SEGS, deltas };
@@ -717,9 +918,9 @@ export class DomaineTerrain {
     this.sculptDeltas.fill(0);
     this.paintAlpha.fill(0);
     this.paintColors.fill(0);
+    this.grassCut.fill(0);
     const savedSegs = (!Array.isArray(sparse) && Number(sparse.segs)) || 112;
     if (savedSegs !== SEGS) {
-      // Skip incompatible vertex indices cleanly when loading saves from an older mesh resolution
       this.restoreDeltas(this.sculptDeltas);
       return;
     }
@@ -732,13 +933,14 @@ export class DomaineTerrain {
     const paintList = (!Array.isArray(sparse) && Array.isArray(sparse.paint)) ? sparse.paint : [];
     for (const p of paintList) {
       if (!Array.isArray(p) || p.length < 5) continue;
-      const [idx, a, r, g, b] = p;
+      const [idx, a, r, g, b, gc] = p;
       if (idx >= 0 && idx < this.paintAlpha.length) {
         this.paintAlpha[idx] = Math.min(1, a / 100);
         const k3 = idx * 3;
         this.paintColors[k3] = r;
         this.paintColors[k3 + 1] = g;
         this.paintColors[k3 + 2] = b;
+        if (typeof gc === "number") this.grassCut[idx] = gc;
       }
     }
     this.restoreDeltas(this.sculptDeltas);
