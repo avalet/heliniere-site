@@ -4,6 +4,14 @@ function item(id, x, z, rot = 0) {
   return { id, x, z, rot };
 }
 
+export const PLOT_PRICE_MULT = { classic: 1.0, grand: 1.25, royal: 1.75 };
+
+export function getParcelPrice(preset, plotSizeId = "classic") {
+  const base = Number(preset?.careerPrice) || 145000;
+  const mult = PLOT_PRICE_MULT[plotSizeId] || 1.0;
+  return Math.round((base * mult) / 1000) * 1000;
+}
+
 export const ESTATE_PRESETS = [
   {
     id: "loire",
@@ -172,11 +180,11 @@ export const ESTATE_PRESETS = [
     id: "vierge",
     category: "terrain",
     biome: "loire",
-    plotSize: "grand",
-    careerPrice: 108000,
+    plotSize: "classic",
+    careerPrice: 86000,
     recommended: true,
     careerTag: "⭐ Recommandé • Nu",
-    careerDesc: "Grand terrain nu (260 m) : parfait pour bâtir librement avec 27 k€ de budget restant !",
+    careerDesc: "Terrain nu prêt à aménager librement — prix ajusté selon la taille choisie.",
     name: "Terrain Vierge",
     subtitle: "Vaste parc français prêt à bâtir de zéro",
     season: "spring",
@@ -201,7 +209,7 @@ export const ESTATE_PRESETS = [
     careerPrice: 98000,
     recommended: true,
     careerTag: "⭐ Recommandé • Maison",
-    careerDesc: "Petite maison incluse + ruisseau & pont en pierre — 37 k€ restants pour agrandir !",
+    careerDesc: "Petite maison incluse avec ruisseau et pont en pierre — idéal pour débuter.",
     name: "Prairie au Ruisseau",
     subtitle: "Prairie simple traversée par un ruisseau limpide et pont en pierre",
     season: "spring",
@@ -226,7 +234,7 @@ export const ESTATE_PRESETS = [
     plotSize: "classic",
     careerPrice: 128000,
     careerTag: "Risqué • Plage",
-    careerDesc: "Terrain d'exception face à la Manche — seulement 7 k€ de budget travaux restant !",
+    careerDesc: "Terrain d'exception face à la Manche, falaises de craie et plage de sable.",
     name: "Côte de Normandie",
     subtitle: "Plage de sable, falaises de craie et pâturages côtiers",
     season: "spring",
@@ -281,7 +289,7 @@ export const ESTATE_PRESETS = [
     plotSize: "classic",
     careerPrice: 131000,
     careerTag: "Risqué • Alpes",
-    careerDesc: "Sommet alpin (hivers longs !) — seulement 4 k€ restants pour démarrer !",
+    careerDesc: "Sommet alpin avec hivers longs enneigés et chalets en pierre.",
     name: "Alpage des Alpes",
     subtitle: "Plateau d'altitude, sommets enneigés et forêt de sapins",
     season: "winter",
@@ -307,7 +315,7 @@ export const ESTATE_PRESETS = [
     plotSize: "classic",
     careerPrice: 122000,
     careerTag: "Forêt",
-    careerDesc: "Clairière forestière sur puys volcaniques (hivers froids) — 13 k€ restants.",
+    careerDesc: "Clairière forestière sur puys volcaniques (hivers froids).",
     name: "Forêt du Massif Central",
     subtitle: "Clairière forestière, puys volcaniques et grands bois",
     season: "autumn",

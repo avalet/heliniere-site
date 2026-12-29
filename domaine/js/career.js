@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { getCatalogById, getBuildSeconds, formatEuro } from "./catalog500.js?v=21";
 import { BIOMES } from "./terrain.js?v=21";
 import { SEASON_LIST, LIGHT_LIST, getAllowedWeathers } from "./environment.js?v=21";
+import { getParcelPrice } from "./presets.js?v=21b";
 
 export const CAREER_STARTER_BUDGET = 135000;
 const STORAGE_KEY = "domaine_career_v14";
@@ -340,8 +341,8 @@ export class DomaineCareer {
     return this.balance >= (Number(cost) || 0);
   }
 
-  startNewParcel(parcelDef) {
-    const price = Number(parcelDef.careerPrice) || 145000;
+  startNewParcel(parcelDef, plotSizeId = "classic") {
+    const price = getParcelPrice(parcelDef, plotSizeId);
     if (!this.hasPickedParcel && this.balance < price) {
       this.balance = CAREER_STARTER_BUDGET;
     }

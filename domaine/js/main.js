@@ -24,7 +24,7 @@ import {
   LIGHT_LABELS,
   getAllowedWeathers,
 } from "./environment.js?v=21";
-import { ESTATE_PRESETS, CAREER_PARCELS } from "./presets.js?v=21";
+import { ESTATE_PRESETS, CAREER_PARCELS, getParcelPrice } from "./presets.js?v=21b";
 import { INSPIRATION_PRESETS, getInspirationPresetById } from "./inspirationBuilds.js?v=21";
 import { computeAllBuildingMerges, MERGEABLE_KINDS } from "./buildingMerge.js?v=21";
 import { DomaineSmartGuides } from "./smartGuides.js?v=21";
@@ -40,7 +40,7 @@ import {
   generateGeminiRenderAndAppraisal,
 } from "./valuation.js?v=21";
 import { createDomainePdfFile } from "./pdfExport.js?v=21";
-import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET, MAINTENANCE_CREWS } from "./career.js?v=21";
+import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET, MAINTENANCE_CREWS } from "./career.js?v=21b";
 import { DomainePerfMonitor } from "./perfMonitor.js?v=21";
 
 const SLIDES = [
@@ -850,7 +850,7 @@ function loadPreset(idxOrPreset, customPlotSize = null, isCareerPurchase = false
     preset = ESTATE_PRESETS[app.presetIndex];
   }
   app.currentPreset = preset;
-  app.plotSizeId = customPlotSize || preset.plotSize || "classic";
+  app.plotSizeId = customPlotSize || app.plotSizeId || preset.plotSize || "classic";
 
   career.clearAllScaffolds(scene);
   app.placed.forEach((p) => placedRoot.remove(p.obj));
@@ -891,7 +891,7 @@ function loadPreset(idxOrPreset, customPlotSize = null, isCareerPurchase = false
   applyPresetCamera(preset);
 
   if (isCareerPurchase) {
-    career.startNewParcel(preset);
+    career.startNewParcel(preset, app.plotSizeId);
     showCareerToast(`🗝️ Parcelle acquise : ${preset.name} • Budget restant ${formatEuro(career.balance)}`, 4200);
     app.audio.playCoin();
   }
@@ -1439,20 +1439,24 @@ function renderPresetDrawer() {
 
   const makeBtn = (pr) => {
     const idx = ESTATE_PRESETS.indexOf(pr);
+    const plot = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
     const b = document.createElement("button");
     b.type = "button";
-    const price = pr.careerPrice || 145000;
-    const locked = (isCar && !career.hasPickedParcel && price > CAREER_STARTER_BUDGET)
-      || (isCar && career.hasPickedParcel && price > career.balance);
-    const risky = isCar && !locked && (Math.max(career.balance, CAREER_STARTER_BUDGET) - price) < 28000;
+    const price = getParcelPrice(pr, app.plotSizeId);
+    const avail = !career.hasPickedParcel ? Math.max(career.balance, CAREER_STARTER_BUDGET) : career.balance;
+    const locked = isCar && price > avail;
+    const rem = avail - price;
+    const risky = isCar && !locked && rem < 25000;
     b.className = "drawer-item" + (idx === app.presetIndex && app.currentPreset?.id === pr.id ? " active" : "") + (locked ? " locked" : "");
     b.innerHTML = `<strong>${pr.name}</strong><small>${isCar ? (pr.careerDesc || pr.subtitle) : pr.subtitle}</small>`
-      + (isCar ? `<div class="drawer-item-meta"><span class="dim-price${risky ? " risky" : ""}">${formatEuro(price)}</span><span class="dim-badge${risky ? " risky" : ""}">${locked ? "Budget insuffisant" : (pr.careerTag || "")}</span></div>` : "");
+      + (isCar
+        ? `<div class="drawer-item-meta"><span class="dim-price${risky ? " risky" : ""}">${formatEuro(price)} • ${plot.shortLabel}</span><span class="dim-badge${risky ? " risky" : ""}">${locked ? "Budget insuffisant" : `${pr.careerTag || "Disponible"} • Reste ${formatEuro(rem, true)}`}</span></div>`
+        : `<div class="drawer-item-meta"><span class="dim-badge">Taille : ${plot.shortLabel}</span></div>`);
     b.addEventListener("click", () => {
-      if (locked) { showCareerToast(`Budget insuffisant pour ${pr.name} (${formatEuro(price)})`); return; }
+      if (locked) { showCareerToast(`Budget insuffisant pour ${pr.name} (${formatEuro(price)} en ${plot.shortLabel})`); return; }
       app.audio.unlock();
       app.audio.playTick();
-      loadPreset(idx, isCar ? pr.plotSize : app.plotSizeId, isCar);
+      loadPreset(idx, app.plotSizeId, isCar);
       $("preset-drawer").classList.add("hidden");
       if (app.mode === "menu") enterBuildMode();
     });
@@ -2163,11 +2167,14 @@ document.querySelectorAll(".plot-btn[data-plot]").forEach((b) => {
     app.audio.unlock();
     app.audio.playTick();
     app.plotSizeId = b.dataset.plot;
-    terrain.rebuild(terrain.biome, app.plotSizeId, true);
-    env.setTerrain(terrain);
-    sim.setTerrain(terrain);
-    rebuildGridHelper();
-    reseatObjectsInBounds(null);
+    const lockLiveResize = career.isCareer && career.hasPickedParcel && app.mode === "build";
+    if (!lockLiveResize) {
+      terrain.rebuild(terrain.biome, app.plotSizeId, true);
+      env.setTerrain(terrain);
+      sim.setTerrain(terrain);
+      rebuildGridHelper();
+      reseatObjectsInBounds(null);
+    }
     syncMenuLabels();
     refreshValuation(false);
   });
@@ -2181,7 +2188,7 @@ $("btn-load-audio-m").addEventListener("click", () => { app.audio.toggleMusic();
 $("btn-play").addEventListener("click", enterBuildMode);
 $("btn-float-play").addEventListener("click", enterBuildMode);
 $("btn-replay-loader").addEventListener("click", () => { app.audio.playTick(); startLoadingSequence(3000); });
-$("btn-preset").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1); });
+$("btn-preset").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1, app.plotSizeId); });
 $("btn-preset-list").addEventListener("click", () => { app.audio.unlock(); renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
 $("btn-drawer-close").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
 $("drawer-backdrop").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
@@ -2230,8 +2237,8 @@ $("btn-light").addEventListener("click", () => { app.audio.unlock(); app.audio.p
 $("btn-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
 
 $("mhh-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
-$("msd-prev").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex - 1); });
-$("msd-next").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1); });
+$("msd-prev").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex - 1, app.plotSizeId); });
+$("msd-next").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1, app.plotSizeId); });
 $("msd-list").addEventListener("click", () => { app.audio.unlock(); renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
 $("msd-season").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepSeason(1); });
 $("msd-weather").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepWeather(1); });
@@ -2782,7 +2789,7 @@ window.addEventListener("keydown", (e) => {
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       const dir = e.key === "ArrowRight" ? 1 : -1;
       const cur = MENU_ITEMS[app.menuCursor];
-      if (cur === "btn-preset") loadPreset(app.presetIndex + dir);
+      if (cur === "btn-preset") loadPreset(app.presetIndex + dir, app.plotSizeId);
       else if (cur === "btn-plot-size") cyclePlotSize(dir);
       else if (cur === "btn-season") stepSeason(dir);
       else if (cur === "btn-weather") stepWeather(dir);
@@ -2912,7 +2919,7 @@ const _inspPreset = _reqPresetId ? getInspirationPresetById(_reqPresetId) : null
 
 if (_inspPreset) {
   career.setMode("playground");
-  loadPreset(_inspPreset);
+  loadPreset(_inspPreset, _inspPreset.plotSize);
   startLoadingSequence(750, true);
 } else {
   if (_reqMode === "sandbox") career.setMode("playground");
