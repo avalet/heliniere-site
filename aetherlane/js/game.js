@@ -1,0 +1,1629 @@
+import * as THREE from 'three';
+import {
+  GAME_META,
+  MAP_CONFIG,
+  HERO_CLASSES,
+  WHEEL_E_SPELLS,
+  WHEEL_G_ACTIONS,
+  MODE_TEAM_SIZE,
+  getUpgradeCost,
+} from './config.js';
+import { AudioEngine } from './audio.js';
+import { createWorld } from './world.js';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js';
+import { ControlsManager } from './controls.js';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';
+
+const AI_NAMES = {
+  blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
+  red: ['Vexia', 'Darius', 'Nyx', 'Malakor', 'Riven'],
+};
+
+class AetherlaneGame {
+  constructor() {
+    this.canvas = document.getElementById('game-canvas');
+    this.audio = new AudioEngine();
+    this.selectedHero = 'ranger';
+    this.mode = '3v3';
+    this.quality = 'high';
+    this.aimAssist = true;
+    this.focusLock = false;
+    this.showMinimap = true;
+
+    this.state = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+    this.time = 0;
+    this.matchTime = 0;
+    this.waveTimer = 1.5;
+    this.nextId = 1;
+    this.kills = { blue: 0, red: 0 };
+    this.firstBloodDone = false;
+
+    this.camYaw = Math.PI * 0.25; // face diagonally across Mid lane from Blue Base toward Red Base!
+    this.camPitch = 0.24;
+    this.currentFov = 60;
+    this.hitFlash = 0;
+    this.damageFlash = 0;
+    this.announcerTimer = 0;
+
+    this.heroes = [];
+    this.minions = [];
+    this.golems = [];
+    this.projectiles = [];
+    this.floatingTexts = [];
+    this.player = null;
+    this.currentAimTarget = null;
+    this.previewWheel = null;
+
+    this._initRenderer();
+    this._initScene();
+    this._initDomRefs();
+    this._initControls();
+    this._bindUi();
+    this._setupMatch(); // live 3D arena background behind title card
+    this._startLoop();
+    this._exposeDebug();
+  }
+
+  _initRenderer() {
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
+
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 320);
+
+    window.addEventListener('resize', () => {
+      this.camera.aspect = window.innerWidth / window.innerHeight;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  }
+
+  _initScene() {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x8bc8f4);
+    this.scene.fog = new THREE.FogExp2(0x8bc8f4, 0.0046);
+
+    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2d5a3b, 0.95);
+    this.scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff4d6, 1.45);
+    sun.position.set(55, 88, 35);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -85;
+    sun.shadow.camera.right = 85;
+    sun.shadow.camera.top = 85;
+    sun.shadow.camera.bottom = -85;
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 220;
+    sun.shadow.bias = -0.0005;
+    this.scene.add(sun);
+    this.sunLight = sun;
+
+    // Subtle cool rim fill from opposite side
+    const rim = new THREE.DirectionalLight(0x7dd3fc, 0.38);
+    rim.position.set(-50, 35, -60);
+    this.scene.add(rim);
+
+    this.world = createWorld(this.scene, this.quality);
+    this.vfx = new VfxManager(this.scene);
+  }
+
+  _initDomRefs() {
+    this.dom = {
+      title: document.getElementById('game-title'),
+      startScreen: document.getElementById('start-screen'),
+      hud: document.getElementById('hud'),
+      menuModal: document.getElementById('menu-modal'),
+      extrasModal: document.getElementById('extras-modal'),
+      gameoverModal: document.getElementById('gameover-modal'),
+      scoreBlue: document.getElementById('score-blue'),
+      scoreRed: document.getElementById('score-red'),
+      timer: document.getElementById('match-timer'),
+      level: document.getElementById('hud-level'),
+      gold: document.getElementById('hud-gold'),
+      kda: document.getElementById('hud-kda'),
+      lockPill: document.getElementById('hud-lock-pill'),
+      hpFill: document.getElementById('hud-hp-fill'),
+      hpText: document.getElementById('hud-hp-text'),
+      mpFill: document.getElementById('hud-mp-fill'),
+      mpText: document.getElementById('hud-mp-text'),
+      xpFill: document.getElementById('hud-xp-fill'),
+      targetBar: document.getElementById('target-bar'),
+      targetName: document.getElementById('target-name'),
+      targetHpFill: document.getElementById('target-hp-fill'),
+      crosshair: document.getElementById('crosshair'),
+      announcer: document.getElementById('announcer'),
+      towerWarn: document.getElementById('tower-warn'),
+      respawnOverlay: document.getElementById('respawn-overlay'),
+      respawnSec: document.getElementById('respawn-sec'),
+      recallBanner: document.getElementById('recall-banner'),
+      recallFill: document.getElementById('recall-fill'),
+      damageVignette: document.getElementById('damage-vignette'),
+      floatLayer: document.getElementById('float-layer'),
+      minimapWrap: document.getElementById('minimap-wrap'),
+      minimap: document.getElementById('minimap'),
+      shopGold: document.getElementById('shop-gold'),
+      shopList: document.getElementById('shop-list'),
+      scoreWrap: document.getElementById('scoreboard-table-wrap'),
+      goKicker: document.getElementById('go-kicker'),
+      goTitle: document.getElementById('go-title'),
+      goStats: document.getElementById('go-stats'),
+      btnSound: document.getElementById('btn-toggle-sound'),
+    };
+    this.mmCtx = this.dom.minimap.getContext('2d');
+    this.dom.title.textContent = GAME_META.title;
+  }
+
+  _initControls() {
+    this.controls = new ControlsManager({
+      canvas: this.canvas,
+      onFirstGesture: () => this.audio.unlock(),
+      onCameraDelta: (dyaw, dpitch) => {
+        // Right drag looks right (decreases yaw), down drag looks down (increases pitch)
+        this.camYaw -= dyaw;
+        this.camPitch = Math.max(-0.18, Math.min(0.62, this.camPitch + dpitch));
+      },
+      onFirePulse: () => {
+        if (this.player && this.player.alive && this.state === 'playing') {
+          this.tryBasicAttack(this.player, this.currentAimTarget);
+        }
+      },
+      onWheelExecute: (wheelId, slot) => this._executeWheelAction(wheelId, slot),
+      onWheelQuickTap: (wheelId) => {
+        // Quick tap executes the default primary slot for fast thumb play
+        if (wheelId === 'F') this._executeWheelAction('F', 'up');
+        else if (wheelId === 'E') this._executeWheelAction('E', 'right');
+        else if (wheelId === 'G') this._executeWheelAction('G', 'left');
+      },
+      onWheelPreview: (wheelId, slot) => {
+        this.previewWheel = wheelId && slot ? { wheelId, slot } : null;
+        if (!this.previewWheel) this.vfx.hideAimPreview();
+      },
+      getWheelItems: (wheelId) => this._getWheelItems(wheelId),
+      onMenuToggle: () => {
+        if (this.state === 'playing') this.openModal('menu');
+        else if (this.state === 'paused') this.closeModals();
+      },
+      onExtrasToggle: () => {
+        if (this.state === 'playing') this.openModal('extras');
+        else if (this.state === 'paused') this.closeModals();
+      },
+      onKeyAction: (wheelId, slot) => this._executeWheelAction(wheelId, slot),
+    });
+  }
+
+  _bindUi() {
+    const syncHeroCards = () => {
+      document.querySelectorAll('[data-hero]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.hero === this.selectedHero);
+      });
+    };
+    const syncModePills = () => {
+      document.querySelectorAll('[data-mode]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mode === this.mode);
+      });
+    };
+
+    document.querySelectorAll('#hero-selector [data-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.selectedHero = btn.dataset.hero;
+        syncHeroCards();
+      });
+    });
+    document.querySelectorAll('#mode-selector [data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.mode = btn.dataset.mode;
+        syncModePills();
+      });
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.startMatch();
+    });
+
+    document.getElementById('btn-a').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.openModal('menu');
+    });
+    document.getElementById('btn-b').addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.audio.unlock();
+      this.audio.playUiClick();
+      this.openModal('extras');
+    });
+
+    document.querySelectorAll('[data-close]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.playUiClick();
+        this.closeModals();
+      });
+    });
+    document.getElementById('btn-resume').addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.closeModals();
+    });
+    document.getElementById('btn-restart').addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.startMatch();
+    });
+    document.getElementById('btn-play-again').addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.startMatch();
+    });
+
+    document.querySelectorAll('#menu-hero-selector [data-hero]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectedHero = btn.dataset.hero;
+        syncHeroCards();
+        this.startMatch();
+      });
+    });
+    document.querySelectorAll('#menu-mode-selector [data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.mode = btn.dataset.mode;
+        syncModePills();
+        this.startMatch();
+      });
+    });
+
+    this.dom.btnSound.addEventListener('click', () => {
+      this.audio.setMuted(!this.audio.muted);
+      this.dom.btnSound.textContent = `Sound: ${this.audio.muted ? 'OFF' : 'ON'}`;
+    });
+
+    // Extras Tabs
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.playUiClick();
+        const tab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        document.getElementById('tab-shop').classList.toggle('hidden', tab !== 'shop');
+        document.getElementById('tab-scores').classList.toggle('hidden', tab !== 'scores');
+        document.getElementById('tab-settings').classList.toggle('hidden', tab !== 'settings');
+        if (tab === 'shop') this._renderShop();
+        if (tab === 'scores') this._renderScoreboard();
+      });
+    });
+
+    // Settings controls
+    const optSens = document.getElementById('opt-sens');
+    const optSensVal = document.getElementById('opt-sens-val');
+    optSens.addEventListener('input', () => {
+      this.controls.setSensitivity(optSens.value);
+      optSensVal.textContent = `${Number(optSens.value).toFixed(1)}×`;
+    });
+    document.getElementById('opt-aim').addEventListener('change', (e) => {
+      this.aimAssist = e.target.checked;
+    });
+    document.getElementById('opt-labels').addEventListener('change', (e) => {
+      document.body.classList.toggle('show-labels', e.target.checked);
+    });
+    document.getElementById('opt-minimap').addEventListener('change', (e) => {
+      this.showMinimap = e.target.checked;
+      this.dom.minimapWrap.classList.toggle('hidden', !this.showMinimap);
+    });
+    document.getElementById('opt-quality').addEventListener('change', (e) => {
+      this.quality = e.target.value;
+      const high = this.quality === 'high';
+      this.renderer.shadowMap.enabled = high;
+      this.sunLight.castShadow = high;
+      this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+    });
+  }
+
+  startMatch() {
+    this.dom.startScreen.classList.add('hidden');
+    this.dom.menuModal.classList.add('hidden');
+    this.dom.extrasModal.classList.add('hidden');
+    this.dom.gameoverModal.classList.add('hidden');
+    this.dom.hud.classList.remove('hidden');
+    this._setupMatch();
+    this.state = 'playing';
+    this.controls.setEnabled(true);
+    this.showAnnouncer('BATTLE BEGINS!');
+  }
+
+  openModal(which) {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.controls.setEnabled(false);
+    document.querySelectorAll('[data-hero]').forEach((b) => b.classList.toggle('active', b.dataset.hero === this.selectedHero));
+    document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === this.mode));
+    if (which === 'menu') {
+      this.dom.menuModal.classList.remove('hidden');
+    } else {
+      this.dom.extrasModal.classList.remove('hidden');
+      this._renderShop();
+      this._renderScoreboard();
+    }
+  }
+
+  closeModals() {
+    this.dom.menuModal.classList.add('hidden');
+    this.dom.extrasModal.classList.add('hidden');
+    if (this.state === 'paused') {
+      this.state = 'playing';
+      this.controls.setEnabled(true);
+    }
+  }
+
+  _clearEntities() {
+    this.heroes.forEach((h) => this.scene.remove(h.visual.root));
+    this.minions.forEach((m) => this.scene.remove(m.visual.root));
+    this.golems.forEach((g) => this.scene.remove(g.visual.root));
+    this.projectiles.forEach((p) => this.scene.remove(p.mesh));
+    this.floatingTexts.forEach((f) => f.el.remove());
+    this.heroes = [];
+    this.minions = [];
+    this.golems = [];
+    this.projectiles = [];
+    this.floatingTexts = [];
+    this.vfx.clear();
+  }
+
+  _createHero(opts) {
+    const cls = HERO_CLASSES[opts.classId];
+    const visual = createHeroMesh(opts.team, opts.classId, opts.isPlayer);
+    visual.root.position.set(opts.x, 0, opts.z);
+    this.scene.add(visual.root);
+
+    const hero = {
+      id: `h-${this.nextId++}`,
+      kind: 'hero',
+      name: opts.name,
+      team: opts.team,
+      classId: opts.classId,
+      cls,
+      isPlayer: Boolean(opts.isPlayer),
+      lane: opts.lane || 'mid',
+      wpIndex: 1,
+      x: opts.x,
+      z: opts.z,
+      yaw: opts.team === 'blue' ? -Math.PI * 0.25 : Math.PI * 0.75,
+      radius: 0.9,
+      bodyHeight: 2.3,
+      level: 1,
+      xp: 0,
+      xpNext: 120,
+      gold: 160,
+      totalGold: 160,
+      hp: cls.maxHp,
+      maxHp: cls.maxHp,
+      mana: cls.maxMana,
+      maxMana: cls.maxMana,
+      attackDamage: cls.attackDamage,
+      attackRange: cls.attackRange,
+      attackInterval: cls.attackInterval,
+      walkSpeed: cls.walkSpeed,
+      runSpeed: cls.runSpeed,
+      cdr: 0,
+      hpRegen: 6,
+      manaRegen: 14,
+      shield: 0,
+      shieldTimer: 0,
+      hasteTimer: 0,
+      slowTimer: 0,
+      buffTimer: 0,
+      recallTimer: 0,
+      attackCooldown: 0,
+      attackAnim: 0,
+      skillCooldowns: { up: 0, right: 0, down: 0, left: 0 },
+      spellCooldowns: { up: 0, right: 0, down: 0, left: 0 },
+      upgrades: { blade: 0, boots: 0, armor: 0 },
+      alive: true,
+      respawnTimer: 0,
+      inBrush: false,
+      animSpeed: 0,
+      animMode: 'idle',
+      stridePhase: 0,
+      seed: Math.random() * 6,
+      kills: 0,
+      deaths: 0,
+      assists: 0,
+      minionKills: 0,
+      towersDestroyed: 0,
+      visual,
+    };
+    this._refreshHeroBar(hero);
+    return hero;
+  }
+
+  _setupMatch() {
+    this._clearEntities();
+    this.world.resetStructures();
+    this.matchTime = 0;
+    this.waveTimer = 20.0;
+    this.kills = { blue: 0, red: 0 };
+    this.firstBloodDone = false;
+    this.currentAimTarget = null;
+    this.focusLock = false;
+    this.camYaw = -Math.PI * 0.25; // look toward (+x, -z) across Mid lane!
+    this.camPitch = 0.24;
+
+    const teamSize = MODE_TEAM_SIZE[this.mode] || 3;
+    const laneAssign = ['mid', 'top', 'bot', 'mid', 'bot'];
+    const classes = ['ranger', 'paladin', 'pyro'];
+
+    // Player hero spawns at Blue fountain terrace facing Mid
+    this.player = this._createHero({
+      name: `You (${HERO_CLASSES[this.selectedHero].short})`,
+      team: 'blue',
+      classId: this.selectedHero,
+      isPlayer: true,
+      lane: 'mid',
+      x: -54,
+      z: 54,
+    });
+    this.heroes.push(this.player);
+
+    for (let i = 1; i < teamSize; i++) {
+      this.heroes.push(
+        this._createHero({
+          name: AI_NAMES.blue[i - 1],
+          team: 'blue',
+          classId: classes[(i + 1) % classes.length],
+          isPlayer: false,
+          lane: laneAssign[i],
+          x: -58 + i * 2.4,
+          z: 58 - i * 1.4,
+        })
+      );
+    }
+
+    for (let i = 0; i < teamSize; i++) {
+      this.heroes.push(
+        this._createHero({
+          name: AI_NAMES.red[i],
+          team: 'red',
+          classId: classes[i % classes.length],
+          isPlayer: false,
+          lane: laneAssign[i],
+          x: 56 - i * 2.2,
+          z: -56 + i * 1.5,
+        })
+      );
+    }
+
+    // Spawn Jungle Buff Golems
+    MAP_CONFIG.golemCamps.forEach((c) => {
+      const visual = createGolemMesh(c.color);
+      visual.root.position.set(c.x, 0, c.z);
+      this.scene.add(visual.root);
+      this.golems.push({
+        id: c.id,
+        kind: 'golem',
+        name: c.name,
+        team: 'neutral',
+        x: c.x,
+        z: c.z,
+        homeX: c.x,
+        homeZ: c.z,
+        radius: 1.55,
+        bodyHeight: 2.5,
+        hp: c.maxHp,
+        maxHp: c.maxHp,
+        damage: c.damage,
+        gold: c.gold,
+        xp: c.xp,
+        cooldown: 0,
+        target: null,
+        alive: true,
+        respawnTimer: 0,
+        visual,
+      });
+    });
+
+    spawnMinionWave(this);
+    this._updateCamera(1);
+    this._updateHud();
+  }
+
+  _getWheelItems(wheelId) {
+    const p = this.player;
+    if (!p) return {};
+    if (wheelId === 'F') {
+      const out = {};
+      ['up', 'right', 'down', 'left'].forEach((slot) => {
+        const s = p.cls.skills[slot];
+        const cd = p.skillCooldowns[slot];
+        out[slot] = {
+          icon: s.icon,
+          short: s.short,
+          desc: s.desc,
+          meta: cd > 0 ? `${cd.toFixed(1)}s` : `${s.mana} MP`,
+          disabled: cd > 0 || p.mana < s.mana || !p.alive,
+        };
+      });
+      return out;
+    }
+    if (wheelId === 'E') {
+      const out = {};
+      ['up', 'right', 'down', 'left'].forEach((slot) => {
+        const sp = WHEEL_E_SPELLS[slot];
+        const cd = p.spellCooldowns[slot];
+        out[slot] = {
+          icon: sp.icon,
+          short: sp.short,
+          desc: sp.desc,
+          meta: cd > 0 ? `${cd.toFixed(1)}s` : 'READY',
+          disabled: cd > 0 || !p.alive,
+        };
+      });
+      return out;
+    }
+    // G: Quick Upgrades & Focus Lock
+    const out = {};
+    ['up', 'right', 'down'].forEach((slot) => {
+      const a = WHEEL_G_ACTIONS[slot];
+      const tier = p.upgrades[a.id];
+      const cost = getUpgradeCost(a.id, tier);
+      const maxed = tier >= a.maxTier;
+      out[slot] = {
+        icon: a.icon,
+        short: `${a.short} T${tier}`,
+        desc: a.desc,
+        meta: maxed ? 'MAX' : `${cost}g`,
+        disabled: maxed || p.gold < cost,
+      };
+    });
+    out.left = {
+      icon: WHEEL_G_ACTIONS.left.icon,
+      short: this.focusLock ? 'Lock ON' : 'Lock OFF',
+      desc: 'Toggle hero focus lock',
+      meta: this.focusLock ? 'ACTIVE' : 'TAP',
+      disabled: false,
+    };
+    return out;
+  }
+
+  _executeWheelAction(wheelId, slot) {
+    if (!this.player || this.state !== 'playing') return;
+    if (wheelId === 'F') {
+      this.castSkill(this.player, slot, this.currentAimTarget);
+    } else if (wheelId === 'E') {
+      this.castSpell(this.player, slot);
+    } else if (wheelId === 'G') {
+      if (slot === 'left') {
+        this.focusLock = !this.focusLock;
+        this.dom.lockPill.classList.toggle('hidden', !this.focusLock);
+        this.audio.playUiClick();
+        this._spawnFloat(this.player.x, 3.2, this.player.z, this.focusLock ? 'FOCUS LOCK ON' : 'FOCUS LOCK OFF', 'info');
+      } else {
+        const key = WHEEL_G_ACTIONS[slot].id;
+        this.buyUpgrade(this.player, key, false);
+      }
+    }
+  }
+
+  buyUpgrade(hero, key, silent = false) {
+    const tier = hero.upgrades[key];
+    const cost = getUpgradeCost(key, tier);
+    if (!Number.isFinite(cost) || hero.gold < cost) {
+      if (!silent && hero.isPlayer) {
+        this._spawnFloat(hero.x, 3.2, hero.z, 'Need more gold', 'info');
+      }
+      return false;
+    }
+    hero.gold -= cost;
+    hero.upgrades[key] += 1;
+    if (key === 'blade') {
+      hero.attackDamage += 14;
+    } else if (key === 'boots') {
+      hero.walkSpeed *= 1.09;
+      hero.runSpeed *= 1.09;
+      hero.cdr = Math.min(0.4, hero.cdr + 0.08);
+    } else if (key === 'armor') {
+      hero.maxHp += 130;
+      hero.hp += 130;
+      hero.hpRegen += 4;
+    }
+    if (hero.isPlayer && !silent) {
+      this.audio.playGold();
+      this.vfx.spawnRingBurst(hero.x, hero.z, 3.2, 0xfbbf24, 0.4);
+      this._spawnFloat(hero.x, 3.5, hero.z, `${key.toUpperCase()} T${hero.upgrades[key]}!`, 'gold');
+      this._renderShop();
+    }
+    this._refreshHeroBar(hero);
+    return true;
+  }
+
+  _getForwardVector(yaw) {
+    return { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+  }
+
+  _getAimPoint(hero, maxRange) {
+    const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+    if (this.currentAimTarget && hero.isPlayer && this.currentAimTarget.alive) {
+      const d = Math.hypot(this.currentAimTarget.x - hero.x, this.currentAimTarget.z - hero.z);
+      if (d <= maxRange + 2) return { x: this.currentAimTarget.x, z: this.currentAimTarget.z };
+    }
+    const r = Math.min(maxRange * 0.72, 16);
+    return { x: hero.x + fwd.x * r, z: hero.z + fwd.z * r };
+  }
+
+  tryBasicAttack(hero, target = null) {
+    if (!hero.alive || hero.attackCooldown > 0) return false;
+    hero.attackCooldown = hero.attackInterval;
+    hero.attackAnim = 1.0;
+    hero.recallTimer = 0;
+
+    let tx;
+    let tz;
+    let ty = 1.25;
+    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= hero.attackRange + (target.radius || 0.9) + 1.5) {
+      tx = target.x;
+      tz = target.z;
+      ty = target.bodyHeight ? target.bodyHeight * 0.55 : 1.2;
+      if (!hero.isPlayer) hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+    } else {
+      const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+      tx = hero.x + fwd.x * hero.attackRange;
+      tz = hero.z + fwd.z * hero.attackRange;
+    }
+
+    const dmg = hero.attackDamage * (hero.buffTimer > 0 ? 1.22 : 1.0);
+    if (hero.isPlayer) {
+      hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+      this.audio.playAttack(hero.classId);
+    }
+
+    this.spawnProjectile({
+      owner: hero,
+      team: hero.team,
+      x: hero.x,
+      y: 1.55,
+      z: hero.z,
+      tx,
+      ty,
+      tz,
+      speed: hero.cls.projectileSpeed,
+      damage: dmg,
+      color: hero.cls.accent,
+      radius: hero.classId === 'pyro' ? 0.45 : hero.classId === 'paladin' ? 0.55 : 0.34,
+      homing: target && target.alive ? target : null,
+    });
+    return true;
+  }
+
+  castSkill(hero, slot, explicitTarget = null) {
+    if (!hero.alive) return false;
+    const s = hero.cls.skills[slot];
+    if (!s || hero.skillCooldowns[slot] > 0 || hero.mana < s.mana) return false;
+
+    hero.mana -= s.mana;
+    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+    hero.recallTimer = 0;
+    hero.attackAnim = 1.0;
+
+    const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+    if (hero.isPlayer) this.audio.playSkill(slot);
+
+    const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.12;
+    const dmg = s.damage * dmgScale * (hero.buffTimer > 0 ? 1.2 : 1);
+
+    if (slot === 'up') {
+      // Fast skillshot projectile
+      const tgt = explicitTarget || (hero.isPlayer ? this.currentAimTarget : null);
+      const tx = tgt && tgt.alive ? tgt.x : hero.x + fwd.x * s.range;
+      const tz = tgt && tgt.alive ? tgt.z : hero.z + fwd.z * s.range;
+      this.spawnProjectile({
+        owner: hero,
+        team: hero.team,
+        x: hero.x,
+        y: 1.6,
+        z: hero.z,
+        tx,
+        ty: 1.2,
+        tz,
+        speed: 44,
+        damage: dmg,
+        color: s.id === 'fireball' ? 0xf97316 : 0xfde047,
+        radius: hero.classId === 'paladin' ? 1.1 : 0.72,
+        splashRadius: s.radius > 1.8 ? s.radius : 0,
+      });
+    } else if (slot === 'right') {
+      // Directional Dash / Charge / Blink
+      this.vfx.spawnRingBurst(hero.x, hero.z, 2.4, hero.cls.accent, 0.35);
+      const nx = hero.x + fwd.x * s.range;
+      const nz = hero.z + fwd.z * s.range;
+      const pos = { x: nx, z: nz };
+      this.world.resolveCollision(pos, hero.radius);
+      hero.x = pos.x;
+      hero.z = pos.z;
+      hero.hasteTimer = 2.4;
+      if (hero.classId === 'paladin') {
+        hero.shield += 160 + hero.level * 18;
+        hero.shieldTimer = 3.5;
+      } else if (hero.classId === 'pyro') {
+        this._dealAreaDamage(hero, hero.x, hero.z, 5.2, 85 * dmgScale, 0xf97316);
+      }
+      this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, hero.cls.accent, 0.4);
+    } else if (slot === 'down') {
+      // Local AoE burst + slow
+      this._dealAreaDamage(hero, hero.x, hero.z, s.radius, dmg, hero.cls.accent, true);
+    } else if (slot === 'left') {
+      // Ultimate: targeted orbital strike / meteor
+      const pt = explicitTarget && explicitTarget.alive
+        ? { x: explicitTarget.x, z: explicitTarget.z }
+        : this._getAimPoint(hero, s.range);
+      this.vfx.spawnPillar(pt.x, pt.z, s.radius * 0.42, hero.cls.accent, 0.8);
+      this._dealAreaDamage(hero, pt.x, pt.z, s.radius, dmg, hero.cls.accent, true);
+      if (hero.isPlayer) this.showAnnouncer(`${s.name.toUpperCase()}!`);
+    }
+    this._refreshHeroBar(hero);
+    return true;
+  }
+
+  castSpell(hero, slot) {
+    if (!hero.alive) return false;
+    const sp = WHEEL_E_SPELLS[slot];
+    if (!sp || hero.spellCooldowns[slot] > 0) return false;
+    hero.spellCooldowns[slot] = sp.cd;
+
+    if (slot === 'up') {
+      // Recall
+      hero.recallTimer = 3.5;
+      if (hero.isPlayer) this.audio.playRecall();
+      this.vfx.spawnRingBurst(hero.x, hero.z, 2.8, 0x38bdf8, 0.7);
+    } else if (slot === 'right') {
+      // Regen Surge
+      const heal = hero.maxHp * 0.35;
+      hero.hp = Math.min(hero.maxHp, hero.hp + heal);
+      hero.mana = Math.min(hero.maxMana, hero.mana + hero.maxMana * 0.3);
+      if (hero.isPlayer) {
+        this.audio.playHeal();
+        this._spawnFloat(hero.x, 3.2, hero.z, `+${Math.round(heal)}`, 'heal');
+      }
+      this.vfx.spawnRingBurst(hero.x, hero.z, 3.4, 0x34d399, 0.55);
+    } else if (slot === 'down') {
+      // Aegis Shield
+      hero.shield = 220 + hero.level * 25;
+      hero.shieldTimer = 4.0;
+      if (hero.isPlayer) {
+        this.audio.playShield();
+        this._spawnFloat(hero.x, 3.2, hero.z, 'AEGIS SHIELD', 'info');
+      }
+      this.vfx.spawnRingBurst(hero.x, hero.z, 2.8, 0x7dd3fc, 0.45);
+    } else if (slot === 'left') {
+      // Flicker blink
+      const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+      this.vfx.spawnRingBurst(hero.x, hero.z, 2.2, 0xfde047, 0.35);
+      const pos = { x: hero.x + fwd.x * 11, z: hero.z + fwd.z * 11 };
+      this.world.resolveCollision(pos, hero.radius);
+      hero.x = pos.x;
+      hero.z = pos.z;
+      if (hero.isPlayer) this.audio.playBlink();
+      this.vfx.spawnRingBurst(hero.x, hero.z, 2.6, 0xfde047, 0.4);
+    }
+    this._refreshHeroBar(hero);
+    return true;
+  }
+
+  _dealAreaDamage(attacker, x, z, radius, damage, colorHex, applySlow = false) {
+    this.vfx.spawnRingBurst(x, z, radius, colorHex, 0.5);
+    const targets = [
+      ...this.heroes.filter((h) => h.alive && h.team !== attacker.team),
+      ...this.minions.filter((m) => m.alive && m.team !== attacker.team),
+      ...this.golems.filter((g) => g.alive),
+      ...this.world.towers.filter((t) => t.alive && t.team !== attacker.team),
+    ];
+    const opp = attacker.team === 'blue' ? 'red' : 'blue';
+    if (this.world.nexuses[opp].alive) targets.push(this.world.nexuses[opp]);
+
+    targets.forEach((t) => {
+      if (Math.hypot(t.x - x, t.z - z) <= radius + (t.radius || 0.9)) {
+        this.applyDamage(t, damage, attacker, true);
+        if (applySlow && t.kind === 'hero') t.slowTimer = 2.0;
+      }
+    });
+  }
+
+  spawnProjectile(cfg) {
+    const dx = cfg.tx - cfg.x;
+    const dy = cfg.ty - cfg.y;
+    const dz = cfg.tz - cfg.z;
+    const len = Math.max(0.001, Math.hypot(dx, dy, dz));
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(cfg.radius, 8, 8),
+      new THREE.MeshBasicMaterial({ color: cfg.color })
+    );
+    mesh.position.set(cfg.x, cfg.y, cfg.z);
+    this.scene.add(mesh);
+
+    this.projectiles.push({
+      ...cfg,
+      vx: (dx / len) * cfg.speed,
+      vy: (dy / len) * cfg.speed,
+      vz: (dz / len) * cfg.speed,
+      life: 1.05,
+      mesh,
+    });
+  }
+
+  _updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt;
+      if (p.homing && p.homing.alive) {
+        const dx = p.homing.x - p.x;
+        const dy = (p.homing.bodyHeight ? p.homing.bodyHeight * 0.55 : 1.2) - p.y;
+        const dz = p.homing.z - p.z;
+        const l = Math.max(0.001, Math.hypot(dx, dy, dz));
+        p.vx = (dx / l) * p.speed;
+        p.vy = (dy / l) * p.speed;
+        p.vz = (dz / l) * p.speed;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      p.mesh.position.set(p.x, p.y, p.z);
+
+      let hit = null;
+      const opp = p.team === 'blue' ? 'red' : 'blue';
+      const candidates = [
+        ...this.heroes.filter((h) => h.alive && h.team === opp),
+        ...this.minions.filter((m) => m.alive && m.team === opp),
+        ...this.golems.filter((g) => g.alive),
+        ...this.world.towers.filter((t) => t.alive && t.team === opp),
+      ];
+      if (this.world.nexuses[opp].alive) candidates.push(this.world.nexuses[opp]);
+
+      for (const c of candidates) {
+        const rad = (c.radius || 1.0) + p.radius + 0.35;
+        if (Math.hypot(c.x - p.x, c.z - p.z) <= rad) {
+          hit = c;
+          break;
+        }
+      }
+
+      if (hit || p.life <= 0) {
+        if (hit) {
+          this.vfx.spawnHitSparks(p.x, p.y, p.z, p.color, 5);
+          if (p.splashRadius > 0) {
+            this._dealAreaDamage(p.owner, p.x, p.z, p.splashRadius, p.damage, p.color);
+          } else {
+            this.applyDamage(hit, p.damage, p.owner, false);
+          }
+        }
+        this.scene.remove(p.mesh);
+        p.mesh.material.dispose();
+        p.mesh.geometry.dispose();
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  applyDamage(target, rawDmg, attacker, isSkill = false) {
+    if (!target || !target.alive) return;
+    let dmg = Math.max(1, Math.round(rawDmg));
+
+    if (target.kind === 'golem' && attacker && (attacker.kind === 'hero' || attacker.kind === 'minion')) {
+      target.target = attacker;
+    }
+
+    // Tower aggro switch when a hero attacks an enemy hero inside tower range
+    if (target.kind === 'hero' && attacker && attacker.kind === 'hero') {
+      const protectorTowers = [...this.world.towers, this.world.nexuses[target.team]];
+      protectorTowers.forEach((tw) => {
+        if (tw.alive && Math.hypot(attacker.x - tw.x, attacker.z - tw.z) <= tw.range) {
+          tw.target = attacker;
+        }
+      });
+    }
+
+    if (target.kind === 'hero') {
+      target.recallTimer = 0; // taking damage interrupts Recall
+      if (target.shield > 0) {
+        const absorbed = Math.min(target.shield, dmg);
+        target.shield -= absorbed;
+        dmg -= absorbed;
+      }
+      if (target.isPlayer && dmg > 0) {
+        this.damageFlash = 0.28;
+      }
+    }
+
+    target.hp -= dmg;
+
+    if (attacker && attacker.isPlayer) {
+      this.hitFlash = 0.14;
+      this.audio.playHit();
+      this._spawnFloat(
+        target.x,
+        (target.bodyHeight || 2.0) + 0.9,
+        target.z,
+        `${dmg}`,
+        isSkill ? 'crit' : 'dmg'
+      );
+    } else if (target.isPlayer && dmg > 0) {
+      this._spawnFloat(target.x, 2.9, target.z, `-${dmg}`, 'dmg-player');
+    }
+
+    // Structure HP bar sync
+    if (target.turretOrigin) {
+      target.bar.update(target.hp / target.maxHp, target.barColor, target.label);
+    } else if (target.kind === 'hero') {
+      this._refreshHeroBar(target);
+    }
+
+    if (target.hp <= 0) {
+      target.hp = 0;
+      this._handleDeath(target, attacker);
+    }
+  }
+
+  _handleDeath(target, killer) {
+    target.alive = false;
+    const killerHero = killer && killer.kind === 'hero' ? killer : null;
+
+    if (target.kind === 'minion') {
+      const rewardGold = target.minionType === 'ranged' ? 34 : 28;
+      if (killerHero) {
+        this._grantReward(killerHero, rewardGold, 38);
+        killerHero.minionKills += 1;
+      }
+      return;
+    }
+
+    if (target.kind === 'golem') {
+      target.visual.root.visible = false;
+      target.respawnTimer = 55;
+      if (killerHero) {
+        killerHero.buffTimer = 45;
+        this._grantReward(killerHero, target.gold, target.xp);
+        if (killerHero.isPlayer) {
+          this.showAnnouncer(`${target.name.toUpperCase()} SLAIN! +BUFF`);
+        }
+      }
+      this.vfx.spawnRingBurst(target.x, target.z, 5.0, 0xfbbf24, 0.7);
+      return;
+    }
+
+    if (target.kind === 'hero') {
+      target.deaths += 1;
+      target.respawnTimer = 5 + target.level * 1.4;
+      const oppTeam = target.team === 'blue' ? 'red' : 'blue';
+      this.kills[oppTeam] += 1;
+      if (killerHero) {
+        killerHero.kills += 1;
+        this._grantReward(killerHero, 180, 150);
+        if (!this.firstBloodDone) {
+          this.firstBloodDone = true;
+          this.showAnnouncer(`FIRST BLOOD — ${killerHero.name.toUpperCase()}!`);
+        } else {
+          this.showAnnouncer(`${killerHero.name} SLAIN ${target.name}`);
+        }
+        if (killerHero.isPlayer) this.audio.playKill();
+      } else {
+        this.showAnnouncer(`${target.name} EXECUTED`);
+      }
+      this.vfx.spawnRingBurst(target.x, target.z, 4.0, target.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.65);
+      return;
+    }
+
+    if (target.isNexus) {
+      target.crystal.visible = false;
+      target.bar.sprite.visible = false;
+      this.vfx.spawnRingBurst(target.x, target.z, 12, 0xfbbf24, 1.1);
+      this.audio.playTowerDown();
+      this._finishMatch(target.team === 'red');
+      return;
+    }
+
+    // Lane tower destroyed
+    target.crystal.visible = false;
+    target.bar.sprite.visible = false;
+    target.rangeRingMat.opacity = 0;
+    this.vfx.spawnRingBurst(target.x, target.z, 8.0, 0xf97316, 0.9);
+    this.audio.playTowerDown();
+    if (killerHero) killerHero.towersDestroyed += 1;
+    this.showAnnouncer(`${target.team === 'red' ? 'ENEMY' : 'ALLY'} TOWER DESTROYED!`);
+    this.heroes
+      .filter((h) => h.team !== target.team)
+      .forEach((h) => this._grantReward(h, 110, 90));
+  }
+
+  _grantReward(hero, gold, xp) {
+    hero.gold += gold;
+    hero.totalGold += gold;
+    hero.xp += xp;
+    if (hero.isPlayer) {
+      this._spawnFloat(hero.x, 3.0, hero.z, `+${gold}g`, 'gold');
+    }
+    while (hero.xp >= hero.xpNext && hero.level < 15) {
+      hero.xp -= hero.xpNext;
+      hero.level += 1;
+      hero.xpNext = Math.round(hero.xpNext * 1.28);
+      hero.maxHp += hero.cls.hpPerLvl;
+      hero.hp = Math.min(hero.maxHp, hero.hp + hero.cls.hpPerLvl + 40);
+      hero.maxMana += hero.cls.manaPerLvl;
+      hero.mana = Math.min(hero.maxMana, hero.mana + hero.cls.manaPerLvl);
+      hero.attackDamage += hero.cls.atkPerLvl;
+      if (hero.isPlayer) {
+        this.audio.playLevelUp();
+        this.vfx.spawnPillar(hero.x, hero.z, 1.8, 0xfde047, 0.75);
+        this._spawnFloat(hero.x, 3.8, hero.z, `LEVEL ${hero.level}!`, 'info');
+      }
+    }
+    this._refreshHeroBar(hero);
+  }
+
+  _refreshHeroBar(hero) {
+    const color = hero.isPlayer ? '#34d399' : hero.team === 'blue' ? '#38bdf8' : '#f87171';
+    hero.visual.bar.update(
+      hero.hp / hero.maxHp,
+      color,
+      hero.shield / hero.maxHp,
+      `L${hero.level} ${hero.name.split(' ')[0]}`
+    );
+  }
+
+  _updateTowers(dt) {
+    let playerTargeted = false;
+    const all = [...this.world.towers, this.world.nexuses.blue, this.world.nexuses.red];
+    for (const tw of all) {
+      if (!tw.alive) continue;
+      tw.cooldown = Math.max(0, tw.cooldown - dt);
+      const opp = tw.team === 'blue' ? 'red' : 'blue';
+
+      // Clear target if dead or out of range
+      if (tw.target && (!tw.target.alive || Math.hypot(tw.target.x - tw.x, tw.target.z - tw.z) > tw.range)) {
+        tw.target = null;
+      }
+
+      // Priority: enemy minions first, then enemy heroes
+      if (!tw.target) {
+        let best = null;
+        let bestD = tw.range;
+        for (const m of this.minions) {
+          if (!m.alive || m.team !== opp) continue;
+          const d = Math.hypot(m.x - tw.x, m.z - tw.z);
+          if (d <= bestD) {
+            bestD = d;
+            best = m;
+          }
+        }
+        if (!best) {
+          for (const h of this.heroes) {
+            if (!h.alive || h.team !== opp) continue;
+            const d = Math.hypot(h.x - tw.x, h.z - tw.z);
+            if (d <= bestD) {
+              bestD = d;
+              best = h;
+            }
+          }
+        }
+        tw.target = best;
+      }
+
+      if (tw.target === this.player) {
+        playerTargeted = true;
+        tw.rangeRingMat.color.setHex(0xef4444);
+        tw.rangeRingMat.opacity = 0.5;
+      } else {
+        tw.rangeRingMat.color.setHex(tw.defaultColor);
+        tw.rangeRingMat.opacity = tw.isNexus ? 0.22 : 0.2;
+      }
+
+      if (tw.target && tw.cooldown <= 0) {
+        tw.cooldown = tw.fireInterval;
+        const tgtPos = new THREE.Vector3(tw.target.x, 1.3, tw.target.z);
+        this.vfx.spawnBeam(tw.turretOrigin, tgtPos, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.22, 0.14);
+        this.applyDamage(tw.target, tw.damage, tw, false);
+        if (Math.hypot(this.player.x - tw.x, this.player.z - tw.z) < 22) {
+          this.audio.playTowerShot();
+        }
+      }
+    }
+    this.dom.towerWarn.classList.toggle('hidden', !playerTargeted);
+  }
+
+  _updateAimTarget() {
+    const p = this.player;
+    if (!p || !p.alive) {
+      this.currentAimTarget = null;
+      return;
+    }
+
+    const fwd = this._getForwardVector(this.camYaw);
+    const candidates = [
+      ...this.heroes.filter((h) => h.alive && h.team === 'red' && !h.inBrush),
+      ...this.minions.filter((m) => m.alive && m.team === 'red'),
+      ...this.golems.filter((g) => g.alive),
+      ...this.world.towers.filter((t) => t.alive && t.team === 'red'),
+    ];
+    if (this.world.nexuses.red.alive) candidates.push(this.world.nexuses.red);
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (const c of candidates) {
+      const dx = c.x - p.x;
+      const dz = c.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const maxRange = this.focusLock ? p.attackRange + 8 : p.attackRange + 4;
+      if (dist > maxRange) continue;
+
+      const dot = (dx * fwd.x + dz * fwd.z) / Math.max(dist, 0.001);
+      if (!this.focusLock && dot < (this.aimAssist ? 0.58 : 0.88)) continue;
+
+      // Prioritize heroes when Focus Lock is enabled
+      const priorityBias = this.focusLock && c.kind === 'hero' ? -18 : c.kind === 'hero' ? -4 : 0;
+      const score = dist * (1.5 - dot) + priorityBias;
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    this.currentAimTarget = best;
+
+    // Show 3D aiming ring when dragging F wheel
+    if (this.previewWheel && this.previewWheel.wheelId === 'F') {
+      const s = p.cls.skills[this.previewWheel.slot];
+      if (s && s.radius > 0) {
+        const pt = s.range > 0 ? this._getAimPoint(p, s.range) : { x: p.x, z: p.z };
+        this.vfx.showAimPreview(pt.x, pt.z, s.radius, 0xff8c1a);
+      } else {
+        this.vfx.hideAimPreview();
+      }
+    } else {
+      this.vfx.hideAimPreview();
+    }
+  }
+
+  _updatePlayer(dt) {
+    const p = this.player;
+    if (!p.alive) return;
+
+    // Camera-relative movement: UP (-moveY) goes along camera forward
+    const fwd = this._getForwardVector(this.camYaw);
+    const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
+    const mx = this.controls.moveX;
+    const my = this.controls.moveY;
+
+    if (this.controls.moveMode !== 'idle') {
+      p.recallTimer = 0; // moving cancels Recall
+      const dirX = right.x * mx + fwd.x * -my;
+      const dirZ = right.z * mx + fwd.z * -my;
+      const dLen = Math.hypot(dirX, dirZ) || 1;
+      const isRun = this.controls.moveMode === 'run';
+      const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
+      const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
+      const spd = baseSpeed * scale * (p.hasteTimer > 0 ? 1.28 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+
+      p.x += (dirX / dLen) * spd * dt;
+      p.z += (dirZ / dLen) * spd * dt;
+      p.yaw = Math.atan2(-(dirX / dLen), -(dirZ / dLen));
+      p.animSpeed = spd;
+      p.animMode = isRun ? 'run' : 'walk';
+    } else {
+      p.animSpeed = 0;
+      p.animMode = 'idle';
+    }
+
+    if (this.controls.isFiring()) {
+      this.tryBasicAttack(p, this.currentAimTarget);
+    }
+  }
+
+  _updateHeroCommon(hero, dt) {
+    hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
+    hero.hasteTimer = Math.max(0, hero.hasteTimer - dt);
+    hero.slowTimer = Math.max(0, hero.slowTimer - dt);
+    hero.buffTimer = Math.max(0, hero.buffTimer - dt);
+
+    ['up', 'right', 'down', 'left'].forEach((k) => {
+      hero.skillCooldowns[k] = Math.max(0, hero.skillCooldowns[k] - dt);
+      hero.spellCooldowns[k] = Math.max(0, hero.spellCooldowns[k] - dt);
+    });
+
+    if (hero.shieldTimer > 0) {
+      hero.shieldTimer -= dt;
+      if (hero.shieldTimer <= 0) hero.shield = 0;
+    }
+
+    if (!hero.alive) {
+      hero.respawnTimer -= dt;
+      if (hero.respawnTimer <= 0) {
+        const f = this.world.fountains[hero.team];
+        hero.alive = true;
+        hero.hp = hero.maxHp;
+        hero.mana = hero.maxMana;
+        hero.x = f.x + (Math.random() - 0.5) * 4;
+        hero.z = f.z + (Math.random() - 0.5) * 4;
+        hero.wpIndex = 1;
+        this._refreshHeroBar(hero);
+      }
+      animateHeroMesh(hero, dt, this.time);
+      return;
+    }
+
+    // Recall channeling
+    if (hero.recallTimer > 0) {
+      hero.recallTimer -= dt;
+      if (hero.recallTimer <= 0) {
+        const f = this.world.fountains[hero.team];
+        hero.x = f.x;
+        hero.z = f.z;
+        this.vfx.spawnRingBurst(hero.x, hero.z, 3.8, 0x38bdf8, 0.7);
+        if (hero.isPlayer) this.audio.playHeal();
+      }
+    }
+
+    // Passive regen + fountain super regen
+    const f = this.world.fountains[hero.team];
+    const inFountain = Math.hypot(hero.x - f.x, hero.z - f.z) <= f.radius;
+    hero.hp = Math.min(hero.maxHp, hero.hp + (inFountain ? hero.maxHp * 0.24 : hero.hpRegen) * dt);
+    hero.mana = Math.min(hero.maxMana, hero.mana + (inFountain ? hero.maxMana * 0.3 : hero.manaRegen) * dt);
+
+    // Collisions & brush check
+    const pos = { x: hero.x, z: hero.z };
+    this.world.resolveCollision(pos, hero.radius);
+    hero.x = pos.x;
+    hero.z = pos.z;
+    hero.inBrush = this.world.isInBrush(hero);
+
+    // Update transform
+    hero.visual.root.position.set(hero.x, 0, hero.z);
+    hero.visual.root.rotation.y = hero.yaw;
+    animateHeroMesh(hero, dt, this.time);
+    this._refreshHeroBar(hero);
+  }
+
+  _updateCamera(dt) {
+    if (!this.player) return;
+    if (this.state === 'title') {
+      // Gentle scenic orbit above the sunlit mid-lane arena behind title overlay
+      const ang = this.time * 0.12;
+      this.camera.position.set(Math.cos(ang) * 44, 24, Math.sin(ang) * 44);
+      this.camera.lookAt(0, 1.5, 0);
+      return;
+    }
+
+    const fwd = this._getForwardVector(this.camYaw);
+    const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
+    const isPortrait = window.innerHeight > window.innerWidth;
+    const dist = isPortrait ? 10.6 : 8.8;
+    const height = isPortrait ? 4.9 : 3.9;
+    const shoulder = isPortrait ? 0.65 : 0.95;
+
+    const targetPos = new THREE.Vector3(
+      this.player.x - fwd.x * dist + right.x * shoulder,
+      height + Math.sin(this.camPitch) * 4.5,
+      this.player.z - fwd.z * dist + right.z * shoulder
+    );
+
+    const lookAt = new THREE.Vector3(
+      this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
+      1.9 - Math.sin(this.camPitch) * 5.0,
+      this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
+    );
+
+    const smooth = dt >= 1 ? 1 : 1 - Math.exp(-12 * dt);
+    this.camera.position.lerp(targetPos, smooth);
+    this.camera.lookAt(lookAt);
+
+    // Dynamic FOV boost when sprinting on outer ring C
+    const targetFov = this.controls.moveMode === 'run' ? 66 : 60;
+    if (Math.abs(targetFov - this.currentFov) > 0.05) {
+      this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 8);
+      this.camera.fov = this.currentFov;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  _spawnFloat(x, y, z, text, kind = 'dmg') {
+    const el = document.createElement('div');
+    el.className = `float-num ${kind}`;
+    el.textContent = text;
+    this.dom.floatLayer.appendChild(el);
+    this.floatingTexts.push({ x, y, z, vy: 2.2, age: 0, duration: 0.95, el });
+  }
+
+  _updateFloatingTexts(dt) {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const v = new THREE.Vector3();
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const f = this.floatingTexts[i];
+      f.age += dt;
+      if (f.age >= f.duration) {
+        f.el.remove();
+        this.floatingTexts.splice(i, 1);
+        continue;
+      }
+      f.y += f.vy * dt;
+      v.set(f.x, f.y, f.z).project(this.camera);
+      if (v.z > 1) {
+        f.el.style.opacity = '0';
+        continue;
+      }
+      const sx = (v.x * 0.5 + 0.5) * w;
+      const sy = (-v.y * 0.5 + 0.5) * h;
+      f.el.style.transform = `translate(${sx.toFixed(0)}px, ${sy.toFixed(0)}px) translate(-50%, -50%)`;
+      f.el.style.opacity = String(1 - f.age / f.duration);
+    }
+  }
+
+  showAnnouncer(text) {
+    this.dom.announcer.textContent = text;
+    this.dom.announcer.classList.remove('hidden');
+    this.announcerTimer = 2.6;
+  }
+
+  _updateHud() {
+    const p = this.player;
+    if (!p) return;
+
+    this.dom.scoreBlue.textContent = this.kills.blue;
+    this.dom.scoreRed.textContent = this.kills.red;
+    const mins = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
+    this.dom.timer.textContent = `${mins}:${secs}`;
+
+    this.dom.level.textContent = `Lv ${p.level}`;
+    this.dom.gold.textContent = `${Math.floor(p.gold)}g`;
+    this.dom.kda.textContent = `${p.kills}/${p.deaths}/${p.assists}`;
+    this.dom.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    this.dom.hpText.textContent = `${Math.round(p.hp)}/${Math.round(p.maxHp)}`;
+    this.dom.mpFill.style.width = `${(p.mana / p.maxMana) * 100}%`;
+    this.dom.mpText.textContent = `${Math.round(p.mana)}/${Math.round(p.maxMana)}`;
+    this.dom.xpFill.style.width = `${(p.xp / p.xpNext) * 100}%`;
+
+    // Crosshair feedback
+    this.dom.crosshair.classList.toggle('locked', Boolean(this.currentAimTarget));
+    this.dom.crosshair.classList.toggle('hit', this.hitFlash > 0);
+    this.dom.damageVignette.classList.toggle('active', this.damageFlash > 0);
+
+    // Target bar
+    const tgt = this.currentAimTarget;
+    if (tgt && tgt.alive) {
+      this.dom.targetBar.classList.remove('hidden');
+      this.dom.targetName.textContent = tgt.name || tgt.label || (tgt.kind === 'minion' ? 'Enemy Minion' : 'Objective');
+      this.dom.targetHpFill.style.width = `${Math.max(0, (tgt.hp / tgt.maxHp) * 100)}%`;
+    } else {
+      this.dom.targetBar.classList.add('hidden');
+    }
+
+    // Respawn / Recall UI
+    this.dom.respawnOverlay.classList.toggle('hidden', p.alive);
+    if (!p.alive) this.dom.respawnSec.textContent = Math.max(1, Math.ceil(p.respawnTimer));
+
+    this.dom.recallBanner.classList.toggle('hidden', p.recallTimer <= 0);
+    if (p.recallTimer > 0) {
+      this.dom.recallFill.style.width = `${((3.5 - p.recallTimer) / 3.5) * 100}%`;
+    }
+
+    if (this.showMinimap) this._renderMinimap();
+  }
+
+  _renderMinimap() {
+    const ctx = this.mmCtx;
+    const S = this.dom.minimap.width;
+    const w2m = (v) => ((v + MAP_CONFIG.half) / MAP_CONFIG.size) * S;
+
+    ctx.fillStyle = '#183f2c';
+    ctx.fillRect(0, 0, S, S);
+
+    // River
+    ctx.strokeStyle = '#0ea5e9';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(w2m(-76), w2m(-76));
+    ctx.lineTo(w2m(76), w2m(76));
+    ctx.stroke();
+
+    // Lanes
+    ctx.strokeStyle = '#b9a377';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    Object.values(MAP_CONFIG.lanes).forEach((pts) => {
+      ctx.beginPath();
+      pts.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(w2m(pt.x), w2m(pt.z));
+        else ctx.lineTo(w2m(pt.x), w2m(pt.z));
+      });
+      ctx.stroke();
+    });
+
+    // Towers & Nexuses
+    const drawDot = (x, z, r, fill, stroke = '') => {
+      ctx.beginPath();
+      ctx.arc(w2m(x), w2m(z), r, 0, Math.PI * 2);
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    };
+    this.world.towers.forEach((t) => {
+      if (t.alive) drawDot(t.x, t.z, 3.0, t.team === 'blue' ? '#38bdf8' : '#f87171', '#0f172a');
+    });
+    if (this.world.nexuses.blue.alive) drawDot(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 5.0, '#0ea5e9', '#fff');
+    if (this.world.nexuses.red.alive) drawDot(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 5.0, '#ef4444', '#fff');
+
+    // Golems
+    this.golems.forEach((g) => {
+      if (g.alive) drawDot(g.x, g.z, 2.5, '#fbbf24');
+    });
+
+    // Minions
+    this.minions.forEach((m) => {
+      if (m.alive) drawDot(m.x, m.z, 1.4, m.team === 'blue' ? '#93c5fd' : '#fca5a5');
+    });
+
+    // Heroes
+    this.heroes.forEach((h) => {
+      if (!h.alive) return;
+      if (h.team === 'red' && h.inBrush) return;
+      drawDot(h.x, h.z, h.isPlayer ? 3.8 : 2.8, h.isPlayer ? '#fde047' : h.team === 'blue' ? '#38bdf8' : '#ef4444', '#000');
+    });
+
+    // Player camera cone
+    if (this.player) {
+      const px = w2m(this.player.x);
+      const pz = w2m(this.player.z);
+      const fwd = this._getForwardVector(this.camYaw);
+      const ang = Math.atan2(fwd.z, fwd.x);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(px, pz);
+      ctx.arc(px, pz, 14, ang - 0.5, ang + 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  _renderShop() {
+    if (!this.player) return;
+    this.dom.shopGold.textContent = `${Math.floor(this.player.gold)}g`;
+    this.dom.shopList.innerHTML = '';
+    ['up', 'right', 'down'].forEach((slot) => {
+      const a = WHEEL_G_ACTIONS[slot];
+      const tier = this.player.upgrades[a.id];
+      const cost = getUpgradeCost(a.id, tier);
+      const maxed = tier >= a.maxTier;
+      const row = document.createElement('div');
+      row.className = 'shop-item';
+      row.innerHTML = `
+        <span class="shop-icon">${a.icon}</span>
+        <div class="shop-info">
+          <strong>${a.name} (Tier ${tier}/${a.maxTier})</strong>
+          <small>${a.bonus}</small>
+        </div>
+        <button class="shop-buy" ${maxed || this.player.gold < cost ? 'disabled' : ''}>${maxed ? 'MAX' : `${cost}g`}</button>
+      `;
+      row.querySelector('button').addEventListener('click', () => this.buyUpgrade(this.player, a.id, false));
+      this.dom.shopList.appendChild(row);
+    });
+  }
+
+  _renderScoreboard() {
+    const rows = this.heroes
+      .map(
+        (h) => `
+      <tr class="team-${h.team} ${h.isPlayer ? 'is-player' : ''}">
+        <td>${h.cls.icon} ${h.name}</td>
+        <td>${h.level}</td>
+        <td>${h.kills}/${h.deaths}/${h.assists}</td>
+        <td>${h.minionKills}</td>
+        <td>${Math.floor(h.totalGold)}g</td>
+      </tr>`
+      )
+      .join('');
+    this.dom.scoreWrap.innerHTML = `
+      <table class="score-table">
+        <thead><tr><th>Hero</th><th>Lv</th><th>K/D/A</th><th>CS</th><th>Gold</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  _finishMatch(playerWon) {
+    this.state = 'gameover';
+    this.controls.setEnabled(false);
+    if (playerWon) this.audio.playVictory();
+    else this.audio.playDefeat();
+    this.dom.goTitle.textContent = playerWon ? 'VICTORY' : 'DEFEAT';
+    this.dom.goTitle.className = `go-title ${playerWon ? 'victory' : 'defeat'}`;
+    const p = this.player;
+    const mins = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
+    const secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
+    this.dom.goStats.innerHTML = `
+      <div class="go-stat"><span>K / D / A</span><strong>${p.kills} / ${p.deaths} / ${p.assists}</strong></div>
+      <div class="go-stat"><span>Minions Slain</span><strong>${p.minionKills}</strong></div>
+      <div class="go-stat"><span>Towers Destroyed</span><strong>${p.towersDestroyed}</strong></div>
+      <div class="go-stat"><span>Duration</span><strong>${mins}:${secs}</strong></div>
+    `;
+    this.dom.gameoverModal.classList.remove('hidden');
+  }
+
+  _tick(dt) {
+    this.time += dt;
+    this.world.updateWorld(dt, this.time);
+
+    if (this.state === 'playing') {
+      this.matchTime += dt;
+      this.hitFlash = Math.max(0, this.hitFlash - dt);
+      this.damageFlash = Math.max(0, this.damageFlash - dt);
+
+      if (this.announcerTimer > 0) {
+        this.announcerTimer -= dt;
+        if (this.announcerTimer <= 0) this.dom.announcer.classList.add('hidden');
+      }
+
+      this.controls.update(dt);
+      this.waveTimer -= dt;
+      if (this.waveTimer <= 0) {
+        this.waveTimer = 22.0;
+        spawnMinionWave(this);
+      }
+
+      this._updatePlayer(dt);
+      for (const h of this.heroes) {
+        if (!h.isPlayer) updateAiHero(this, h, dt);
+        this._updateHeroCommon(h, dt);
+      }
+      updateMinions(this, dt);
+      updateJungleGolems(this, dt, this.time);
+      this._updateTowers(dt);
+      this._updateProjectiles(dt);
+      this._updateAimTarget();
+      this.vfx.update(dt);
+      this._updateFloatingTexts(dt);
+      this._updateHud();
+    }
+
+    this._updateCamera(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  _startLoop() {
+    let last = performance.now();
+    const frame = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      this._tick(dt);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+
+  _exposeDebug() {
+    window.__AETHERLANE__ = {
+      getState: () => ({
+        state: this.state,
+        mode: this.mode,
+        hero: this.selectedHero,
+        matchTime: this.matchTime,
+        kills: { ...this.kills },
+        moveMode: this.controls.moveMode,
+        playerPos: this.player ? { x: +this.player.x.toFixed(2), z: +this.player.z.toFixed(2) } : null,
+        playerHp: this.player ? Math.round(this.player.hp) : 0,
+        projectiles: this.projectiles.length,
+        minions: this.minions.length,
+        towersAlive: this.world.towers.filter((t) => t.alive).length,
+      }),
+      openWheel: (id, slot) => this.controls.simulateWheelOpen(id, slot),
+      closeWheel: () => this.controls.simulateWheelClose(),
+      startMatch: () => this.startMatch(),
+    };
+  }
+}
+
+new AetherlaneGame();

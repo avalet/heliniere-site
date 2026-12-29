@@ -1,0 +1,475 @@
+const WHEEL_TITLES = {
+  E: 'SPELLS',
+  F: 'SKILLS',
+  G: 'GEAR',
+};
+
+const SLOTS = ['up', 'right', 'down', 'left'];
+
+export class ControlsManager {
+  constructor(opts) {
+    this.canvas = opts.canvas;
+    this.onCameraDelta = opts.onCameraDelta;
+    this.onFirePulse = opts.onFirePulse;
+    this.onWheelExecute = opts.onWheelExecute;
+    this.onWheelQuickTap = opts.onWheelQuickTap;
+    this.onWheelPreview = opts.onWheelPreview;
+    this.getWheelItems = opts.getWheelItems;
+    this.onMenuToggle = opts.onMenuToggle;
+    this.onExtrasToggle = opts.onExtrasToggle;
+    this.onKeyAction = opts.onKeyAction;
+    this.onFirstGesture = opts.onFirstGesture;
+
+    // DOM elements
+    this.movePad = document.getElementById('move-pad');
+    this.moveKnob = document.getElementById('move-knob');
+    this.moveStatePill = document.getElementById('move-state-pill');
+    this.sprintVignette = document.getElementById('sprint-vignette');
+    this.btnHLeft = document.getElementById('btn-h-left');
+    this.btnHRight = document.getElementById('btn-h-right');
+    this.orangeWheel = document.getElementById('orange-wheel');
+    this.owTitle = document.getElementById('ow-wheel-title');
+    this.owHint = document.getElementById('ow-wheel-hint');
+    this.wheelBtns = {
+      E: document.getElementById('btn-e'),
+      F: document.getElementById('btn-f'),
+      G: document.getElementById('btn-g'),
+    };
+    this.owNodes = {};
+    this.owArms = {};
+    SLOTS.forEach((s) => {
+      this.owNodes[s] = this.orangeWheel.querySelector(`.ow-node[data-slot="${s}"]`);
+      this.owArms[s] = this.orangeWheel.querySelector(`.ow-arm[data-arm="${s}"]`);
+    });
+
+    // Live input state
+    this.moveX = 0; // -1..1 (screen right +)
+    this.moveY = 0; // -1..1 (screen forward/up = -1)
+    this.moveMode = 'idle'; // 'idle' | 'walk' | 'run'
+    this.moveMagnitude = 0;
+    this.fireHeld = false;
+    this.autoFireTimer = 0;
+    this.enabled = false;
+    this.sensitivity = 1.0;
+
+    // Active pointer tracking
+    this.movePointerId = null;
+    this.firePointers = new Set();
+    this.camPointerId = null;
+    this.camStart = { x: 0, y: 0, t: 0, lastX: 0, lastY: 0, moved: 0 };
+    this.lastTapTime = 0;
+    this.doubleTapHoldId = null;
+
+    this.activeWheel = null; // { id: 'E'|'F'|'G', pointerId, startX, startY, startTime, slot: null }
+
+    // Keyboard state
+    this.keys = new Set();
+
+    this._bindEvents();
+  }
+
+  setEnabled(flag) {
+    this.enabled = Boolean(flag);
+    if (!this.enabled) {
+      this.resetAll();
+    }
+  }
+
+  setSensitivity(val) {
+    this.sensitivity = Math.max(0.4, Math.min(2.2, Number(val) || 1.0));
+  }
+
+  resetAll() {
+    this.movePointerId = null;
+    this.moveX = 0;
+    this.moveY = 0;
+    this.moveMode = 'idle';
+    this.moveMagnitude = 0;
+    this._renderMovePad(0, 0, 'idle');
+
+    this.firePointers.clear();
+    this.fireHeld = false;
+    this.autoFireTimer = 0;
+    this.btnHLeft.classList.remove('is-active');
+    this.btnHRight.classList.remove('is-active');
+
+    this.camPointerId = null;
+    this.doubleTapHoldId = null;
+    this.keys.clear();
+    this._closeWheel();
+  }
+
+  update(dt) {
+    if (this.autoFireTimer > 0) {
+      this.autoFireTimer = Math.max(0, this.autoFireTimer - dt);
+    }
+    if (this.activeWheel) {
+      this._refreshWheelData(this.activeWheel.id, this.activeWheel.slot);
+    }
+
+    // Keyboard movement fallback when touch joystick is idle
+    if (this.movePointerId === null && this.enabled) {
+      let kx = 0;
+      let ky = 0;
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) kx -= 1;
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) kx += 1;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) ky -= 1;
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ky += 1;
+      const len = Math.hypot(kx, ky);
+      if (len > 0) {
+        const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+        this.moveX = kx / len;
+        this.moveY = ky / len;
+        this.moveMode = running ? 'run' : 'walk';
+        this.moveMagnitude = running ? 1.0 : 0.54;
+        const rMax = (this.movePad.clientWidth || 144) * 0.44;
+        this._renderMovePad(this.moveX * rMax * (running ? 0.92 : 0.46), this.moveY * rMax * (running ? 0.92 : 0.46), this.moveMode);
+      } else if (this.moveMode !== 'idle') {
+        this.moveX = 0;
+        this.moveY = 0;
+        this.moveMode = 'idle';
+        this.moveMagnitude = 0;
+        this._renderMovePad(0, 0, 'idle');
+      }
+    }
+  }
+
+  isFiring() {
+    return this.enabled && (this.fireHeld || this.autoFireTimer > 0 || this.keys.has('Space'));
+  }
+
+  _tryCapture(el, pointerId) {
+    try {
+      el.setPointerCapture(pointerId);
+    } catch {
+      // Synthetic pointer events in some browsers may not allow capture
+    }
+  }
+
+  _bindEvents() {
+    // --- C / D Dual-Ring Movement Joystick ---
+    const onMoveDown = (e) => {
+      if (!this.enabled) return;
+      this.onFirstGesture?.();
+      e.preventDefault();
+      e.stopPropagation();
+      this.movePointerId = e.pointerId;
+      this._tryCapture(this.movePad, e.pointerId);
+      this._updateMoveFromClient(e.clientX, e.clientY);
+    };
+    const onMoveTrack = (e) => {
+      if (e.pointerId !== this.movePointerId) return;
+      e.preventDefault();
+      this._updateMoveFromClient(e.clientX, e.clientY);
+    };
+    const onMoveEnd = (e) => {
+      if (e.pointerId !== this.movePointerId) return;
+      e.preventDefault();
+      this.movePointerId = null;
+      this.moveX = 0;
+      this.moveY = 0;
+      this.moveMode = 'idle';
+      this.moveMagnitude = 0;
+      this._renderMovePad(0, 0, 'idle');
+    };
+    this.movePad.addEventListener('pointerdown', onMoveDown);
+    this.movePad.addEventListener('pointermove', onMoveTrack);
+    this.movePad.addEventListener('pointerup', onMoveEnd);
+    this.movePad.addEventListener('pointercancel', onMoveEnd);
+
+    // --- H Dual Attack / Fire Buttons ---
+    const bindFireBtn = (btn, label) => {
+      const start = (e) => {
+        if (!this.enabled) return;
+        this.onFirstGesture?.();
+        e.preventDefault();
+        e.stopPropagation();
+        this.firePointers.add(`${label}:${e.pointerId}`);
+        this.fireHeld = true;
+        btn.classList.add('is-active');
+        this._tryCapture(btn, e.pointerId);
+        this.onFirePulse?.();
+      };
+      const end = (e) => {
+        this.firePointers.delete(`${label}:${e.pointerId}`);
+        if (this.firePointers.size === 0 && this.doubleTapHoldId === null) {
+          this.fireHeld = false;
+        }
+        const anyLeft = [...this.firePointers].some((k) => k.startsWith(`${label}:`));
+        if (!anyLeft) btn.classList.remove('is-active');
+      };
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', end);
+      btn.addEventListener('pointercancel', end);
+    };
+    bindFireBtn(this.btnHLeft, 'L');
+    bindFireBtn(this.btnHRight, 'R');
+
+    // --- E, F, G Joystick Wheels -> Central Orange Cross ---
+    ['E', 'F', 'G'].forEach((id) => {
+      const btn = this.wheelBtns[id];
+      btn.addEventListener('pointerdown', (e) => {
+        if (!this.enabled) return;
+        this.onFirstGesture?.();
+        e.preventDefault();
+        e.stopPropagation();
+        this._tryCapture(btn, e.pointerId);
+        this._openWheel(id, e.pointerId, e.clientX, e.clientY);
+      });
+      btn.addEventListener('pointermove', (e) => {
+        if (!this.activeWheel || this.activeWheel.id !== id || this.activeWheel.pointerId !== e.pointerId) return;
+        e.preventDefault();
+        this._updateWheelDrag(e.clientX, e.clientY);
+      });
+      const finish = (e) => {
+        if (!this.activeWheel || this.activeWheel.id !== id || this.activeWheel.pointerId !== e.pointerId) return;
+        e.preventDefault();
+        const { slot, startTime } = this.activeWheel;
+        const heldMs = performance.now() - startTime;
+        this._closeWheel();
+        if (slot) {
+          this.onWheelExecute?.(id, slot);
+        } else if (heldMs < 240) {
+          this.onWheelQuickTap?.(id);
+        }
+      };
+      btn.addEventListener('pointerup', finish);
+      btn.addEventListener('pointercancel', (e) => {
+        if (this.activeWheel && this.activeWheel.pointerId === e.pointerId) {
+          this._closeWheel();
+        }
+      });
+    });
+
+    // --- Screen Camera Drag + Double-Tap Fire ---
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (!this.enabled) return;
+      this.onFirstGesture?.();
+      e.preventDefault();
+      const now = performance.now();
+      if (this.camPointerId === null) {
+        this.camPointerId = e.pointerId;
+        this._tryCapture(this.canvas, e.pointerId);
+        this.camStart = { x: e.clientX, y: e.clientY, t: now, lastX: e.clientX, lastY: e.clientY, moved: 0 };
+
+        // Detect double-tap quickly for instant responsive fire
+        if (now - this.lastTapTime < 340) {
+          this.lastTapTime = 0;
+          this.autoFireTimer = 0.55;
+          this.doubleTapHoldId = e.pointerId;
+          this.fireHeld = true;
+          this.onFirePulse?.();
+        }
+      }
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.camPointerId || !this.enabled) return;
+      e.preventDefault();
+      const dx = e.clientX - this.camStart.lastX;
+      const dy = e.clientY - this.camStart.lastY;
+      this.camStart.lastX = e.clientX;
+      this.camStart.lastY = e.clientY;
+      this.camStart.moved += Math.hypot(dx, dy);
+      if (dx !== 0 || dy !== 0) {
+        this.onCameraDelta?.(dx * 0.0055 * this.sensitivity, dy * 0.0042 * this.sensitivity);
+      }
+    });
+
+    const onCamEnd = (e) => {
+      if (e.pointerId === this.doubleTapHoldId) {
+        this.doubleTapHoldId = null;
+        if (this.firePointers.size === 0) this.fireHeld = false;
+      }
+      if (e.pointerId !== this.camPointerId) return;
+      const dur = performance.now() - this.camStart.t;
+      if (dur < 260 && this.camStart.moved < 16) {
+        this.lastTapTime = performance.now();
+      }
+      this.camPointerId = null;
+    };
+    this.canvas.addEventListener('pointerup', onCamEnd);
+    this.canvas.addEventListener('pointercancel', onCamEnd);
+
+    // Desktop double-click convenience
+    this.canvas.addEventListener('dblclick', (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      this.autoFireTimer = 0.45;
+      this.onFirePulse?.();
+    });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        this.onMenuToggle?.();
+        return;
+      }
+      if (e.code === 'Tab') {
+        e.preventDefault();
+        this.onExtrasToggle?.();
+        return;
+      }
+      if (!this.enabled) return;
+      this.keys.add(e.code);
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.onFirePulse?.();
+      }
+      const keyMap = {
+        KeyQ: ['F', 'up'],
+        KeyE: ['F', 'right'],
+        KeyR: ['F', 'left'],
+        KeyF: ['F', 'down'],
+        Digit1: ['E', 'up'],
+        Digit2: ['E', 'right'],
+        Digit3: ['E', 'down'],
+        Digit4: ['E', 'left'],
+        KeyZ: ['G', 'up'],
+        KeyX: ['G', 'right'],
+        KeyC: ['G', 'down'],
+        KeyV: ['G', 'left'],
+      };
+      if (keyMap[e.code]) {
+        const [wheelId, slot] = keyMap[e.code];
+        this.onKeyAction?.(wheelId, slot);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+  }
+
+  _updateMoveFromClient(clientX, clientY) {
+    const rect = this.movePad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const radius = rect.width / 2;
+
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const maxDist = radius * 0.96;
+
+    if (dist > maxDist) {
+      dx = (dx / dist) * maxDist;
+      dy = (dy / dist) * maxDist;
+    }
+
+    const norm = Math.min(1, dist / maxDist);
+    if (norm < 0.1) {
+      this.moveX = 0;
+      this.moveY = 0;
+      this.moveMode = 'idle';
+      this.moveMagnitude = 0;
+      this._renderMovePad(dx, dy, 'idle');
+      return;
+    }
+
+    this.moveX = dx / Math.max(dist, 0.001);
+    this.moveY = dy / Math.max(dist, 0.001);
+
+    // D (inner circle <= 56% radius) = Walk, C (outer ring > 56%) = Run
+    const isRun = norm > 0.56;
+    this.moveMode = isRun ? 'run' : 'walk';
+    this.moveMagnitude = norm;
+    this._renderMovePad(dx, dy, this.moveMode);
+  }
+
+  _renderMovePad(dx, dy, mode) {
+    this.movePad.dataset.mode = mode;
+    this.moveKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    if (mode === 'run') {
+      this.moveStatePill.textContent = 'C · RUN';
+      this.sprintVignette.classList.add('active');
+    } else if (mode === 'walk') {
+      this.moveStatePill.textContent = 'D · WALK';
+      this.sprintVignette.classList.remove('active');
+    } else {
+      this.moveStatePill.textContent = 'IDLE';
+      this.sprintVignette.classList.remove('active');
+    }
+  }
+
+  // Programmatic helper for testing / automated checks
+  simulateWheelOpen(id, slot = null) {
+    this._openWheel(id, -99, 0, 0);
+    if (slot) {
+      this.activeWheel.slot = slot;
+      this._highlightWheelSlot(slot);
+    }
+  }
+
+  simulateWheelClose() {
+    this._closeWheel();
+  }
+
+  _openWheel(id, pointerId, x, y) {
+    this.activeWheel = { id, pointerId, startX: x, startY: y, startTime: performance.now(), slot: null };
+    this.wheelBtns[id].classList.add('is-active');
+    this.owTitle.textContent = WHEEL_TITLES[id] || id;
+    this.owHint.textContent = 'Drag to select';
+    this._refreshWheelData(id, null);
+    this._highlightWheelSlot(null);
+    this.orangeWheel.classList.remove('hidden');
+  }
+
+  _refreshWheelData(id, selectedSlot) {
+    const items = this.getWheelItems ? this.getWheelItems(id) : {};
+    SLOTS.forEach((slot) => {
+      const node = this.owNodes[slot];
+      const item = items[slot];
+      if (!node || !item) return;
+      node.querySelector('.ow-icon').textContent = item.icon || '';
+      node.querySelector('.ow-label').textContent = item.short || item.name || '';
+      node.querySelector('.ow-meta').textContent = item.meta || '';
+      node.classList.toggle('disabled', Boolean(item.disabled));
+    });
+    if (selectedSlot && items[selectedSlot]) {
+      this.owHint.textContent = items[selectedSlot].desc || items[selectedSlot].name;
+    } else if (this.activeWheel) {
+      const held = performance.now() - this.activeWheel.startTime;
+      this.owHint.textContent = held > 240 ? 'Release: Cancel' : 'Drag to select';
+    }
+  }
+
+  _updateWheelDrag(clientX, clientY) {
+    if (!this.activeWheel) return;
+    const dx = clientX - this.activeWheel.startX;
+    const dy = clientY - this.activeWheel.startY;
+    const dist = Math.hypot(dx, dy);
+
+    let slot = null;
+    if (dist >= 13) {
+      const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      if (deg >= -135 && deg < -45) slot = 'up';
+      else if (deg >= -45 && deg < 45) slot = 'right';
+      else if (deg >= 45 && deg < 135) slot = 'down';
+      else slot = 'left';
+    }
+    if (slot !== this.activeWheel.slot) {
+      this.activeWheel.slot = slot;
+      this._highlightWheelSlot(slot);
+      this._refreshWheelData(this.activeWheel.id, slot);
+      this.onWheelPreview?.(this.activeWheel.id, slot);
+    }
+  }
+
+  _highlightWheelSlot(slot) {
+    SLOTS.forEach((s) => {
+      this.owNodes[s]?.classList.toggle('active', s === slot);
+      this.owArms[s]?.classList.toggle('active', s === slot);
+    });
+  }
+
+  _closeWheel() {
+    if (this.activeWheel) {
+      this.wheelBtns[this.activeWheel.id]?.classList.remove('is-active');
+    }
+    this.activeWheel = null;
+    this.orangeWheel.classList.add('hidden');
+    this._highlightWheelSlot(null);
+    this.onWheelPreview?.(null, null);
+  }
+}

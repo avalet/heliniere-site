@@ -1,0 +1,339 @@
+import { MAP_CONFIG, getUpgradeCost } from './config.js';
+import { createMinionMesh } from './entities.js';
+
+export function getActiveLanes(mode) {
+  return mode === '1v1' ? ['mid'] : ['mid', 'top', 'bot'];
+}
+
+export function spawnMinionWave(game) {
+  const lanes = getActiveLanes(game.mode);
+  lanes.forEach((lane) => {
+    const basePts = MAP_CONFIG.lanes[lane];
+    ['blue', 'red'].forEach((team) => {
+      const pts = team === 'blue' ? basePts : [...basePts].reverse();
+      const start = pts[0];
+      ['melee', 'melee', 'ranged'].forEach((kind, idx) => {
+        const offset = (idx - 1) * 1.9;
+        const x = start.x + offset;
+        const z = start.z - offset * 0.6;
+        const visual = createMinionMesh(team, kind);
+        visual.root.position.set(x, 0, z);
+        game.scene.add(visual.root);
+
+        const maxHp = kind === 'melee' ? 210 : 140;
+        game.minions.push({
+          id: `m-${game.nextId++}`,
+          kind: 'minion',
+          minionType: kind,
+          team,
+          lane,
+          waypoints: pts,
+          wpIndex: 1,
+          x,
+          z,
+          radius: 0.72,
+          bodyHeight: 1.0,
+          hp: maxHp,
+          maxHp,
+          damage: kind === 'melee' ? 16 : 22,
+          range: kind === 'melee' ? 2.6 : 10.5,
+          speed: 5.8,
+          fireInterval: 1.25,
+          cooldown: Math.random() * 0.4,
+          alive: true,
+          visual,
+        });
+      });
+    });
+  });
+}
+
+function getAllEnemiesFor(game, team) {
+  const opp = team === 'blue' ? 'red' : 'blue';
+  const out = [];
+  for (const h of game.heroes) {
+    if (h.alive && h.team === opp) out.push(h);
+  }
+  for (const m of game.minions) {
+    if (m.alive && m.team === opp) out.push(m);
+  }
+  for (const t of game.world.towers) {
+    if (t.alive && t.team === opp) out.push(t);
+  }
+  if (game.world.nexuses[opp].alive) out.push(game.world.nexuses[opp]);
+  return out;
+}
+
+function findClosestInRange(x, z, list, maxDist) {
+  let best = null;
+  let bestD = maxDist;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.z - z);
+    if (d <= bestD) {
+      bestD = d;
+      best = e;
+    }
+  }
+  return best;
+}
+
+export function updateMinions(game, dt) {
+  for (let i = game.minions.length - 1; i >= 0; i--) {
+    const m = game.minions[i];
+    if (!m.alive) {
+      game.scene.remove(m.visual.root);
+      game.minions.splice(i, 1);
+      continue;
+    }
+    m.cooldown = Math.max(0, m.cooldown - dt);
+
+    const opp = m.team === 'blue' ? 'red' : 'blue';
+    // Prioritize enemy minions, then enemy heroes, then towers/nexus
+    let target = findClosestInRange(
+      m.x,
+      m.z,
+      game.minions.filter((o) => o.team === opp && o.alive),
+      12.5
+    );
+    if (!target) {
+      target = findClosestInRange(
+        m.x,
+        m.z,
+        game.heroes.filter((h) => h.team === opp && h.alive && !h.inBrush),
+        11.0
+      );
+    }
+    if (!target) {
+      const structs = [...game.world.towers, game.world.nexuses[opp]].filter((s) => s.team === opp && s.alive);
+      target = findClosestInRange(m.x, m.z, structs, 15.0);
+    }
+
+    if (target) {
+      const dx = target.x - m.x;
+      const dz = target.z - m.z;
+      const dist = Math.hypot(dx, dz);
+      const effRange = m.range + (target.radius || 0.9);
+      if (dist > effRange) {
+        m.x += (dx / dist) * m.speed * dt;
+        m.z += (dz / dist) * m.speed * dt;
+      } else if (m.cooldown <= 0) {
+        m.cooldown = m.fireInterval;
+        if (m.minionType === 'ranged') {
+          game.spawnProjectile({
+            owner: m,
+            team: m.team,
+            x: m.x,
+            y: 1.2,
+            z: m.z,
+            tx: target.x,
+            ty: target.bodyHeight ? target.bodyHeight * 0.5 : 1.0,
+            tz: target.z,
+            speed: 24,
+            damage: m.damage,
+            color: m.team === 'blue' ? 0x7dd3fc : 0xfda4af,
+            radius: 0.25,
+          });
+        } else {
+          game.applyDamage(target, m.damage, m, false);
+        }
+      }
+      m.visual.root.rotation.y = Math.atan2(-dx, -dz);
+    } else {
+      const wp = m.waypoints[Math.min(m.wpIndex, m.waypoints.length - 1)];
+      const dx = wp.x - m.x;
+      const dz = wp.z - m.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 4.5 && m.wpIndex < m.waypoints.length - 1) {
+        m.wpIndex++;
+      } else if (dist > 0.2) {
+        m.x += (dx / dist) * m.speed * dt;
+        m.z += (dz / dist) * m.speed * dt;
+        m.visual.root.rotation.y = Math.atan2(-dx, -dz);
+      }
+    }
+
+    const pos = { x: m.x, z: m.z };
+    game.world.resolveCollision(pos, m.radius);
+    m.x = pos.x;
+    m.z = pos.z;
+    m.visual.root.position.set(m.x, 0, m.z);
+    m.visual.bar.update(m.hp / m.maxHp, m.team === 'blue' ? '#38bdf8' : '#f87171');
+  }
+}
+
+export function updateAiHero(game, hero, dt) {
+  if (!hero.alive) return;
+
+  // Auto-buy upgrades when AI has enough gold
+  const order = ['blade', 'boots', 'armor'];
+  const pick = order[(hero.upgrades.blade + hero.upgrades.boots + hero.upgrades.armor) % order.length];
+  const cost = getUpgradeCost(pick, hero.upgrades[pick]);
+  if (hero.gold >= cost) {
+    game.buyUpgrade(hero, pick, true);
+  }
+
+  const opp = hero.team === 'blue' ? 'red' : 'blue';
+  const fountain = game.world.fountains[hero.team];
+  const basePts = MAP_CONFIG.lanes[hero.lane || 'mid'];
+  const lanePts = hero.team === 'blue' ? basePts : [...basePts].reverse();
+
+  // Check if any enemy tower is currently targeting this hero
+  const dangerousTower = [...game.world.towers, game.world.nexuses[opp]].find(
+    (s) => s.alive && s.team === opp && s.target === hero
+  );
+
+  let moveTx = hero.x;
+  let moveTz = hero.z;
+  let run = false;
+  let attackTarget = null;
+
+  // 1) Retreat when low HP or tanking tower shot without safety
+  if (hero.hp / hero.maxHp < 0.28 || dangerousTower) {
+    moveTx = fountain.x;
+    moveTz = fountain.z;
+    run = true;
+    // Use heal or shield spell if available
+    if (hero.hp / hero.maxHp < 0.38 && hero.spellCooldowns.right <= 0) {
+      game.castSpell(hero, 'right');
+    } else if (dangerousTower && hero.spellCooldowns.down <= 0) {
+      game.castSpell(hero, 'down');
+    }
+  } else {
+    // 2) Seek nearby combat target
+    const enemies = getAllEnemiesFor(game, hero.team).filter((e) => {
+      if (e.kind === 'hero' && e.inBrush) return false;
+      // Don't dive enemy tower alone unless friendly minions are inside tower range
+      if (e.isNexus || e.turretOrigin) {
+        const allyMinionsNear = game.minions.some(
+          (m) => m.alive && m.team === hero.team && Math.hypot(m.x - e.x, m.z - e.z) < e.range - 1.5
+        );
+        return allyMinionsNear || e.hp < e.maxHp * 0.25;
+      }
+      return true;
+    });
+    attackTarget = findClosestInRange(hero.x, hero.z, enemies, hero.attackRange + 7.5);
+
+    if (attackTarget) {
+      const dist = Math.hypot(attackTarget.x - hero.x, attackTarget.z - hero.z);
+      const desiredRange = hero.attackRange * 0.82;
+      if (dist > desiredRange) {
+        moveTx = attackTarget.x;
+        moveTz = attackTarget.z;
+      } else if (dist < hero.attackRange * 0.42 && attackTarget.kind !== 'minion') {
+        // Kite slightly back
+        const dx = hero.x - attackTarget.x;
+        const dz = hero.z - attackTarget.z;
+        const d = Math.max(0.01, Math.hypot(dx, dz));
+        moveTx = hero.x + (dx / d) * 4;
+        moveTz = hero.z + (dz / d) * 4;
+      } else {
+        // Small strafe while attacking
+        moveTx = hero.x;
+        moveTz = hero.z;
+      }
+    } else {
+      // Advance safely along assigned lane
+      const wp = lanePts[Math.min(hero.wpIndex, lanePts.length - 1)];
+      moveTx = wp.x;
+      moveTz = wp.z;
+      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 6 && hero.wpIndex < lanePts.length - 1) {
+        hero.wpIndex++;
+      }
+      // If far behind front, sprint
+      run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 16;
+    }
+  }
+
+  // Apply AI movement
+  const dx = moveTx - hero.x;
+  const dz = moveTz - hero.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 0.7) {
+    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.hasteTimer > 0 ? 1.25 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
+    const nx = dx / d;
+    const nz = dz / d;
+    hero.x += nx * spd * dt;
+    hero.z += nz * spd * dt;
+    hero.yaw = Math.atan2(-nx, -nz);
+    hero.animSpeed = spd;
+    hero.animMode = run ? 'run' : 'walk';
+  } else {
+    hero.animSpeed = 0;
+    hero.animMode = 'idle';
+  }
+
+  // Execute attack & skills
+  if (attackTarget) {
+    const tx = attackTarget.x;
+    const tz = attackTarget.z;
+    const dist = Math.hypot(tx - hero.x, tz - hero.z);
+    hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+
+    if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {
+      game.tryBasicAttack(hero, attackTarget);
+      if (attackTarget.kind === 'hero') {
+        if (hero.skillCooldowns.left <= 0 && hero.mana >= 100 && attackTarget.hp / attackTarget.maxHp < 0.75) {
+          game.castSkill(hero, 'left', attackTarget);
+        } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45) {
+          game.castSkill(hero, 'up', attackTarget);
+        } else if (dist < 8.5 && hero.skillCooldowns.down <= 0 && hero.mana >= 55) {
+          game.castSkill(hero, 'down', attackTarget);
+        }
+      }
+    }
+  }
+}
+
+export function updateJungleGolems(game, dt, time) {
+  for (const g of game.golems) {
+    if (!g.alive) {
+      g.respawnTimer -= dt;
+      if (g.respawnTimer <= 0) {
+        g.alive = true;
+        g.hp = g.maxHp;
+        g.x = g.homeX;
+        g.z = g.homeZ;
+        g.target = null;
+        g.visual.root.visible = true;
+      }
+      continue;
+    }
+
+    g.cooldown = Math.max(0, g.cooldown - dt);
+    g.visual.core.rotation.y += dt * 1.6;
+    g.visual.torso.position.y = 1.9 + Math.sin(time * 2.2 + g.homeX) * 0.1;
+
+    if (g.target && (!g.target.alive || Math.hypot(g.target.x - g.homeX, g.target.z - g.homeZ) > 15)) {
+      g.target = null;
+    }
+
+    if (g.target) {
+      const dx = g.target.x - g.x;
+      const dz = g.target.z - g.z;
+      const d = Math.hypot(dx, dz);
+      g.visual.root.rotation.y = Math.atan2(-dx, -dz);
+      if (d > 3.6) {
+        g.x += (dx / d) * 5.2 * dt;
+        g.z += (dz / d) * 5.2 * dt;
+      } else if (g.cooldown <= 0) {
+        g.cooldown = 1.3;
+        game.applyDamage(g.target, g.damage, g, false);
+      }
+    } else {
+      const dx = g.homeX - g.x;
+      const dz = g.homeZ - g.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.4) {
+        g.x += (dx / d) * 4.5 * dt;
+        g.z += (dz / d) * 4.5 * dt;
+      } else if (g.hp < g.maxHp) {
+        g.hp = Math.min(g.maxHp, g.hp + 45 * dt);
+      }
+    }
+
+    g.visual.root.position.set(g.x, 0, g.z);
+    g.visual.bar.update(g.hp / g.maxHp, '#fbbf24');
+  }
+}
