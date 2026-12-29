@@ -573,7 +573,7 @@ export class DomaineTerrain {
     let changedGeo = false;
     let changedPaint = false;
     let changedGrass = false;
-    const hasCutOpt = typeof opts.grassCut === "number";
+    const hasCutOpt = typeof options.grassCut === "number";
 
     for (let i = 0; i < count; i++) {
       const vx = pos.getX(i);
@@ -611,8 +611,8 @@ export class DomaineTerrain {
             this.paintColors[k3 + 2] = Math.round(this.paintColors[k3 + 2] * (1 - blend) + pb * blend);
           }
           this.paintAlpha[i] = nextA;
-          if (hasCutOpt && falloff > 0.30 && this.grassCut[i] !== opts.grassCut) {
-            this.grassCut[i] = opts.grassCut;
+          if (hasCutOpt && falloff > 0.30 && this.grassCut[i] !== options.grassCut) {
+            this.grassCut[i] = options.grassCut;
             changedGrass = true;
           }
         }

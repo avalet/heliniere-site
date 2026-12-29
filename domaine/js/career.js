@@ -10,8 +10,8 @@ import { getParcelPrice } from "./presets.js?v=21b";
 
 export const CAREER_STARTER_BUDGET = 135000;
 const STORAGE_KEY = "domaine_career_v14";
-const LIGHT_PHASE_SECS = 45; // 45s per phase = 3 min full day/night cycle
-const WEATHER_PHASE_SECS = 48;
+const LIGHT_PHASE_SECS = 65; // 65s per phase
+const WEATHER_PHASE_SECS = 75;
 
 export const PRESTIGE_RANKS = [
   { rank: 1, stars: "★", label: "Hameau", minValue: 0 },
@@ -252,16 +252,16 @@ export class DomaineCareer {
 
   getSeasonDuration(season, biomeId) {
     if (biomeId === "alps_mountain") {
-      if (season === "winter") return 360;
-      if (season === "summer") return 120;
-      return 150;
+      if (season === "winter") return 540;
+      if (season === "summer") return 210;
+      return 270;
     }
     if (biomeId === "massif_central") {
-      if (season === "winter") return 270;
-      if (season === "summer") return 150;
-      return 165;
+      if (season === "winter") return 420;
+      if (season === "summer") return 270;
+      return 300;
     }
-    return 180;
+    return 330;
   }
 
   getSeasonRemainingSeconds(biomeId) {

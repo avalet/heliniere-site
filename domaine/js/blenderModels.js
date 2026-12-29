@@ -4,13 +4,88 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { getStonePBR, getRoofPBR } from "./textures.js?v=14";
 
 const loader = new GLTFLoader();
 const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "24";
+const V = "25";
+
+function ensureBoxUVs(geometry, tileW = 4.0, tileH = 4.0) {
+  if (!geometry || geometry.attributes.uv) return;
+  const pos = geometry.attributes.position;
+  if (!pos) return;
+  if (!geometry.attributes.normal) geometry.computeVertexNormals();
+  const nrm = geometry.attributes.normal;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i)), nz = Math.abs(nrm.getZ(i));
+    let u = 0, v = 0;
+    if (ny >= nx && ny >= nz) {
+      u = x / tileW;
+      v = z / tileH;
+    } else if (nx >= nz) {
+      u = z / tileW;
+      v = y / tileH;
+    } else {
+      u = x / tileW;
+      v = y / tileH;
+    }
+    uvs[i * 2] = u;
+    uvs[i * 2 + 1] = v;
+  }
+  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+}
+
+function applyArchWallPBR(child, item, rep = [3, 2]) {
+  const p = item?.params || {};
+  ensureBoxUVs(child.geometry, 4.0, 4.0);
+  const stone = p.stone || "tuffeau";
+  const pbr = getStonePBR(stone, p.stoneColor || "#ede2c8", p.mortar || "#cfc2a5", p.seed || 7, rep);
+  const mat = new THREE.MeshStandardMaterial({
+    color: "#ffffff",
+    map: pbr.map,
+    bumpMap: pbr.bumpMap,
+    bumpScale: stone === "colombage" ? 0.1 : (stone === "schist" ? 0.2 : 0.14),
+    roughnessMap: pbr.roughnessMap,
+    roughness: 0.85,
+    envMapIntensity: 0.45,
+  });
+  mat.userData.isStone = true;
+  mat.userData.baseColor = new THREE.Color("#ffffff");
+  mat.userData.baseRoughness = mat.roughness;
+  child.material = mat;
+  child.userData.isStone = true;
+  child.userData.baseColor = new THREE.Color("#ffffff");
+  child.userData.baseRoughness = mat.roughness;
+}
+
+function applyArchRoofPBR(child, item, rep = [3, 2]) {
+  const p = item?.params || {};
+  ensureBoxUVs(child.geometry, 3.5, 3.5);
+  const kind = p.roof || "slate";
+  const pbr = getRoofPBR(kind, p.roofColor || "#3d4654", p.seed || 31, rep);
+  const mat = new THREE.MeshStandardMaterial({
+    color: "#ffffff",
+    map: pbr.map,
+    bumpMap: pbr.bumpMap,
+    bumpScale: kind === "canal" ? 0.18 : 0.12,
+    roughnessMap: pbr.roughnessMap,
+    roughness: kind === "zinc" ? 0.34 : (kind === "burgundy" ? 0.3 : 0.58),
+    metalness: kind === "zinc" ? 0.62 : 0.1,
+    envMapIntensity: kind === "zinc" ? 1.25 : 0.9,
+  });
+  mat.userData.isRoof = true;
+  mat.userData.baseColor = new THREE.Color("#ffffff");
+  mat.userData.baseRoughness = mat.roughness;
+  child.material = mat;
+  child.userData.isRoof = true;
+  child.userData.baseColor = new THREE.Color("#ffffff");
+  child.userData.baseRoughness = mat.roughness;
+}
 let postUpgradeHook = null;
 export function setBlenderPostUpgradeHook(fn) {
   postUpgradeHook = typeof fn === "function" ? fn : null;
@@ -646,14 +721,10 @@ function configureMaterialAndMeta(child, item, archKey) {
   }
 
   if (archKey === "turret_french") {
-    if (mName === "Mat_Turret_Wall" && p.stoneColor) {
-      const cloned = mat.clone();
-      cloned.color.set(p.stoneColor);
-      child.material = cloned;
-    } else if (mName === "Mat_Turret_Roof" && p.roofColor) {
-      const cloned = mat.clone();
-      cloned.color.set(p.roofColor);
-      child.material = cloned;
+    if (mName === "Mat_Turret_Wall") {
+      applyArchWallPBR(child, item, [3, 2]);
+    } else if (mName === "Mat_Turret_Roof") {
+      applyArchRoofPBR(child, item, [4, 2]);
     } else if (mName === "Mat_Turret_Glass") {
       child.material = mat.clone();
       child.userData.isWindow = true;
@@ -713,19 +784,19 @@ function configureMaterialAndMeta(child, item, archKey) {
   }
 
   if (archKey === "pigeonnier_round") {
-    if (mName === "Mat_Pig_Wall" && p.stoneColor) {
-      const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
-    } else if (mName === "Mat_Pig_Roof" && p.roofColor) {
-      const cloned = mat.clone(); cloned.color.set(p.roofColor); child.material = cloned;
+    if (mName === "Mat_Pig_Wall") {
+      applyArchWallPBR(child, item, [3, 2]);
+    } else if (mName === "Mat_Pig_Roof") {
+      applyArchRoofPBR(child, item, [3, 2]);
     }
     return;
   }
 
   if (archKey === "chapel_gothic") {
-    if (mName === "Mat_Chapel_Stone" && p.stoneColor) {
-      const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
-    } else if (mName === "Mat_Chapel_Roof" && p.roofColor) {
-      const cloned = mat.clone(); cloned.color.set(p.roofColor); child.material = cloned;
+    if (mName === "Mat_Chapel_Stone") {
+      applyArchWallPBR(child, item, [3, 2]);
+    } else if (mName === "Mat_Chapel_Roof") {
+      applyArchRoofPBR(child, item, [3, 2]);
     } else if (mName === "Mat_Chapel_Glass") {
       child.material = mat.clone();
       child.userData.isWindow = true;
@@ -850,14 +921,14 @@ function configureMaterialAndMeta(child, item, archKey) {
 
   // ---- Batch 6 (v24): Grange, Préau, Parterre, Pool & Pond Basin ----
   if (archKey === "grange_french") {
-    if (mName === "Mat_Grange_Wall" && p.stoneColor) { const c = mat.clone(); c.color.set(p.stoneColor); child.material = c; }
-    else if (mName === "Mat_Grange_Roof" && p.roofColor) { const c = mat.clone(); c.color.set(p.roofColor); child.material = c; }
+    if (mName === "Mat_Grange_Wall") { applyArchWallPBR(child, item, [3, 2]); }
+    else if (mName === "Mat_Grange_Roof") { applyArchRoofPBR(child, item, [3, 2]); }
     else if (mName === "Mat_Grange_Glass") { child.material = mat.clone(); child.userData.isWindow = true; }
     return;
   }
   if (archKey === "preau_french") {
-    if (mName === "Mat_Preau_Wall" && p.stoneColor) { const c = mat.clone(); c.color.set(p.stoneColor); child.material = c; }
-    else if (mName === "Mat_Preau_Roof" && p.roofColor) { const c = mat.clone(); c.color.set(p.roofColor); child.material = c; }
+    if (mName === "Mat_Preau_Wall") { applyArchWallPBR(child, item, [2, 1]); }
+    else if (mName === "Mat_Preau_Roof") { applyArchRoofPBR(child, item, [3, 2]); }
     return;
   }
   if (archKey === "parterre_broderie") {

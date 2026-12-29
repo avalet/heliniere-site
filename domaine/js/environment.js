@@ -421,28 +421,40 @@ export class DomaineEnvironment {
 
       // 5. Roofs & canopies (check both obj.userData & material.userData; never clobber tinted baseColor!)
       if ((ud.isRoof || obj.material?.userData?.isRoof) && obj.material?.color) {
-        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
-        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.62;
+        if (!ud.baseColor) ud.baseColor = (obj.material.userData?.baseColor ? obj.material.userData.baseColor.clone() : obj.material.color.clone());
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.userData?.baseRoughness ?? obj.material.roughness ?? 0.62;
         const col = ud.baseColor.clone();
         if (isSnow) {
           col.lerp(snowTint, 0.62);
           obj.material.roughness = 0.85;
           obj.material.envMapIntensity = 0.85;
+          if (obj.material.map && obj.material.emissive !== undefined) {
+            obj.material.emissive.set("#cfdbe6");
+            obj.material.emissiveIntensity = 0.20;
+          }
         } else if (isRain) {
           col.multiplyScalar(0.82);
           obj.material.roughness = 0.18;
           obj.material.envMapIntensity = 1.55;
+          if (obj.material.emissive !== undefined) {
+            obj.material.emissive.set("#000000");
+            obj.material.emissiveIntensity = 0;
+          }
         } else {
           obj.material.roughness = ud.baseRoughness;
           obj.material.envMapIntensity = 0.85;
+          if (obj.material.emissive !== undefined) {
+            obj.material.emissive.set("#000000");
+            obj.material.emissiveIntensity = 0;
+          }
         }
         obj.material.color.copy(col);
       }
 
       // 6. Stone & masonry surfaces (wet sheen in rain, subtle frost in snow, dry matte in drought)
-      if (ud.isStone && obj.material?.color) {
-        if (!ud.baseColor) ud.baseColor = obj.material.color.clone();
-        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.roughness ?? 0.80;
+      if ((ud.isStone || obj.material?.userData?.isStone) && obj.material?.color) {
+        if (!ud.baseColor) ud.baseColor = (obj.material.userData?.baseColor ? obj.material.userData.baseColor.clone() : obj.material.color.clone());
+        if (ud.baseRoughness === undefined) ud.baseRoughness = obj.material.userData?.baseRoughness ?? obj.material.roughness ?? 0.80;
         const col = ud.baseColor.clone();
         if (isRain) {
           col.multiplyScalar(0.85);

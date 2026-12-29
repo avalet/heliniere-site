@@ -4,7 +4,7 @@
  * and articulated anatomical estate animals.
  */
 import * as THREE from "three";
-import { attachBlenderUpgrade } from "./blenderModels.js?v=24";
+import { attachBlenderUpgrade } from "./blenderModels.js?v=25";
 import {
   getStonePBR,
   getRoofPBR,
@@ -137,6 +137,7 @@ function ensureShared() {
     metalness: 0.05,
   });
   matPool.waterFoam = new THREE.MeshBasicMaterial({ color: "#f5fcff", transparent: true, opacity: 0.62 });
+  matPool.snowCap = new THREE.MeshStandardMaterial({ color: "#f3f7fb", roughness: 0.90, metalness: 0.02, envMapIntensity: 0.55 });
 
   // 1. Flared bell-curve Poivrière conical slate turret roof
   geoPool.bellCone = new THREE.LatheGeometry([
@@ -263,10 +264,19 @@ function addContactAO(group, radius) {
   group.add(ao);
 }
 
+function makeSnowMesh(geo) {
+  const m = new THREE.Mesh(geo, matPool.snowCap);
+  m.userData.isSnowOnly = true;
+  m.visible = false;
+  m.castShadow = false;
+  m.receiveShadow = true;
+  return m;
+}
+
 function getWallMat(params, rep = [2, 1]) {
   const stone = params.stone || "tuffeau";
   const pbr = getStonePBR(stone, params.stoneColor || "#ede2c8", params.mortar || "#cfc2a5", params.seed || 7, rep);
-  return new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     map: pbr.map,
     bumpMap: pbr.bumpMap,
     bumpScale: stone === "colombage" ? 0.1 : (stone === "schist" ? 0.2 : 0.14),
@@ -274,6 +284,10 @@ function getWallMat(params, rep = [2, 1]) {
     roughness: 0.85,
     envMapIntensity: 0.45,
   });
+  mat.userData.isStone = true;
+  mat.userData.baseColor = new THREE.Color("#ffffff");
+  mat.userData.baseRoughness = mat.roughness;
+  return mat;
 }
 
 function getRoofMat(params, rep = [3, 2]) {
@@ -422,6 +436,10 @@ function addWindowGrid(group, w, d, h, cols, rows, lit = false, shutterHex = "#6
         sill.position.set(x, y - 0.89, fz + face.dir * 0.07);
         group.add(sill);
 
+        const sillSnow = makeSnowMesh(new THREE.BoxGeometry(1.26, 0.09, 0.22));
+        sillSnow.position.set(x, y - 0.80, fz + face.dir * 0.10);
+        group.add(sillSnow);
+
         // Paired stone sill corbel brackets
         for (const bx of [-0.46, 0.46]) {
           const cb = new THREE.Mesh(corbelGeo, matPool.trimWarm);
@@ -516,6 +534,16 @@ function addEntrancePortal(group, d, isNight, zOffset = 0) {
   ped.position.set(0, 3.52, z - 0.1);
   group.add(ped);
 
+  // Pediment slope snow drift strips
+  const pedSlopeLen = Math.hypot(1.38, 0.68);
+  const pedSlopeAng = Math.atan2(0.68, 1.38);
+  for (const sgn of [-1, 1]) {
+    const pSnow = makeSnowMesh(new THREE.BoxGeometry(pedSlopeLen + 0.08, 0.10, 0.42));
+    pSnow.position.set(sgn * 0.69, 3.52 + 0.34 + 0.07, z + 0.08);
+    pSnow.rotation.z = -sgn * pedSlopeAng;
+    group.add(pSnow);
+  }
+
   // Flanking brass wall lanterns
   for (const sx of [-1.34, 1.34]) {
     const br = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.22), matPool.iron);
@@ -552,6 +580,9 @@ function addChimney(group, x, y, z, wallMat) {
   const cap = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.24, 1.48), matPool.trim);
   cap.position.set(x, y + 1.52, z);
   group.add(cap);
+  const chSnow = makeSnowMesh(new THREE.BoxGeometry(1.44, 0.13, 1.44));
+  chSnow.position.set(x, y + 1.69, z);
+  group.add(chSnow);
   // Twin flared terracotta chimney pots (mitrons)
   for (const ox of [-0.28, 0.28]) {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.48, 10), matPool.terracotta);
@@ -619,6 +650,48 @@ function buildFrenchPavilionRoof(w, d, h, roofMat, mergeFlags = null) {
   ridge.position.set(deckCenterX, h + 0.18, 0);
   grp.add(ridge);
 
+  // Sculpted Snow_Cap blankets hugging front/back/side pavilion slopes + crest deck pillow (matches manoir_tuffeau snow!)
+  const slopeF = new THREE.Vector3(0, (hd - td), h).normalize();
+  const sOff = 0.065;
+  const fBotL = [leftBotX, 0, hd], fBotR = [rightBotX, 0, hd];
+  const fTopL = [leftTopX, h, td], fTopR = [rightTopX, h, td];
+  const snowQuad = (a0, a1, b1, b0, nrm) => {
+    const o = (p, d = sOff) => [p[0] + nrm.x * d, p[1] + nrm.y * d, p[2] + nrm.z * d];
+    const p0 = o(a0), p1 = o(a1), p2 = o(b1), p3 = o(b0);
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute("position", new THREE.BufferAttribute(new Float32Array([
+      ...p0, ...p1, ...p2, ...p0, ...p2, ...p3,
+    ]), 3));
+    sg.computeVertexNormals();
+    return makeSnowMesh(sg);
+  };
+  const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  // Lower eaves drift + upper slope blanket (front & back)
+  grp.add(snowQuad(fBotL, fBotR, lerp3(fBotR, fTopR, 0.34), lerp3(fBotL, fTopL, 0.34), slopeF));
+  grp.add(snowQuad(lerp3(fBotL, fTopL, 0.72), lerp3(fBotR, fTopR, 0.72), fTopR, fTopL, slopeF));
+  const slopeB = new THREE.Vector3(0, (hd - td), -h).normalize();
+  const bBotL = [rightBotX, 0, -hd], bBotR = [leftBotX, 0, -hd];
+  const bTopL = [rightTopX, h, -td], bTopR = [leftTopX, h, -td];
+  grp.add(snowQuad(bBotL, bBotR, lerp3(bBotR, bTopR, 0.34), lerp3(bBotL, bTopL, 0.34), slopeB));
+  grp.add(snowQuad(lerp3(bBotL, bTopL, 0.72), lerp3(bBotR, bTopR, 0.72), bTopR, bTopL, slopeB));
+  if (!mf.left) {
+    const slopeL = new THREE.Vector3(-h, (hw - tw), 0).normalize();
+    const lBotL = [leftBotX, 0, -hd], lBotR = [leftBotX, 0, hd];
+    const lTopL = [leftTopX, h, -td], lTopR = [leftTopX, h, td];
+    grp.add(snowQuad(lBotL, lBotR, lerp3(lBotR, lTopR, 0.34), lerp3(lBotL, lTopL, 0.34), slopeL));
+    grp.add(snowQuad(lerp3(lBotL, lTopL, 0.72), lerp3(lBotR, lTopR, 0.72), lTopR, lTopL, slopeL));
+  }
+  if (!mf.right) {
+    const slopeR = new THREE.Vector3(h, (hw - tw), 0).normalize();
+    const rBotL = [rightBotX, 0, hd], rBotR = [rightBotX, 0, -hd];
+    const rTopL = [rightTopX, h, td], rTopR = [rightTopX, h, -td];
+    grp.add(snowQuad(rBotL, rBotR, lerp3(rBotR, rTopR, 0.34), lerp3(rBotL, rTopL, 0.34), slopeR));
+    grp.add(snowQuad(lerp3(rBotL, rTopL, 0.72), lerp3(rBotR, rTopR, 0.72), rTopR, rTopL, slopeR));
+  }
+  const crestSnow = makeSnowMesh(new THREE.BoxGeometry(deckSpan + 0.12, 0.15, topD + 0.18));
+  crestSnow.position.set(deckCenterX, h + 0.21, 0);
+  grp.add(crestSnow);
+
   // Lead hip roll seams only on unmerged exposed corners
   const corners = [];
   if (!mf.left) corners.push([[leftBotX, 0, hd], [leftTopX, h, td]], [[leftBotX, 0, -hd], [leftTopX, h, -td]]);
@@ -651,11 +724,17 @@ function buildFrenchPavilionRoof(w, d, h, roofMat, mergeFlags = null) {
 }
 
 function buildHippedRoof(w, d, h, roofMat) {
+  const grp = new THREE.Group();
   const geo = new THREE.CylinderGeometry(0.01, 1, h, 4);
   geo.rotateY(Math.PI / 4);
   const m = new THREE.Mesh(geo, roofMat);
   m.scale.set(w * 0.78, 1, d * 0.78);
-  return m;
+  grp.add(m);
+  const sCap = makeSnowMesh(geo.clone());
+  sCap.scale.set(w * 0.792, 1.015, d * 0.792);
+  sCap.position.y = 0.055;
+  grp.add(sCap);
+  return grp;
 }
 
 function buildPitchedRoof(w, d, h, roofMat, addStoneVerges = false, mergeFlags = null) {
@@ -682,6 +761,31 @@ function buildPitchedRoof(w, d, h, roofMat, addStoneVerges = false, mergeFlags =
   ridge.rotation.z = Math.PI / 2;
   ridge.position.set(centerShiftX, h + 0.04, 0);
   grp.add(ridge);
+
+  // Sculpted Snow_Cap slope blankets (eaves drift + upper ridge blanket, continuous across merged wings!)
+  const hdE = d / 2 + 0.38;
+  const slopeLen = Math.hypot(hdE, h);
+  const slopeAng = Math.atan2(h, hdE);
+  for (const sz of [-1, 1]) {
+    // Lower eaves snow drift
+    const lowLen = slopeLen * 0.34;
+    const lowS = makeSnowMesh(new THREE.BoxGeometry(totalLen + 0.02, 0.09, lowLen));
+    const tL = 0.17;
+    lowS.position.set(centerShiftX, h * tL + 0.065, sz * hdE * (1 - tL) + sz * 0.03);
+    lowS.rotation.x = sz * slopeAng;
+    grp.add(lowS);
+    // Upper ridge snow blanket
+    const topLen = slopeLen * 0.32;
+    const topS = makeSnowMesh(new THREE.BoxGeometry(totalLen + 0.02, 0.085, topLen));
+    const tH = 0.84;
+    topS.position.set(centerShiftX, h * tH + 0.06, sz * hdE * (1 - tH) + sz * 0.025);
+    topS.rotation.x = sz * slopeAng;
+    grp.add(topS);
+  }
+  const ridgeSnow = makeSnowMesh(new THREE.CylinderGeometry(0.14, 0.16, totalLen + 0.04, 8));
+  ridgeSnow.rotation.z = Math.PI / 2;
+  ridgeSnow.position.set(centerShiftX, h + 0.08, 0);
+  grp.add(ridgeSnow);
 
   // Contrasting pale limestone gable verges (rampants) — omit on merged sides!
   if (addStoneVerges) {
@@ -740,6 +844,15 @@ function addDormer(group, dx, y, z, sgn, roofMat, isNight, ornate = true) {
   const cap = new THREE.Mesh(capGeo, roofMat);
   cap.position.set(0, 0.68, -1.28);
   dg.add(cap);
+
+  // Dormer mini-roof snow cap + sill snow pad
+  const dCapSnow = makeSnowMesh(capGeo.clone());
+  dCapSnow.scale.set(1.03, 1.02, 1.01);
+  dCapSnow.position.set(0, 0.74, -1.28);
+  dg.add(dCapSnow);
+  const dSillSnow = makeSnowMesh(new THREE.BoxGeometry(1.30, 0.08, 0.28));
+  dSillSnow.position.set(0, -0.66, 0.34);
+  dg.add(dSillSnow);
 
   if (ornate) {
     const fin = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), matPool.trim);
@@ -1372,6 +1485,9 @@ export function createAssetObject(item, envState = null, mergeFlags = null) {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.22, d + 0.2), matPool.trim);
       cap.position.y = h + 0.09;
       g.add(cap);
+      const wallSnow = makeSnowMesh(new THREE.BoxGeometry(w + 0.14, 0.10, d + 0.18));
+      wallSnow.position.y = h + 0.24;
+      g.add(wallSnow);
       // End stone pilasters
       for (const sx of [-w / 2, w / 2]) {
         const end = new THREE.Mesh(new THREE.BoxGeometry(0.56, h + 0.34, d + 0.22), matPool.trim);
@@ -1387,6 +1503,9 @@ export function createAssetObject(item, envState = null, mergeFlags = null) {
       const railTop = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, 0.36), stMat);
       railTop.position.y = 1.06;
       g.add(railTop);
+      const balSnow = makeSnowMesh(new THREE.BoxGeometry(w - 0.04, 0.09, 0.32));
+      balSnow.position.y = 1.18;
+      g.add(balSnow);
       const railBot = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, 0.38), stMat);
       railBot.position.y = 0.09;
       g.add(railBot);

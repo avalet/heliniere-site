@@ -14,8 +14,8 @@ import {
   getStructureFamily,
   getRecommendedStoneForBiome,
 } from "./catalog500.js?v=23";
-import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=24";
-import { setBlenderPostUpgradeHook } from "./blenderModels.js?v=24";
+import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=25";
+import { setBlenderPostUpgradeHook } from "./blenderModels.js?v=25";
 import {
   DomaineEnvironment,
   SEASON_LIST,
@@ -24,14 +24,14 @@ import {
   WEATHER_LABELS,
   LIGHT_LABELS,
   getAllowedWeathers,
-} from "./environment.js?v=24";
+} from "./environment.js?v=25";
 import { ESTATE_PRESETS, CAREER_PARCELS, getParcelPrice } from "./presets.js?v=23";
 import { INSPIRATION_PRESETS, getInspirationPresetById } from "./inspirationBuilds.js?v=21";
 import { computeAllBuildingMerges, MERGEABLE_KINDS } from "./buildingMerge.js?v=21";
 import { DomaineSmartGuides } from "./smartGuides.js?v=21";
 import { DomaineAudio } from "./audio.js?v=21";
 import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=21";
-import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, GRASS_CUTS } from "./terrain.js?v=23";
+import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, GRASS_CUTS } from "./terrain.js?v=25";
 import { DomaineSimulation } from "./simulation.js?v=21";
 import {
   computeEstateValuation,
@@ -41,7 +41,7 @@ import {
   generateGeminiRenderAndAppraisal,
 } from "./valuation.js?v=21";
 import { createDomainePdfFile } from "./pdfExport.js?v=21";
-import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET, MAINTENANCE_CREWS } from "./career.js?v=21b";
+import { DomaineCareer, ACHIEVEMENTS, CAREER_STARTER_BUDGET, MAINTENANCE_CREWS } from "./career.js?v=25";
 import { DomainePerfMonitor } from "./perfMonitor.js?v=21";
 
 const SLIDES = [
@@ -105,6 +105,7 @@ const app = {
   mode: "loading", // loading | menu | build | photo
   presetIndex: 0,
   currentPreset: ESTATE_PRESETS[0],
+  drawerSelectedPresetId: null,
   plotSizeId: "classic",
   tool: "select", // select | place | stage | terrain | bulldoze | eyedrop
   sculptMode: "hill", // hill | hole | lake | paint | flatten
@@ -774,6 +775,7 @@ function enterBuildMode() {
   app.audio.playConfirm();
 
   if (career.isCareer && !career.hasPickedParcel) {
+    app.drawerSelectedPresetId = null;
     $("preset-drawer").classList.remove("hidden");
     renderPresetDrawer();
     return;
@@ -1330,6 +1332,7 @@ function confirmAndResetCareer() {
   $("maintenance-drawer").classList.add("hidden");
   syncMenuLabels();
   syncHudLabels();
+  app.drawerSelectedPresetId = null;
   renderPresetDrawer();
   $("preset-drawer").classList.remove("hidden");
   showCareerToast("↺ Nouvelle carrière lancée — choisissez votre première parcelle !");
@@ -1434,18 +1437,87 @@ function cycleList(list, current, dir = 1) {
   return list[(i + dir + list.length) % list.length];
 }
 
+function ensureDrawerSelectedPreset() {
+  const isCar = career.isCareer;
+  const pool = isCar ? CAREER_PARCELS : ESTATE_PRESETS;
+  if (app.drawerSelectedPresetId && pool.some((p) => p.id === app.drawerSelectedPresetId)) return;
+  if (isCar) {
+    const avail = !career.hasPickedParcel ? Math.max(career.balance, CAREER_STARTER_BUDGET) : career.balance;
+    const firstAffordable = CAREER_PARCELS.find((p) => getParcelPrice(p, app.plotSizeId) <= avail);
+    app.drawerSelectedPresetId = (firstAffordable || CAREER_PARCELS[0])?.id || null;
+  } else {
+    app.drawerSelectedPresetId = app.currentPreset?.id || ESTATE_PRESETS[0]?.id || null;
+  }
+}
+
+function getDrawerSelectedPreset() {
+  ensureDrawerSelectedPreset();
+  return ESTATE_PRESETS.find((p) => p.id === app.drawerSelectedPresetId) || ESTATE_PRESETS[0];
+}
+
+function syncDrawerFooter() {
+  const infoEl = $("drawer-sel-info");
+  const btn = $("btn-drawer-confirm");
+  if (!infoEl || !btn) return;
+  const isCar = career.isCareer;
+  const pr = getDrawerSelectedPreset();
+  if (!pr) {
+    infoEl.innerHTML = "";
+    btn.disabled = true;
+    btn.textContent = "Sélectionner un terrain";
+    return;
+  }
+  const plot = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
+  const price = getParcelPrice(pr, app.plotSizeId);
+  const avail = !career.hasPickedParcel ? Math.max(career.balance, CAREER_STARTER_BUDGET) : career.balance;
+  const locked = isCar && price > avail;
+  const rem = avail - price;
+
+  if (isCar) {
+    infoEl.innerHTML = `<strong>${pr.name} • ${plot.shortLabel}</strong>`
+      + (locked
+        ? `<span class="dsi-warn">${formatEuro(price)} — budget insuffisant (solde ${formatEuro(avail)})</span>`
+        : `<span>Prix : ${formatEuro(price)} • Reste : ${formatEuro(rem, true)}</span>`);
+    btn.disabled = locked;
+    btn.textContent = locked ? "🔒 Budget insuffisant" : `🗝️ Acheter & Démarrer (${formatEuro(price)})`;
+  } else {
+    infoEl.innerHTML = `<strong>${pr.name}</strong><span>Taille : ${plot.label}</span>`;
+    btn.disabled = false;
+    btn.textContent = "▶ Démarrer sur ce terrain";
+  }
+}
+
+function confirmDrawerSelection() {
+  const isCar = career.isCareer;
+  const pr = getDrawerSelectedPreset();
+  if (!pr) return;
+  const plot = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
+  const price = getParcelPrice(pr, app.plotSizeId);
+  const avail = !career.hasPickedParcel ? Math.max(career.balance, CAREER_STARTER_BUDGET) : career.balance;
+  if (isCar && price > avail) {
+    showCareerToast(`Budget insuffisant pour ${pr.name} (${formatEuro(price)} en ${plot.shortLabel})`);
+    return;
+  }
+  const idx = ESTATE_PRESETS.indexOf(pr);
+  app.audio.unlock();
+  app.audio.playTick();
+  loadPreset(idx >= 0 ? idx : 0, app.plotSizeId, isCar);
+  $("preset-drawer").classList.add("hidden");
+  if (app.mode === "menu") enterBuildMode();
+}
+
 function renderPresetDrawer() {
   const list = $("drawer-list");
   list.innerHTML = "";
   const isCar = career.isCareer;
+  ensureDrawerSelectedPreset();
 
   $("drawer-title").textContent = isCar ? "Choisir votre parcelle (Carrière)" : "Choisir un domaine ou terrain";
   $("drawer-sub").textContent = isCar
-    ? `Solde actuel : ${formatEuro(career.balance)} • Gardez du budget pour vos aménagements touristiques !`
+    ? `Solde actuel : ${formatEuro(career.balance)} • Choisissez parcelle et taille puis validez en bas !`
     : "4 domaines bâtis & 5 terrains régionaux de France";
 
   const makeBtn = (pr) => {
-    const idx = ESTATE_PRESETS.indexOf(pr);
     const plot = PLOT_SIZES[app.plotSizeId] || PLOT_SIZES.classic;
     const b = document.createElement("button");
     b.type = "button";
@@ -1454,18 +1526,24 @@ function renderPresetDrawer() {
     const locked = isCar && price > avail;
     const rem = avail - price;
     const risky = isCar && !locked && rem < 25000;
-    b.className = "drawer-item" + (idx === app.presetIndex && app.currentPreset?.id === pr.id ? " active" : "") + (locked ? " locked" : "");
+    const isSelected = app.drawerSelectedPresetId === pr.id;
+    b.className = "drawer-item" + (isSelected ? " active" : "") + (locked ? " locked" : "");
+    b.dataset.presetId = pr.id;
     b.innerHTML = `<strong>${pr.name}</strong><small>${isCar ? (pr.careerDesc || pr.subtitle) : pr.subtitle}</small>`
       + (isCar
         ? `<div class="drawer-item-meta"><span class="dim-price${risky ? " risky" : ""}">${formatEuro(price)} • ${plot.shortLabel}</span><span class="dim-badge${risky ? " risky" : ""}">${locked ? "Budget insuffisant" : `${pr.careerTag || "Disponible"} • Reste ${formatEuro(rem, true)}`}</span></div>`
         : `<div class="drawer-item-meta"><span class="dim-badge">Taille : ${plot.shortLabel}</span></div>`);
     b.addEventListener("click", () => {
-      if (locked) { showCareerToast(`Budget insuffisant pour ${pr.name} (${formatEuro(price)} en ${plot.shortLabel})`); return; }
       app.audio.unlock();
       app.audio.playTick();
-      loadPreset(idx, app.plotSizeId, isCar);
-      $("preset-drawer").classList.add("hidden");
-      if (app.mode === "menu") enterBuildMode();
+      app.drawerSelectedPresetId = pr.id;
+      list.querySelectorAll(".drawer-item").forEach((el) => el.classList.toggle("active", el.dataset.presetId === pr.id));
+      syncDrawerFooter();
+    });
+    b.addEventListener("dblclick", () => {
+      if (locked) { showCareerToast(`Budget insuffisant pour ${pr.name} (${formatEuro(price)} en ${plot.shortLabel})`); return; }
+      app.drawerSelectedPresetId = pr.id;
+      confirmDrawerSelection();
     });
     return b;
   };
@@ -1486,6 +1564,7 @@ function renderPresetDrawer() {
     list.appendChild(h2);
     terrains.forEach((pr) => list.appendChild(makeBtn(pr)));
   }
+  syncDrawerFooter();
 }
 
 // ---------------- BUILD DOCK (546 ITEMS + GROUPED STRUCTURES BY LOCAL STONE) ----------------
@@ -1977,13 +2056,14 @@ renderer.domElement.addEventListener("pointerdown", (ev) => {
     const raw = getHitGroundRaw(ev);
     if (!raw) return;
 
-    // Preview-first tap after selecting a new paint/shape/mode
-    if (app.brushNeedsPreview) {
+    // Preview-first tap after selecting a new paint/shape/mode (touch only; mouse hover already previews)
+    if (app.brushNeedsPreview && ev.pointerType === "touch") {
       showBrushCursorAt(raw.x, raw.z, raw.y);
       app.brushNeedsPreview = false;
       app.pointerDownPos = null;
       return;
     }
+    if (app.brushNeedsPreview) app.brushNeedsPreview = false;
 
     if (ev.pointerType === "touch") {
       // Buffer touch commit briefly so a second finger cancels cleanly with zero dots painted
@@ -2202,7 +2282,8 @@ $("btn-play").addEventListener("click", enterBuildMode);
 $("btn-float-play").addEventListener("click", enterBuildMode);
 $("btn-replay-loader").addEventListener("click", () => { app.audio.playTick(); startLoadingSequence(3000); });
 $("btn-preset").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1, app.plotSizeId); });
-$("btn-preset-list").addEventListener("click", () => { app.audio.unlock(); renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
+$("btn-preset-list").addEventListener("click", () => { app.audio.unlock(); app.drawerSelectedPresetId = app.currentPreset?.id || null; renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
+$("btn-drawer-confirm").addEventListener("click", confirmDrawerSelection);
 $("btn-drawer-close").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
 $("drawer-backdrop").addEventListener("click", () => $("preset-drawer").classList.add("hidden"));
 
@@ -2255,7 +2336,7 @@ $("btn-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMe
 $("mhh-audio").addEventListener("click", () => { app.audio.toggleMusic(); syncMenuLabels(); syncHudLabels(); });
 $("msd-prev").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex - 1, app.plotSizeId); });
 $("msd-next").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); loadPreset(app.presetIndex + 1, app.plotSizeId); });
-$("msd-list").addEventListener("click", () => { app.audio.unlock(); renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
+$("msd-list").addEventListener("click", () => { app.audio.unlock(); app.drawerSelectedPresetId = app.currentPreset?.id || null; renderPresetDrawer(); $("preset-drawer").classList.remove("hidden"); });
 $("msd-season").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepSeason(1); });
 $("msd-weather").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepWeather(1); });
 $("msd-light").addEventListener("click", () => { app.audio.unlock(); app.audio.playTick(); stepLight(1); });
@@ -2513,6 +2594,7 @@ $("btn-sell-estate").addEventListener("click", () => {
   app.audio.playCoin();
   $("ai-render-modal").classList.add("hidden");
   showCareerToast(`🎉 Vendu ${formatEuro(res.soldPrice)} ! Profit ${res.profit >= 0 ? "+" : ""}${formatEuro(res.profit)}`, 5200);
+  app.drawerSelectedPresetId = null;
   renderPresetDrawer();
   $("preset-drawer").classList.remove("hidden");
 });
@@ -2801,7 +2883,7 @@ window.addEventListener("keydown", (e) => {
   if (app.mode === "menu") {
     if (e.key === "ArrowDown" || k === "s") { app.menuCursor = (app.menuCursor + 1) % MENU_ITEMS.length; updateMenuSelection(); app.audio.playTick(); }
     else if (e.key === "ArrowUp" || k === "w") { app.menuCursor = (app.menuCursor - 1 + MENU_ITEMS.length) % MENU_ITEMS.length; updateMenuSelection(); app.audio.playTick(); }
-    else if (k === "l") { renderPresetDrawer(); $("preset-drawer").classList.toggle("hidden"); }
+    else if (k === "l") { app.drawerSelectedPresetId = app.currentPreset?.id || null; renderPresetDrawer(); $("preset-drawer").classList.toggle("hidden"); }
     else if (e.key === "Enter") $(MENU_ITEMS[app.menuCursor]).click();
     else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
       const dir = e.key === "ArrowRight" ? 1 : -1;
