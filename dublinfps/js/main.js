@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BattlefieldAudio } from './audio.js?v=16';
 import { BattlefieldWeaponSystem, BF_WEAPONS, WEAPON_ORDER, WEAPON_DIR_MAP } from './fps_weapons.js?v=16';
-import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=21';
-import { Dublin4SoldierManager } from './fps_soldiers.js?v=21';
+import { BattlefieldFPSPlayer, STANCES } from './fps_player.js?v=22';
+import { Dublin4SoldierManager } from './fps_soldiers.js?v=22';
 import {
   FULL_D4_TILES,
   BORDER_VISTA_TILES,
@@ -11,9 +11,9 @@ import {
   DUBLIN4_POLYGON,
   isInsideDublin4,
   Dublin4PerimeterBuilder,
-} from './dublin4_lock.js?v=21';
+} from './dublin4_lock.js?v=22';
 import { DublinCrowdManager } from './npcs.js?v=21';
-import { CityStreamingManager } from './streaming.js?v=21';
+import { CityStreamingManager } from './streaming.js?v=22';
 import { DublinPhysicsWorld } from './physics.js?v=16';
 import { BreakableTreeManager } from './trees.js?v=16';
 import { DublinCityDetails } from './details.js?v=16';
@@ -27,12 +27,13 @@ import { DublinSemanticMap } from './semantic_map.js?v=16';
 import { DublinGrassField } from './grass.js?v=16';
 import { DublinParksManager } from './parks.js?v=16';
 import { DublinOcclusionCuller } from './occlusion.js?v=16';
-import { Dublin4StreetRealism } from './street_realism.js?v=21';
-import { Dublin4StreetLibrary } from './street_library.js?v=21';
+import { Dublin4StreetRealism } from './street_realism.js?v=22';
+import { Dublin4StreetLibrary } from './street_library.js?v=22';
 import { initNightOpsMenu } from './nvg_menu.js?v=16';
 import { AvivaMissionManager } from './mission_aviva.js?v=21';
 import { RooftopStairManager } from './rooftop_stairs.js?v=19';
-import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=21';
+import { Dublin4ArmyCheckpoints } from './army_checkpoints.js?v=22';
+import { Dublin4GTAUrbanOverhaul } from './gta_urban_overhaul.js?v=22';
 
 const RELOAD_RING_CIRC = 201.06;
 
@@ -295,6 +296,7 @@ let streetLibrary = null;
 let missionAviva = null;
 let rooftopStairs = null;
 let armyCheckpoints = null;
+let gtaUrban = null;
 let nvgMenu = null;
 
 let loadedEmissives = [], facadeEmissives = [], floodlitEmissives = [], stalkEmissives = [], waterMaterials = [];
@@ -393,6 +395,7 @@ function applyTimeAndWeather(tIdx, wIdx) {
   for (const wm of waterMaterials) wm.color.setHex(p.waterColor);
   if (cityDetails) cityDetails.setTimeOfDay(p.id);
   if (streetRealism) streetRealism.setTimeOfDay(p.id);
+  if (gtaUrban) gtaUrban.setTimeOfDay(p.id);
   if (waterMgr) waterMgr.setTimePreset(p);
   syncWaterToAtmosphere();
   if (cloudMgr) cloudMgr.setTimeAndWeather(p, w);
@@ -440,6 +443,7 @@ function getWorldRaycastTargets() {
   if (streetRealism) list.push(...streetRealism.getRaycastTargets());
   if (streetLibrary) list.push(...streetLibrary.getRaycastTargets());
   if (armyCheckpoints) list.push(...armyCheckpoints.getRaycastTargets());
+  if (gtaUrban) list.push(...gtaUrban.getRaycastTargets());
   if (streaming) for (const ch of streaming.chunks) if (ch.mesh && ch.mesh.visible) list.push(ch.mesh);
   if (roadDetails && roadDetails.group) list.push(roadDetails.group);
   return list;
@@ -1226,6 +1230,7 @@ async function init() {
     player.extraClampFn = (pos) => {
       if (missionAviva) missionAviva.clampVIPBounds(pos);
       if (armyCheckpoints && pos.y < (walkData.ground_y || 4.68) + 2.2) armyCheckpoints.resolveCollision(pos, 0.95);
+    if (gtaUrban && pos.y < (walkData.ground_y || 4.68) + 2.2) gtaUrban.resolveCollision(pos, 0.95);
     };
     soldiers.extraRaycastFn = (orig, dir, maxD) => (missionAviva ? missionAviva.raycastMissionEnemies(orig, dir, maxD) : null);
 
@@ -1252,6 +1257,8 @@ async function init() {
     streetRealism = new Dublin4StreetRealism(scene, walkData, roadNet, physics, maxAniso);
     streetLibrary = new Dublin4StreetLibrary(scene, walkData, roadNet, physics, maxAniso);
     armyCheckpoints = new Dublin4ArmyCheckpoints(scene, physics, walkData.ground_y || 4.68, maxAniso);
+    gtaUrban = new Dublin4GTAUrbanOverhaul(scene, walkData, physics, walkData.ground_y || 4.68, maxAniso);
+    gtaUrban.setTimeOfDay(TIME_PRESETS[timeIdx].id);
     await Promise.all([
       streetLibrary.init(loader, player.pos),
       armyCheckpoints.init(loader, player.pos),
@@ -1372,6 +1379,7 @@ function animate() {
     if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
     if (streetLibrary) streetLibrary.update(player.pos);
     if (armyCheckpoints) armyCheckpoints.update(elapsed, player.pos);
+    if (gtaUrban) gtaUrban.update(elapsed, player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, true);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);
@@ -1445,6 +1453,7 @@ function animate() {
     if (streetRealism) streetRealism.update(dt, elapsed, player.pos);
     if (streetLibrary) streetLibrary.update(player.pos);
     if (armyCheckpoints) armyCheckpoints.update(elapsed, player.pos);
+    if (gtaUrban) gtaUrban.update(elapsed, player.pos);
     if (treeMgr) treeMgr.update(dt, player.pos, camera.position.y, false);
     if (grassField) grassField.update(elapsed, player.pos, camera.position);
     if (parksMgr) parksMgr.update(dt, elapsed, player.pos, camera.position.y);

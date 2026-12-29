@@ -7,7 +7,7 @@
 //   Tip 12: Distance-gated cell culling strictly inside Dublin 4 envelope
 //   Tip 17: Soft radial manhole/vent steam wisps rising from key grates
 import * as THREE from 'three';
-import { isInD4Envelope } from './dublin4_lock.js?v=21';
+import { isInD4Envelope } from './dublin4_lock.js?v=22';
 
 const CELL = 140.0;
 const _DUMMY = new THREE.Object3D();

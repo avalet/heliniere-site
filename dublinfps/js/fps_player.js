@@ -1,6 +1,6 @@
 // Dublin 4 FPS Player Controller — Exact avalet.github.io/dublinfps Stances, Speeds & Combat Vitals
 import * as THREE from 'three';
-import { clampToDublin4, getDublin4SectorName } from './dublin4_lock.js?v=21';
+import { clampToDublin4, getDublin4SectorName } from './dublin4_lock.js?v=22';
 
 export const STANCES = {
   stand:  { id: 'stand',  label: 'STAND',  eyeH: 1.70, bodyH: 1.85, speedMult: 1.0,  quietMult: 1.0 },

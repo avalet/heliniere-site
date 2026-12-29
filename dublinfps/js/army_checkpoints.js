@@ -15,7 +15,7 @@
 //              metal_tool_chest, metal_toolbox, tool_cart, portable_welding_cart, power_box_01,
 //              large_iron_gate, wooden_picnic_table, plastic_crate_01
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js?v=21';
+import { isInsideDublin4 } from './dublin4_lock.js?v=22';
 
 const ACTIVE_LOAD_RADIUS = 175.0;
 const MAX_CONCURRENT = 6;

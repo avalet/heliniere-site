@@ -7,7 +7,9 @@
 //   - Only props within ACTIVE_LOAD_RADIUS (110m) are loaded into WebGL VRAM (zero OOM / zero context loss!).
 //   - Distant props past EVICT_RADIUS (185m) are cleanly disposed so VRAM stays lean on desktop & mobile.
 import * as THREE from 'three';
-import { isInsideDublin4, isInD4Envelope } from './dublin4_lock.js?v=21';
+import { isInsideDublin4, isInD4Envelope } from './dublin4_lock.js?v=22';
+
+const BLOCKED_CARRIAGEWAY_IDS = new Set(['uk_utility_pole', 'uk_concrete_pole']);
 
 const ACTIVE_LOAD_RADIUS = 145.0;
 const EVICT_RADIUS = 240.0;
@@ -330,7 +332,7 @@ export class Dublin4StreetLibrary {
       const resp = await fetch('./assets/street_pack/manifest.json?v=1');
       if (!resp.ok) throw new Error(`street_pack manifest HTTP ${resp.status}`);
       this.manifest = await resp.json();
-      this.assets = this.manifest.assets || [];
+      this.assets = (this.manifest.assets || []).filter((a) => !BLOCKED_CARRIAGEWAY_IDS.has(a.id));
       this.assetById = new Map(this.assets.map((a) => [a.id, a]));
 
       // Assign ALL 102 unique CC0 street elements across Dublin 4 slots (round-robin!)

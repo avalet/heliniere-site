@@ -7,7 +7,7 @@
 //   - Patrols strictly inside DUBLIN4_POLYGON along sidewalks & streets (zero clipping into water/buildings)
 //   - Real headshot/bodyshot raycast hitboxes + building-occluded Line-of-Sight + combat strafe & bursts
 import * as THREE from 'three';
-import { isInsideDublin4 } from './dublin4_lock.js?v=21';
+import { isInsideDublin4 } from './dublin4_lock.js?v=22';
 import {
   loadImportedHumanoids,
   createImportedCharacter,

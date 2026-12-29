@@ -3,7 +3,7 @@
 // — Zero Visual Quality Loss!
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FULL_D4_TILES, BORDER_VISTA_TILES, distanceOutsideDublin4 } from './dublin4_lock.js?v=21';
+import { FULL_D4_TILES, BORDER_VISTA_TILES, distanceOutsideDublin4 } from './dublin4_lock.js?v=22';
 
 const CELL_SIZE = 180.0;        // 180m x 180m spatial city sectors
 const MENU_STREAM_RADIUS_M = 480.0;
