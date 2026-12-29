@@ -14,7 +14,7 @@ import {
   getStructureFamily,
   getRecommendedStoneForBiome,
 } from "./catalog500.js?v=21";
-import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=21";
+import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=22";
 import {
   DomaineEnvironment,
   SEASON_LIST,

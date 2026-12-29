@@ -10,7 +10,7 @@ const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "21";
+const V = "22";
 
 const EVERGREEN_SHAPES = new Set([
   "cypress", "cedar", "spruce", "pine", "pine_umbrella", "umbrella",
@@ -226,6 +226,149 @@ export const BLENDER_ARCHETYPES = [
     match: (item) => item?.kind === "dog",
     getTargetHeight: () => 0.78,
     rotY: Math.PI,
+  },
+  {
+    key: "animal_cat",
+    url: `./assets/models/animal_cat.glb?v=${V}`,
+    match: (item) => item?.kind === "cat",
+    getTargetHeight: () => 0.56,
+    rotY: Math.PI,
+  },
+
+  // ---- Batch 4: Architecture & Estate Landmarks (10 GLBs) ----
+  {
+    key: "greenhouse_victorian",
+    url: `./assets/models/greenhouse_victorian.glb?v=${V}`,
+    match: (item) => item?.kind === "greenhouse",
+    getTargetHeight: (item) => Number(item?.params?.h) || 3.6,
+  },
+  {
+    key: "pigeonnier_round",
+    url: `./assets/models/pigeonnier_round.glb?v=${V}`,
+    match: (item) => item?.kind === "pigeonnier",
+    getTargetHeight: (item) => (Number(item?.params?.h) || 6.5) + 1.4,
+  },
+  {
+    key: "chapel_gothic",
+    url: `./assets/models/chapel_gothic.glb?v=${V}`,
+    match: (item) => item?.kind === "chapel",
+    getTargetHeight: () => 13.0,
+  },
+  {
+    key: "gate_royal",
+    url: `./assets/models/gate_royal.glb?v=${V}`,
+    match: (item) => item?.kind === "gate",
+    getTargetHeight: () => 4.6,
+  },
+  {
+    key: "stair_double",
+    url: `./assets/models/stair_double.glb?v=${V}`,
+    match: (item) => item?.kind === "staircase",
+    getTargetHeight: () => 3.4,
+  },
+  {
+    key: "fountain_versailles",
+    url: `./assets/models/fountain_versailles.glb?v=${V}`,
+    match: (item) => item?.kind === "fountain",
+    getTargetHeight: (item) => Math.max(2.9, (Number(item?.params?.rad) || 3.6) * 0.96),
+  },
+  {
+    key: "marquee_wedding",
+    url: `./assets/models/marquee_wedding.glb?v=${V}`,
+    match: (item) => item?.kind === "marquee",
+    getTargetHeight: () => 5.3,
+  },
+  {
+    key: "parasol_linen",
+    url: `./assets/models/parasol_linen.glb?v=${V}`,
+    match: (item) => item?.kind === "parasol",
+    getTargetHeight: () => 2.85,
+  },
+  {
+    key: "firepit_iron",
+    url: `./assets/models/firepit_iron.glb?v=${V}`,
+    match: (item) => item?.kind === "firepit",
+    getTargetHeight: () => 1.05,
+  },
+  {
+    key: "beehive_provence",
+    url: `./assets/models/beehive_provence.glb?v=${V}`,
+    match: (item) => item?.kind === "beehive",
+    getTargetHeight: () => 1.25,
+  },
+
+  // ---- Batch 5: Botanicals, Topiaries, Potager & Vineyard (12 GLBs) ----
+  {
+    key: "citrus_versailles",
+    url: `./assets/models/citrus_versailles.glb?v=${V}`,
+    match: (item) => item?.kind === "tree" && item?.params?.shape === "citrus_pot",
+    getTargetHeight: (item) => Number(item?.params?.h) || 2.7,
+  },
+  {
+    key: "topiary_crate",
+    url: `./assets/models/topiary_crate.glb?v=${V}`,
+    match: (item) => (item?.kind === "tree" && item?.params?.shape === "topiary_pot") || (item?.kind === "plant" && item?.params?.ptype === "box_cone"),
+    getTargetHeight: (item) => Number(item?.params?.h) || 2.1,
+  },
+  {
+    key: "box_ball",
+    url: `./assets/models/box_ball.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "box_ball",
+    getTargetHeight: (item) => Number(item?.params?.h) || 0.85,
+  },
+  {
+    key: "box_spiral",
+    url: `./assets/models/box_spiral.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "box_spiral",
+    getTargetHeight: (item) => Number(item?.params?.h) || 2.0,
+  },
+  {
+    key: "rose_bush",
+    url: `./assets/models/rose_bush.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "flower_bush",
+    getTargetHeight: (item) => Number(item?.params?.h) || 1.1,
+  },
+  {
+    key: "rose_standard",
+    url: `./assets/models/rose_standard.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "rose_std",
+    getTargetHeight: (item) => Number(item?.params?.h) || 1.6,
+  },
+  {
+    key: "lavender_bush",
+    url: `./assets/models/lavender_bush.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "lavender",
+    getTargetHeight: (item) => Number(item?.params?.h) || 0.82,
+  },
+  {
+    key: "flower_tuft",
+    url: `./assets/models/flower_tuft.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "flower_tuft",
+    getTargetHeight: (item) => Number(item?.params?.h) || 1.05,
+  },
+  {
+    key: "grass_ornamental",
+    url: `./assets/models/grass_ornamental.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "grass_tuft",
+    getTargetHeight: (item) => Number(item?.params?.h) || 1.45,
+  },
+  {
+    key: "bamboo_clump",
+    url: `./assets/models/bamboo_clump.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "bamboo",
+    getTargetHeight: (item) => Number(item?.params?.h) || 2.8,
+  },
+  {
+    key: "potager_bed",
+    url: `./assets/models/potager_bed.glb?v=${V}`,
+    match: (item) => item?.kind === "plant" && item?.params?.ptype === "potager_bed",
+    getTargetHeight: (item) => 0.72 * (Number(item?.params?.scale) || 1),
+  },
+  {
+    key: "vineyard_row",
+    url: `./assets/models/vineyard_row.glb?v=${V}`,
+    match: (item) => item?.kind === "vineyard",
+    getTargetHeight: () => 1.85,
   },
 ];
 
@@ -457,6 +600,157 @@ function configureMaterialAndMeta(child, item, archKey) {
       const cloned = mat.clone();
       cloned.color.set(p.mane);
       child.material = cloned;
+    }
+    return;
+  }
+
+  // ---- Batch 4: Architecture & Estate Landmarks ----
+  if (archKey === "greenhouse_victorian") {
+    if (mName === "Mat_GH_Frame" && p.frameColor) {
+      const cloned = mat.clone();
+      cloned.color.set(p.frameColor);
+      child.material = cloned;
+    } else if (mName === "Mat_GH_Glass") {
+      const cloned = mat.clone();
+      cloned.transparent = true;
+      cloned.opacity = 0.42;
+      cloned.roughness = 0.08;
+      cloned.metalness = 0.16;
+      cloned.depthWrite = false;
+      child.material = cloned;
+      child.castShadow = false;
+    }
+    return;
+  }
+
+  if (archKey === "pigeonnier_round") {
+    if (mName === "Mat_Pig_Wall" && p.stoneColor) {
+      const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
+    } else if (mName === "Mat_Pig_Roof" && p.roofColor) {
+      const cloned = mat.clone(); cloned.color.set(p.roofColor); child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "chapel_gothic") {
+    if (mName === "Mat_Chapel_Stone" && p.stoneColor) {
+      const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
+    } else if (mName === "Mat_Chapel_Roof" && p.roofColor) {
+      const cloned = mat.clone(); cloned.color.set(p.roofColor); child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "gate_royal" && mName === "Mat_Gate_Gold" && p.gold === false) {
+    const cloned = mat.clone();
+    cloned.color.set("#202427");
+    cloned.metalness = 0.85;
+    cloned.roughness = 0.42;
+    child.material = cloned;
+    return;
+  }
+
+  if (archKey === "stair_double" && mName === "Mat_Stair_Stone" && p.stoneColor) {
+    const cloned = mat.clone(); cloned.color.set(p.stoneColor); child.material = cloned;
+    return;
+  }
+
+  if (archKey === "fountain_versailles") {
+    if (mName === "Mat_Fnt_Stone" && p.coping) {
+      const cloned = mat.clone(); cloned.color.set(p.coping); child.material = cloned;
+    } else if (mName === "Mat_Fnt_Water") {
+      const cloned = mat.clone();
+      if (p.water) cloned.color.set(p.water);
+      cloned.transparent = true; cloned.opacity = 0.82; cloned.roughness = 0.08;
+      child.material = cloned;
+    } else if (mName === "Mat_Fnt_Jet" || /WaterJets/i.test(objName)) {
+      const cloned = mat.clone();
+      cloned.transparent = true; cloned.opacity = 0.62; cloned.depthWrite = false;
+      child.material = cloned;
+      child.castShadow = false;
+      child.userData.fountainJet = true;
+    }
+    return;
+  }
+
+  if (archKey === "marquee_wedding") {
+    if (mName === "Mat_Marquee_Fabric" && p.color) {
+      const cloned = mat.clone(); cloned.color.set(p.color); cloned.side = THREE.DoubleSide; child.material = cloned;
+    } else if (mName === "Mat_Marquee_Trim" && p.accent) {
+      const cloned = mat.clone(); cloned.color.set(p.accent); cloned.side = THREE.DoubleSide; child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "parasol_linen") {
+    if (mName === "Mat_Parasol_Fabric" && p.color) {
+      const cloned = mat.clone(); cloned.color.set(p.color); cloned.side = THREE.DoubleSide; child.material = cloned;
+    } else if (mName === "Mat_Parasol_Wood" && p.accent) {
+      const cloned = mat.clone(); cloned.color.set(p.accent); child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "firepit_iron") {
+    if (mName === "Mat_Fire_Iron" && p.color) {
+      const cloned = mat.clone(); cloned.color.set(p.color); child.material = cloned;
+    } else if (mName === "Mat_Fire_Glow") {
+      const cloned = mat.clone();
+      const glow = p.accent || "#f28e2b";
+      cloned.color.set(glow);
+      cloned.emissive = new THREE.Color(glow);
+      cloned.emissiveIntensity = 1.65;
+      child.material = cloned;
+    }
+    return;
+  }
+
+  if (archKey === "beehive_provence") {
+    if (mName === "Mat_Hive_Wood" && p.color) {
+      const cloned = mat.clone(); cloned.color.set(p.color); child.material = cloned;
+    } else if (mName === "Mat_Hive_Roof" && p.accent) {
+      const cloned = mat.clone(); cloned.color.set(p.accent); child.material = cloned;
+    }
+    return;
+  }
+
+  // ---- Batch 5: Botanicals, Topiaries, Potager & Vineyard ----
+  if ([
+    "citrus_versailles", "topiary_crate", "box_ball", "box_spiral",
+    "rose_bush", "rose_standard", "lavender_bush", "flower_tuft",
+    "grass_ornamental", "bamboo_clump", "potager_bed", "vineyard_row",
+  ].includes(archKey)) {
+    const isEG = ["citrus_versailles", "topiary_crate", "box_ball", "box_spiral", "bamboo_clump"].includes(archKey);
+    const leafBase = archKey === "potager_bed" ? (p.flower || "#5d8a3c") : (p.leaf || p.base || p.color || "#446e34");
+    const flowerBase = p.flower || p.accent || null;
+
+    if (mName === "Mat_Citrus_Fruit" && p.bloom) {
+      const cloned = mat.clone(); cloned.color.set(p.bloom); child.material = cloned;
+      return;
+    }
+    if (mName === "Mat_Grape" && p.color) {
+      const cloned = mat.clone(); cloned.color.set(p.color); child.material = cloned;
+      return;
+    }
+    if (/Mat_Plant_Leaf/i.test(mName)) {
+      const shade = /Sun/i.test(mName) ? 1.2 : (/Dark/i.test(mName) ? 0.68 : 1.0);
+      const cloned = mat.clone();
+      cloned.side = THREE.DoubleSide;
+      cloned.color.copy(tintShade(leafBase, shade));
+      child.material = cloned;
+      child.userData.isFoliage = true;
+      child.userData.leafColor = tintShade(leafBase, shade);
+      child.userData.autumnColor = tintShade(isEG ? leafBase : "#c48c32", shade);
+      child.userData.evergreen = isEG;
+      child.userData.bloomColor = null;
+      return;
+    }
+    if (/Mat_Plant_Flower/i.test(mName) && flowerBase) {
+      const shade = /Light/i.test(mName) ? 1.18 : 1.0;
+      const cloned = mat.clone();
+      cloned.color.copy(tintShade(flowerBase, shade));
+      child.material = cloned;
+      return;
     }
     return;
   }
