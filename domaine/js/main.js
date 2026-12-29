@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "./controls.js?v=14";
 import { BUILD_TABS, CATALOG_ITEMS, getCatalogById, getItemFootprint, getBuildSeconds, formatEuro } from "./catalog500.js?v=17";
-import { createAssetObject } from "./assetFactory.js?v=18";
+import { createAssetObject } from "./assetFactory.js?v=19";
 import {
   DomaineEnvironment,
   SEASON_LIST, WEATHER_LIST, LIGHT_LIST,
