@@ -4,6 +4,7 @@
  * and articulated anatomical estate animals.
  */
 import * as THREE from "three";
+import { attachBlenderUpgrade } from "./blenderModels.js?v=18";
 import {
   getStonePBR,
   getRoofPBR,
@@ -2970,5 +2971,8 @@ export function createAssetObject(item, envState = null) {
   g.userData.catalogId = item.id;
   g.userData.kind = item.kind;
   g.userData.name = item.name;
-  return shadow(g, item.kind !== "ground_tile", true);
+  shadow(g, item.kind !== "ground_tile", true);
+  // Upgrade matching archetypes seamlessly with Blender-refined GLB models when available
+  attachBlenderUpgrade(g, item);
+  return g;
 }
