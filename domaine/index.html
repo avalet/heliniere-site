@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="preload" as="image" href="./assets/menu/slide_loire.webp" fetchpriority="high" />
-  <link rel="stylesheet" href="./style.css?v=25" />
+  <link rel="stylesheet" href="./style.css?v=27" />
   <script type="importmap">
   {
     "imports": {
@@ -374,10 +374,7 @@
     <!-- Floating Achievement / Career Event Toast -->
     <div id="career-toast" class="career-toast hidden" role="status"></div>
 
-    <!-- Floating Mobile Terrain Shortcut (Déplacer/Tourner removed per playtest) -->
-    <div class="mob-left-pills mobile-only">
-      <button type="button" id="btn-mobile-terrain" class="cam-mode-pill" title="Sculpter le terrain et peindre les sols">⛰ Terrain</button>
-    </div>
+    <!-- Terrain now lives directly inside the Build categories bar (no separate floating pill) -->
 
     <!-- Desktop Left Vertical Tool Rail -->
     <aside class="hud-tools desktop-only" aria-label="Outils de construction">
@@ -460,10 +457,8 @@
       </div>
     </div>
 
-    <!-- Mobile Open-Catalog Floating Button (when dock minimized) -->
-    <button type="button" id="btn-open-build" class="open-build-pill hidden">
-      + Construire <span id="open-build-cnt">(548)</span>
-    </button>
+    <!-- Quick Category Bar (replaces single "Construire" button — shows all categories + Terrain right away!) -->
+    <nav id="quick-cat-bar" class="quick-cat-bar hidden" role="toolbar" aria-label="Catégories de construction et terrain"></nav>
 
     <!-- Bottom Collapsible Catalog Dock -->
     <section id="build-dock" class="build-dock" aria-label="Catalogue de construction 3D">
@@ -664,6 +659,6 @@
   <!-- Photo Mode Exit Pill -->
   <button type="button" id="btn-exit-photo" class="exit-photo hidden">Quitter le mode photo</button>
 
-  <script type="module" src="./js/main.js?v=26"></script>
+  <script type="module" src="./js/main.js?v=27"></script>
 </body>
 </html>

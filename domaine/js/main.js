@@ -814,14 +814,14 @@ function enterBuildMode() {
 // ---------------- DOCK MINIMIZE / EXPAND ----------------
 function setDockMinimized(minimized) {
   const dock = $("build-dock");
-  const openPill = $("btn-open-build");
+  const quickBar = $("quick-cat-bar");
   if (minimized) {
     dock.classList.add("hidden");
-    if (app.tool !== "stage" && app.tool !== "terrain" && !app.selectedUid) openPill.classList.remove("hidden");
-    else openPill.classList.add("hidden");
+    if (app.tool !== "stage" && app.tool !== "terrain" && !app.selectedUid) quickBar?.classList.remove("hidden");
+    else quickBar?.classList.add("hidden");
   } else {
     dock.classList.remove("hidden", "collapsed");
-    openPill.classList.add("hidden");
+    quickBar?.classList.add("hidden");
   }
 }
 
@@ -1105,8 +1105,8 @@ function clearSelection() {
   app.selectedUid = null;
   selectRing.visible = false;
   $("select-action-bar").classList.add("hidden");
-  if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && app.tool !== "stage" && app.tool !== "terrain") {
-    $("btn-open-build").classList.remove("hidden");
+  if (app.mode === "build" && $("build-dock").classList.contains("hidden") && app.tool !== "stage" && app.tool !== "terrain") {
+    $("quick-cat-bar")?.classList.remove("hidden");
   }
 }
 
@@ -1118,7 +1118,7 @@ function selectPlaced(uid) {
   const def = getCatalogById(found.id);
   $("sab-name").textContent = `${def.name} (${formatEuro(def.cost, true)})`;
   $("select-action-bar").classList.remove("hidden");
-  $("btn-open-build").classList.add("hidden");
+  $("quick-cat-bar")?.classList.add("hidden");
   if (isMobileUI()) $("build-dock").classList.add("hidden");
   selectRing.position.set(found.x, terrain.getHeight(found.x, found.z) + 0.12, found.z);
   sizeRingToObj(selectRing, found.obj);
@@ -1182,7 +1182,7 @@ function startStaging(catalogId, startX = null, startZ = null, rot = app.rotatio
   syncMergeAnchorButtons();
 
   $("place-action-bar").classList.remove("hidden");
-  $("btn-open-build").classList.add("hidden");
+  $("quick-cat-bar")?.classList.add("hidden");
   if (isMobileUI()) $("build-dock").classList.add("hidden");
   syncGridVisibility();
   updateToolButtons();
@@ -1200,8 +1200,8 @@ function exitStaging(restoreOrigin = true) {
   if (app.tool === "stage") app.tool = "select";
   syncGridVisibility();
   updateToolButtons();
-  if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && !app.selectedUid && app.tool !== "terrain") {
-    $("btn-open-build").classList.remove("hidden");
+  if (app.mode === "build" && $("build-dock").classList.contains("hidden") && !app.selectedUid && app.tool !== "terrain") {
+    $("quick-cat-bar")?.classList.remove("hidden");
   }
 }
 
@@ -1289,8 +1289,8 @@ function enterTerrainMode() {
   app.tool = "terrain";
   app.brushNeedsPreview = true;
   $("terrain-action-bar").classList.remove("hidden");
-  $("btn-open-build").classList.add("hidden");
-  if (isMobileUI()) $("build-dock").classList.add("hidden");
+  $("quick-cat-bar")?.classList.add("hidden");
+  $("build-dock").classList.add("hidden");
   document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((b) => b.classList.toggle("active", b.dataset.sculpt === app.sculptMode));
   renderTerrainSubBars();
   syncBrushCursorAppearance(true);
@@ -1310,8 +1310,8 @@ function exitTerrainMode() {
   $("terrain-rock-bar")?.classList.add("hidden");
   syncGridVisibility();
   updateToolButtons();
-  if (app.mode === "build" && isMobileUI() && $("build-dock").classList.contains("hidden") && !app.selectedUid) {
-    $("btn-open-build").classList.remove("hidden");
+  if (app.mode === "build" && $("build-dock").classList.contains("hidden") && !app.selectedUid) {
+    $("quick-cat-bar")?.classList.remove("hidden");
   }
 }
 
@@ -1567,26 +1567,55 @@ function renderPresetDrawer() {
   syncDrawerFooter();
 }
 
-// ---------------- BUILD DOCK (546 ITEMS + GROUPED STRUCTURES BY LOCAL STONE) ----------------
+// ---------------- BUILD DOCK (548 ITEMS + TERRAIN CATEGORY + QUICK CATEGORY BAR) ----------------
+const DOCK_CATEGORIES = [
+  ...BUILD_TABS.slice(0, 3),
+  { id: "terrain", label: "Terrain", icon: "⛰" },
+  ...BUILD_TABS.slice(3),
+];
+
+function selectDockCategory(catId, openDock = true) {
+  app.audio.playTick();
+  if (catId === "terrain") {
+    enterTerrainMode();
+    return;
+  }
+  if (app.tool === "terrain") exitTerrainMode();
+  app.activeTab = catId;
+  app.dockSearch = "";
+  $("dock-search").value = "";
+  closeDockVariantBar();
+  renderDockTabs();
+  renderDockItems();
+  if (openDock) setDockMinimized(false);
+}
+
 function renderDockTabs() {
   const wrap = $("dock-tabs");
-  wrap.innerHTML = "";
-  BUILD_TABS.forEach((t) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "d-tab" + (t.id === app.activeTab && !app.dockSearch ? " active" : "");
-    b.textContent = `${t.icon} ${t.label}`;
-    b.addEventListener("click", () => {
-      app.audio.playTick();
-      app.activeTab = t.id;
-      app.dockSearch = "";
-      $("dock-search").value = "";
-      closeDockVariantBar();
-      renderDockTabs();
-      renderDockItems();
+  const quickBar = $("quick-cat-bar");
+  if (wrap) {
+    wrap.innerHTML = "";
+    DOCK_CATEGORIES.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      const isTerrain = t.id === "terrain";
+      b.className = "d-tab" + (isTerrain ? " is-terrain" : "") + (t.id === app.activeTab && !app.dockSearch && !isTerrain ? " active" : "");
+      b.textContent = `${t.icon} ${t.label}`;
+      b.addEventListener("click", () => selectDockCategory(t.id, false));
+      wrap.appendChild(b);
     });
-    wrap.appendChild(b);
-  });
+  }
+  if (quickBar) {
+    quickBar.innerHTML = "";
+    DOCK_CATEGORIES.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "qcb-btn" + (t.id === "terrain" ? " is-terrain" : "");
+      b.textContent = `${t.icon} ${t.label}`;
+      b.addEventListener("click", () => selectDockCategory(t.id, true));
+      quickBar.appendChild(b);
+    });
+  }
 }
 
 function handleCatalogItemClick(it, fam = null) {
@@ -1711,7 +1740,6 @@ function updateToolButtons() {
   document.querySelectorAll(".tool-btn[data-tool]").forEach((b) => b.classList.toggle("active", b.dataset.tool === app.tool));
   $("btn-snap").classList.toggle("active", app.snap);
   $("pab-snap").classList.toggle("active", app.snap);
-  $("btn-mobile-terrain").classList.toggle("is-orbit", app.tool === "terrain");
   syncMergeAnchorButtons();
 }
 
@@ -2613,11 +2641,7 @@ $("m-env-photo").addEventListener("click", () => { $("mobile-env-popover").class
 $("m-env-save").addEventListener("click", () => { $("mobile-env-popover").classList.add("hidden"); $("hud-save").click(); });
 $("m-env-load").addEventListener("click", () => { $("mobile-env-popover").classList.add("hidden"); $("hud-load-input").click(); });
 
-$("btn-mobile-terrain").addEventListener("click", () => {
-  app.audio.playTick();
-  if (app.tool === "terrain") exitTerrainMode();
-  else enterTerrainMode();
-});
+// Terrain sculpting action bar controls (Terrain is now launched directly from the category bar!)
 
 document.querySelectorAll("#terrain-action-bar [data-sculpt]").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -2753,12 +2777,10 @@ $("sab-delete").addEventListener("click", () => {
 });
 $("sab-close").addEventListener("click", clearSelection);
 
-// Dock open/close & desktop tools
-$("btn-open-build").addEventListener("click", () => { app.audio.playTick(); setDockMinimized(false); });
+// Dock minimize / collapse -> shows quick category strip right away
 $("btn-dock-toggle").addEventListener("click", () => {
   app.audio.playTick();
-  if (isMobileUI()) setDockMinimized(true);
-  else $("build-dock").classList.toggle("collapsed");
+  setDockMinimized(true);
 });
 
 function togglePhotoMode() {
