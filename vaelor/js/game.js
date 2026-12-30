@@ -799,10 +799,10 @@ class VaelorGame {
       return true;
     }
 
-    // 3) AUTOMATIC: rapid-fire light rounds with subtle spread & muzzle flash
+    // 3) AUTOMATIC: high-accuracy rapid-fire light rounds with muzzle flash
     if (style === 'auto') {
       if (hero.isPlayer) this.audio.playAttack('auto');
-      const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad || 0.045) * 2;
+      const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad ?? 0.01) * 2;
       const sx = Math.cos(ang);
       const sz = Math.sin(ang);
       this.vfx.spawnMuzzleFlash(hero.x + sx * 1.4, 1.48, hero.z + sz * 1.4, 0x22d3ee);
@@ -818,8 +818,8 @@ class VaelorGame {
         speed: hero.cls.projectileSpeed,
         damage: hero.attackDamage * buffMult,
         color: 0x22d3ee,
-        radius: 0.22,
-        homing: target && target.alive && !hero.isPlayer ? target : null,
+        radius: 0.30,
+        homing: target && target.alive ? target : null,
       });
       return true;
     }
@@ -877,9 +877,9 @@ class VaelorGame {
         // Sniper piercing 48m Railshot beam
         this._fireLineBeam(hero, dirX, dirZ, s.range, s.radius, dmg, 0xe879f9, true, true);
       } else if (hero.classId === 'auto') {
-        // Automatic 5-bolt fan salvo
+        // Automatic tight 5-bolt burst salvo
         const baseAng = Math.atan2(dirZ, dirX);
-        [-0.22, -0.11, 0, 0.11, 0.22].forEach((off) => {
+        [-0.08, -0.04, 0, 0.04, 0.08].forEach((off) => {
           const a = baseAng + off;
           this.spawnProjectile({
             owner: hero,
@@ -890,7 +890,7 @@ class VaelorGame {
             tx: hero.x + Math.cos(a) * s.range,
             ty: 1.2,
             tz: hero.z + Math.sin(a) * s.range,
-            speed: 58,
+            speed: 78,
             damage: dmg,
             color: 0x22d3ee,
             radius: 0.3,
@@ -960,10 +960,10 @@ class VaelorGame {
         this.vfx.spawnPillar(land.x, land.z, s.radius * 0.35, 0xfde047, 0.75);
         this._dealAreaDamage(hero, land.x, land.z, s.radius, dmg, 0xfbbf24, true);
       } else if (hero.classId === 'auto') {
-        // Bullet Storm: 10-round rapid cone barrage + zone splash
+        // Bullet Storm: tight 10-round rapid cone barrage + zone splash
         const baseAng = Math.atan2(pt.z - hero.z, pt.x - hero.x);
         for (let b = 0; b < 10; b++) {
-          const a = baseAng + (b - 4.5) * 0.085;
+          const a = baseAng + (b - 4.5) * 0.055;
           this.spawnProjectile({
             owner: hero,
             team: hero.team,
@@ -973,7 +973,7 @@ class VaelorGame {
             tx: hero.x + Math.cos(a) * s.range,
             ty: 1.2,
             tz: hero.z + Math.sin(a) * s.range,
-            speed: 62,
+            speed: 78,
             damage: dmg,
             color: 0x22d3ee,
             radius: 0.34,
