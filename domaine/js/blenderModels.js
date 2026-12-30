@@ -4,14 +4,14 @@
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { getStonePBR, getRoofPBR } from "./textures.js?v=14";
+import { getStonePBR, getRoofPBR, getLeafClusterTexture, getBarkPBR } from "./textures.js?v=14";
 
 const loader = new GLTFLoader();
 const protoCache = new Map(); // key -> { root, height }
 const pendingMap = new Map(); // key -> Array<{ group, item, targetHeight, onUpgrade }>
 const loadingKeys = new Set();
 
-const V = "25";
+const V = "26";
 
 function ensureBoxUVs(geometry, tileW = 4.0, tileH = 4.0) {
   if (!geometry || geometry.attributes.uv) return;
@@ -550,7 +550,7 @@ function configureMaterialAndMeta(child, item, archKey) {
     child.userData.isFlower = true;
   }
 
-  // ---- Trees: preserve exact species leaf/blossom colors + seasonal metadata ----
+  // ---- Trees: unified alpha-cutout botanical foliage + furrowed bark PBR + seasonal lifecycle ----
   if (archKey.startsWith("tree_") && /Mat_Tree_Leaf/i.test(mName)) {
     const shape = p.shape || "round";
     const isBlossom = shape.includes("blossom");
@@ -560,13 +560,23 @@ function configureMaterialAndMeta(child, item, archKey) {
     const bloomHex = isBlossom ? (p.bloom || "#f3bfd0") : null;
     const baseHex = bloomHex || leafHex;
 
-    let shade = 1.0;
-    if (/Sun/i.test(mName)) shade = 1.24;
-    else if (/Dark/i.test(mName)) shade = 0.66;
+    let shade = 1.15;
+    if (/Sun/i.test(mName)) shade = 1.38;
+    else if (/Dark/i.test(mName)) shade = 0.78;
+
+    const leafVariant = archKey === "tree_willow"
+      ? "willow"
+      : (["tree_cypress", "tree_cedar", "tree_pine_umbrella"].includes(archKey) ? "needle" : "broad");
 
     const cloned = mat.clone();
+    cloned.map = getLeafClusterTexture(leafVariant);
+    cloned.alphaTest = 0.38;
     cloned.side = THREE.DoubleSide;
+    cloned.roughness = 0.78;
+    cloned.metalness = 0.02;
+    cloned.envMapIntensity = 0.48;
     cloned.color.copy(tintShade(baseHex, shade));
+    cloned.needsUpdate = true;
     child.material = cloned;
 
     child.userData.isFoliage = true;
@@ -579,15 +589,24 @@ function configureMaterialAndMeta(child, item, archKey) {
     return;
   }
 
-  // ---- Willow leaves (vertex colors already present; register seasonal foliage!) ----
-  if (archKey === "tree_willow" && /willow_leaves|leaf/i.test(objName + " " + mName)) {
-    child.userData.isFoliage = true;
-    child.userData.leafColor = new THREE.Color("#6b8e4e");
-    child.userData.autumnColor = new THREE.Color("#c9a83a");
-    child.userData.evergreen = false;
-    child.userData.hideInWinter = true;
-    child.userData.bloomColor = null;
-    child.userData.baseScale = child.scale.clone();
+  if (archKey.startsWith("tree_") && /Mat_(Tree|Birch)_Bark/i.test(mName)) {
+    const isBirch = mName === "Mat_Birch_Bark" || archKey === "tree_birch";
+    const barkPbr = getBarkPBR(isBirch ? "birch" : "oak");
+    const barkCol = isBirch
+      ? "#ffffff"
+      : (archKey === "tree_olive" ? "#b6afa2" : (archKey === "tree_pine_umbrella" ? "#bd8c6c" : "#ffffff"));
+    const barkMat = new THREE.MeshStandardMaterial({
+      color: barkCol,
+      map: barkPbr.map,
+      bumpMap: barkPbr.bumpMap,
+      bumpScale: isBirch ? 0.08 : 0.16,
+      roughness: isBirch ? 0.82 : 0.92,
+      envMapIntensity: 0.35,
+    });
+    child.material = barkMat;
+    child.userData.isWood = true;
+    child.userData.baseColor = new THREE.Color(barkCol);
+    child.userData.baseRoughness = barkMat.roughness;
     return;
   }
 

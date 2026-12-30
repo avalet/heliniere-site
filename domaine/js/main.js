@@ -14,8 +14,8 @@ import {
   getStructureFamily,
   getRecommendedStoneForBiome,
 } from "./catalog500.js?v=23";
-import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=25";
-import { setBlenderPostUpgradeHook } from "./blenderModels.js?v=25";
+import { createAssetObject, createCornerSolderObject } from "./assetFactory.js?v=26";
+import { setBlenderPostUpgradeHook } from "./blenderModels.js?v=26";
 import {
   DomaineEnvironment,
   SEASON_LIST,
@@ -30,7 +30,7 @@ import { INSPIRATION_PRESETS, getInspirationPresetById } from "./inspirationBuil
 import { computeAllBuildingMerges, MERGEABLE_KINDS } from "./buildingMerge.js?v=21";
 import { DomaineSmartGuides } from "./smartGuides.js?v=21";
 import { DomaineAudio } from "./audio.js?v=21";
-import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=21";
+import { getThumbUrl, THUMB_IDS } from "./thumbs.js?v=26";
 import { DomaineTerrain, PLOT_SIZES, PLOT_SIZE_LIST, GRASS_CUTS } from "./terrain.js?v=25";
 import { DomaineSimulation } from "./simulation.js?v=21";
 import {

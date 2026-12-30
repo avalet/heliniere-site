@@ -538,7 +538,7 @@ export const SEASONAL_THUMBS = {
 export function getThumbUrl(id, season = "spring", weather = "none") {
   const variant = weather === "snow" ? "snow" : (season && season !== "spring" ? season : null);
   if (variant && SEASONAL_THUMBS[variant]?.has(id)) {
-    return `./assets/thumbs/${variant}/${id}.webp?v=15`;
+    return `./assets/thumbs/${variant}/${id}.webp?v=26`;
   }
-  return THUMB_IDS.has(id) ? `./assets/thumbs/${id}.webp?v=12` : null;
+  return THUMB_IDS.has(id) ? `./assets/thumbs/${id}.webp?v=26` : null;
 }

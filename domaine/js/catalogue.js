@@ -1,7 +1,7 @@
 /* Domaine — Interactive Catalogue v5 (In-Game 546 First + Dual Thumbnail/3D Preview + Season Switcher + Specific Castle Builds + 5-Star Ratings) */
 import { BUILD_TABS, CATALOG_ITEMS, formatEuro } from "./catalog500.js?v=23";
-import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=21";
-import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=25";
+import { getThumbUrl, SEASONAL_THUMBS } from "./thumbs.js?v=26";
+import { requestModelPreview, getCachedModelPreview } from "./modelPreview.js?v=26";
 import { matchInspirationBuild } from "./inspirationBuilds.js?v=21";
 
 const PAGE_SIZE = 36;
