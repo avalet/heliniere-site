@@ -43,9 +43,18 @@ export class AudioEngine {
     osc.stop(t0 + dur + 0.02);
   }
 
-  playAttack(classId) {
-    if (classId === 'paladin') {
-      this._tone({ type: 'triangle', f0: 260, f1: 110, dur: 0.11, gain: 0.07 });
+  playAttack(classId, comboStep = 0) {
+    if (classId === 'sword') {
+      const f0 = comboStep === 2 ? 320 : 250;
+      this._tone({ type: 'sawtooth', f0, f1: 90, dur: comboStep === 2 ? 0.18 : 0.12, gain: 0.065 });
+      if (comboStep === 2) {
+        this._tone({ type: 'triangle', f0: 540, f1: 220, dur: 0.22, gain: 0.055, delay: 0.03 });
+      }
+    } else if (classId === 'auto') {
+      this._tone({ type: 'square', f0: 560, f1: 240, dur: 0.042, gain: 0.028 });
+    } else if (classId === 'sniper') {
+      this._tone({ type: 'sawtooth', f0: 920, f1: 72, dur: 0.24, gain: 0.095 });
+      this._tone({ type: 'triangle', f0: 1480, f1: 420, dur: 0.16, gain: 0.055, delay: 0.02 });
     } else if (classId === 'pyro') {
       this._tone({ type: 'sawtooth', f0: 360, f1: 95, dur: 0.13, gain: 0.05 });
     } else {

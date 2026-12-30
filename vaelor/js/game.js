@@ -3,6 +3,7 @@ import {
   GAME_META,
   MAP_CONFIG,
   HERO_CLASSES,
+  ROLE_ORDER,
   WHEEL_E_SPELLS,
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
@@ -23,7 +24,7 @@ class VaelorGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.audio = new AudioEngine();
-    this.selectedHero = 'ranger';
+    this.selectedHero = 'sword';
     this.mode = '3v3';
     this.quality = 'high';
     this.aimAssist = true;
@@ -91,15 +92,15 @@ class VaelorGame {
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff4d6, 1.45);
-    sun.position.set(85, 130, 55);
+    sun.position.set(110, 165, 70);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -165;
-    sun.shadow.camera.right = 165;
-    sun.shadow.camera.top = 165;
-    sun.shadow.camera.bottom = -165;
+    sun.shadow.camera.left = -220;
+    sun.shadow.camera.right = 220;
+    sun.shadow.camera.top = 220;
+    sun.shadow.camera.bottom = -220;
     sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 360;
+    sun.shadow.camera.far = 480;
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
     this.sunLight = sun;
@@ -420,7 +421,9 @@ class VaelorGame {
       shield: 0,
       shieldTimer: 0,
       hasteTimer: 0,
-      homeguardTimer: 4.5,
+      homeguardTimer: 4.0,
+      overdriveTimer: 0,
+      comboStep: 0,
       slowTimer: 0,
       buffTimer: 0,
       recallTimer: 0,
@@ -451,17 +454,28 @@ class VaelorGame {
     this._clearEntities();
     this.world.resetStructures();
     this.matchTime = 0;
-    this.waveTimer = 24.0;
+    this.waveTimer = 28.0;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
     this.currentAimTarget = null;
     this.focusLock = false;
     this.camYaw = -Math.PI * 0.25; // look toward (+x, -z) across Dawn Citadel out toward Mid lane
-    this.camPitch = 0.24;
+    this.camPitch = 0.22;
 
     const teamSize = MODE_TEAM_SIZE[this.mode] || 3;
     const laneAssign = ['mid', 'top', 'bot', 'mid', 'bot'];
-    const classes = ['ranger', 'paladin', 'pyro'];
+
+    // Diverse team rosters (avoid homogeneous shooter vs shooter matches)
+    const blueRoles = [this.selectedHero, ...ROLE_ORDER.filter((r) => r !== this.selectedHero)].slice(0, teamSize);
+    let redRoles;
+    if (teamSize === 1) {
+      const counter = this.selectedHero === 'sword' ? 'auto' : this.selectedHero === 'auto' ? 'sword' : this.selectedHero === 'sniper' ? 'sword' : 'sniper';
+      redRoles = [counter];
+    } else if (teamSize === 3) {
+      redRoles = ['sword', 'auto', 'sniper'];
+    } else {
+      redRoles = ['sword', 'auto', 'sniper', 'pyro', 'ranger'];
+    }
 
     // Player hero spawns inside Blue Citadel courtyard facing the Mid gate
     this.player = this._createHero({
@@ -478,13 +492,13 @@ class VaelorGame {
     for (let i = 1; i < teamSize; i++) {
       this.heroes.push(
         this._createHero({
-          name: AI_NAMES.blue[i - 1],
+          name: `${AI_NAMES.blue[i - 1]} (${HERO_CLASSES[blueRoles[i]].short})`,
           team: 'blue',
-          classId: classes[(i + 1) % classes.length],
+          classId: blueRoles[i],
           isPlayer: false,
           lane: laneAssign[i],
-          x: MAP_CONFIG.blueSpawn.x - 4 + i * 3.8,
-          z: MAP_CONFIG.blueSpawn.z + 4 - i * 3.2,
+          x: MAP_CONFIG.blueSpawn.x - 4 + i * 4.2,
+          z: MAP_CONFIG.blueSpawn.z + 4 - i * 3.6,
         })
       );
     }
@@ -492,13 +506,13 @@ class VaelorGame {
     for (let i = 0; i < teamSize; i++) {
       this.heroes.push(
         this._createHero({
-          name: AI_NAMES.red[i],
+          name: `${AI_NAMES.red[i]} (${HERO_CLASSES[redRoles[i]].short})`,
           team: 'red',
-          classId: classes[i % classes.length],
+          classId: redRoles[i],
           isPlayer: false,
           lane: laneAssign[i],
-          x: MAP_CONFIG.redSpawn.x + 2 - i * 3.8,
-          z: MAP_CONFIG.redSpawn.z - 2 + i * 3.2,
+          x: MAP_CONFIG.redSpawn.x + 2 - i * 4.2,
+          z: MAP_CONFIG.redSpawn.z - 2 + i * 3.6,
         })
       );
     }
@@ -626,10 +640,10 @@ class VaelorGame {
     hero.gold -= cost;
     hero.upgrades[key] += 1;
     if (key === 'blade') {
-      hero.attackDamage += 14;
+      hero.attackDamage += hero.cls.attackDamage * 0.18;
     } else if (key === 'boots') {
-      hero.walkSpeed *= 1.09;
-      hero.runSpeed *= 1.09;
+      hero.walkSpeed *= 1.05;
+      hero.runSpeed *= 1.05;
       hero.cdr = Math.min(0.4, hero.cdr + 0.08);
     } else if (key === 'armor') {
       hero.maxHp += 130;
@@ -660,9 +674,61 @@ class VaelorGame {
     return { x: hero.x + fwd.x * r, z: hero.z + fwd.z * r };
   }
 
+  _getCombatTargets(team) {
+    const opp = team === 'blue' ? 'red' : 'blue';
+    const out = [
+      ...this.heroes.filter((h) => h.alive && h.team === opp),
+      ...this.minions.filter((m) => m.alive && m.team === opp),
+      ...this.golems.filter((g) => g.alive),
+      ...this.world.towers.filter((t) => t.alive && t.team === opp),
+    ];
+    if (this.world.nexuses[opp].alive) out.push(this.world.nexuses[opp]);
+    return out;
+  }
+
+  _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false) {
+    const start = new THREE.Vector3(hero.x, 1.55, hero.z);
+    const hits = [];
+    for (const c of this._getCombatTargets(hero.team)) {
+      const rx = c.x - hero.x;
+      const rz = c.z - hero.z;
+      const proj = rx * dirX + rz * dirZ;
+      if (proj < 0 || proj > maxRange) continue;
+      const perp = Math.abs(rx * -dirZ + rz * dirX);
+      if (perp <= hitRadius + (c.radius || 0.85)) {
+        hits.push({ t: c, dist: proj });
+      }
+    }
+    hits.sort((a, b) => a.dist - b.dist);
+
+    let beamLen = maxRange;
+    if (pierce) {
+      for (const h of hits) {
+        this.vfx.spawnHitSparks(h.t.x, 1.5, h.t.z, colorHex, 6);
+        this.applyDamage(h.t, damage, hero, isSkill);
+      }
+    } else if (hits.length > 0) {
+      const first = hits[0];
+      beamLen = first.dist;
+      const isLongshot = hero.cls.longshotDist && first.dist >= hero.cls.longshotDist;
+      const finalDmg = isLongshot ? damage * hero.cls.longshotMult : damage;
+      this.vfx.spawnHitSparks(first.t.x, 1.5, first.t.z, colorHex, isLongshot ? 10 : 6);
+      this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
+      if (hero.isPlayer && isLongshot) {
+        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
+      }
+    }
+
+    const end = new THREE.Vector3(hero.x + dirX * beamLen, 1.45, hero.z + dirZ * beamLen);
+    this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.34 : 0.24, isSkill ? 0.26 : 0.16);
+    this.vfx.spawnMuzzleFlash(hero.x + dirX * 1.9, 1.55, hero.z + dirZ * 1.9, 0xf5d0fe);
+  }
+
   tryBasicAttack(hero, target = null) {
     if (!hero.alive || hero.attackCooldown > 0) return false;
-    hero.attackCooldown = hero.attackInterval;
+    const style = hero.cls.attackStyle || 'projectile';
+    const isOverdrive = style === 'auto' && hero.overdriveTimer > 0;
+    hero.attackCooldown = isOverdrive ? hero.attackInterval * 0.72 : hero.attackInterval;
     hero.attackAnim = 1.0;
     hero.recallTimer = 0;
     hero.homeguardTimer = 0;
@@ -670,7 +736,7 @@ class VaelorGame {
     let tx;
     let tz;
     let ty = 1.25;
-    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= hero.attackRange + (target.radius || 0.9) + 1.5) {
+    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= hero.attackRange + (target.radius || 0.9) + 1.8) {
       tx = target.x;
       tz = target.z;
       ty = target.bodyHeight ? target.bodyHeight * 0.55 : 1.2;
@@ -681,12 +747,86 @@ class VaelorGame {
       tz = hero.z + fwd.z * hero.attackRange;
     }
 
-    const dmg = hero.attackDamage * (hero.buffTimer > 0 ? 1.22 : 1.0);
+    const buffMult = hero.buffTimer > 0 ? 1.22 : 1.0;
+    const dx = tx - hero.x;
+    const dz = tz - hero.z;
+    const dLen = Math.max(0.001, Math.hypot(dx, dz));
+    const dirX = dx / dLen;
+    const dirZ = dz / dLen;
+
     if (hero.isPlayer) {
-      hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
-      this.audio.playAttack(hero.classId);
+      hero.yaw = Math.atan2(-dirX, -dirZ);
     }
 
+    // 1) SWORD: melee 3-hit cleave combo + glowing 3D attack field visualization
+    if (style === 'melee') {
+      const step = hero.comboStep;
+      const isFinisher = step === 2;
+      hero.comboStep = (step + 1) % 3;
+      const arcDeg = isFinisher ? hero.cls.combo3ArcDeg : hero.cls.meleeArcDeg;
+      const arcRad = (arcDeg * Math.PI) / 180;
+      const dmg = hero.attackDamage * (isFinisher ? hero.cls.combo3Mult : 1.0) * buffMult;
+
+      // Subtle forward melee lunge
+      const lunge = { x: hero.x + dirX * 0.85, z: hero.z + dirZ * 0.85 };
+      this.world.resolveCollision(lunge, hero.radius);
+      hero.x = lunge.x;
+      hero.z = lunge.z;
+
+      if (hero.isPlayer) this.audio.playAttack('sword', step);
+      const fieldColor = isFinisher ? 0xf97316 : hero.team === 'blue' ? 0xfbbf24 : 0xf87171;
+      this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, hero.attackRange, arcRad, fieldColor, step === 1, isFinisher ? 0.38 : 0.3);
+
+      const cosHalf = Math.cos(arcRad * 0.5);
+      for (const c of this._getCombatTargets(hero.team)) {
+        const cx = c.x - hero.x;
+        const cz = c.z - hero.z;
+        const dist = Math.hypot(cx, cz);
+        if (dist > hero.attackRange + (c.radius || 0.85)) continue;
+        const dot = dist > 0.01 ? (cx * dirX + cz * dirZ) / dist : 1;
+        if (dot >= cosHalf || dist < 2.2) {
+          this.vfx.spawnHitSparks(c.x, 1.4, c.z, fieldColor, 5);
+          this.applyDamage(c, dmg, hero, isFinisher);
+        }
+      }
+      return true;
+    }
+
+    // 2) SNIPER: instant high-velocity precision rail beam with +20% Longshot bonus
+    if (style === 'sniper') {
+      if (hero.isPlayer) this.audio.playAttack('sniper');
+      this._fireLineBeam(hero, dirX, dirZ, hero.attackRange, 1.15, hero.attackDamage * buffMult, 0xd8b4fe, false, false);
+      return true;
+    }
+
+    // 3) AUTOMATIC: rapid-fire light rounds with subtle spread & muzzle flash
+    if (style === 'auto') {
+      if (hero.isPlayer) this.audio.playAttack('auto');
+      const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad || 0.045) * 2;
+      const sx = Math.cos(ang);
+      const sz = Math.sin(ang);
+      this.vfx.spawnMuzzleFlash(hero.x + sx * 1.4, 1.48, hero.z + sz * 1.4, 0x22d3ee);
+      this.spawnProjectile({
+        owner: hero,
+        team: hero.team,
+        x: hero.x + sx * 1.2,
+        y: 1.48,
+        z: hero.z + sz * 1.2,
+        tx: hero.x + sx * hero.attackRange,
+        ty,
+        tz: hero.z + sz * hero.attackRange,
+        speed: hero.cls.projectileSpeed,
+        damage: hero.attackDamage * buffMult,
+        color: 0x22d3ee,
+        radius: 0.22,
+        homing: target && target.alive && !hero.isPlayer ? target : null,
+      });
+      return true;
+    }
+
+    // 4) PYRO (splash) & RANGER (arcane bow)
+    const dmg = hero.attackDamage * buffMult;
+    if (hero.isPlayer) this.audio.playAttack(hero.classId);
     this.spawnProjectile({
       owner: hero,
       team: hero.team,
@@ -699,7 +839,8 @@ class VaelorGame {
       speed: hero.cls.projectileSpeed,
       damage: dmg,
       color: hero.cls.accent,
-      radius: hero.classId === 'pyro' ? 0.45 : hero.classId === 'paladin' ? 0.55 : 0.34,
+      radius: style === 'splash' ? 0.48 : 0.34,
+      splashRadius: hero.cls.splashRadius || 0,
       homing: target && target.alive ? target : null,
     });
     return true;
@@ -719,56 +860,130 @@ class VaelorGame {
     const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
     if (hero.isPlayer) this.audio.playSkill(slot);
 
-    const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.12;
+    const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.16;
     const dmg = s.damage * dmgScale * (hero.buffTimer > 0 ? 1.2 : 1);
 
     if (slot === 'up') {
-      // Fast skillshot projectile
       const tgt = explicitTarget || (hero.isPlayer ? this.currentAimTarget : null);
       const tx = tgt && tgt.alive ? tgt.x : hero.x + fwd.x * s.range;
       const tz = tgt && tgt.alive ? tgt.z : hero.z + fwd.z * s.range;
-      this.spawnProjectile({
-        owner: hero,
-        team: hero.team,
-        x: hero.x,
-        y: 1.6,
-        z: hero.z,
-        tx,
-        ty: 1.2,
-        tz,
-        speed: 44,
-        damage: dmg,
-        color: s.id === 'fireball' ? 0xf97316 : 0xfde047,
-        radius: hero.classId === 'paladin' ? 1.1 : 0.72,
-        splashRadius: s.radius > 1.8 ? s.radius : 0,
-      });
+      const dx = tx - hero.x;
+      const dz = tz - hero.z;
+      const dl = Math.max(0.001, Math.hypot(dx, dz));
+      const dirX = dx / dl;
+      const dirZ = dz / dl;
+
+      if (s.isBeam) {
+        // Sniper piercing 48m Railshot beam
+        this._fireLineBeam(hero, dirX, dirZ, s.range, s.radius, dmg, 0xe879f9, true, true);
+      } else if (hero.classId === 'auto') {
+        // Automatic 5-bolt fan salvo
+        const baseAng = Math.atan2(dirZ, dirX);
+        [-0.22, -0.11, 0, 0.11, 0.22].forEach((off) => {
+          const a = baseAng + off;
+          this.spawnProjectile({
+            owner: hero,
+            team: hero.team,
+            x: hero.x,
+            y: 1.5,
+            z: hero.z,
+            tx: hero.x + Math.cos(a) * s.range,
+            ty: 1.2,
+            tz: hero.z + Math.sin(a) * s.range,
+            speed: 58,
+            damage: dmg,
+            color: 0x22d3ee,
+            radius: 0.3,
+          });
+        });
+      } else {
+        this.spawnProjectile({
+          owner: hero,
+          team: hero.team,
+          x: hero.x,
+          y: 1.6,
+          z: hero.z,
+          tx,
+          ty: 1.2,
+          tz,
+          speed: 48,
+          damage: dmg,
+          color: s.id === 'fireball' ? 0xf97316 : hero.classId === 'sword' ? 0xfbbf24 : 0xfde047,
+          radius: hero.classId === 'sword' ? 1.15 : 0.72,
+          splashRadius: s.radius > 1.8 ? s.radius : 0,
+        });
+      }
     } else if (slot === 'right') {
-      // Directional Dash / Charge / Blink
-      this.vfx.spawnRingBurst(hero.x, hero.z, 2.4, hero.cls.accent, 0.35);
-      const nx = hero.x + fwd.x * s.range;
-      const nz = hero.z + fwd.z * s.range;
-      const pos = { x: nx, z: nz };
+      // Role dash / slide / vault
+      const ox = hero.x;
+      const oz = hero.z;
+      this.vfx.spawnRingBurst(ox, oz, 2.4, hero.cls.accent, 0.35);
+      const pos = { x: ox + fwd.x * s.range, z: oz + fwd.z * s.range };
       this.world.resolveCollision(pos, hero.radius);
       hero.x = pos.x;
       hero.z = pos.z;
       hero.hasteTimer = 2.4;
-      if (hero.classId === 'paladin') {
-        hero.shield += 160 + hero.level * 18;
+
+      if (hero.classId === 'sword') {
+        hero.shield += 170 + hero.level * 18;
         hero.shieldTimer = 3.5;
+        this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, 6.8, (150 * Math.PI) / 180, 0xfbbf24, false, 0.36);
+        this._dealAreaDamage(hero, hero.x, hero.z, s.radius, dmg, 0xfbbf24);
+      } else if (s.overdrive) {
+        hero.overdriveTimer = 3.2;
+        if (hero.isPlayer) this._spawnFloat(hero.x, 3.2, hero.z, 'OVERDRIVE!', 'info');
       } else if (hero.classId === 'pyro') {
         this._dealAreaDamage(hero, hero.x, hero.z, 5.2, 85 * dmgScale, 0xf97316);
       }
       this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, hero.cls.accent, 0.4);
     } else if (slot === 'down') {
-      // Local AoE burst + slow
-      this._dealAreaDamage(hero, hero.x, hero.z, s.radius, dmg, hero.cls.accent, true);
+      if (s.isWhirlwind) {
+        this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, s.radius, Math.PI * 2, 0xfbbf24, false, 0.48);
+        this._dealAreaDamage(hero, hero.x, hero.z, s.radius, dmg, 0xfbbf24, true);
+      } else if (s.range > 0) {
+        const pt = explicitTarget && explicitTarget.alive ? { x: explicitTarget.x, z: explicitTarget.z } : this._getAimPoint(hero, s.range);
+        this._dealAreaDamage(hero, pt.x, pt.z, s.radius, dmg, hero.cls.accent, true);
+      } else {
+        this._dealAreaDamage(hero, hero.x, hero.z, s.radius, dmg, hero.cls.accent, true);
+      }
     } else if (slot === 'left') {
-      // Ultimate: targeted orbital strike / meteor
       const pt = explicitTarget && explicitTarget.alive
         ? { x: explicitTarget.x, z: explicitTarget.z }
         : this._getAimPoint(hero, s.range);
-      this.vfx.spawnPillar(pt.x, pt.z, s.radius * 0.42, hero.cls.accent, 0.8);
-      this._dealAreaDamage(hero, pt.x, pt.z, s.radius, dmg, hero.cls.accent, true);
+      if (hero.classId === 'sword') {
+        // Sovereign Verdict: leap slam onto target point with huge golden cleave field
+        const land = { x: pt.x, z: pt.z };
+        this.world.resolveCollision(land, hero.radius);
+        hero.x = land.x;
+        hero.z = land.z;
+        this.vfx.spawnSwordSlashField(land.x, land.z, hero.yaw, s.radius, Math.PI * 2, 0xfbbf24, false, 0.6);
+        this.vfx.spawnPillar(land.x, land.z, s.radius * 0.35, 0xfde047, 0.75);
+        this._dealAreaDamage(hero, land.x, land.z, s.radius, dmg, 0xfbbf24, true);
+      } else if (hero.classId === 'auto') {
+        // Bullet Storm: 10-round rapid cone barrage + zone splash
+        const baseAng = Math.atan2(pt.z - hero.z, pt.x - hero.x);
+        for (let b = 0; b < 10; b++) {
+          const a = baseAng + (b - 4.5) * 0.085;
+          this.spawnProjectile({
+            owner: hero,
+            team: hero.team,
+            x: hero.x,
+            y: 1.5,
+            z: hero.z,
+            tx: hero.x + Math.cos(a) * s.range,
+            ty: 1.2,
+            tz: hero.z + Math.sin(a) * s.range,
+            speed: 62,
+            damage: dmg,
+            color: 0x22d3ee,
+            radius: 0.34,
+          });
+        }
+        this._dealAreaDamage(hero, pt.x, pt.z, s.radius * 0.7, dmg * 2.2, 0x22d3ee, true);
+      } else {
+        this.vfx.spawnPillar(pt.x, pt.z, s.radius * 0.42, hero.cls.accent, 0.85);
+        this._dealAreaDamage(hero, pt.x, pt.z, s.radius, dmg, hero.cls.accent, true);
+      }
       if (hero.isPlayer) this.showAnnouncer(`${s.name.toUpperCase()}!`);
     }
     this._refreshHeroBar(hero);
@@ -1259,7 +1474,7 @@ class VaelorGame {
       const isRun = this.controls.moveMode === 'run';
       const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
       const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
-      const spd = baseSpeed * scale * (p.homeguardTimer > 0 ? 1.36 : 1) * (p.hasteTimer > 0 ? 1.28 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+      const spd = baseSpeed * scale * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
       p.x += (dirX / dLen) * spd * dt;
       p.z += (dirZ / dLen) * spd * dt;
@@ -1280,6 +1495,7 @@ class VaelorGame {
     hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
     hero.hasteTimer = Math.max(0, hero.hasteTimer - dt);
     hero.homeguardTimer = Math.max(0, hero.homeguardTimer - dt);
+    hero.overdriveTimer = Math.max(0, hero.overdriveTimer - dt);
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
 
@@ -1325,7 +1541,7 @@ class VaelorGame {
     const f = this.world.fountains[hero.team];
     const distF = Math.hypot(hero.x - f.x, hero.z - f.z);
     const inFountain = distF <= f.radius;
-    if (distF <= 28) hero.homeguardTimer = 4.5;
+    if (distF <= 30) hero.homeguardTimer = 4.0;
     hero.hp = Math.min(hero.maxHp, hero.hp + (inFountain ? hero.maxHp * 0.24 : hero.hpRegen) * dt);
     hero.mana = Math.min(hero.maxMana, hero.mana + (inFountain ? hero.maxMana * 0.3 : hero.manaRegen) * dt);
 
@@ -1356,9 +1572,9 @@ class VaelorGame {
     const fwd = this._getForwardVector(this.camYaw);
     const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
     const isPortrait = window.innerHeight > window.innerWidth;
-    const dist = isPortrait ? 11.2 : 9.4;
-    const height = isPortrait ? 5.2 : 4.2;
-    const shoulder = isPortrait ? 0.65 : 0.95;
+    const dist = isPortrait ? 8.6 : 7.4;
+    const height = isPortrait ? 3.8 : 3.2;
+    const shoulder = isPortrait ? 0.62 : 0.88;
 
     const targetPos = new THREE.Vector3(
       this.player.x - fwd.x * dist + right.x * shoulder,
@@ -1483,8 +1699,8 @@ class VaelorGame {
     ctx.strokeStyle = '#0ea5e9';
     ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.moveTo(w2m(-164), w2m(-164));
-    ctx.lineTo(w2m(164), w2m(164));
+    ctx.moveTo(w2m(-232), w2m(-232));
+    ctx.lineTo(w2m(232), w2m(232));
     ctx.stroke();
 
     // Lanes
@@ -1661,7 +1877,7 @@ class VaelorGame {
       this.controls.update(dt);
       this.waveTimer -= dt;
       if (this.waveTimer <= 0) {
-        this.waveTimer = 26.0;
+        this.waveTimer = 28.0;
         spawnMinionWave(this);
       }
 

@@ -37,7 +37,7 @@ export function spawnMinionWave(game) {
           maxHp,
           damage: kind === 'melee' ? 18 : 24,
           range: kind === 'melee' ? 2.8 : 11.5,
-          speed: 8.2,
+          speed: 5.6,
           fireInterval: 1.25,
           cooldown: Math.random() * 0.4,
           alive: true,
@@ -145,7 +145,7 @@ export function updateMinions(game, dt) {
       const dx = wp.x - m.x;
       const dz = wp.z - m.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 6.5 && m.wpIndex < m.waypoints.length - 1) {
+      if (dist < 10.0 && m.wpIndex < m.waypoints.length - 1) {
         m.wpIndex++;
       } else if (dist > 0.2) {
         m.x += (dx / dist) * m.speed * dt;
@@ -217,19 +217,26 @@ export function updateAiHero(game, hero, dt) {
 
     if (attackTarget) {
       const dist = Math.hypot(attackTarget.x - hero.x, attackTarget.z - hero.z);
-      const desiredRange = hero.attackRange * 0.82;
+      const isSword = hero.classId === 'sword';
+      const isSniper = hero.classId === 'sniper';
+      const desiredRange = isSword ? 4.2 : isSniper ? 31.0 : hero.attackRange * 0.82;
+      const kiteDist = isSniper ? 16.0 : isSword ? 0 : hero.attackRange * 0.42;
+
       if (dist > desiredRange) {
         moveTx = attackTarget.x;
         moveTz = attackTarget.z;
-      } else if (dist < hero.attackRange * 0.42 && attackTarget.kind !== 'minion') {
-        // Kite slightly back
+      } else if (kiteDist > 0 && dist < kiteDist && attackTarget.kind !== 'minion') {
+        // Sniper / ranged kites back when dove
         const dx = hero.x - attackTarget.x;
         const dz = hero.z - attackTarget.z;
         const d = Math.max(0.01, Math.hypot(dx, dz));
-        moveTx = hero.x + (dx / d) * 4;
-        moveTz = hero.z + (dz / d) * 4;
+        moveTx = hero.x + (dx / d) * 6;
+        moveTz = hero.z + (dz / d) * 6;
+        if (isSniper && dist < 10 && hero.skillCooldowns.right <= 0) {
+          hero.yaw = Math.atan2(-(dx / d), -(dz / d));
+          game.castSkill(hero, 'right');
+        }
       } else {
-        // Small strafe while attacking
         moveTx = hero.x;
         moveTz = hero.z;
       }
@@ -238,11 +245,11 @@ export function updateAiHero(game, hero, dt) {
       const wp = lanePts[Math.min(hero.wpIndex, lanePts.length - 1)];
       moveTx = wp.x;
       moveTz = wp.z;
-      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 9 && hero.wpIndex < lanePts.length - 1) {
+      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 12 && hero.wpIndex < lanePts.length - 1) {
         hero.wpIndex++;
       }
       // If far behind front, sprint
-      run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 22;
+      run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 26;
     }
   }
 
@@ -251,7 +258,7 @@ export function updateAiHero(game, hero, dt) {
   const dz = moveTz - hero.z;
   const d = Math.hypot(dx, dz);
   if (d > 0.7) {
-    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.homeguardTimer > 0 ? 1.36 : 1) * (hero.hasteTimer > 0 ? 1.25 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
+    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     const nx = dx / d;
     const nz = dz / d;
     hero.x += nx * spd * dt;
@@ -264,12 +271,16 @@ export function updateAiHero(game, hero, dt) {
     hero.animMode = 'idle';
   }
 
-  // Execute attack & skills
+  // Execute role-aware attack & skills
   if (attackTarget) {
     const tx = attackTarget.x;
     const tz = attackTarget.z;
     const dist = Math.hypot(tx - hero.x, tz - hero.z);
     hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+
+    if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5 && hero.skillCooldowns.right <= 0) {
+      game.castSkill(hero, 'right', attackTarget);
+    }
 
     if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {
       game.tryBasicAttack(hero, attackTarget);
@@ -278,7 +289,7 @@ export function updateAiHero(game, hero, dt) {
           game.castSkill(hero, 'left', attackTarget);
         } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45) {
           game.castSkill(hero, 'up', attackTarget);
-        } else if (dist < 8.5 && hero.skillCooldowns.down <= 0 && hero.mana >= 55) {
+        } else if (dist < 8.8 && hero.skillCooldowns.down <= 0 && hero.mana >= 55) {
           game.castSkill(hero, 'down', attackTarget);
         }
       }

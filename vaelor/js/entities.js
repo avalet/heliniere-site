@@ -46,6 +46,55 @@ function createOverheadBar(width = 2.6, height = 0.48, isHero = false) {
   return { sprite, update };
 }
 
+function buildSectorMesh(radius, arcRad, fillOpacity, rimOpacity, colorHex, withEdges = true) {
+  const g = new THREE.Group();
+  const startAng = Math.PI / 2 - arcRad / 2;
+
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: fillOpacity,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const fill = new THREE.Mesh(new THREE.CircleGeometry(radius, 28, startAng, arcRad), fillMat);
+  fill.rotation.x = -Math.PI / 2;
+  g.add(fill);
+
+  const rimMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: rimOpacity,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const rim = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, radius - 0.35), radius, 28, 1, startAng, arcRad), rimMat);
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.01;
+  g.add(rim);
+
+  const edgeMats = [];
+  if (withEdges && arcRad < Math.PI * 1.9) {
+    [-arcRad / 2, arcRad / 2].forEach((a) => {
+      const eMat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: rimOpacity * 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.18, radius), eMat);
+      edge.rotation.x = -Math.PI / 2;
+      edge.rotation.z = -a;
+      edge.position.set(Math.sin(a) * (radius * 0.5), 0.015, -Math.cos(a) * (radius * 0.5));
+      g.add(edge);
+      edgeMats.push(eMat);
+    });
+  }
+
+  return { group: g, fillMat, rimMat, edgeMats };
+}
+
 export function createHeroMesh(team, classId, isPlayer = false) {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -53,9 +102,16 @@ export function createHeroMesh(team, classId, isPlayer = false) {
 
   const isBlue = team === 'blue';
   const primaryHex = isBlue ? 0x2563eb : 0xdc2626;
-  const trimHex = classId === 'paladin' ? 0xfbbf24 : classId === 'pyro' ? 0xf97316 : 0x38bdf8;
+  const trimMap = {
+    sword: 0xfbbf24,
+    auto: 0x22d3ee,
+    sniper: 0xc084fc,
+    pyro: 0xf97316,
+    ranger: 0x38bdf8,
+  };
+  const trimHex = trimMap[classId] || 0x38bdf8;
   const clothMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: 0.45, metalness: 0.2 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, emissive: trimHex, emissiveIntensity: 0.2, roughness: 0.35, metalness: 0.55 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: trimHex, emissive: trimHex, emissiveIntensity: 0.22, roughness: 0.35, metalness: 0.55 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c29b, roughness: 0.72 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
 
@@ -74,6 +130,14 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   halo.position.y = 0.08;
   root.add(halo);
 
+  // Subtle always-ready attack field preview for the player's Sword hero
+  let meleeGuide = null;
+  if (isPlayer && classId === 'sword') {
+    meleeGuide = buildSectorMesh(6.6, (125 * Math.PI) / 180, 0.08, 0.32, 0xfbbf24, true);
+    meleeGuide.group.position.y = 0.14;
+    root.add(meleeGuide.group);
+  }
+
   // Legs
   const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.9, 0.38), darkMat);
   leftLeg.position.set(-0.26, 0.45, 0);
@@ -86,17 +150,19 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   body.add(rightLeg);
 
   // Torso
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.15, 0.56), clothMat);
+  const torsoW = classId === 'sword' ? 1.08 : 0.92;
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, 1.15, 0.56), clothMat);
   torso.position.y = 1.45;
   torso.castShadow = true;
   body.add(torso);
 
   // Pauldrons
-  const pL = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), trimMat);
-  pL.position.set(-0.62, 1.92, 0);
+  const pRad = classId === 'sword' ? 0.38 : 0.3;
+  const pL = new THREE.Mesh(new THREE.SphereGeometry(pRad, 8, 8), trimMat);
+  pL.position.set(-torsoW * 0.65, 1.92, 0);
   body.add(pL);
-  const pR = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), trimMat);
-  pR.position.set(0.62, 1.92, 0);
+  const pR = new THREE.Mesh(new THREE.SphereGeometry(pRad, 8, 8), trimMat);
+  pR.position.set(torsoW * 0.65, 1.92, 0);
   body.add(pR);
 
   // Cape
@@ -114,14 +180,32 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   head.castShadow = true;
   body.add(head);
 
-  // Class headgear
-  if (classId === 'paladin') {
-    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.44, 0.42, 8), trimMat);
+  // Distinct role headgear
+  if (classId === 'sword') {
+    const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.45, 0.44, 8), trimMat);
     helm.position.y = 2.52;
     body.add(helm);
-    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.55, 6), clothMat);
-    plume.position.set(0, 2.95, 0.1);
-    body.add(plume);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.72), clothMat);
+    crest.position.set(0, 2.86, 0.04);
+    body.add(crest);
+  } else if (classId === 'auto') {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), darkMat);
+    cap.position.set(0, 2.66, 0);
+    body.add(cap);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.22), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+    visor.position.set(0, 2.48, -0.36);
+    body.add(visor);
+  } else if (classId === 'sniper') {
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 10), darkMat);
+    brim.position.set(0, 2.66, 0);
+    body.add(brim);
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.62, 8), trimMat);
+    hood.position.set(0, 2.94, 0.05);
+    body.add(hood);
+    const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 8), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+    optic.rotation.x = Math.PI / 2;
+    optic.position.set(0.16, 2.46, -0.38);
+    body.add(optic);
   } else if (classId === 'pyro') {
     const hat = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.95, 8), trimMat);
     hat.position.y = 2.95;
@@ -133,28 +217,67 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     body.add(hood);
   }
 
-  // Arms + Weapon pivots (face forward along -Z!)
+  // Arms + Role Weapon (local forward = -Z)
   const leftArm = new THREE.Group();
-  leftArm.position.set(-0.66, 1.82, 0);
+  leftArm.position.set(-torsoW * 0.69, 1.82, 0);
   const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.82, 0.28), clothMat);
   lMesh.position.y = -0.32;
   leftArm.add(lMesh);
   body.add(leftArm);
 
   const rightArm = new THREE.Group();
-  rightArm.position.set(0.66, 1.82, 0);
+  rightArm.position.set(torsoW * 0.69, 1.82, 0);
   const rMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.82, 0.28), clothMat);
   rMesh.position.y = -0.32;
   rightArm.add(rMesh);
   body.add(rightArm);
 
-  if (classId === 'paladin') {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.18, 2.1), new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.4, metalness: 0.75, roughness: 0.2 }));
-    blade.position.set(0, -0.5, -1.05);
+  if (classId === 'sword') {
+    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.18), trimMat);
+    guard.position.set(0, -0.5, -0.45);
+    rightArm.add(guard);
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.24, 2.75),
+      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.45, metalness: 0.82, roughness: 0.16 })
+    );
+    blade.position.set(0, -0.5, -1.85);
     rightArm.add(blade);
-    const shield = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.15, 0.16), trimMat);
-    shield.position.set(-0.22, -0.45, -0.28);
-    leftArm.add(shield);
+    const buckler = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.0, 0.15), trimMat);
+    buckler.position.set(-0.22, -0.45, -0.28);
+    leftArm.add(buckler);
+  } else if (classId === 'auto') {
+    const bodyGun = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 1.25), darkMat);
+    bodyGun.position.set(0, -0.45, -0.68);
+    rightArm.add(bodyGun);
+    const b1 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), trimMat);
+    b1.rotation.x = Math.PI / 2;
+    b1.position.set(-0.07, -0.42, -1.42);
+    rightArm.add(b1);
+    const b2 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.9, 6), trimMat);
+    b2.rotation.x = Math.PI / 2;
+    b2.position.set(0.07, -0.42, -1.42);
+    rightArm.add(b2);
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.42), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+    core.position.set(0, -0.28, -0.6);
+    rightArm.add(core);
+  } else if (classId === 'sniper') {
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 1.05), darkMat);
+    stock.position.set(0, -0.44, -0.42);
+    rightArm.add(stock);
+    const barrel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.08, 2.9, 6),
+      new THREE.MeshStandardMaterial({ color: 0x4c1d95, emissive: 0x7e22ce, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.25 })
+    );
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, -0.42, -1.95);
+    rightArm.add(barrel);
+    const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.65, 8), darkMat);
+    scope.rotation.x = Math.PI / 2;
+    scope.position.set(0, -0.2, -0.82);
+    rightArm.add(scope);
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshBasicMaterial({ color: 0xf5d0fe }));
+    tip.position.set(0, -0.42, -3.4);
+    rightArm.add(tip);
   } else if (classId === 'pyro') {
     const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.3, 6), darkMat);
     staff.rotation.x = Math.PI / 2;
@@ -174,7 +297,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     rightArm.add(bow);
   }
 
-  // Buff / Shield / Recall visual meshes
+  // Buff / Shield visual meshes
   const shieldDome = new THREE.Mesh(
     new THREE.SphereGeometry(1.55, 16, 14),
     new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.26, wireframe: true })
@@ -193,7 +316,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   root.add(buffRing);
 
   const bar = createOverheadBar(2.7, 0.56, true);
-  bar.sprite.position.y = 3.85;
+  bar.sprite.position.y = 3.95;
   root.add(bar.sprite);
 
   return {
@@ -205,6 +328,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     rightArm,
     cape,
     halo,
+    meleeGuide,
     shieldDome,
     buffRing,
     bar,
@@ -221,6 +345,7 @@ export function animateHeroMesh(hero, dt, time) {
     m.shieldDome.visible = false;
     m.buffRing.visible = false;
     m.bar.sprite.visible = false;
+    if (m.meleeGuide) m.meleeGuide.group.visible = false;
     return;
   }
 
@@ -229,12 +354,12 @@ export function animateHeroMesh(hero, dt, time) {
   m.bar.sprite.visible = true;
   m.shieldDome.visible = hero.shield > 0;
   m.buffRing.visible = hero.buffTimer > 0;
+  if (m.meleeGuide) m.meleeGuide.group.visible = true;
 
   if (hero.buffTimer > 0) {
     m.buffRing.rotation.z += dt * 3.0;
     m.buffRing.position.y = 0.4 + Math.sin(time * 5) * 0.14;
   }
-
   if (hero.shield > 0) {
     m.shieldDome.rotation.y += dt * 1.4;
   }
@@ -242,7 +367,7 @@ export function animateHeroMesh(hero, dt, time) {
   // Locomotion animation: distinct Idle vs Walk (D) vs Run (C)
   if (hero.animSpeed > 0.25) {
     const isRun = hero.animMode === 'run';
-    const freq = isRun ? 13.5 : 7.5;
+    const freq = isRun ? 13.0 : 7.5;
     const amp = isRun ? 0.85 : 0.42;
     hero.stridePhase += dt * freq;
     const s = Math.sin(hero.stridePhase);
@@ -262,12 +387,27 @@ export function animateHeroMesh(hero, dt, time) {
     m.body.position.y = Math.sin(time * 2.6 + hero.seed) * 0.04;
   }
 
-  // Attack swing recoil
+  // Role-specific attack animation
   if (hero.attackAnim > 0) {
-    hero.attackAnim = Math.max(0, hero.attackAnim - dt * 5.0);
-    m.rightArm.rotation.x = -Math.sin(hero.attackAnim * Math.PI) * 1.15;
+    hero.attackAnim = Math.max(0, hero.attackAnim - dt * (hero.classId === 'auto' ? 11.0 : hero.classId === 'sniper' ? 3.2 : 4.8));
+    if (hero.classId === 'sword') {
+      const p = 1 - hero.attackAnim;
+      const dir = (hero.comboStep % 2 === 1) ? -1 : 1;
+      m.rightArm.rotation.x = -0.35;
+      m.rightArm.rotation.y = dir * (-1.25 + p * 2.5);
+    } else if (hero.classId === 'sniper') {
+      m.rightArm.rotation.x = Math.sin(hero.attackAnim * Math.PI) * 0.45;
+      m.rightArm.rotation.y *= 0.7;
+    } else if (hero.classId === 'auto') {
+      m.rightArm.rotation.x = Math.sin(hero.attackAnim * Math.PI) * 0.16;
+      m.rightArm.rotation.y *= 0.7;
+    } else {
+      m.rightArm.rotation.x = -Math.sin(hero.attackAnim * Math.PI) * 1.1;
+      m.rightArm.rotation.y *= 0.7;
+    }
   } else {
     m.rightArm.rotation.x *= 0.8;
+    m.rightArm.rotation.y *= 0.8;
   }
 
   // Subtle stealth fade when inside brush
@@ -312,17 +452,17 @@ export function createGolemMesh(colorHex = 0xfbbf24) {
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, metalness: 0.15 });
   const glowMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.65 });
 
-  const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), stoneMat);
-  torso.position.y = 1.9;
+  const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), stoneMat);
+  torso.position.y = 2.1;
   torso.castShadow = true;
   root.add(torso);
 
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.6, 0), glowMat);
-  core.position.set(0, 2.0, -0.95);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), glowMat);
+  core.position.set(0, 2.2, -1.05);
   root.add(core);
 
-  const bar = createOverheadBar(2.6, 0.34, false);
-  bar.sprite.position.y = 4.1;
+  const bar = createOverheadBar(2.8, 0.36, false);
+  bar.sprite.position.y = 4.4;
   root.add(bar.sprite);
 
   return { root, torso, core, bar };
@@ -359,6 +499,69 @@ export class VfxManager {
     this.aimRing.visible = false;
   }
 
+  // Vivid 3D attack-field visualization for Sword basic swings, Whirlwind, and Slam
+  spawnSwordSlashField(x, z, yaw, radius, arcRad, colorHex = 0xfbbf24, reverseDir = false, duration = 0.32) {
+    const group = new THREE.Group();
+    group.position.set(x, 0.16, z);
+    group.rotation.y = yaw;
+
+    const sector = buildSectorMesh(radius, arcRad, 0.34, 0.94, colorHex, true);
+    group.add(sector.group);
+
+    // Chest-height 3D sweeping crescent blade wave
+    const sweepPivot = new THREE.Group();
+    sweepPivot.position.y = 1.0;
+    const sweepMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const wave = new THREE.Mesh(new THREE.RingGeometry(radius * 0.56, radius * 1.03, 18, 1, Math.PI / 2 - 0.45, 0.9), sweepMat);
+    wave.rotation.x = -Math.PI / 2;
+    sweepPivot.add(wave);
+
+    const glowMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const glow = new THREE.Mesh(new THREE.RingGeometry(radius * 0.35, radius * 1.08, 18, 1, Math.PI / 2 - 0.65, 1.3), glowMat);
+    glow.rotation.x = -Math.PI / 2;
+    glow.position.y = -0.05;
+    sweepPivot.add(glow);
+
+    group.add(sweepPivot);
+    this.scene.add(group);
+
+    const halfArc = arcRad >= Math.PI * 1.9 ? Math.PI : arcRad * 0.5;
+    this.effects.push({
+      mesh: group,
+      age: 0,
+      duration,
+      type: 'slashField',
+      sector,
+      sweepPivot,
+      sweepMat,
+      glowMat,
+      startYaw: reverseDir ? -halfArc : halfArc,
+      endYaw: reverseDir ? halfArc : -halfArc,
+    });
+  }
+
+  spawnMuzzleFlash(x, y, z, colorHex = 0x22d3ee) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 6, 6),
+      new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 })
+    );
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    this.effects.push({ mesh, age: 0, duration: 0.08, type: 'fade' });
+  }
+
   spawnRingBurst(x, z, maxRadius, colorHex = 0xfbbf24, duration = 0.45) {
     const mesh = new THREE.Mesh(
       new THREE.RingGeometry(0.65, 1.0, 32),
@@ -387,10 +590,10 @@ export class VfxManager {
 
   spawnPillar(x, z, radius = 2.0, colorHex = 0xfde047, duration = 0.7) {
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.8, radius * 1.15, 18, 16, 1, true),
+      new THREE.CylinderGeometry(radius * 0.8, radius * 1.15, 22, 16, 1, true),
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
     );
-    mesh.position.set(x, 9, z);
+    mesh.position.set(x, 11, z);
     this.scene.add(mesh);
     this.effects.push({ mesh, age: 0, duration, type: 'pillar' });
   }
@@ -416,6 +619,13 @@ export class VfxManager {
     }
   }
 
+  _disposeObject(obj) {
+    obj.traverse((child) => {
+      if (child.geometry) child.geometry.dispose();
+      if (child.material) child.material.dispose();
+    });
+  }
+
   update(dt) {
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
@@ -423,12 +633,26 @@ export class VfxManager {
       const t = fx.age / fx.duration;
       if (t >= 1) {
         this.scene.remove(fx.mesh);
-        if (fx.mesh.material) fx.mesh.material.dispose();
-        if (fx.type !== 'spark' && fx.mesh.geometry) fx.mesh.geometry.dispose();
+        if (fx.type === 'slashField') {
+          this._disposeObject(fx.mesh);
+        } else {
+          if (fx.mesh.material) fx.mesh.material.dispose();
+          if (fx.type !== 'spark' && fx.mesh.geometry) fx.mesh.geometry.dispose();
+        }
         this.effects.splice(i, 1);
         continue;
       }
-      if (fx.type === 'ring') {
+
+      if (fx.type === 'slashField') {
+        const ease = 1 - Math.pow(1 - t, 2);
+        fx.sweepPivot.rotation.y = fx.startYaw + (fx.endYaw - fx.startYaw) * ease;
+        const fade = 1 - t;
+        fx.sector.fillMat.opacity = 0.34 * fade;
+        fx.sector.rimMat.opacity = 0.94 * fade;
+        fx.sector.edgeMats.forEach((m) => { m.opacity = 0.85 * fade; });
+        fx.sweepMat.opacity = 0.92 * fade;
+        fx.glowMat.opacity = 0.72 * fade;
+      } else if (fx.type === 'ring') {
         const s = 0.5 + fx.maxRadius * (1 - Math.pow(1 - t, 2));
         fx.mesh.scale.setScalar(s);
         fx.mesh.material.opacity = (1 - t) * 0.85;
@@ -450,7 +674,8 @@ export class VfxManager {
   clear() {
     for (const fx of this.effects) {
       this.scene.remove(fx.mesh);
-      if (fx.mesh.material) fx.mesh.material.dispose();
+      if (fx.type === 'slashField') this._disposeObject(fx.mesh);
+      else if (fx.mesh.material) fx.mesh.material.dispose();
     }
     this.effects = [];
     this.hideAimPreview();

@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#0d1726" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=2" />
+  <link rel="stylesheet" href="./style.css?v=3" />
   <script type="importmap">
   {
     "imports": {
@@ -202,28 +202,38 @@
   <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.2</span>
+        <span class="brand-badge">3D MOBILE MOBA · v0.3</span>
         <h1 id="game-title">VAELOR</h1>
-        <p class="brand-sub">340×340 3-Lane Fantasy Arena · Dawn vs. Dusk</p>
+        <p class="brand-sub">480×480 3-Lane Fantasy Arena · 5 Combat Roles</p>
       </div>
 
       <div class="selector-section">
         <div class="section-label">Choose Hero</div>
         <div class="hero-grid" id="hero-selector">
-          <button type="button" class="select-card active" data-hero="ranger">
-            <span class="sc-icon">🏹</span>
-            <strong>Arcane Ranger</strong>
-            <small>Ranged · Balanced</small>
+          <button type="button" class="select-card active" data-hero="sword">
+            <span class="sc-icon">⚔️</span>
+            <strong>Dawnblade</strong>
+            <small>Sword · Cleave</small>
           </button>
-          <button type="button" class="select-card" data-hero="paladin">
-            <span class="sc-icon">🛡</span>
-            <strong>Dawn Paladin</strong>
-            <small>Tank · Wave Slash</small>
+          <button type="button" class="select-card" data-hero="auto">
+            <span class="sc-icon">🔫</span>
+            <strong>Kestrel</strong>
+            <small>Auto · Rapid</small>
+          </button>
+          <button type="button" class="select-card" data-hero="sniper">
+            <span class="sc-icon">🎯</span>
+            <strong>Deadeye</strong>
+            <small>Sniper · Long</small>
           </button>
           <button type="button" class="select-card" data-hero="pyro">
             <span class="sc-icon">🔥</span>
             <strong>Pyromancer</strong>
-            <small>Burst · Fireballs</small>
+            <small>Mage · Splash</small>
+          </button>
+          <button type="button" class="select-card" data-hero="ranger">
+            <span class="sc-icon">🏹</span>
+            <strong>Ranger</strong>
+            <small>Bow · Agile</small>
           </button>
         </div>
       </div>
@@ -261,14 +271,20 @@
         <button type="button" class="btn-primary btn-block" id="btn-resume">Resume Match</button>
         <div class="section-label">Switch Hero (restarts match)</div>
         <div class="hero-grid" id="menu-hero-selector">
-          <button type="button" class="select-card" data-hero="ranger">
-            <span class="sc-icon">🏹</span><strong>Ranger</strong>
+          <button type="button" class="select-card" data-hero="sword">
+            <span class="sc-icon">⚔️</span><strong>Sword</strong>
           </button>
-          <button type="button" class="select-card" data-hero="paladin">
-            <span class="sc-icon">🛡</span><strong>Paladin</strong>
+          <button type="button" class="select-card" data-hero="auto">
+            <span class="sc-icon">🔫</span><strong>Auto</strong>
+          </button>
+          <button type="button" class="select-card" data-hero="sniper">
+            <span class="sc-icon">🎯</span><strong>Sniper</strong>
           </button>
           <button type="button" class="select-card" data-hero="pyro">
             <span class="sc-icon">🔥</span><strong>Pyro</strong>
+          </button>
+          <button type="button" class="select-card" data-hero="ranger">
+            <span class="sc-icon">🏹</span><strong>Ranger</strong>
           </button>
         </div>
         <div class="section-label">Match Mode</div>
@@ -361,6 +377,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/game.js?v=2"></script>
+  <script type="module" src="./js/game.js?v=3"></script>
 </body>
 </html>

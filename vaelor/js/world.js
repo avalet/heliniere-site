@@ -45,26 +45,26 @@ function createGroundTexture() {
     ctx.stroke();
     ctx.restore();
   };
-  paintTrail([{ x: -134, z: 22 }, { x: -84, z: 14 }, { x: -66, z: 54 }], 5.5, 'rgba(138, 118, 86, 0.42)');
-  paintTrail([{ x: 134, z: -22 }, { x: 84, z: -14 }, { x: 66, z: -54 }], 5.5, 'rgba(138, 118, 86, 0.42)');
-  paintTrail([{ x: -18, z: 134 }, { x: 14, z: 96 }, { x: 54, z: 66 }], 5.5, 'rgba(138, 118, 86, 0.42)');
-  paintTrail([{ x: 18, z: -134 }, { x: -14, z: -96 }, { x: -54, z: -66 }], 5.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: -189, z: 31 }, { x: -119, z: 20 }, { x: -93, z: 76 }], 7.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: 189, z: -31 }, { x: 119, z: -20 }, { x: 93, z: -76 }], 7.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: -25, z: 189 }, { x: 20, z: 136 }, { x: 76, z: 93 }], 7.5, 'rgba(138, 118, 86, 0.42)');
+  paintTrail([{ x: 25, z: -189 }, { x: -20, z: -136 }, { x: -76, z: -93 }], 7.5, 'rgba(138, 118, 86, 0.42)');
 
   // Diagonal fantasy river bed (NW to SE)
   ctx.save();
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#9c865e';
-  ctx.lineWidth = 22 * scale;
+  ctx.lineWidth = 28 * scale;
   ctx.beginPath();
-  ctx.moveTo(w2c(-164), w2c(-164));
-  ctx.lineTo(w2c(164), w2c(164));
+  ctx.moveTo(w2c(-232), w2c(-232));
+  ctx.lineTo(w2c(232), w2c(232));
   ctx.stroke();
 
   ctx.strokeStyle = '#155e75';
-  ctx.lineWidth = 15 * scale;
+  ctx.lineWidth = 19 * scale;
   ctx.beginPath();
-  ctx.moveTo(w2c(-164), w2c(-164));
-  ctx.lineTo(w2c(164), w2c(164));
+  ctx.moveTo(w2c(-232), w2c(-232));
+  ctx.lineTo(w2c(232), w2c(232));
   ctx.stroke();
   ctx.restore();
 
@@ -87,12 +87,12 @@ function createGroundTexture() {
     ctx.stroke();
     ctx.restore();
   };
-  paintPad(-42, -42, 16.5, '#7c6a4b', '#1b5a72', '#7dd3fc');
-  paintPad(42, 42, 16.5, '#7c6a4b', '#5c4b28', '#fbbf24');
+  paintPad(-59, -59, 22, '#7c6a4b', '#1b5a72', '#7dd3fc');
+  paintPad(59, 59, 22, '#7c6a4b', '#5c4b28', '#fbbf24');
 
   // Jungle buff altar pads
   MAP_CONFIG.golemCamps.filter((g) => !g.isEpic).forEach((g) => {
-    paintPad(g.x, g.z, 9.5, '#5b5346', '#2e3e33', g.id.includes('mana') ? '#60a5fa' : '#fb923c');
+    paintPad(g.x, g.z, 13, '#5b5346', '#2e3e33', g.id.includes('mana') ? '#60a5fa' : '#fb923c');
   });
 
   // Stone paved lanes
@@ -106,7 +106,7 @@ function createGroundTexture() {
       else ctx.lineTo(w2c(p.x), w2c(p.z));
     });
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = (width + 3.4) * scale;
+    ctx.lineWidth = (width + 4.4) * scale;
     ctx.stroke();
     ctx.strokeStyle = fillColor;
     ctx.lineWidth = width * scale;
@@ -119,18 +119,18 @@ function createGroundTexture() {
     ctx.restore();
   };
 
-  paintLane(MAP_CONFIG.lanes.top, 15.5, '#6b5c43', '#c8b288');
-  paintLane(MAP_CONFIG.lanes.bot, 15.5, '#6b5c43', '#c8b288');
-  paintLane(MAP_CONFIG.lanes.mid, 16.2, '#6d5d44', '#d4be94');
+  paintLane(MAP_CONFIG.lanes.top, 21.0, '#6b5c43', '#c8b288');
+  paintLane(MAP_CONFIG.lanes.bot, 21.0, '#6b5c43', '#c8b288');
+  paintLane(MAP_CONFIG.lanes.mid, 22.0, '#6d5d44', '#d4be94');
 
   // Center Mid Plaza ring
-  paintPad(0, 0, 17, '#827154', '#cbb68d', '#fef3c7');
+  paintPad(0, 0, 22, '#827154', '#cbb68d', '#fef3c7');
   ctx.save();
   ctx.translate(w2c(0), w2c(0));
   ctx.strokeStyle = '#38bdf8';
   ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.arc(0, 0, 7.2 * scale, 0, Math.PI * 2);
+  ctx.arc(0, 0, 9.5 * scale, 0, Math.PI * 2);
   ctx.stroke();
   ctx.restore();
 
@@ -139,26 +139,26 @@ function createGroundTexture() {
     ctx.save();
     ctx.fillStyle = '#8b99ab';
     ctx.fillRect(
-      w2c(Math.min(cornerX, cx + (cx < 0 ? 36 : -36))),
-      w2c(Math.min(cornerZ, cz + (cz < 0 ? 36 : -36))),
-      74 * scale,
-      74 * scale
+      w2c(Math.min(cornerX, cx + (cx < 0 ? 52 : -52))),
+      w2c(Math.min(cornerZ, cz + (cz < 0 ? 52 : -52))),
+      104 * scale,
+      104 * scale
     );
     ctx.translate(w2c(cx), w2c(cz));
     ctx.fillStyle = inner;
     ctx.beginPath();
-    ctx.arc(0, 0, 32 * scale, 0, Math.PI * 2);
+    ctx.arc(0, 0, 44 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = ring;
     ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.arc(0, 0, 22 * scale, 0, Math.PI * 2);
+    ctx.arc(0, 0, 30 * scale, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   };
 
-  paintBase(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, '#1e3a5f', '#38bdf8', -170, 170);
-  paintBase(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, '#52242a', '#f87171', 170, -170);
+  paintBase(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, '#1e3a5f', '#38bdf8', -240, 240);
+  paintBase(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, '#52242a', '#f87171', 240, -240);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -237,16 +237,16 @@ function buildTowerEntity(def, isNexus, shadowOn) {
     base2.castShadow = shadowOn;
     group.add(base2);
 
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(2.8, 0), crystalMat);
-    crystal.position.y = 6.2;
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), crystalMat);
+    crystal.position.y = 7.6;
     crystal.castShadow = shadowOn;
     group.add(crystal);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(4.1, 0.25, 8, 28),
+      new THREE.TorusGeometry(4.6, 0.28, 8, 28),
       new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.25 })
     );
-    ring.position.y = 6.2;
+    ring.position.y = 7.6;
     ring.rotation.x = Math.PI * 0.42;
     group.add(ring);
 
@@ -282,7 +282,7 @@ function buildTowerEntity(def, isNexus, shadowOn) {
       bar,
       barColor: isBlue ? '#38bdf8' : '#f87171',
       label: isBlue ? 'DAWN NEXUS' : 'DUSK NEXUS',
-      turretOrigin: new THREE.Vector3(def.x, 6.2, def.z),
+      turretOrigin: new THREE.Vector3(def.x, 7.6, def.z),
       radius: 4.9,
       bodyHeight: 5.8,
     };
@@ -295,19 +295,19 @@ function buildTowerEntity(def, isNexus, shadowOn) {
   plinth.receiveShadow = true;
   group.add(plinth);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 2.2, 6.4, 8), stoneMat);
-  shaft.position.y = 4.1;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.5, 8.2, 8), stoneMat);
+  shaft.position.y = 5.0;
   shaft.castShadow = shadowOn;
   shaft.receiveShadow = true;
   group.add(shaft);
 
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 1.75, 1.2, 8), trimMat);
-  crown.position.y = 7.4;
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 1.95, 1.4, 8), trimMat);
+  crown.position.y = 9.4;
   crown.castShadow = shadowOn;
   group.add(crown);
 
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.25, 0), crystalMat);
-  crystal.position.y = 9.4;
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), crystalMat);
+  crystal.position.y = 11.8;
   crystal.castShadow = shadowOn;
   group.add(crystal);
 
@@ -323,8 +323,8 @@ function buildTowerEntity(def, isNexus, shadowOn) {
   rangeRing.position.y = 0.08;
   group.add(rangeRing);
 
-  const bar = makeWorldBarSprite(3.9, 0.52);
-  bar.sprite.position.y = 11.7;
+  const bar = makeWorldBarSprite(4.2, 0.56);
+  bar.sprite.position.y = 14.3;
   bar.update(1, isBlue ? '#38bdf8' : '#f87171', 'TOWER');
   group.add(bar.sprite);
 
@@ -343,9 +343,9 @@ function buildTowerEntity(def, isNexus, shadowOn) {
     bar,
     barColor: isBlue ? '#38bdf8' : '#f87171',
     label: `${def.lane.toUpperCase()} TOWER`,
-    turretOrigin: new THREE.Vector3(def.x, 9.4, def.z),
-    radius: 3.0,
-    bodyHeight: 7.4,
+    turretOrigin: new THREE.Vector3(def.x, 11.8, def.z),
+    radius: 3.1,
+    bodyHeight: 9.2,
   };
 }
 
@@ -454,8 +454,8 @@ export function createWorld(scene, quality = 'high') {
     roughness: 0.14,
     metalness: 0.36,
   });
-  const riverLen = Math.hypot(328, 328);
-  const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(14.6, riverLen), riverMat);
+  const riverLen = Math.hypot(464, 464);
+  const riverMesh = new THREE.Mesh(new THREE.PlaneGeometry(19.0, riverLen), riverMat);
   riverMesh.rotation.x = -Math.PI / 2;
   riverMesh.rotation.z = Math.PI / 4;
   riverMesh.position.y = 0.04;
@@ -464,11 +464,11 @@ export function createWorld(scene, quality = 'high') {
   // Corner waterfalls
   const wfMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 });
   [
-    [-166, -166, -Math.PI / 4],
-    [166, 166, -Math.PI / 4],
+    [-234, -234, -Math.PI / 4],
+    [234, 234, -Math.PI / 4],
   ].forEach(([wx, wz, rot]) => {
-    const wf = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), wfMat);
-    wf.position.set(wx, 9, wz);
+    const wf = new THREE.Mesh(new THREE.PlaneGeometry(20, 22), wfMat);
+    wf.position.set(wx, 11, wz);
     wf.rotation.y = rot;
     scene.add(wf);
   });
@@ -476,23 +476,23 @@ export function createWorld(scene, quality = 'high') {
   // Perimeter canyon cliff walls & dense rim forest
   const half = MAP_CONFIG.half;
   [
-    { x: 0, z: -half - 4, w: MAP_CONFIG.size + 18, d: 8 },
-    { x: 0, z: half + 4, w: MAP_CONFIG.size + 18, d: 8 },
-    { x: -half - 4, z: 0, w: 8, d: MAP_CONFIG.size + 18 },
-    { x: half + 4, z: 0, w: 8, d: MAP_CONFIG.size + 18 },
+    { x: 0, z: -half - 5, w: MAP_CONFIG.size + 22, d: 10 },
+    { x: 0, z: half + 5, w: MAP_CONFIG.size + 22, d: 10 },
+    { x: -half - 5, z: 0, w: 10, d: MAP_CONFIG.size + 22 },
+    { x: half + 5, z: 0, w: 10, d: MAP_CONFIG.size + 22 },
   ].forEach((s) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, 16, s.d), rockDarkMat);
-    m.position.set(s.x, 8, s.z);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, 20, s.d), rockDarkMat);
+    m.position.set(s.x, 10, s.z);
     m.receiveShadow = true;
     scene.add(m);
   });
 
   const rimGroup = new THREE.Group();
-  for (let p = -150; p <= 150; p += 30) {
-    addStylizedTree(rimGroup, p, 15, -half - 3, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p));
-    addStylizedTree(rimGroup, p, 15, half + 3, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
-    addStylizedTree(rimGroup, -half - 3, 15, p, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p));
-    addStylizedTree(rimGroup, half + 3, 15, p, 1.35, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
+  for (let p = -210; p <= 210; p += 32) {
+    addStylizedTree(rimGroup, p, 19, -half - 4, 1.55, trunkMat, pineMatA, pineMatB, Math.abs(p));
+    addStylizedTree(rimGroup, p, 19, half + 4, 1.55, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
+    addStylizedTree(rimGroup, -half - 4, 19, p, 1.55, trunkMat, pineMatA, pineMatB, Math.abs(p));
+    addStylizedTree(rimGroup, half + 4, 19, p, 1.55, trunkMat, pineMatA, pineMatB, Math.abs(p) + 1);
   }
   scene.add(rimGroup);
 
@@ -663,19 +663,19 @@ export function createWorld(scene, quality = 'high') {
     });
 
     // Overhead stone lintel & peaked crest
-    const lintel = new THREE.Mesh(new THREE.BoxGeometry(a.span + 4.4, 4.6, 4.0), archStone);
-    lintel.position.set(0, 9.4, 0);
+    const lintel = new THREE.Mesh(new THREE.BoxGeometry(a.span + 5.0, 5.2, 4.4), archStone);
+    lintel.position.set(0, 13.2, 0);
     lintel.castShadow = shadowOn;
     g.add(lintel);
 
-    const crest = new THREE.Mesh(new THREE.BoxGeometry(8.5, 2.2, 4.6), bannerMat);
-    crest.position.set(0, 12.1, 0);
+    const crest = new THREE.Mesh(new THREE.BoxGeometry(10.0, 2.6, 5.0), bannerMat);
+    crest.position.set(0, 16.4, 0);
     g.add(crest);
 
     // Decorative hanging cloth banners (visual sightline break, non-colliding)
     [-a.span * 0.26, a.span * 0.26].forEach((bx) => {
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.2), bannerMat);
-      banner.position.set(bx, 6.2, 0);
+      const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 3.6), bannerMat);
+      banner.position.set(bx, 9.0, 0);
       g.add(banner);
     });
 
@@ -846,13 +846,13 @@ export function createWorld(scene, quality = 'high') {
     towers.forEach((t, idx) => {
       if (!t.alive) return;
       t.crystal.rotation.y += dt * 1.3;
-      t.crystal.position.y = 9.4 + Math.sin(time * 2.4 + idx) * 0.28;
+      t.crystal.position.y = 11.8 + Math.sin(time * 2.4 + idx) * 0.32;
     });
     ['blue', 'red'].forEach((k) => {
       const nx = nexuses[k];
       if (!nx.alive) return;
       nx.crystal.rotation.y += dt * 0.9;
-      nx.crystal.position.y = 6.2 + Math.sin(time * 2.0) * 0.36;
+      nx.crystal.position.y = 7.6 + Math.sin(time * 2.0) * 0.4;
       if (nx.ring) nx.ring.rotation.z += dt * 0.65;
       fountains[k].ring.scale.setScalar(1 + Math.sin(time * 2.8) * 0.04);
     });
