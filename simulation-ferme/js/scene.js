@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=16';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=17';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {

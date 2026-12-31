@@ -409,9 +409,8 @@ export const HAUL_ROUTE_POINTS = [
   [53, 2],      // Drive north past east gable of Hangar B
   [44, -8],     // Enter courtyard heading west
   [24, -8],     // Cross courtyard north of Hangar B
-  [10, -4],     // Curve south toward red tobacco zone (black arrow!)
-  [7.0, 2.5],   // Enter NE opening of red tobacco zone
-  [6.6, 8.0]    // Stop so rear Godiot benne tips onto floor pile at (6.6, 6.4)
+  [11.5, -7.5], // Stop north of NE hangar opening to turn around
+  [6.6, -6.2]   // Staging point: tractor faces North & reverses into hangar bay!
 ];
 
 // Camera Presets calibrated to the true-scale estate

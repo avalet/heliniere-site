@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=16';
+import { LAYOUT, COLORS } from './config.js?v=17';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=16';
+} from './machines.js?v=17';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -334,7 +334,7 @@ export class FarmSimulation {
     const tr0 = this.tractors[0];
 
     const stationNeedsWork = {
-      tractor: tr0.loadKg > 50 || this.harvState === 'waiting_benne' || tr0.state === 'dumping_farm' || tr0.state === 'loading_from_harvester' || tr0.state === 'to_harvester' || tr0.state === 'to_gate' || tr0.state === 'haul_to_farm',
+      tractor: tr0.loadKg > 50 || this.harvState === 'waiting_benne' || tr0.state === 'align_reverse' || tr0.state === 'backing_to_dump' || tr0.state === 'dumping_farm' || tr0.state === 'pulling_out' || tr0.state === 'loading_from_harvester' || tr0.state === 'to_harvester' || tr0.state === 'to_gate' || tr0.state === 'haul_to_farm',
       grapple: need.grapple > 0 && this.greenPileKg > 60 && this.hopperKg < 420,
       filling: (this.hopperKg > 15 && this.contState === 'filling') || this.contState === 'standing_up' || (this.contState === 'reloading_empty' && this.railEmptyCount > 0),
       transport: this.manitou.task !== 'idle' || this.railEmptyCount === 0 || (this.contState === 'waiting_manitou' && hasOvenSpace) || (hasReadyOven && this.dryPileKg < 500),
@@ -598,12 +598,32 @@ export class FarmSimulation {
         tr.yaw = Math.atan2(tan.x, tan.z);
         speed = 7.5;
         if (tr.routeT >= 1) {
+          tr.state = 'align_reverse';
+        }
+      } else if (tr.state === 'align_reverse') {
+        // Pull slightly forward to staging spot & rotate nose NORTH (yaw = PI) so rear Benne Godiot faces the pile!
+        const res = moveTowards(tr.pos, { x: 6.6, z: -5.2 }, dt * 5.0);
+        const diff = Math.atan2(Math.sin(Math.PI - tr.yaw), Math.cos(Math.PI - tr.yaw));
+        tr.yaw += Math.sign(diff) * Math.min(Math.abs(diff), dt * 2.2);
+        speed = 3.2;
+        if (res.arrived && Math.abs(diff) < 0.08) {
+          tr.yaw = Math.PI;
+          tr.state = 'backing_to_dump';
+        }
+      } else if (tr.state === 'backing_to_dump') {
+        // Reverse cleanly SOUTH so rear tailgate stops right at the green tobacco pile (never driving over it!)
+        const dumpStopZ = isDirect ? 1.2 : 0.7;
+        tr.yaw = Math.PI;
+        const res = moveTowards(tr.pos, { x: 6.6, z: dumpStopZ }, dt * 4.2);
+        speed = -3.8;
+        if (res.arrived) {
           tr.state = 'dumping_farm';
           tr.dumpTimer = 0;
         }
       } else if (tr.state === 'dumping_farm') {
+        tr.yaw = Math.PI;
         tr.dumpTimer += dt;
-        // Raise hydraulic benne & empty green tobacco onto floor at black arrow!
+        // Raise hydraulic benne & empty green tobacco backward onto floor pile / direct bunker!
         tip = Math.sin(Math.min(1, tr.dumpTimer / 3.2) * Math.PI);
         const dumpRate = (p.benneCap / 2.4) * dt;
         const dropped = Math.min(tr.loadKg, dumpRate);
@@ -615,6 +635,15 @@ export class FarmSimulation {
         }
         if (tr.loadKg <= 5 || tr.dumpTimer > 3.4) {
           tr.loadKg = 0;
+          tr.state = 'pulling_out';
+        }
+      } else if (tr.state === 'pulling_out') {
+        // Pull forward NORTH back into courtyard before driving back to field!
+        tr.yaw = Math.PI;
+        const res = moveTowards(tr.pos, { x: 6.6, z: -6.2 }, dt * 5.8);
+        speed = 5.5;
+        if (res.arrived) {
+          tr.routeT = 1.0;
           tr.state = 'return_to_field';
         }
       } else if (tr.state === 'return_to_field') {
@@ -1268,7 +1297,10 @@ export class FarmSimulation {
     const tr0 = this.tractors[0];
     const benneLabel =
       tr0.state === 'haul_to_farm' ? 'Trajet jaune → ferme' :
+      tr0.state === 'align_reverse' ? 'Mise en place cour' :
+      tr0.state === 'backing_to_dump' ? 'Marche arrière → tas vert' :
       tr0.state === 'dumping_farm' ? 'Vidage flèche noire' :
+      tr0.state === 'pulling_out' ? 'Sortie du hangar' :
       tr0.state === 'return_to_field' ? 'Retour au champ' :
       tr0.state === 'loading_from_harvester' ? 'Chargement champ' : 'Prêt au champ';
 
