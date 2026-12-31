@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=23';
-import { createEnvironment } from './scene.js?v=23';
-import { CameraController } from './camera.js?v=23';
-import { FarmSimulation } from './simulation.js?v=23';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=24';
+import { createEnvironment } from './scene.js?v=24';
+import { CameraController } from './camera.js?v=24';
+import { FarmSimulation } from './simulation.js?v=24';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
 const env = createEnvironment(canvas);
 const camCtrl = new CameraController(env.camera, canvas);
+camCtrl.setBounds(params);
 const sim = new FarmSimulation(env, params);
 
 // Simulation playback state
@@ -360,6 +361,7 @@ for (const [key, fmt] of SLIDER_SPECS) {
     }
     if (val) val.textContent = fmt(params[key]);
     sim.applyParams();
+    camCtrl.setBounds(params);
     updateLayoutMetricsUI();
   });
 }
@@ -412,6 +414,7 @@ btnApplySetup?.addEventListener('click', () => {
   activeSetupId = chosen.id;
   syncSlidersToUI();
   sim.applyParams();
+  camCtrl.setBounds(params);
   renderOtherSetups();
   if (setupAppliedMsg) {
     setupAppliedMsg.textContent = `✓ Appliqué : ${chosen.name}`;
@@ -435,6 +438,7 @@ document.querySelectorAll('.preset-btn').forEach(btn => {
     document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b === btn));
     syncSlidersToUI();
     sim.applyParams();
+    camCtrl.setBounds(params);
   });
 });
 
@@ -446,6 +450,7 @@ document.getElementById('btn-reset-layout').addEventListener('click', () => {
   params.hangarScale = 100;
   syncSlidersToUI();
   sim.applyParams();
+  camCtrl.setBounds(params);
 });
 
 // Display Toggles
@@ -623,6 +628,7 @@ syncSlidersToUI();
 updateHUD();
 
 const cinematicFxEl = document.getElementById('cinematic-fx');
+const horizonBlurFxEl = document.getElementById('horizon-blur-fx');
 const zoomBlurFxEl = document.getElementById('zoom-blur-fx');
 
 let lastTime = performance.now();
@@ -649,9 +655,22 @@ function animate(now) {
   if (cinematicFxEl && zoomBlurFxEl) {
     const fxOn = params.cinematicFx !== false;
     cinematicFxEl.style.opacity = fxOn ? '1' : '0';
-    // Combine dynamic zoom-speed blur with subtle peripheral close-up depth blur!
-    const closeDof = Math.max(0, (32 - camCtrl.spherical.radius) / 32) * 0.38;
-    zoomBlurFxEl.style.opacity = fxOn ? String(Math.min(0.9, camCtrl.zoomBlurIntensity * 0.85 + closeDof)) : '0';
+
+    // Outer-area horizon mist & depth blur: intensifies when pitched toward the horizon, zoomed out, or near the red boundary
+    const pitchHorizon = Math.max(0, Math.min(1, (camCtrl.spherical.phi - 0.50) / 0.72));
+    const farZoom = Math.max(0, Math.min(1, (camCtrl.spherical.radius - 75) / 145));
+    const edgeProx = camCtrl.edgeProximity || 0;
+
+    if (horizonBlurFxEl) {
+      const horizonAmt = Math.min(0.95, pitchHorizon * (0.48 + farZoom * 0.42 + edgeProx * 0.25) + edgeProx * 0.22);
+      horizonBlurFxEl.style.opacity = fxOn ? String(horizonAmt.toFixed(3)) : '0';
+    }
+
+    // Combine dynamic zoom-speed blur, close-up macro DOF, and peripheral outer-area/boundary zoom blur!
+    const closeDof = Math.max(0, (32 - camCtrl.spherical.radius) / 32) * 0.34;
+    const outerPeripheralBlur = farZoom * 0.38 + edgeProx * 0.42;
+    const totalBlur = Math.min(0.92, camCtrl.zoomBlurIntensity * 0.85 + closeDof + outerPeripheralBlur);
+    zoomBlurFxEl.style.opacity = fxOn ? String(totalBlur.toFixed(3)) : '0';
   }
 
   env.renderer.render(env.scene, env.camera);

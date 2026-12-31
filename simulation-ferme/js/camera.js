@@ -1,5 +1,59 @@
 import * as THREE from 'three';
-import { CAMERA_PRESETS } from './config.js?v=23';
+import { CAMERA_PRESETS } from './config.js?v=24';
+
+// Exact constructed perimeter matching the La Hélinière farm, pond, houses & 10 ha tobacco field
+// Ordered clockwise in (x, z) world meters (-Z = North, +Z = South, +X = East, -X = West)
+const BASE_PAN_POLYGON = [
+  [-44, -26],   // NW behind Ovens A & courtyard containers
+  [64, -24],    // NE behind Hangar B east gable
+  [68, 36],     // East of Hangar B along Route de La Hélinière
+  [52, 145],    // East hedgerow shoulder of tobacco field
+  [52, 375],    // SE edge of tobacco field
+  [26, 405],    // SE corner of tobacco field
+  [-56, 412],   // South edge of tobacco field
+  [-152, 386],  // SW edge of tobacco field
+  [-192, 316],  // West-South edge of tobacco field
+  [-194, 194],  // Far-West edge of tobacco field
+  [-174, 114],  // West edge of La Hélinière Pond
+  [-136, 78]    // North of La Hélinière houses & garden hedge
+];
+
+function pointInPolygon(x, z, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], zi = poly[i][1];
+    const xj = poly[j][0], zj = poly[j][1];
+    const intersect = ((zi > z) !== (zj > z)) &&
+      (x < ((xj - xi) * (z - zi)) / ((zj - zi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function closestPointOnPolygon(x, z, poly) {
+  let bestX = x;
+  let bestZ = z;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const lenSq = abx * abx + abz * abz || 1e-9;
+    const t = Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / lenSq));
+    const px = ax + abx * t;
+    const pz = az + abz * t;
+    const dx = x - px;
+    const dz = z - pz;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestX = px;
+      bestZ = pz;
+    }
+  }
+  return { x: bestX, z: bestZ, dist: Math.sqrt(bestDistSq) };
+}
 
 export class CameraController {
   constructor(camera, domElement) {
@@ -14,9 +68,12 @@ export class CameraController {
     this.desiredSpherical = this.spherical.clone();
 
     this.minRadius = 8;
-    this.maxRadius = 310;
+    this.maxRadius = 235;
     this.minPhi = 0.14;
-    this.maxPhi = Math.PI * 0.47;
+    this.maxPhi = Math.PI * 0.44;
+
+    this.boundaryPoly = BASE_PAN_POLYGON.map(p => [p[0], p[1]]);
+    this.edgeProximity = 0;
 
     // Multi-pointer tracking (seamless 1-finger orbit + 2-finger pinch-zoom & pan!)
     this.pointers = new Map();
@@ -34,6 +91,41 @@ export class CameraController {
     this._bindEvents();
   }
 
+  setBounds(params) {
+    const isDouble = params && params.layoutVariant === 'double_hangar';
+    const fieldArea = (params && params.fieldArea) ? params.fieldArea : 10;
+    const fScale = Math.max(1.0, Math.sqrt(fieldArea / 10));
+    const cx = -68, cz = 240;
+
+    this.boundaryPoly = BASE_PAN_POLYGON.map(([x, z], idx) => {
+      let nx = x;
+      let nz = z;
+      // Extend NE boundary when Setup 4 (2nd Hangar + relocated greenhouse) is active
+      if (isDouble && idx === 1) { nx = 166; nz = -52; }
+      if (isDouble && idx === 2) { nx = 168; nz = 24; }
+      // Expand southern/western field perimeter smoothly if user scales field > 10 ha
+      if (fScale > 1.001 && idx >= 3 && idx <= 9) {
+        nx = cx + (nx - cx) * fScale;
+        nz = cz + (nz - cz) * fScale;
+      }
+      return [nx, nz];
+    });
+
+    this.maxRadius = isDouble ? 265 : 235;
+    this.desiredSpherical.radius = Math.min(this.maxRadius, this.desiredSpherical.radius);
+    this._clampTarget(this.desiredTarget);
+    this._clampTarget(this.target);
+  }
+
+  _clampTarget(vec) {
+    vec.y = Math.max(0, Math.min(10, vec.y));
+    if (!pointInPolygon(vec.x, vec.z, this.boundaryPoly)) {
+      const c = closestPointOnPolygon(vec.x, vec.z, this.boundaryPoly);
+      vec.x = c.x;
+      vec.z = c.z;
+    }
+  }
+
   setPreset(name, instant = false) {
     const p = CAMERA_PRESETS[name];
     if (!p) return;
@@ -49,10 +141,11 @@ export class CameraController {
     }
 
     this.desiredTarget.copy(tgt);
+    this._clampTarget(this.desiredTarget);
     this.desiredSpherical.copy(sph);
 
     if (instant) {
-      this.target.copy(tgt);
+      this.target.copy(this.desiredTarget);
       this.spherical.copy(sph);
       this._apply();
     }
@@ -201,7 +294,7 @@ export class CameraController {
 
     this.desiredTarget.addScaledVector(right, -dx * panSpeed);
     this.desiredTarget.addScaledVector(forward, dy * panSpeed);
-    this.desiredTarget.y = Math.max(0, Math.min(10, this.desiredTarget.y));
+    this._clampTarget(this.desiredTarget);
   }
 
   update(dt) {
@@ -220,21 +313,31 @@ export class CameraController {
       const right = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
       this.desiredTarget.addScaledVector(right, kx * spd);
       this.desiredTarget.addScaledVector(forward, kz * spd);
+      this._clampTarget(this.desiredTarget);
     }
 
     if (this.followGetter) {
       const p = this.followGetter();
       if (p) {
         this.desiredTarget.set(p.x, p.y + 1.8, p.z);
+        this._clampTarget(this.desiredTarget);
       }
+    } else {
+      this._clampTarget(this.desiredTarget);
     }
 
     const alpha = 1 - Math.exp(-8.0 * dt);
     const prevRad = this.spherical.radius;
     const prevTgtDist = this.target.distanceTo(this.desiredTarget);
     this.target.lerp(this.desiredTarget, alpha);
+    this._clampTarget(this.target);
     this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * alpha;
     this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * alpha;
+
+    // Measure proximity to the outer red boundary so mist & peripheral blur soften outer edges
+    const edgeInfo = closestPointOnPolygon(this.target.x, this.target.z, this.boundaryPoly);
+    const edgeNear = Math.max(0, Math.min(1, 1 - edgeInfo.dist / 36));
+    this.edgeProximity += (edgeNear - this.edgeProximity) * Math.min(1, dt * 6);
 
     // Track live zoom / camera-fly velocity for smooth optical zoom blur!
     const radDelta = Math.abs(this.spherical.radius - prevRad) / Math.max(0.008, dt);

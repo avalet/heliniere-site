@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=23';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=24';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -652,7 +652,7 @@ export function createEnvironment(canvas) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec4e2);
-  scene.fog = new THREE.FogExp2(0xd5decf, 0.00125); // Warm golden French summer horizon haze!
+  scene.fog = new THREE.FogExp2(0xd6dfd2, 0.00245); // Lush French countryside mist hiding unconstructed outer plains!
 
   const camera = new THREE.PerspectiveCamera(isCompactDevice ? 52 : 45, window.innerWidth / window.innerHeight, 0.4, 1400);
 
@@ -735,10 +735,97 @@ export function createEnvironment(canvas) {
     const warm = 1 - elev;
     const fogCol = new THREE.Color().setHSL(0.14 + elev * 0.38, 0.22 + warm * 0.22, 0.82 - warm * 0.16);
     scene.fog.color.copy(fogCol);
+    if (perimeterMistMat) {
+      perimeterMistMat.color.copy(fogCol).lerp(new THREE.Color(0xf6f8f2), 0.26);
+    }
+    if (horizonMistMat) {
+      horizonMistMat.color.copy(fogCol).lerp(new THREE.Color(0xf8faf4), 0.34);
+    }
     sun.color.setHSL(0.10 - warm * 0.04, 0.52 + warm * 0.4, 0.95 - warm * 0.1);
     sun.intensity = 1.7 + elev * 0.9;
     hemi.intensity = 0.52 + elev * 0.26;
     sunSprite.material.color.setHSL(0.10 - warm * 0.04, 0.65, 0.96);
+  }
+
+  // ==================== OUTER PERIMETER VOLUMETRIC MIST VEIL (HIDES UNCONSTRUCTED AREAS) ====================
+  const perimeterMistGroup = new THREE.Group();
+  scene.add(perimeterMistGroup);
+
+  const mistPuffTex = makeRadialGlowTexture([
+    [0.0, 'rgba(255, 255, 255, 0.82)'],
+    [0.32, 'rgba(252, 255, 250, 0.56)'],
+    [0.65, 'rgba(246, 252, 244, 0.22)'],
+    [1.0, 'rgba(240, 248, 238, 0.0)']
+  ], 256);
+
+  const perimeterMistMat = new THREE.SpriteMaterial({
+    map: mistPuffTex,
+    color: 0xe6eee2,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+    fog: true
+  });
+  const horizonMistMat = new THREE.SpriteMaterial({
+    map: mistPuffTex,
+    color: 0xecf2e8,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    fog: false
+  });
+
+  const perimeterMistBanks = [];
+  // Low ground-hugging mist banks strictly outside the red constructed perimeter
+  const mistSpecs = [
+    // North of Ovens A & Hangar B (veils bare northern stubble fields)
+    [-85, -88, 175, 58, 16, false], [5, -92, 185, 60, 17, false], [95, -96, 175, 58, 16, true],
+    [-165, -75, 190, 62, 18, false], [-30, -155, 240, 74, 24, false], [110, -158, 235, 74, 24, false],
+    [-175, -145, 235, 76, 25, false],
+    // Northwest bare plain between Ovens A & La Hélinière pond
+    [-145, -18, 155, 52, 15, false], [-225, 28, 185, 62, 19, false], [-248, 92, 170, 58, 18, false],
+    // Far West behind pond & La Mizière hill enclave
+    [-272, 165, 185, 64, 20, false], [-282, 255, 195, 68, 21, false], [-274, 348, 195, 66, 20, false],
+    [-335, 120, 235, 78, 26, false], [-345, 245, 245, 82, 28, false], [-325, 385, 235, 78, 26, false],
+    // South beyond the 10 ha tobacco field
+    [-215, 452, 195, 64, 19, false], [-120, 478, 205, 66, 20, false], [-20, 486, 205, 66, 20, false],
+    [82, 468, 195, 64, 19, false], [-155, 550, 255, 84, 28, false], [25, 555, 255, 84, 28, false],
+    // East beyond Hangar B & tobacco field hedgerow (nearEast banks shift out in Setup 4 double_hangar!)
+    [138, 12, 145, 52, 15, true], [132, 95, 155, 54, 16, true], [126, 185, 165, 58, 17, false],
+    [128, 285, 170, 60, 18, false], [135, 382, 180, 62, 18, false],
+    [225, -25, 225, 74, 24, false], [225, 105, 225, 76, 25, false],
+    [220, 245, 235, 78, 26, false], [218, 375, 235, 78, 26, false]
+  ];
+  mistSpecs.forEach(([mx, mz, sw, sh, my, nearEast], idx) => {
+    const sp = new THREE.Sprite(perimeterMistMat);
+    sp.position.set(mx, my, mz);
+    sp.scale.set(sw, sh, 1);
+    perimeterMistGroup.add(sp);
+    perimeterMistBanks.push({
+      sprite: sp,
+      baseX: mx,
+      baseY: my,
+      baseZ: mz,
+      nearEast,
+      phase: idx * 0.73,
+      ampX: 8 + (idx % 4) * 3.5,
+      speed: 0.12 + (idx % 5) * 0.025
+    });
+  });
+
+  // Tall far-horizon haze ring wrapping 360° around the outer countryside ridges
+  const horizonCenterX = -52;
+  const horizonCenterZ = 165;
+  for (let i = 0; i < 24; i++) {
+    const ang = (i / 24) * Math.PI * 2;
+    const radX = 415 + (i % 3) * 38;
+    const radZ = 445 + ((i + 1) % 3) * 38;
+    const hx = horizonCenterX + Math.cos(ang) * radX;
+    const hz = horizonCenterZ + Math.sin(ang) * radZ;
+    const sp = new THREE.Sprite(horizonMistMat);
+    sp.position.set(hx, 34 + (i % 4) * 6, hz);
+    sp.scale.set(270 + (i % 3) * 45, 105 + (i % 2) * 28, 1);
+    perimeterMistGroup.add(sp);
   }
 
   // ==================== DRIFTING VOLUMETRIC CLOUDS + GROUND CLOUD SHADOWS ====================
@@ -945,6 +1032,12 @@ export function createEnvironment(canvas) {
       const flap = glide ? Math.sin(b.flapPhase) * 0.58 : 0.12;
       b.wingL.rotation.z = -flap;
       b.wingR.rotation.z =  flap;
+    }
+    // Gently breathe & drift outer perimeter mist banks
+    const nowSec = performance.now() * 0.001;
+    for (const m of perimeterMistBanks) {
+      m.sprite.position.x = m.baseX + Math.sin(nowSec * m.speed + m.phase) * m.ampX;
+      m.sprite.position.y = m.baseY + Math.cos(nowSec * m.speed * 0.7 + m.phase) * 1.4;
     }
     // Gently float sunlit hangar dust motes
     const arr = moteGeo.attributes.position.array;
@@ -1994,6 +2087,10 @@ export function createEnvironment(canvas) {
     const tgt = relocated ? LAYOUT.greenhouseRelocated : LAYOUT.greenhouse;
     ghGroup.position.set(tgt.x, 0.05, tgt.z);
     ghGroup.rotation.y = tgt.rotY;
+    // Keep the 2nd Hangar & relocated greenhouse clear of the closer eastern mist banks in Setup 4
+    for (const m of perimeterMistBanks) {
+      if (m.nearEast) m.sprite.visible = !relocated;
+    }
   }
 
   setSunHour(11.0);
