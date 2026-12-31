@@ -1,0 +1,405 @@
+import * as THREE from 'three';
+import { DEFAULT_PARAMS, PRESETS, LAYOUT } from './config.js';
+import { createEnvironment } from './scene.js';
+import { CameraController } from './camera.js';
+import { FarmSimulation } from './simulation.js';
+
+const params = { ...DEFAULT_PARAMS };
+const canvas = document.getElementById('sim-canvas');
+const env = createEnvironment(canvas);
+const camCtrl = new CameraController(env.camera, canvas);
+const sim = new FarmSimulation(env, params);
+
+// Simulation playback state
+let playing = true;
+let speed = 1;
+let followIdx = -1;
+
+// ==================== 3D PROJECTED LABELS ====================
+const labelsLayer = document.getElementById('labels-layer');
+const LABEL_DEFS = [
+  { id: 'A', badge: 'A', bg: '#a855f7', text: 'Fours de séchage (×8)', getPos: () => new THREE.Vector3(LAYOUT.ovens.baseX + params.posA, 6.2, LAYOUT.ovens.centerZ) },
+  { id: 'B', badge: 'B', bg: '#ef4444', text: 'Hangar traitement', getPos: () => new THREE.Vector3(LAYOUT.hangar.centerX, 7.6, LAYOUT.hangar.centerZ - 10) },
+  { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 4.4, LAYOUT.stationC.z) },
+  { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.8, LAYOUT.stationD.z) },
+  { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.4, LAYOUT.stationE.z) },
+  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => new THREE.Vector3(LAYOUT.stationF.x, 3.6, LAYOUT.stationF.z + params.posFG) },
+  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Boxes & 2 Presses (Lot 1)', getPos: () => new THREE.Vector3(LAYOUT.stationG.x, 4.7, LAYOUT.stationG.z + params.posFG) },
+  { id: 'FIELD', badge: '1', bg: '#a855f7', text: 'Champ Tabac Virginie (10 ha)', getPos: () => new THREE.Vector3(-22, 5.5, 118) }
+];
+
+const labelEls = LABEL_DEFS.map(def => {
+  const el = document.createElement('div');
+  el.className = 'label-3d';
+  el.innerHTML = `<span class="badge" style="background:${def.bg}">${def.badge}</span><span>${def.text}</span>`;
+  labelsLayer.appendChild(el);
+  return { def, el };
+});
+
+const tmpVec = new THREE.Vector3();
+function updateLabels() {
+  if (!params.showLabels) {
+    labelsLayer.style.display = 'none';
+    return;
+  }
+  labelsLayer.style.display = 'block';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (const { def, el } of labelEls) {
+    tmpVec.copy(def.getPos());
+    tmpVec.project(env.camera);
+    if (tmpVec.z > 1 || tmpVec.z < -1) {
+      el.style.opacity = '0';
+      continue;
+    }
+    const sx = (tmpVec.x * 0.5 + 0.5) * w;
+    const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+    const visible = sx > 20 && sx < w - 20 && sy > 58 && sy < h - 20;
+    el.style.opacity = visible ? '1' : '0';
+    el.style.left = `${sx}px`;
+    el.style.top = `${sy}px`;
+  }
+}
+
+// ==================== CAMERA & NAVIGATION UI ====================
+const camButtons = document.querySelectorAll('.cam-btn');
+const followPill = document.getElementById('follow-pill');
+const followNameEl = document.getElementById('follow-name');
+
+function setActiveCamBtn(key) {
+  camButtons.forEach(b => b.classList.toggle('active', b.dataset.cam === key));
+}
+
+function focusCamera(key) {
+  if (key === 'follow') {
+    const targets = sim.getFollowTargets();
+    followIdx = (followIdx + 1) % targets.length;
+    const t = targets[followIdx];
+    camCtrl.setFollow(t.getter, t.radius);
+    followNameEl.textContent = t.name;
+    followPill.classList.remove('hidden');
+    setActiveCamBtn('follow');
+  } else {
+    followIdx = -1;
+    followPill.classList.add('hidden');
+    camCtrl.setPreset(key);
+    setActiveCamBtn(key);
+  }
+}
+
+camButtons.forEach(btn => {
+  btn.addEventListener('click', () => focusCamera(btn.dataset.cam));
+});
+document.querySelectorAll('.stage-card').forEach(card => {
+  card.addEventListener('click', () => focusCamera(card.dataset.focus));
+});
+
+document.getElementById('btn-next-follow').addEventListener('click', () => focusCamera('follow'));
+document.getElementById('btn-stop-follow').addEventListener('click', () => {
+  followIdx = -1;
+  camCtrl.stopFollow();
+  followPill.classList.add('hidden');
+  setActiveCamBtn('');
+});
+
+// Playback & Speed
+const btnPlay = document.getElementById('btn-play');
+function setPlaying(v) {
+  playing = v;
+  btnPlay.textContent = playing ? '⏸' : '▶';
+}
+btnPlay.addEventListener('click', () => setPlaying(!playing));
+
+document.querySelectorAll('.spd-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    speed = parseFloat(btn.dataset.speed);
+    document.querySelectorAll('.spd-btn').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  sim.reset();
+  sim.applyParams();
+});
+
+// Keyboard shortcuts
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.key === '1') focusCamera('overview');
+  else if (e.key === '2') focusCamera('field');
+  else if (e.key === '3') focusCamera('filling');
+  else if (e.key === '4') focusCamera('ovens');
+  else if (e.key === '5') focusCamera('sorting');
+  else if (e.key === '6') focusCamera('follow');
+});
+
+// Collapsible Side Panels & Tabs
+document.querySelectorAll('.collapse-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const target = document.getElementById(btn.dataset.target);
+    const collapsed = target.classList.toggle('collapsed');
+    if (btn.dataset.target === 'left-panel') btn.textContent = collapsed ? '▶' : '◀';
+    else btn.textContent = collapsed ? '◀' : '▶';
+  });
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${btn.dataset.tab}`));
+  });
+});
+
+// Guide Modal
+const guideModal = document.getElementById('guide-modal');
+document.getElementById('btn-guide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.classList.add('hidden'));
+guideModal.addEventListener('click', e => { if (e.target === guideModal) guideModal.classList.add('hidden'); });
+
+// ==================== PARAMETER SLIDERS & PRESETS ====================
+const SLIDER_SPECS = [
+  ['fieldArea', v => `${v} ha`],
+  ['harvesters', v => `${v} hommes`],
+  ['harvSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['tractorCount', v => `${v}`],
+  ['benneCap', v => `${Number(v).toLocaleString('fr-FR')} kg`],
+  ['grappleSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['beltSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['contCap', v => `${v} kg`],
+  ['fourches', v => `${v}`],
+  ['ovenCount', v => `${v} fours`],
+  ['dryDays', v => `${v} jours`],
+  ['manitouSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['sorters', v => `${v} hommes`],
+  ['sortSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['lot1Pct', v => `${v}%`],
+  ['lot2Pct', v => `${v}%`],
+  ['baleWeight', v => `${v} kg`],
+  ['posC', v => `${Number(v).toFixed(1)} m`],
+  ['posDE', v => `${Number(v).toFixed(1)} m`],
+  ['posFG', v => `${Number(v).toFixed(1)} m`],
+  ['posA', v => `${Number(v).toFixed(1)} m`],
+  ['hangarScale', v => `${v}%`],
+  ['sunHour', v => {
+    const h = Math.floor(v);
+    const m = Math.round((v % 1) * 60);
+    return `${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}`;
+  }]
+];
+
+function syncSlidersToUI() {
+  for (const [key, fmt] of SLIDER_SPECS) {
+    const inp = document.getElementById(`inp-${key}`);
+    const val = document.getElementById(`val-${key}`);
+    if (inp) inp.value = params[key];
+    if (val) val.textContent = fmt(params[key]);
+  }
+  updateLayoutMetricsUI();
+}
+
+function updateLayoutMetricsUI() {
+  const d = sim.getLayoutDistances();
+  document.getElementById('dist-ea').textContent = `${d.dEA} m`;
+  document.getElementById('dist-af').textContent = `${d.dAF} m`;
+  document.getElementById('dist-field').textContent = `${d.dField} m`;
+  // Also update field area text on 3D label
+  const fieldLbl = labelEls.find(l => l.def.id === 'FIELD');
+  if (fieldLbl) {
+    fieldLbl.el.querySelector('span:last-child').textContent = `Champ Tabac Virginie (${params.fieldArea} ha)`;
+  }
+  const ovenLbl = labelEls.find(l => l.def.id === 'A');
+  if (ovenLbl) {
+    ovenLbl.el.querySelector('span:last-child').textContent = `Fours de séchage (×${params.ovenCount})`;
+  }
+}
+
+for (const [key, fmt] of SLIDER_SPECS) {
+  const inp = document.getElementById(`inp-${key}`);
+  const val = document.getElementById(`val-${key}`);
+  if (!inp) continue;
+  inp.addEventListener('input', () => {
+    params[key] = parseFloat(inp.value);
+    // Keep lot1 + lot2 <= 96% so trash is always >= 4%
+    if (key === 'lot1Pct' && params.lot1Pct + params.lot2Pct > 96) {
+      params.lot2Pct = 96 - params.lot1Pct;
+      document.getElementById('inp-lot2Pct').value = params.lot2Pct;
+      document.getElementById('val-lot2Pct').textContent = `${params.lot2Pct}%`;
+    }
+    if (key === 'lot2Pct' && params.lot1Pct + params.lot2Pct > 96) {
+      params.lot1Pct = 96 - params.lot2Pct;
+      document.getElementById('inp-lot1Pct').value = params.lot1Pct;
+      document.getElementById('val-lot1Pct').textContent = `${params.lot1Pct}%`;
+    }
+    if (val) val.textContent = fmt(params[key]);
+    sim.applyParams();
+    updateLayoutMetricsUI();
+  });
+}
+
+// Presets
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = PRESETS[btn.dataset.preset];
+    if (!preset) return;
+    Object.assign(params, preset);
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b === btn));
+    syncSlidersToUI();
+    sim.applyParams();
+  });
+});
+
+document.getElementById('btn-reset-layout').addEventListener('click', () => {
+  params.posC = 0;
+  params.posDE = 0;
+  params.posFG = 0;
+  params.posA = 0;
+  params.hangarScale = 100;
+  syncSlidersToUI();
+  sim.applyParams();
+});
+
+// Display Toggles
+const TOGGLE_MAP = [
+  ['chk-overlay', 'showOverlay'],
+  ['chk-labels', 'showLabels'],
+  ['chk-cutaway', 'cutawayRoofs'],
+  ['chk-arrows', 'showArrows'],
+  ['chk-route', 'showRoute']
+];
+for (const [elId, key] of TOGGLE_MAP) {
+  const chk = document.getElementById(elId);
+  if (!chk) continue;
+  chk.checked = params[key];
+  chk.addEventListener('change', () => {
+    params[key] = chk.checked;
+    sim.applyParams();
+  });
+}
+
+// ==================== LIVE HUD UPDATE ====================
+const ovenMiniGrid = document.getElementById('oven-mini-grid');
+const ovenCells = [];
+for (let i = 0; i < LAYOUT.ovens.maxBays; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'oven-cell';
+  cell.innerHTML = `<div class="ov-bar"></div><span>${i + 1}</span>`;
+  ovenMiniGrid.appendChild(cell);
+  ovenCells.push(cell);
+}
+
+const hudEls = {
+  bnBox: document.getElementById('bottleneck-banner'),
+  bnText: document.getElementById('bn-text'),
+  day: document.getElementById('kpi-day'),
+  ha: document.getElementById('kpi-ha'),
+  barField: document.getElementById('bar-field'),
+  stHarvest: document.getElementById('st-harvest'),
+  harvBin: document.getElementById('kpi-harv-bin'),
+  benneState: document.getElementById('kpi-benne-state'),
+  stFill: document.getElementById('st-fill'),
+  greenPile: document.getElementById('kpi-green-pile'),
+  contFill: document.getElementById('kpi-cont-fill'),
+  fourches: document.getElementById('kpi-fourches'),
+  stDry: document.getElementById('st-dry'),
+  manitou: document.getElementById('kpi-manitou'),
+  driedCount: document.getElementById('kpi-dried-count'),
+  stSort: document.getElementById('st-sort'),
+  dryPile: document.getElementById('kpi-dry-pile'),
+  gBoxes: document.getElementById('kpi-g-boxes'),
+  lot1: document.getElementById('kpi-lot1'),
+  lot2: document.getElementById('kpi-lot2'),
+  trash: document.getElementById('kpi-trash'),
+  greenTot: document.getElementById('kpi-green-total')
+};
+
+function updateHUD() {
+  const s = sim.getSnapshot();
+  hudEls.bnBox.className = `bottleneck-box ${s.bottleneck.level}`;
+  hudEls.bnText.textContent = s.bottleneck.text;
+
+  hudEls.day.textContent = s.dayStr;
+  hudEls.ha.textContent = `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha`;
+  hudEls.barField.style.width = `${Math.min(100, (s.haHarvested / Math.max(1, s.fieldArea)) * 100).toFixed(1)}%`;
+
+  hudEls.stHarvest.textContent = s.harvLabel;
+  hudEls.harvBin.textContent = `${s.harvBinPct}%`;
+  hudEls.benneState.textContent = s.benneLabel;
+
+  hudEls.stFill.textContent = s.fillLabel;
+  hudEls.greenPile.textContent = `${s.greenPileKg.toLocaleString('fr-FR')} kg`;
+  hudEls.contFill.textContent = `${s.contFillPct}%`;
+  hudEls.fourches.textContent = `${s.fourchesInserted}/${s.fourchesMax}`;
+
+  const activeCuring = s.ovens.slice(0, s.ovenCount).filter(o => o.state !== 'empty').length;
+  hudEls.stDry.textContent = `${activeCuring}/${s.ovenCount} occupés`;
+  hudEls.manitou.textContent = s.manitouLabel;
+  hudEls.driedCount.textContent = `${s.containersDried}`;
+
+  // Update mini oven bars
+  ovenMiniGrid.style.gridTemplateColumns = `repeat(${Math.min(10, s.ovenCount)}, 1fr)`;
+  ovenCells.forEach((cell, i) => {
+    cell.style.display = i < s.ovenCount ? 'flex' : 'none';
+    const ov = s.ovens[i];
+    const bar = cell.querySelector('.ov-bar');
+    if (ov.state === 'empty') {
+      bar.style.height = '0%';
+    } else if (ov.state === 'ready') {
+      bar.style.height = '100%';
+      bar.style.background = '#22c55e';
+    } else {
+      bar.style.height = `${Math.round(ov.progress * 100)}%`;
+      bar.style.background = ov.progress > 0.6 ? '#eab338' : '#f97316';
+    }
+  });
+
+  hudEls.stSort.textContent = s.sortState;
+  hudEls.dryPile.textContent = `${s.dryPileKg} kg`;
+  hudEls.gBoxes.textContent = `${s.gBox0Pct}% / ${s.gBox1Pct}%`;
+
+  hudEls.lot1.textContent = `${s.lot1Bales}`;
+  hudEls.lot2.textContent = `${s.lot2Kg} kg`;
+  hudEls.trash.textContent = `${s.trashKg} kg`;
+  hudEls.greenTot.textContent = `${s.totalGreenTons} t`;
+}
+
+// ==================== RESIZE & RENDER LOOP ====================
+window.addEventListener('resize', () => {
+  env.camera.aspect = window.innerWidth / window.innerHeight;
+  env.camera.updateProjectionMatrix();
+  env.renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+syncSlidersToUI();
+updateHUD();
+
+let lastTime = performance.now();
+let hudAccum = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (playing) {
+    // Substep when running at high speed multipliers (8x / 20x) for rock-solid path accuracy
+    const totalSimDt = rawDt * speed;
+    const steps = Math.max(1, Math.ceil(totalSimDt / 0.05));
+    const subDt = totalSimDt / steps;
+    for (let i = 0; i < steps; i++) {
+      sim.step(subDt);
+    }
+  }
+
+  camCtrl.update(rawDt);
+  env.renderer.render(env.scene, env.camera);
+  updateLabels();
+
+  hudAccum += rawDt;
+  if (hudAccum >= 0.14) {
+    hudAccum = 0;
+    updateHUD();
+  }
+}
+
+requestAnimationFrame(animate);

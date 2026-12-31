@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>La Hélinière — Simulation 3D Ferme de Tabac Virginie</title>
+  <meta name="description" content="Simulation 3D interactive et paramétrable du cycle complet de récolte, remplissage de conteneurs, séchage en fours et triage du tabac blond Virginie à La Hélinière (53170 Villiers-Charlemagne)." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../Dublin3D/vendor/three/build/three.module.min.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="sim-canvas" aria-label="Simulation 3D La Hélinière"></canvas>
+
+  <!-- 3D Projected Station Labels -->
+  <div id="labels-layer" class="labels-layer" aria-hidden="true"></div>
+
+  <!-- Top Header & Stage Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🌿</div>
+      <div class="brand-text">
+        <h1>La Hélinière — Tabac Virginie</h1>
+        <p>53170 Villiers-Charlemagne · Récolte · Conteneurs · Séchage · Triage</p>
+      </div>
+    </div>
+
+    <nav class="camera-bar" aria-label="Vues caméra">
+      <button class="cam-btn active" data-cam="overview" title="Touche 1">Vue Globale</button>
+      <button class="cam-btn" data-cam="field" title="Touche 2"><span class="dot dot-purple"></span>1. Champ (10 ha)</button>
+      <button class="cam-btn" data-cam="filling" title="Touche 3"><span class="dot dot-cyan"></span>2. Remplissage (C-D-E)</button>
+      <button class="cam-btn" data-cam="ovens" title="Touche 4"><span class="dot dot-violet"></span>3. Fours (A)</button>
+      <button class="cam-btn" data-cam="sorting" title="Touche 5"><span class="dot dot-pink"></span>4. Triage &amp; Presses (F-G)</button>
+      <button class="cam-btn" data-cam="follow" title="Touche 6" id="btn-follow">🎯 Suivre Engin</button>
+    </nav>
+
+    <div class="time-controls">
+      <button id="btn-play" class="icon-btn primary" title="Lecture / Pause (Espace)">⏸</button>
+      <div class="speed-group" role="group" aria-label="Vitesse simulation">
+        <button class="spd-btn" data-speed="0.5">0.5×</button>
+        <button class="spd-btn active" data-speed="1">1×</button>
+        <button class="spd-btn" data-speed="3">3×</button>
+        <button class="spd-btn" data-speed="8">8×</button>
+        <button class="spd-btn" data-speed="20">20×</button>
+      </div>
+      <button id="btn-reset" class="icon-btn" title="Réinitialiser le cycle">↺</button>
+    </div>
+  </header>
+
+  <!-- Left Live KPI & Pipeline Status Panel -->
+  <aside id="left-panel" class="panel panel-left">
+    <div class="panel-header">
+      <h2>📊 Flux en Direct</h2>
+      <button class="collapse-btn" data-target="left-panel" title="Réduire">◀</button>
+    </div>
+    <div class="panel-body">
+      <!-- Bottleneck Alert Banner -->
+      <div id="bottleneck-banner" class="bottleneck-box ok">
+        <span class="bn-icon">●</span>
+        <span id="bn-text">Flux équilibré — Saison de récolte active</span>
+      </div>
+
+      <!-- Clock & Season Progress -->
+      <div class="sim-clock-row">
+        <div>
+          <span class="lbl">Jour de campagne</span>
+          <strong id="kpi-day">Jour 1 · 08:00</strong>
+        </div>
+        <div class="text-right">
+          <span class="lbl">Champ récolté</span>
+          <strong id="kpi-ha">0.00 / 10.0 ha</strong>
+        </div>
+      </div>
+      <div class="progress-bar"><div id="bar-field" class="progress-fill green" style="width: 0%"></div></div>
+
+      <!-- 4 Process Pipeline Cards -->
+      <div class="pipeline-cards">
+        <div class="stage-card" data-focus="field">
+          <div class="stage-head">
+            <span class="stage-tag tag-harvest">1. RÉCOLTE</span>
+            <span class="stage-state" id="st-harvest">En rang</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Récolteuse (Oliver/Spapperi) : <b id="kpi-harv-bin">0%</b></span>
+            <span>Godiot (benne) : <b id="kpi-benne-state">En attente</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="filling">
+          <div class="stage-head">
+            <span class="stage-tag tag-fill">2. CONTENEUR (C-D-E)</span>
+            <span class="stage-state" id="st-fill">Remplissage</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Tas vert sol : <b id="kpi-green-pile">0 kg</b></span>
+            <span>Conteneur E : <b id="kpi-cont-fill">0%</b> · Fourches : <b id="kpi-fourches">0/6</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="ovens">
+          <div class="stage-head">
+            <span class="stage-tag tag-dry">3. SÉCHAGE (A)</span>
+            <span class="stage-state" id="st-dry">Fours actifs</span>
+          </div>
+          <div class="oven-mini-grid" id="oven-mini-grid"></div>
+          <div class="stage-metrics">
+            <span>JCB / Manitou : <b id="kpi-manitou">En attente</b></span>
+            <span>Conteneurs séchés : <b id="kpi-dried-count">0</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="sorting">
+          <div class="stage-head">
+            <span class="stage-tag tag-sort">4. TRIAGE &amp; PRESSES (F-G)</span>
+            <span class="stage-state" id="st-sort">Triage actif</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Tas doré sol : <b id="kpi-dry-pile">0 kg</b></span>
+            <span>Box G1 / G2 : <b id="kpi-g-boxes">0% / 0%</b></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Production Totals -->
+      <div class="totals-grid">
+        <div class="tot-cell">
+          <span class="tot-val gold" id="kpi-lot1">0</span>
+          <span class="tot-lbl">Balles Lot 1 (cerclées)</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val amber" id="kpi-lot2">0 kg</span>
+          <span class="tot-lbl">Lot 2 (caisses)</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val muted" id="kpi-trash">0 kg</span>
+          <span class="tot-lbl">Déchets triés</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val green" id="kpi-green-total">0.0 t</span>
+          <span class="tot-lbl">Tabac vert récolté</span>
+        </div>
+      </div>
+
+      <!-- Color Legend matching satellite map -->
+      <div class="legend-box">
+        <div class="legend-title">Code couleur plan satellite</div>
+        <div class="legend-items">
+          <span><i class="sw sw-a"></i><b>A</b> Fours (×8)</span>
+          <span><i class="sw sw-b"></i><b>B</b> Hangar</span>
+          <span><i class="sw sw-c"></i><b>C</b> Grappin fixe</span>
+          <span><i class="sw sw-d"></i><b>D</b> Trémie &amp; tapis</span>
+          <span><i class="sw sw-e"></i><b>E</b> Conteneur + pompe</span>
+          <span><i class="sw sw-f"></i><b>F</b> Démêleur &amp; triage</span>
+          <span><i class="sw sw-g"></i><b>G</b> 2 Box + presses</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Adjustable Setup & Layout Panel -->
+  <aside id="right-panel" class="panel panel-right">
+    <div class="panel-header">
+      <h2>⚙ Configuration Ferme</h2>
+      <button class="collapse-btn" data-target="right-panel" title="Réduire">▶</button>
+    </div>
+
+    <div class="panel-tabs">
+      <button class="tab-btn active" data-tab="params">Paramètres</button>
+      <button class="tab-btn" data-tab="layout">Plan / Agencement</button>
+      <button class="tab-btn" data-tab="view">Affichage</button>
+    </div>
+
+    <div class="panel-body">
+      <!-- TAB 1: Operational Parameters -->
+      <div class="tab-pane active" id="tab-params">
+        <div class="preset-row">
+          <button class="preset-btn active" data-preset="real">La Hélinière (Réel)</button>
+          <button class="preset-btn" data-preset="fast">Cadence Haute</button>
+          <button class="preset-btn" data-preset="small">Équipe Réduite</button>
+        </div>
+
+        <details open class="param-group">
+          <summary>🌾 1. Champ &amp; Récolteuse Italienne</summary>
+          <div class="ctrl">
+            <label>Surface du champ <span id="val-fieldArea">10 ha</span></label>
+            <input type="range" id="inp-fieldArea" min="3" max="18" step="1" value="10" />
+          </div>
+          <div class="ctrl">
+            <label>Cueilleurs sur la machine <span id="val-harvesters">5 hommes</span></label>
+            <input type="range" id="inp-harvesters" min="3" max="7" step="1" value="5" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse récolteuse <span id="val-harvSpeed">1.0×</span></label>
+            <input type="range" id="inp-harvSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Tracteurs + Bennes (Godiots) <span id="val-tractorCount">1</span></label>
+            <input type="range" id="inp-tractorCount" min="1" max="2" step="1" value="1" />
+          </div>
+          <div class="ctrl">
+            <label>Capacité benne <span id="val-benneCap">2 400 kg</span></label>
+            <input type="range" id="inp-benneCap" min="1500" max="4000" step="100" value="2400" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>🏗️ 2. Remplissage Conteneur (C-D-E)</summary>
+          <div class="ctrl">
+            <label>Cadence grappin (C) <span id="val-grappleSpeed">1.0×</span></label>
+            <input type="range" id="inp-grappleSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse tapis va-et-vient (D) <span id="val-beltSpeed">1.0×</span></label>
+            <input type="range" id="inp-beltSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Capacité conteneur (E) <span id="val-contCap">650 kg</span></label>
+            <input type="range" id="inp-contCap" min="400" max="900" step="50" value="650" />
+          </div>
+          <div class="ctrl">
+            <label>Nombre de fourches / peignes <span id="val-fourches">6</span></label>
+            <input type="range" id="inp-fourches" min="4" max="10" step="1" value="6" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>🔥 3. Fours de Séchage (A) &amp; Manitou</summary>
+          <div class="ctrl">
+            <label>Fours actifs <span id="val-ovenCount">8 fours</span></label>
+            <input type="range" id="inp-ovenCount" min="4" max="10" step="1" value="8" />
+          </div>
+          <div class="ctrl">
+            <label>Durée séchage (flue-cured) <span id="val-dryDays">6 jours</span></label>
+            <input type="range" id="inp-dryDays" min="4" max="8" step="0.5" value="6" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse JCB / Manitou <span id="val-manitouSpeed">1.0×</span></label>
+            <input type="range" id="inp-manitouSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>📦 4. Triage (F) &amp; Double Presse (G)</summary>
+          <div class="ctrl">
+            <label>Trieurs sur tapis (F) <span id="val-sorters">3 hommes</span></label>
+            <input type="range" id="inp-sorters" min="2" max="5" step="1" value="3" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse tapis triage <span id="val-sortSpeed">1.0×</span></label>
+            <input type="range" id="inp-sortSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Part Lot 1 (1er choix) <span id="val-lot1Pct">72%</span></label>
+            <input type="range" id="inp-lot1Pct" min="45" max="88" step="1" value="72" />
+          </div>
+          <div class="ctrl">
+            <label>Part Lot 2 (2e choix) <span id="val-lot2Pct">20%</span></label>
+            <input type="range" id="inp-lot2Pct" min="5" max="40" step="1" value="20" />
+          </div>
+          <div class="ctrl">
+            <label>Poids balle pressée (G) <span id="val-baleWeight">50 kg</span></label>
+            <input type="range" id="inp-baleWeight" min="30" max="80" step="5" value="50" />
+          </div>
+        </details>
+      </div>
+
+      <!-- TAB 2: Adjustable Spatial Layout -->
+      <div class="tab-pane" id="tab-layout">
+        <p class="hint-text">Ajustez l'implantation des postes dans le hangar B et l'orientation des fours A en direct pour tester des variantes d'organisation.</p>
+
+        <div class="ctrl">
+          <label>Décalage Grappin C (Est-Ouest) <span id="val-posC">0.0 m</span></label>
+          <input type="range" id="inp-posC" min="-4" max="4" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Décalage Ligne Remplissage D+E <span id="val-posDE">0.0 m</span></label>
+          <input type="range" id="inp-posDE" min="-5" max="5" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Décalage Ligne Triage F+G (Nord-Sud) <span id="val-posFG">0.0 m</span></label>
+          <input type="range" id="inp-posFG" min="-3" max="2.5" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Distance Batterie de Fours A <span id="val-posA">0.0 m</span></label>
+          <input type="range" id="inp-posA" min="-8" max="8" step="1" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Largeur Hangar B <span id="val-hangarScale">100%</span></label>
+          <input type="range" id="inp-hangarScale" min="85" max="125" step="5" value="100" />
+        </div>
+
+        <div class="layout-metrics">
+          <div><span>Trajet Manitou E → A :</span> <strong id="dist-ea">31 m</strong></div>
+          <div><span>Trajet Manitou A → F :</span> <strong id="dist-af">29 m</strong></div>
+          <div><span>Trajet Champ → Hangar :</span> <strong id="dist-field">245 m</strong></div>
+        </div>
+
+        <button id="btn-reset-layout" class="action-btn">Réinitialiser le plan réel (Satellite)</button>
+      </div>
+
+      <!-- TAB 3: Visual & Display Options -->
+      <div class="tab-pane" id="tab-view">
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span>Plan couleur satellite (A–G + flèches)</span>
+            <input type="checkbox" id="chk-overlay" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Étiquettes 3D des postes</span>
+            <input type="checkbox" id="chk-labels" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Toits translucides (voir l'intérieur)</span>
+            <input type="checkbox" id="chk-cutaway" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Flèches de flux animées</span>
+            <input type="checkbox" id="chk-arrows" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Trajet jaune champ → ferme</span>
+            <input type="checkbox" id="chk-route" checked />
+          </label>
+        </div>
+
+        <div class="ctrl" style="margin-top: 12px;">
+          <label>Éclairage / Heure du jour <span id="val-sun">10h30</span></label>
+          <input type="range" id="inp-sun" min="7" max="19" step="0.5" value="10.5" />
+        </div>
+
+        <div class="info-note">
+          <strong>Contrôles 3D :</strong><br />
+          • Clic gauche : orbiter<br />
+          • Clic droit / Shift+clic : déplacer<br />
+          • Molette : zoomer<br />
+          • Touches 1–6 : caméras · Espace : pause
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Floating Bottom Machine Inspector Toast -->
+  <div id="follow-pill" class="follow-pill hidden">
+    <span>Suivi : <strong id="follow-name">Récolteuse Italienne</strong></span>
+    <button id="btn-next-follow" type="button">Suivant ↻</button>
+    <button id="btn-stop-follow" type="button">✕</button>
+  </div>
+
+  <!-- Info Modal / Cycle Guide Button -->
+  <button id="btn-guide" class="guide-fab" title="Comprendre le cycle du tabac Virginie">? Cycle</button>
+  <div id="guide-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Cycle du Tabac Blond Virginie — La Hélinière</h3>
+        <button id="btn-close-guide" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Variété :</strong> Tabac blond <em>Virginie (Virginia Flue-Cured)</em>, séché à l'air chaud indirect pour obtenir sa couleur jaune d'or caractéristique.</p>
+        <ol>
+          <li><strong>Récolte au champ (10 ha, zone violette) :</strong> Une récolteuse automotrice manuelle italienne (type <em>Oliver Agro Combinet / Spapperi</em>) avance seule sur les rangs. <strong>5 hommes</strong> cueillent les feuilles à la main ; des tapis les acheminent dans la benne arrière, vidée ensuite dans une <strong>remorque benne (« godiot »)</strong> tirée par tracteur.</li>
+          <li><strong>Remplissage de conteneur (Hangar B — C, D, E) :</strong> Le godiot suit le chemin jaune puis la flèche noire et vide le tabac vert au sol. Un opérateur au <strong>grappin fixe (C)</strong> alimente la <strong>trémie/tapis (D)</strong> qui se déverse sur un <strong>tapis perpendiculaire va-et-vient</strong> répartissant le tabac dans le <strong>conteneur couché (E)</strong>. Un opérateur pilote le tapis et insère les <strong>fourches (peignes)</strong> au fur et à mesure, puis redresse le conteneur via la <strong>pompe à huile</strong>.</li>
+          <li><strong>Séchage (Fours A — 8 cellules) :</strong> Le <strong>JCB / Manitou</strong> (flèche bleu foncé) transporte le conteneur debout dans un des 8 fours de séchage (<em>flue-curing</em>, ~6 jours, passage du vert au jaune doré), puis le ressort devant l'aire de triage pour le vider au sol.</li>
+          <li><strong>Triage &amp; Pressage (F &amp; G) :</strong> Un homme à la fourche charge le <strong>démêleur / dépoussiéreur rotatif (F)</strong>. Sur le long tapis, <strong>3 trieurs debout</strong> laissent passer le <strong>Lot 1</strong>, mettent le <strong>Lot 2</strong> en caisse à côté d'eux, et jettent les déchets au sol (ramassés régulièrement en caisse poubelle). Le Lot 1 monte en <strong>G</strong> vers <strong>2 boxes séparés équipés de 2 presses</strong> : dès qu'un box déborde, un trieur presse, sort la balle pleine, la cercle de fil de fer et installe un carton neuf.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
