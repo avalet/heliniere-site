@@ -12,10 +12,25 @@ export function spawnMinionWave(game) {
     ['blue', 'red'].forEach((team) => {
       const pts = team === 'blue' ? basePts : [...basePts].reverse();
       const start = pts[0];
-      ['melee', 'melee', 'ranged', 'ranged'].forEach((kind, idx) => {
-        const offset = (idx - 1.5) * 1.9;
-        const x = start.x + offset;
-        const z = start.z - offset * 0.6;
+      // 2-row medieval formation: 3 Halberdiers in front + 3 Longbows behind
+      const formation = [
+        { kind: 'melee', col: -1, row: 0 },
+        { kind: 'melee', col: 0, row: 0 },
+        { kind: 'melee', col: 1, row: 0 },
+        { kind: 'ranged', col: -1, row: 1 },
+        { kind: 'ranged', col: 0, row: 1 },
+        { kind: 'ranged', col: 1, row: 1 },
+      ];
+      const fdx = pts[1].x - start.x;
+      const fdz = pts[1].z - start.z;
+      const flen = Math.hypot(fdx, fdz) || 1;
+      const fx = fdx / flen;
+      const fz = fdz / flen;
+      const rx = -fz;
+      const rz = fx;
+      formation.forEach(({ kind, col, row }) => {
+        const x = start.x + rx * (col * 2.1) - fx * (row * 2.4);
+        const z = start.z + rz * (col * 2.1) - fz * (row * 2.4);
         const visual = createMinionMesh(team, kind);
         visual.root.position.set(x, game.world.getGroundY(x, z), z);
         game.scene.add(visual.root);
