@@ -397,12 +397,85 @@ function makeWorldBarSprite(width = 3.8, height = 0.56) {
   return { sprite, update };
 }
 
+function createGuardKnight(isBlue, scale = 1.0, shadowOn = false) {
+  const g = new THREE.Group();
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.62, roughness: 0.34 });
+  const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.55, roughness: 0.45 });
+  const clothMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1d4ed8 : 0xb91c1c, roughness: 0.65 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.72, roughness: 0.25 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
+
+  // Armored boots & legs
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.85, 0.42), darkSteelMat);
+  legs.position.y = 0.42;
+  g.add(legs);
+
+  // Plate torso + heraldic surcoat
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.5), steelMat);
+  torso.position.y = 1.3;
+  torso.castShadow = shadowOn;
+  g.add(torso);
+
+  const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.98, 0.54), clothMat);
+  tabard.position.y = 1.18;
+  g.add(tabard);
+
+  // Pauldrons (rounded shoulders)
+  [-0.5, 0.5].forEach((sx) => {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 5), steelMat);
+    p.position.set(sx, 1.66, 0);
+    g.add(p);
+  });
+
+  // Great helm + glowing visor + team crest plume
+  const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.54, 7), steelMat);
+  helm.position.y = 2.08;
+  g.add(helm);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.14), darkSteelMat);
+  visor.position.set(0, 2.08, 0.24);
+  g.add(visor);
+
+  const plume = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.52, 5), clothMat);
+  plume.position.set(0, 2.48, -0.05);
+  plume.rotation.x = -0.35;
+  g.add(plume);
+
+  // Kite shield (left arm, facing +Z)
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.95, 0.12), clothMat);
+  shield.position.set(-0.56, 1.26, 0.34);
+  shield.rotation.y = 0.25;
+  g.add(shield);
+
+  const shieldTrim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.15), goldMat);
+  shieldTrim.position.set(-0.56, 1.46, 0.34);
+  shieldTrim.rotation.y = 0.25;
+  g.add(shieldTrim);
+
+  // Tall halberd / lance (right arm)
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 3.1, 5), woodMat);
+  pole.position.set(0.56, 1.62, 0.24);
+  pole.rotation.x = 0.14;
+  g.add(pole);
+
+  const blade = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 4), steelMat);
+  blade.position.set(0.56, 3.22, 0.46);
+  blade.rotation.x = 0.14;
+  g.add(blade);
+
+  g.scale.setScalar(scale);
+  return g;
+}
+
 function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   const group = new THREE.Group();
   group.position.set(def.x, groundY, def.z);
   const isBlue = def.team === 'blue';
   const teamColor = isBlue ? 0x38bdf8 : 0xf87171;
   const accentColor = isBlue ? 0x0284c7 : 0xdc2626;
+  const clothHex = isBlue ? 0x1d4ed8 : 0xb91c1c;
+  const faceAngle = isBlue ? Math.PI * 0.75 : -Math.PI * 0.25;
+
   const stoneMat = new THREE.MeshStandardMaterial({
     color: isBlue ? 0xe5dac6 : 0xe8d5be,
     roughness: 0.78,
@@ -421,53 +494,189 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   const goldTrimMat = new THREE.MeshStandardMaterial({
     color: 0xfbbf24,
     emissive: 0xb45309,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.24,
     metalness: 0.72,
     roughness: 0.24,
   });
+  const clothMat = new THREE.MeshStandardMaterial({ color: clothHex, roughness: 0.68, side: THREE.DoubleSide });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
   const crystalMat = new THREE.MeshStandardMaterial({
     color: teamColor,
     emissive: accentColor,
-    emissiveIntensity: 0.85,
-    roughness: 0.18,
-    metalness: 0.45,
+    emissiveIntensity: 0.9,
+    roughness: 0.16,
+    metalness: 0.42,
   });
 
   if (isNexus) {
-    const base1 = new THREE.Mesh(new THREE.CylinderGeometry(6.2, 7.2, 1.3, 8), stoneMat);
-    base1.position.y = 0.65;
+    // Stepped octagonal royal dais facing toward valley center
+    const base1 = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 7.2, 0.9, 8), stoneMat);
+    base1.position.y = 0.45;
     base1.castShadow = shadowOn;
     base1.receiveShadow = true;
     group.add(base1);
 
-    const base2 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.1, 1.5, 8), trimMat);
-    base2.position.y = 2.0;
+    const base2 = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 5.2, 0.85, 8), trimMat);
+    base2.position.y = 1.3;
     base2.castShadow = shadowOn;
     group.add(base2);
 
-    // 4 subtle carved golden flying ribs framing the Heart-Crystal
-    for (let r = 0; r < 4; r++) {
-      const a = (r * Math.PI) / 2;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 6.2, 6), stoneMat);
-      col.position.set(Math.cos(a) * 3.8, 5.2, Math.sin(a) * 3.8);
-      group.add(col);
-      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.2, 6), goldTrimMat);
-      finial.position.set(Math.cos(a) * 3.8, 8.8, Math.sin(a) * 3.8);
-      group.add(finial);
+    const facing = new THREE.Group();
+    facing.rotation.y = faceAngle;
+    group.add(facing);
+
+    // Heraldic royal carpet running forward down the dais
+    const carpet = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 6.2), clothMat);
+    carpet.position.set(0, 1.74, 1.6);
+    facing.add(carpet);
+    const carpetLow = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.08, 4.4), clothMat);
+    carpetLow.position.set(0, 0.94, 5.1);
+    facing.add(carpetLow);
+
+    // 4 Corner stone braziers with golden fire (spaced clear of the royal carpet & guards)
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    [[-4.4, 3.2], [4.4, 3.2], [-4.2, -3.5], [4.2, -3.5]].forEach(([bx, bz]) => {
+      const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.5, 1.5, 6), stoneMat);
+      ped.position.set(bx, 1.55, bz);
+      facing.add(ped);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.34, 0.38, 6), goldTrimMat);
+      bowl.position.set(bx, 2.38, bz);
+      facing.add(bowl);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.36, 0.95, 5), flameMat);
+      flame.position.set(bx, 2.9, bz);
+      facing.add(flame);
+    });
+
+    // Ornate Stone & Gold Royal Throne
+    const throneBack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.6, 0.85), stoneMat);
+    throneBack.position.set(0, 4.5, -2.0);
+    throneBack.castShadow = shadowOn;
+    facing.add(throneBack);
+
+    const throneArch = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.65, 1.0), goldTrimMat);
+    throneArch.position.set(0, 7.45, -2.0);
+    facing.add(throneArch);
+
+    const throneSeat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.05, 2.1), stoneMat);
+    throneSeat.position.set(0, 2.25, -1.0);
+    facing.add(throneSeat);
+
+    const throneBanner = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.8), clothMat);
+    throneBanner.position.set(0, 5.0, -1.53);
+    facing.add(throneBanner);
+
+    [-1.4, 1.4].forEach((ax) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.45, 2.2), goldTrimMat);
+      arm.position.set(ax, 2.65, -0.95);
+      facing.add(arm);
+    });
+
+    // THE SOVEREIGN KING (heroic commanding scale ~5.6m tall above the dais)
+    const kingGroup = new THREE.Group();
+    kingGroup.position.set(0, 1.75, -0.15);
+    facing.add(kingGroup);
+
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.68, roughness: 0.28 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.72 });
+    const beardMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.88 });
+    const ermineMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.9 });
+
+    const kingBoots = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.4, 0.95), steelMat);
+    kingBoots.position.y = 0.7;
+    kingGroup.add(kingBoots);
+
+    const kingRobe = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.2, 1.2), clothMat);
+    kingRobe.position.y = 2.4;
+    kingRobe.castShadow = shadowOn;
+    kingGroup.add(kingRobe);
+
+    const kingChest = new THREE.Mesh(new THREE.BoxGeometry(1.95, 1.45, 1.26), steelMat);
+    kingChest.position.y = 2.75;
+    kingGroup.add(kingChest);
+
+    // Sweeping royal cape & white ermine mantle
+    const cape = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.6, 0.28), clothMat);
+    cape.position.set(0, 1.9, -0.78);
+    cape.rotation.x = 0.14;
+    kingGroup.add(cape);
+
+    const ermine = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.45, 1.5), ermineMat);
+    ermine.position.set(0, 3.55, -0.12);
+    kingGroup.add(ermine);
+
+    [-1.28, 1.28].forEach((sx) => {
+      const pauldron = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), goldTrimMat);
+      pauldron.position.set(sx, 3.35, 0);
+      kingGroup.add(pauldron);
+    });
+
+    // Head + royal beard + towering Golden Crown
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.66, 9, 7), skinMat);
+    head.position.set(0, 4.25, 0.05);
+    kingGroup.add(head);
+
+    const beard = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.95, 6), beardMat);
+    beard.rotation.x = Math.PI;
+    beard.position.set(0, 3.72, 0.44);
+    kingGroup.add(beard);
+
+    const crownBand = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.62, 0.48, 8), goldTrimMat);
+    crownBand.position.set(0, 4.78, 0.05);
+    kingGroup.add(crownBand);
+
+    for (let cp = 0; cp < 6; cp++) {
+      const a = (cp / 6) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.56, 4), goldTrimMat);
+      spike.position.set(Math.cos(a) * 0.55, 5.2, 0.05 + Math.sin(a) * 0.55);
+      kingGroup.add(spike);
     }
 
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), crystalMat);
-    crystal.position.y = 7.6;
+    // Gleaming Royal Greatsword (left side) & Royal Scepter (right side)
+    const swordBlade = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.3, 0.1), steelMat);
+    swordBlade.position.set(-1.35, 1.65, 0.72);
+    kingGroup.add(swordBlade);
+    const swordGuard = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.18, 0.22), goldTrimMat);
+    swordGuard.position.set(-1.35, 3.1, 0.72);
+    kingGroup.add(swordGuard);
+
+    const scepter = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.9, 6), goldTrimMat);
+    scepter.position.set(1.42, 2.75, 0.65);
+    scepter.rotation.x = 0.12;
+    kingGroup.add(scepter);
+
+    // Floating Royal Sovereign Orb (shot origin & glowing crown beacon)
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), crystalMat);
+    crystal.position.set(0, 8.6, 0);
     crystal.castShadow = shadowOn;
     group.add(crystal);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(4.6, 0.28, 8, 28),
+      new THREE.TorusGeometry(1.75, 0.12, 6, 24),
       goldTrimMat
     );
-    ring.position.y = 7.6;
+    ring.position.set(0, 8.6, 0);
     ring.rotation.x = Math.PI * 0.42;
     group.add(ring);
+
+    // 6 Royal Guard Knights arrayed defending the King
+    const guardsGroup = new THREE.Group();
+    const guards = [];
+    const guardSpots = [
+      { x: -2.25, z: 4.55, y: 0.9, rot: 0.14, sc: 1.15 },
+      { x: 2.25, z: 4.55, y: 0.9, rot: -0.14, sc: 1.15 },
+      { x: -5.35, z: 0.85, y: 0.9, rot: 0.9, sc: 1.12 },
+      { x: 5.35, z: 0.85, y: 0.9, rot: -0.9, sc: 1.12 },
+      { x: -4.6, z: -1.65, y: 0.9, rot: 1.95, sc: 1.08 },
+      { x: 4.6, z: -1.65, y: 0.9, rot: -1.95, sc: 1.08 },
+    ];
+    guardSpots.forEach((sp, i) => {
+      const k = createGuardKnight(isBlue, sp.sc, shadowOn);
+      k.position.set(sp.x, sp.y, sp.z);
+      k.rotation.y = sp.rot;
+      guardsGroup.add(k);
+      guards.push({ obj: k, baseY: sp.y, phase: i * 1.15 });
+    });
+    facing.add(guardsGroup);
 
     const rangeRingMat = new THREE.MeshBasicMaterial({
       color: teamColor,
@@ -482,8 +691,8 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     group.add(rangeRing);
 
     const bar = makeWorldBarSprite(5.6, 0.7);
-    bar.sprite.position.y = 10.6;
-    bar.update(1, isBlue ? '#38bdf8' : '#f87171', isBlue ? 'DAWN NEXUS' : 'DUSK NEXUS');
+    bar.sprite.position.y = 10.9;
+    bar.update(1, isBlue ? '#38bdf8' : '#f87171', isBlue ? 'DAWN KING' : 'DUSK KING');
     group.add(bar.sprite);
 
     return {
@@ -497,59 +706,138 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
       group,
       crystal,
       ring,
+      kingGroup,
+      guardsGroup,
+      flagsGroup: null,
+      guards,
       rangeRingMat,
       defaultColor: teamColor,
       bar,
       barColor: isBlue ? '#38bdf8' : '#f87171',
-      label: isBlue ? 'DAWN NEXUS' : 'DUSK NEXUS',
-      turretOrigin: new THREE.Vector3(def.x, groundY + 7.6, def.z),
+      label: isBlue ? 'DAWN KING' : 'DUSK KING',
+      turretOrigin: new THREE.Vector3(def.x, groundY + 7.2, def.z),
       radius: 4.9,
-      bodyHeight: 5.8,
+      bodyHeight: 6.2,
     };
   }
 
-  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 3.5, 1.1, 8), stoneMat);
-  plinth.position.y = 0.55;
+  // SMALL MEDIEVAL CASTLE (replaces lane tower) surrounded by 4 Garrison Knights
+  const facing = new THREE.Group();
+  facing.rotation.y = faceAngle;
+  group.add(facing);
+
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 5.2), stoneMat);
+  plinth.position.y = 0.42;
   plinth.castShadow = shadowOn;
   plinth.receiveShadow = true;
-  group.add(plinth);
+  facing.add(plinth);
 
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.5, 8.2, 8), stoneMat);
-  shaft.position.y = 5.0;
-  shaft.castShadow = shadowOn;
-  shaft.receiveShadow = true;
-  group.add(shaft);
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.1, 4.0), stoneMat);
+  keep.position.y = 3.35;
+  keep.castShadow = shadowOn;
+  keep.receiveShadow = true;
+  facing.add(keep);
 
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.05, 1.45, 8), trimMat);
-  crown.position.y = 9.4;
-  crown.castShadow = shadowOn;
-  group.add(crown);
+  // Team parapet cornice band
+  const band = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.7, 4.45), trimMat);
+  band.position.y = 5.95;
+  facing.add(band);
 
-  // Medieval pointed spire (Dawn slate) vs gilded dome (Dusk) hovering above watch crystal
-  const capRoof = isBlue
-    ? new THREE.Mesh(new THREE.ConeGeometry(2.9, 3.6, 8), roofMat)
-    : new THREE.Mesh(new THREE.SphereGeometry(2.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
-  capRoof.position.y = isBlue ? 15.1 : 13.5;
-  group.add(capRoof);
-  const spireTip = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 5), goldTrimMat);
-  spireTip.position.y = isBlue ? 17.5 : 16.0;
-  group.add(spireTip);
+  // Arched wooden portcullis gate facing forward toward approaching lane
+  const gateFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.55, 0.25), trimMat);
+  gateFrame.position.set(0, 2.1, 2.04);
+  facing.add(gateFrame);
+  const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.25, 0.28), woodMat);
+  gateDoor.position.set(0, 1.96, 2.07);
+  facing.add(gateDoor);
 
-  // Hanging heraldic banner on tower shaft
-  const banner = new THREE.Mesh(
-    new THREE.PlaneGeometry(1.3, 3.2),
-    new THREE.MeshStandardMaterial({ color: isBlue ? 0x2563eb : 0xb91c1c, roughness: 0.75, side: THREE.DoubleSide })
-  );
-  banner.position.set(0, 6.4, 2.28);
-  group.add(banner);
-  const bannerBack = banner.clone();
-  bannerBack.position.z = -2.28;
-  group.add(bannerBack);
+  // Battlement merlons on all 4 sides
+  [-1.65, 0, 1.65].forEach((m) => {
+    const mz1 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.72, 0.55), stoneMat);
+    mz1.position.set(m, 6.62, 1.95);
+    facing.add(mz1);
+    const mz2 = mz1.clone();
+    mz2.position.z = -1.95;
+    facing.add(mz2);
+    const mx1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.75), stoneMat);
+    mx1.position.set(1.95, 6.62, m);
+    facing.add(mx1);
+    const mx2 = mx1.clone();
+    mx2.position.x = -1.95;
+    facing.add(mx2);
+  });
 
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), crystalMat);
-  crystal.position.y = 11.8;
+  // 4 Corner round mini-turrets with slate cones (Dawn) or gilded domes (Dusk)
+  [[-2.05, -2.05], [2.05, -2.05], [-2.05, 2.05], [2.05, 2.05]].forEach(([tx, tz]) => {
+    const tur = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.9, 6.9, 7), stoneMat);
+    tur.position.set(tx, 3.85, tz);
+    tur.castShadow = shadowOn;
+    facing.add(tur);
+
+    const turBand = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.82, 0.42, 7), trimMat);
+    turBand.position.set(tx, 7.25, tz);
+    facing.add(turBand);
+
+    const turCap = isBlue
+      ? new THREE.Mesh(new THREE.ConeGeometry(1.06, 2.25, 7), roofMat)
+      : new THREE.Mesh(new THREE.SphereGeometry(0.86, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
+    turCap.position.set(tx, isBlue ? 8.5 : 7.45, tz);
+    facing.add(turCap);
+
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.85, 4), goldTrimMat);
+    tip.position.set(tx, isBlue ? 9.95 : 8.65, tz);
+    facing.add(tip);
+  });
+
+  // Central elevated Donjon Keep rising from the courtyard
+  const donjon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.3, 2.2), stoneMat);
+  donjon.position.y = 7.7;
+  facing.add(donjon);
+
+  const donjonRoof = isBlue
+    ? new THREE.Mesh(new THREE.ConeGeometry(1.95, 2.5, 4), roofMat)
+    : new THREE.Mesh(new THREE.SphereGeometry(1.42, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
+  donjonRoof.position.y = isBlue ? 10.6 : 9.3;
+  if (isBlue) donjonRoof.rotation.y = Math.PI / 4;
+  facing.add(donjonRoof);
+
+  // Heraldic fluttering flags (hidden when castle falls)
+  const flagsGroup = new THREE.Group();
+  [[-1.85, 2.15], [1.85, 2.15]].forEach(([fx, fz]) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 4), goldTrimMat);
+    pole.position.set(fx, 8.0, fz);
+    flagsGroup.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62), clothMat);
+    flag.position.set(fx + 0.62, 8.8, fz);
+    flagsGroup.add(flag);
+  });
+  const frontBanner = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.1), clothMat);
+  frontBanner.position.set(0, 4.45, 2.05);
+  flagsGroup.add(frontBanner);
+  facing.add(flagsGroup);
+
+  // Floating Arcane Beacon Crystal above the Donjon (shot origin)
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.92, 0), crystalMat);
+  crystal.position.y = 12.9;
   crystal.castShadow = shadowOn;
   group.add(crystal);
+
+  // 4 Garrison Knights guarding around the Small Castle perimeter
+  const guardsGroup = new THREE.Group();
+  const guards = [];
+  [
+    { x: -3.25, z: 2.9, rot: -0.35 },
+    { x: 3.25, z: 2.9, rot: 0.35 },
+    { x: -3.35, z: -2.6, rot: -2.35 },
+    { x: 3.35, z: -2.6, rot: 2.35 },
+  ].forEach((sp, i) => {
+    const k = createGuardKnight(isBlue, 0.96, shadowOn);
+    k.position.set(sp.x, 0, sp.z);
+    k.rotation.y = sp.rot;
+    guardsGroup.add(k);
+    guards.push({ obj: k, baseY: 0, phase: i * 1.4 });
+  });
+  facing.add(guardsGroup);
 
   const rangeRingMat = new THREE.MeshBasicMaterial({
     color: teamColor,
@@ -563,9 +851,9 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   rangeRing.position.y = 0.1;
   group.add(rangeRing);
 
-  const bar = makeWorldBarSprite(4.2, 0.56);
-  bar.sprite.position.y = 14.3;
-  bar.update(1, isBlue ? '#38bdf8' : '#f87171', 'TOWER');
+  const bar = makeWorldBarSprite(4.4, 0.56);
+  bar.sprite.position.y = 14.9;
+  bar.update(1, isBlue ? '#38bdf8' : '#f87171', `${def.lane.toUpperCase()} CASTLE`);
   group.add(bar.sprite);
 
   return {
@@ -579,14 +867,18 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     group,
     crystal,
     ring: null,
+    kingGroup: null,
+    guardsGroup,
+    flagsGroup,
+    guards,
     rangeRingMat,
     defaultColor: teamColor,
     bar,
     barColor: isBlue ? '#38bdf8' : '#f87171',
-    label: `${def.lane.toUpperCase()} TOWER`,
-    turretOrigin: new THREE.Vector3(def.x, groundY + 11.8, def.z),
-    radius: 3.1,
-    bodyHeight: 9.2,
+    label: `${def.lane.toUpperCase()} CASTLE`,
+    turretOrigin: new THREE.Vector3(def.x, groundY + 12.9, def.z),
+    radius: 3.15,
+    bodyHeight: 9.0,
   };
 }
 
@@ -2308,15 +2600,28 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
 
     towers.forEach((t, idx) => {
       if (!t.alive) return;
-      t.crystal.rotation.y += dt * 1.3;
-      t.crystal.position.y = 11.8 + Math.sin(time * 2.4 + idx) * 0.32;
+      t.crystal.rotation.y += dt * 1.4;
+      t.crystal.position.y = 12.9 + Math.sin(time * 2.4 + idx) * 0.28;
+      if (t.guards) {
+        for (let i = 0; i < t.guards.length; i++) {
+          const gd = t.guards[i];
+          gd.obj.position.y = gd.baseY + Math.sin(time * 2.2 + gd.phase + idx) * 0.04;
+        }
+      }
     });
     ['blue', 'red'].forEach((k) => {
       const nx = nexuses[k];
       if (!nx.alive) return;
-      nx.crystal.rotation.y += dt * 0.9;
-      nx.crystal.position.y = 7.6 + Math.sin(time * 2.0) * 0.4;
-      if (nx.ring) nx.ring.rotation.z += dt * 0.65;
+      nx.crystal.rotation.y += dt * 1.1;
+      nx.crystal.position.y = 8.6 + Math.sin(time * 2.2) * 0.3;
+      if (nx.ring) nx.ring.rotation.z += dt * 0.85;
+      if (nx.kingGroup) nx.kingGroup.position.y = 1.75 + Math.sin(time * 1.8) * 0.06;
+      if (nx.guards) {
+        for (let i = 0; i < nx.guards.length; i++) {
+          const gd = nx.guards[i];
+          gd.obj.position.y = gd.baseY + Math.sin(time * 2.1 + gd.phase) * 0.045;
+        }
+      }
       fountains[k].ring.scale.setScalar(1 + Math.sin(time * 2.8) * 0.04);
     });
     bushGroups.forEach((bg, idx) => {

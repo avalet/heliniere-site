@@ -10,7 +10,7 @@ import {
   getUpgradeCost,
 } from './config.js?v=16';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=17';
+import { createWorld } from './world.js?v=18';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
@@ -1816,6 +1816,9 @@ class VaelorGame {
 
     if (target.isNexus) {
       target.crystal.visible = false;
+      if (target.ring) target.ring.visible = false;
+      if (target.kingGroup) target.kingGroup.visible = false;
+      if (target.guardsGroup) target.guardsGroup.visible = false;
       target.bar.sprite.visible = false;
       this.vfx.spawnRingBurst(target.x, target.z, 12, 0xfbbf24, 1.1);
       this.audio.playTowerDown();
@@ -1823,14 +1826,16 @@ class VaelorGame {
       return;
     }
 
-    // Lane tower destroyed
+    // Lane castle destroyed
     target.crystal.visible = false;
+    if (target.guardsGroup) target.guardsGroup.visible = false;
+    if (target.flagsGroup) target.flagsGroup.visible = false;
     target.bar.sprite.visible = false;
     target.rangeRingMat.opacity = 0;
     this.vfx.spawnRingBurst(target.x, target.z, 8.0, 0xf97316, 0.9);
     this.audio.playTowerDown();
     if (killerHero) killerHero.towersDestroyed += 1;
-    this.showAnnouncer(`${target.team === 'red' ? 'ENEMY' : 'ALLY'} TOWER DESTROYED!`);
+    this.showAnnouncer(`${target.team === 'red' ? 'ENEMY' : 'ALLY'} CASTLE DESTROYED!`);
     this.heroes
       .filter((h) => h.team !== target.team)
       .forEach((h) => this._grantReward(h, 110, 90));
@@ -3102,7 +3107,7 @@ class VaelorGame {
 async function boot() {
   let customMap = null;
   try {
-    const res = await fetch('/vaelor/data/custom-map.json?v=7');
+    const res = await fetch('/vaelor/data/custom-map.json?v=8');
     if (res.ok) {
       const parsed = await res.json();
       if (parsed && parsed.format === 'vaelor-map-v1') customMap = parsed;
