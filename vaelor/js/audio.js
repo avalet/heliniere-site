@@ -80,14 +80,15 @@ export class AudioEngine {
         this._tone({ type: 'triangle', f0: 540, f1: 220, dur: 0.22, gain: 0.055, delay: 0.03 });
       }
     } else if (classId === 'auto') {
-      const p = 0.94 + Math.random() * 0.13;
-      this._noiseBurst({ dur: 0.048, gain: 0.065, filterType: 'bandpass', freq: 2200 * p, q: 0.9 });
-      this._tone({ type: 'triangle', f0: 175 * p, f1: 65, dur: 0.055, gain: 0.05 });
+      // Repeating crossbow crisp wooden bolt snap
+      const p = 0.94 + Math.random() * 0.14;
+      this._noiseBurst({ dur: 0.036, gain: 0.055, filterType: 'bandpass', freq: 2900 * p, q: 1.5 });
+      this._tone({ type: 'triangle', f0: 420 * p, f1: 150, dur: 0.05, gain: 0.045 });
     } else if (classId === 'sniper') {
-      this._noiseBurst({ dur: 0.14, gain: 0.11, filterType: 'bandpass', freq: 2600, q: 0.75 });
-      this._tone({ type: 'sawtooth', f0: 420, f1: 55, dur: 0.24, gain: 0.085 });
-    } else if (classId === 'pyro') {
-      this._tone({ type: 'sawtooth', f0: 360, f1: 95, dur: 0.13, gain: 0.05 });
+      // Sight-magic staff resonant arcane beam crack
+      this._noiseBurst({ dur: 0.11, gain: 0.06, filterType: 'bandpass', freq: 3200, q: 1.8 });
+      this._tone({ type: 'triangle', f0: 660, f1: 165, dur: 0.28, gain: 0.08 });
+      this._tone({ type: 'sine', f0: 990, f1: 330, dur: 0.22, gain: 0.055, delay: 0.02 });
     } else {
       const charge = Math.max(0, Math.min(1, comboStep || 0));
       this._noiseBurst({ dur: 0.055 + charge * 0.06, gain: 0.045 + charge * 0.045, filterType: 'bandpass', freq: 1800 + charge * 900, q: 1.4 });

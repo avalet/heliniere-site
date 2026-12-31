@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#0d1726" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/vaelor/style.css?v=10" />
+  <link rel="stylesheet" href="/vaelor/style.css?v=11" />
   <script type="importmap">
   {
     "imports": {
@@ -27,10 +27,32 @@
   <div id="sprint-vignette" class="screen-fx" aria-hidden="true"></div>
   <div id="damage-vignette" class="screen-fx" aria-hidden="true"></div>
   <div id="scope-overlay" class="scope-overlay hidden" aria-hidden="true">
-    <div class="scope-ring">
-      <span class="scope-cross-h"></span>
-      <span class="scope-cross-v"></span>
-      <span class="scope-tag">OPTIC ×3 · +18% DMG</span>
+    <div class="scope-ring sight-eye-ring">
+      <svg class="sight-eye-svg" viewBox="0 0 240 240" aria-hidden="true">
+        <defs>
+          <radialGradient id="irisGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.32" />
+            <stop offset="65%" stop-color="#c084fc" stop-opacity="0.2" />
+            <stop offset="100%" stop-color="#581c87" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+        <!-- Outer arcane compass arcs -->
+        <circle cx="120" cy="120" r="108" fill="none" stroke="rgba(253,224,71,0.55)" stroke-width="1.5" stroke-dasharray="10 8" />
+        <circle cx="120" cy="120" r="96" fill="none" stroke="rgba(216,180,254,0.65)" stroke-width="1.4" />
+        <!-- Mystical Almond Eye outline -->
+        <path d="M 18 120 Q 120 34 222 120 Q 120 206 18 120 Z" fill="url(#irisGrad)" stroke="rgba(233,213,255,0.88)" stroke-width="2.2" />
+        <!-- Glowing Iris Ring -->
+        <circle cx="120" cy="120" r="34" fill="none" stroke="rgba(253,224,71,0.82)" stroke-width="1.6" />
+        <circle cx="120" cy="120" r="16" fill="none" stroke="rgba(245,208,254,0.75)" stroke-width="1.2" />
+        <!-- Vertical pupil aim tick -->
+        <ellipse cx="120" cy="120" rx="3.2" ry="12" fill="rgba(253,224,71,0.65)" />
+        <!-- Cardinal arcane rays -->
+        <line x1="120" y1="6" x2="120" y2="38" stroke="rgba(253,224,71,0.75)" stroke-width="1.6" />
+        <line x1="120" y1="202" x2="120" y2="234" stroke="rgba(253,224,71,0.75)" stroke-width="1.6" />
+        <line x1="6" y1="120" x2="36" y2="120" stroke="rgba(216,180,254,0.7)" stroke-width="1.4" />
+        <line x1="204" y1="120" x2="234" y2="120" stroke="rgba(216,180,254,0.7)" stroke-width="1.4" />
+      </svg>
+      <span class="scope-tag">SIGHT EYE ×3 · +22% DMG</span>
     </div>
   </div>
   <div id="recall-banner" class="recall-banner hidden" aria-live="polite">
@@ -232,38 +254,33 @@
   <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.6 · Custom Map</span>
+        <span class="brand-badge">MEDIEVAL 3D MOBA · v0.7 · 4 CHAMPIONS</span>
         <h1 id="game-title">VAELOR</h1>
-        <p class="brand-sub">480×480 Arena · Rebalanced Heroes, Smooth FPS &amp; Bigger Touch Controls</p>
+        <p class="brand-sub">The Twin Crowns War · Knights, Crossbows, Sight Magic &amp; Giant Ogres</p>
       </div>
 
       <div class="selector-section">
-        <div class="section-label">Choose Hero</div>
+        <div class="section-label">Choose Champion</div>
         <div class="hero-grid" id="hero-selector">
           <button type="button" class="select-card active" data-hero="sword">
             <span class="sc-icon">⚔️</span>
-            <strong>Dawnblade</strong>
-            <small>Sword · Cleave</small>
+            <strong>Sword Knight</strong>
+            <small>Cleave · Spin</small>
           </button>
           <button type="button" class="select-card" data-hero="auto">
-            <span class="sc-icon">🔫</span>
-            <strong>Kestrel</strong>
-            <small>Auto · Rapid</small>
+            <span class="sc-icon">🎯</span>
+            <strong>Crossbowman</strong>
+            <small>Bolts · Cannon</small>
           </button>
           <button type="button" class="select-card" data-hero="sniper">
-            <span class="sc-icon">🎯</span>
-            <strong>Deadeye</strong>
-            <small>Sniper · Long</small>
-          </button>
-          <button type="button" class="select-card" data-hero="pyro">
-            <span class="sc-icon">🔥</span>
-            <strong>Pyromancer</strong>
-            <small>Mage · Splash</small>
+            <span class="sc-icon">🔮</span>
+            <strong>Magician</strong>
+            <small>Sight Staff</small>
           </button>
           <button type="button" class="select-card" data-hero="ranger">
             <span class="sc-icon">🏹</span>
-            <strong>Ranger</strong>
-            <small>Bow · Agile</small>
+            <strong>Swift Archer</strong>
+            <small>Bow · 1.5× Spd</small>
           </button>
         </div>
       </div>
@@ -287,7 +304,8 @@
       </div>
 
       <button type="button" id="btn-play" class="btn-primary">ENTER ARENA</button>
-      <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Map Editor (Domaine 3D)</a>
+      <a href="/vaelor/codex.html" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;border-color:rgba(251,191,36,0.55);color:#fde68a;">📜 Chronicle &amp; Codex (Lore, Art &amp; Rules)</a>
+      <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Map Editor (Medieval + Domaine 3D)</a>
     </div>
   </div>
 
@@ -303,19 +321,16 @@
         <div class="section-label">Switch Hero (restarts match)</div>
         <div class="hero-grid" id="menu-hero-selector">
           <button type="button" class="select-card" data-hero="sword">
-            <span class="sc-icon">⚔️</span><strong>Sword</strong>
+            <span class="sc-icon">⚔️</span><strong>Knight</strong>
           </button>
           <button type="button" class="select-card" data-hero="auto">
-            <span class="sc-icon">🔫</span><strong>Auto</strong>
+            <span class="sc-icon">🎯</span><strong>Crossbow</strong>
           </button>
           <button type="button" class="select-card" data-hero="sniper">
-            <span class="sc-icon">🎯</span><strong>Sniper</strong>
-          </button>
-          <button type="button" class="select-card" data-hero="pyro">
-            <span class="sc-icon">🔥</span><strong>Pyro</strong>
+            <span class="sc-icon">🔮</span><strong>Magician</strong>
           </button>
           <button type="button" class="select-card" data-hero="ranger">
-            <span class="sc-icon">🏹</span><strong>Ranger</strong>
+            <span class="sc-icon">🏹</span><strong>Archer</strong>
           </button>
         </div>
         <div class="section-label">Match Mode</div>
@@ -328,7 +343,8 @@
           <button type="button" class="btn-secondary" id="btn-toggle-sound">Sound: ON</button>
           <button type="button" class="btn-secondary" id="btn-restart">Restart Match</button>
         </div>
-        <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Open Map Editor (Domaine 3D)</a>
+        <a href="/vaelor/codex.html" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;border-color:rgba(251,191,36,0.55);color:#fde68a;">📜 Chronicle &amp; Codex (Lore, Art &amp; Rules)</a>
+        <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Open Map Editor (Medieval + Domaine 3D)</a>
         <div class="legend-box">
           <strong>Touch Layout (A / B / C-D / H / F)</strong>
           <ul>
@@ -425,6 +441,6 @@
     </div>
   </div>
 
-  <script type="module" src="/vaelor/js/game.js?v=15"></script>
+  <script type="module" src="/vaelor/js/game.js?v=16"></script>
 </body>
 </html>

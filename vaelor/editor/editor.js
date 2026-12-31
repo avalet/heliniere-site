@@ -27,7 +27,8 @@ import { computeAllBuildingMerges, MERGEABLE_KINDS } from "/domaine/js/buildingM
 import { DomaineSmartGuides } from "/domaine/js/smartGuides.js?v=21";
 import { getThumbUrl } from "/domaine/js/thumbs.js?v=26";
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from "/domaine/js/terrain.js?v=25";
-import { MAP_CONFIG } from "/vaelor/js/config.js?v=5";
+import { MAP_CONFIG } from "/vaelor/js/config.js?v=16";
+import { MEDIEVAL_ITEMS, MEDIEVAL_BY_ID, buildMedievalPropMesh } from "/vaelor/js/medievalProps.js?v=1";
 
 const DRAFT_KEY = "vaelor_editor_draft_v1";
 const $ = (id) => document.getElementById(id);
@@ -71,17 +72,18 @@ const PAINT_SWATCHES = [
   { id: "erase", label: "⌫ Gomme", color: "__erase__", cut: GRASS_CUTS.DEFAULT },
 ];
 
-// 8th custom Vaelor MOBA anchor tab
+// 8th custom Medieval props tab + 9th Vaelor MOBA anchor tab
+const MEDIEVAL_TAB = { id: "medieval", label: "Médiéval", icon: "🏰" };
 const VAELOR_TAB = { id: "vaelor", label: "Vaelor", icon: "⚔️" };
-const ALL_TABS = [...BUILD_TABS, VAELOR_TAB];
+const ALL_TABS = [...BUILD_TABS, MEDIEVAL_TAB, VAELOR_TAB];
 
 const VAELOR_ITEMS = [
   { id: "vaelor_tower_blue", tab: "vaelor", isVaelor: true, sub: "Tours", name: "Tour Bleue (Dawn)", icon: "🗼", swatch: "#2563eb", anchorType: "tower_blue", mirrorId: "vaelor_tower_red", radius: 3.1, height: 12 },
   { id: "vaelor_tower_red", tab: "vaelor", isVaelor: true, sub: "Tours", name: "Tour Rouge (Dusk)", icon: "🗼", swatch: "#dc2626", anchorType: "tower_red", mirrorId: "vaelor_tower_blue", radius: 3.1, height: 12 },
   { id: "vaelor_brush", tab: "vaelor", isVaelor: true, sub: "Jungle", name: "Buisson furtif", icon: "🌿", swatch: "#15803d", anchorType: "brush", radius: 6.6, height: 2.8 },
-  { id: "vaelor_camp_boss", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Boss Rivière", icon: "🐢", swatch: "#0284c7", anchorType: "camp_boss", radius: 2.4, height: 5.5 },
-  { id: "vaelor_camp_buff", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Golem Buff", icon: "🗿", swatch: "#d97706", anchorType: "camp_buff", radius: 2.0, height: 4.5 },
-  { id: "vaelor_camp_minor", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Camp Loup/Rodeur", icon: "🐺", swatch: "#475569", anchorType: "camp_minor", radius: 1.5, height: 2.6 },
+  { id: "vaelor_camp_boss", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Ogre Géant (Rivière)", icon: "👹", swatch: "#0284c7", anchorType: "camp_boss", radius: 2.4, height: 5.5 },
+  { id: "vaelor_camp_buff", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Ogre Buff (Forêt)", icon: "🧌", swatch: "#d97706", anchorType: "camp_buff", radius: 2.0, height: 4.5 },
+  { id: "vaelor_camp_minor", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Camp Loup", icon: "🐺", swatch: "#475569", anchorType: "camp_minor", radius: 1.5, height: 2.6 },
   { id: "vaelor_shrine_heal", tab: "vaelor", isVaelor: true, sub: "Bonus", name: "Fruit de soin", icon: "💚", swatch: "#10b981", anchorType: "shrine_heal", radius: 2.8, height: 2.6 },
   { id: "vaelor_pad_speed", tab: "vaelor", isVaelor: true, sub: "Bonus", name: "Boost de vitesse", icon: "💨", swatch: "#06b6d4", anchorType: "pad_speed", radius: 3.2, height: 1.2 },
   { id: "vaelor_cloud_blue", tab: "vaelor", isVaelor: true, sub: "Nuage", name: "Nuage Bleu (Dawn)", icon: "☁️", swatch: "#38bdf8", anchorType: "cloud_blue", mirrorId: "vaelor_cloud_red", radius: 4.2, height: 3.4 },
@@ -90,10 +92,10 @@ const VAELOR_ITEMS = [
 ];
 
 const VAELOR_BY_ID = new Map(VAELOR_ITEMS.map((i) => [i.id, i]));
-const ALL_COUNT = CATALOG_ITEMS.length + VAELOR_ITEMS.length;
+const ALL_COUNT = CATALOG_ITEMS.length + MEDIEVAL_ITEMS.length + VAELOR_ITEMS.length;
 
 function getItemDef(id) {
-  return VAELOR_BY_ID.get(id) || getCatalogById(id);
+  return VAELOR_BY_ID.get(id) || MEDIEVAL_BY_ID.get(id) || getCatalogById(id);
 }
 
 function buildVaelorAnchorMesh(def) {
@@ -170,6 +172,7 @@ function buildVaelorAnchorMesh(def) {
 
 function buildItemMesh(def, lighting, mergeFlags = null) {
   if (def.isVaelor) return buildVaelorAnchorMesh(def);
+  if (def.isMedieval) return buildMedievalPropMesh(def);
   return createAssetObject(def, { lighting }, mergeFlags);
 }
 
@@ -487,7 +490,7 @@ function recomputeBuildingMerges() {
   const { flagsMap, connectors } = computeAllBuildingMerges(app.placed, getItemDef, app.autoMerge);
   for (const entry of app.placed) {
     const def = getItemDef(entry.id);
-    if (!def || def.isVaelor || !MERGEABLE_KINDS.has(def.kind)) continue;
+    if (!def || def.isVaelor || def.isMedieval || !MERGEABLE_KINDS.has(def.kind)) continue;
     const fl = flagsMap.get(entry.uid) || { left: false, right: false, front: false, back: false, skipCorners: [], sig: "none" };
     if (entry.mergeSig === fl.sig) continue;
     const prev = entry.obj;
@@ -668,7 +671,7 @@ function positionGhost(rawX, rawZ) {
   let x = snapCoord(rawX);
   let z = snapCoord(rawZ);
   const def = getItemDef(app.selectedCatalogId);
-  if (app.autoAnchor && def && !def.isVaelor) {
+  if (app.autoAnchor && def && !def.isVaelor && !def.isMedieval) {
     const res = smartGuides.evaluateSnapAndGuides(def, x, z, app.rotation, app.placed, getItemDef, terrain, {
       autoAnchor: true,
       symmetry: true,
@@ -694,9 +697,9 @@ function startStaging(catalogId, x = null, z = null) {
   app.tool = "stage";
   const def = getItemDef(catalogId);
   $("pab-name").textContent = `${def.name} (${app.scale.toFixed(1)}×)`;
-  const fam = !def.isVaelor ? getFamilyForCatalogId(catalogId) : null;
+  const fam = !def.isVaelor && !def.isMedieval ? getFamilyForCatalogId(catalogId) : null;
   $("pab-variants").classList.toggle("hidden", !fam);
-  $("pab-merge").classList.toggle("hidden", !(!def.isVaelor && MERGEABLE_KINDS.has(def.kind)));
+  $("pab-merge").classList.toggle("hidden", !(!def.isVaelor && !def.isMedieval && MERGEABLE_KINDS.has(def.kind)));
   app.stagePos = { x: x ?? controls.target.x, z: z ?? controls.target.z };
   rebuildGhost();
   updateToolButtons();
@@ -794,9 +797,11 @@ function renderDockItems() {
   const q = app.search.trim().toLowerCase();
   const source = app.tab === "vaelor"
     ? VAELOR_ITEMS
-    : CATALOG_ITEMS.filter((it) => it.tab === app.tab);
+    : app.tab === "medieval"
+      ? MEDIEVAL_ITEMS
+      : CATALOG_ITEMS.filter((it) => it.tab === app.tab);
   const filtered = q
-    ? [...CATALOG_ITEMS, ...VAELOR_ITEMS].filter((it) => it.name.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q))
+    ? [...CATALOG_ITEMS, ...MEDIEVAL_ITEMS, ...VAELOR_ITEMS].filter((it) => it.name.toLowerCase().includes(q) || (it.sub || "").toLowerCase().includes(q))
     : source;
 
   $("dock-count").textContent = `${filtered.length} / ${ALL_COUNT}`;
@@ -817,7 +822,7 @@ function renderDockItems() {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "dock-card" + (it.id === app.selectedCatalogId ? " active" : "");
-    if (it.isVaelor) {
+    if (it.isVaelor || it.isMedieval) {
       card.innerHTML = `<div class="vaelor-thumb" style="background:${it.swatch}"><span>${it.icon}</span><small>${it.sub}</small></div><span class="dc-name">${it.name}</span>`;
     } else {
       const url = getThumbUrl(it.id, env.season, env.weather);
@@ -828,7 +833,7 @@ function renderDockItems() {
     }
     card.addEventListener("click", () => {
       app.selectedCatalogId = it.id;
-      const fam = !it.isVaelor ? getFamilyForCatalogId(it.id) : null;
+      const fam = !it.isVaelor && !it.isMedieval ? getFamilyForCatalogId(it.id) : null;
       if (fam) {
         renderVariantBar($("building-variant-bar"), fam, it.id, (chosen) => {
           app.familySelectedId.set(fam.familyId, chosen.id);
@@ -927,7 +932,7 @@ function serializeVaelorMap(includeTerrain = true) {
     if (def && def.isVaelor) {
       vaelorAnchors.push({ ...rec, anchorType: def.anchorType, radius: def.radius, height: def.height });
     } else {
-      const fp = def ? getItemFootprint(def) : { w: 4, d: 4 };
+      const fp = def && !def.isMedieval ? getItemFootprint(def) : { w: def?.w || 4, d: def?.d || 4 };
       objects.push({ ...rec, name: def?.name || p.id, kind: def?.kind || "", w: +(fp.w * rec.scale).toFixed(1), d: +(fp.d * rec.scale).toFixed(1) });
     }
   });

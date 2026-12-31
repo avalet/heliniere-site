@@ -1,5 +1,5 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=15';
-import { createMinionMesh } from './entities.js';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=16';
+import { createMinionMesh } from './entities.js?v=15';
 
 export function getActiveLanes(mode) {
   return mode === '1v1' ? ['mid'] : ['mid', 'top', 'bot'];
@@ -405,9 +405,6 @@ export function updateAiHero(game, hero, dt) {
       if (hero.centerCooldown <= 0) game.castCenterSkill(hero);
     }
     if (hero.classId === 'auto' && attackTarget.kind === 'hero' && dist < 12.0 && hero.centerCooldown <= 0) {
-      game.castCenterSkill(hero);
-    }
-    if (hero.classId === 'pyro' && attackTarget.kind === 'hero' && dist < 10.5 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
     if (hero.classId === 'sniper' && hero.scopeTimer > 0 && (dist < 14.0 || hero.hp / hero.maxHp < 0.28)) {

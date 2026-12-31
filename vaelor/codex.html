@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#2c1d11" />
+  <title>The Chronicle &amp; Codex of Vaelor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --parchment-light: #f6ebd1;
+      --parchment: #ebd9b2;
+      --parchment-edge: #cfb37c;
+      --ink: #2b1b10;
+      --ink-muted: #5a4029;
+      --crimson: #8f1d1d;
+      --royal: #1e3a8a;
+      --gold: #a6781f;
+      --gold-bright: #d4a63a;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background:
+        radial-gradient(circle at top, #3e2817 0%, #1c120a 100%);
+      color: var(--ink);
+      font-family: "IM Fell English", Georgia, "Palatino Linotype", serif;
+      line-height: 1.65;
+      font-size: 18px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(34, 21, 12, 0.94);
+      border-bottom: 2px solid var(--gold);
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .topbar a, .topbar span {
+      font-family: "Cinzel", Georgia, serif;
+      text-decoration: none;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .nav-btn {
+      color: #f6ebd1;
+      background: linear-gradient(180deg, #5a381d, #3a2210);
+      border: 1px solid var(--gold-bright);
+      padding: 7px 14px;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .nav-btn:hover { background: linear-gradient(180deg, #744926, #4a2b14); }
+    .nav-btn.primary {
+      background: linear-gradient(180deg, #a6781f, #7a5410);
+      color: #fff8e6;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .nav-links a.toc-link {
+      color: #e6cf99;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+    .nav-links a.toc-link:hover { color: #fff4d2; text-decoration: underline; }
+
+    .tome {
+      max-width: 980px;
+      margin: 26px auto 56px;
+      padding: 40px clamp(18px, 4vw, 56px);
+      background:
+        radial-gradient(ellipse at center, var(--parchment-light) 0%, var(--parchment) 72%, var(--parchment-edge) 100%);
+      border: 4px double var(--gold);
+      box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.72),
+        inset 0 0 60px rgba(102, 66, 22, 0.25);
+      border-radius: 6px;
+    }
+
+    header.cover {
+      text-align: center;
+      padding-bottom: 26px;
+      border-bottom: 2px solid var(--gold);
+      margin-bottom: 32px;
+    }
+
+    .seal {
+      display: inline-block;
+      padding: 5px 16px;
+      border: 1.5px solid var(--crimson);
+      color: var(--crimson);
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      font-weight: 700;
+      margin-bottom: 12px;
+      background: rgba(143, 29, 29, 0.06);
+    }
+
+    h1 {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: clamp(32px, 6vw, 56px);
+      margin: 6px 0 8px;
+      color: var(--crimson);
+      letter-spacing: 0.1em;
+      text-shadow: 0 2px 0 rgba(255, 248, 220, 0.8);
+    }
+
+    .subtitle {
+      font-style: italic;
+      font-size: 20px;
+      color: var(--ink-muted);
+      margin: 0 auto;
+      max-width: 680px;
+    }
+
+    h2 {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: clamp(22px, 3.6vw, 30px);
+      color: var(--crimson);
+      border-bottom: 1.5px solid rgba(166, 120, 31, 0.55);
+      padding-bottom: 6px;
+      margin: 42px 0 18px;
+      letter-spacing: 0.06em;
+    }
+
+    h3 {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 22px;
+      color: var(--royal);
+      margin: 0 0 6px;
+      letter-spacing: 0.04em;
+    }
+
+    p.dropcap::first-letter {
+      float: left;
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 3.4em;
+      line-height: 0.82;
+      padding: 4px 10px 0 0;
+      color: var(--crimson);
+      font-weight: 900;
+    }
+
+    figure {
+      margin: 20px 0;
+      padding: 8px;
+      background: #efe0bd;
+      border: 2px solid var(--gold);
+      box-shadow: 0 6px 18px rgba(43, 27, 16, 0.24);
+    }
+    figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border: 1px solid rgba(90, 64, 41, 0.35);
+    }
+    figcaption {
+      text-align: center;
+      font-style: italic;
+      font-size: 14.5px;
+      color: var(--ink-muted);
+      padding: 8px 6px 2px;
+    }
+
+    .champion-card {
+      margin: 30px 0;
+      padding: 22px;
+      border: 2px solid rgba(166, 120, 31, 0.72);
+      background: rgba(255, 249, 232, 0.45);
+      border-radius: 4px;
+    }
+
+    .champ-head {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+
+    @media (max-width: 720px) {
+      .champ-head {
+        grid-template-columns: 1fr;
+      }
+      .champ-head figure { max-width: 300px; margin: 0 auto 10px; }
+    }
+
+    .champ-tag {
+      display: inline-block;
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 11.5px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #fff6df;
+      background: var(--royal);
+      padding: 3px 10px;
+      border-radius: 2px;
+      margin-bottom: 10px;
+    }
+
+    .stat-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 12px 0;
+    }
+    .stat-pill {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 12px;
+      padding: 4px 10px;
+      border: 1px solid var(--gold);
+      background: rgba(212, 166, 58, 0.15);
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    .abilities-list {
+      margin: 14px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .abilities-list li {
+      padding: 6px 0 6px 14px;
+      border-left: 3px solid var(--crimson);
+      margin-bottom: 8px;
+      background: rgba(143, 29, 29, 0.04);
+    }
+    .abilities-list strong {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 14px;
+      color: var(--crimson);
+    }
+
+    .sw-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    @media (max-width: 640px) {
+      .sw-grid { grid-template-columns: 1fr; }
+    }
+    .sw-box {
+      padding: 10px 14px;
+      border: 1px solid rgba(90, 64, 41, 0.35);
+      background: rgba(255, 252, 242, 0.55);
+      font-size: 16px;
+    }
+    .sw-box h4 {
+      margin: 0 0 4px;
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .sw-box.str h4 { color: #1f5f35; }
+    .sw-box.wk h4 { color: var(--crimson); }
+
+    table.ledger {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 18px 0;
+      font-size: 15px;
+    }
+    table.ledger th, table.ledger td {
+      border: 1px solid rgba(110, 78, 36, 0.45);
+      padding: 8px 10px;
+      text-align: left;
+    }
+    table.ledger th {
+      font-family: "Cinzel", Georgia, serif;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      background: rgba(166, 120, 31, 0.22);
+      color: var(--ink);
+    }
+    table.ledger tr:nth-child(even) td { background: rgba(255, 250, 236, 0.35); }
+
+    .ornament {
+      text-align: center;
+      color: var(--gold);
+      font-size: 22px;
+      margin: 26px 0 8px;
+      letter-spacing: 0.5em;
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 38px;
+      padding-top: 18px;
+      border-top: 2px solid var(--gold);
+      color: var(--ink-muted);
+      font-style: italic;
+    }
+    footer .actions {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 14px;
+    }
+  </style>
+</head>
+<body>
+  <nav class="topbar" aria-label="Chronicle Navigation">
+    <a class="nav-btn primary" href="/vaelor/">← Return to Vaelor</a>
+    <div class="nav-links">
+      <a class="toc-link" href="#story">I. Chronicle</a>
+      <a class="toc-link" href="#champions">II. Champions</a>
+      <a class="toc-link" href="#vassals">III. Vassal Hosts</a>
+      <a class="toc-link" href="#ogres">IV. Giant Ogres</a>
+      <a class="toc-link" href="#laws">V. Laws of the Arena</a>
+      <a class="nav-btn" href="/vaelor/editor/">🗺️ Map Studio</a>
+    </div>
+  </nav>
+
+  <main class="tome">
+    <header class="cover">
+      <div class="seal">Liber Prima · Anno Regis VII</div>
+      <h1>Chronicle of Vaelor</h1>
+      <p class="subtitle">Of the Shattered Meridian Stone, the War of the Twin Crowns, the Four Champions, the Vassal Hosts, and the Giant Ogres of the Golden Valley</p>
+    </header>
+
+    <!-- ==================== CHAPTER I: THE LORE ==================== -->
+    <section id="story">
+      <h2>I. The Chronicle of the Twin Crowns</h2>
+      <figure>
+        <img src="/vaelor/assets/codex/world-valley.jpg" alt="Panorama of the Valley of Vaelor with Dawn and Dusk Citadels" />
+        <figcaption>Plate I — The sunlit Valley of Vaelor: Dawn Citadel to the southwest, Dusk Citadel to the northeast, linked by three ancient roads across the Sight-River.</figcaption>
+      </figure>
+
+      <p class="dropcap">Before the first war-horn sounded across the willow meadows, the Valley of Vaelor knew a century of golden peace under a single throne. At its heart, beneath the great stone arches of the central ford, stood the <strong>Meridian Heart-Crystal</strong> — a star-fallen relic whose warm light kept the river pure, the harvests abundant, and the ancient Giant Ogres quiet within the mossy woods.</p>
+
+      <p>Yet pride outlived wisdom. In the seventh autumn after the old king’s passing, his twin heirs quarreled over the right to bear the Sight-Crown. Rather than yield, the eastern lord marched beneath crimson banners to seize the Meridian Crystal by iron and siege. In the clash upon the bridges, the relic split in twain: the <strong>Order of Dawn</strong> carried the sapphire shard southwest to its blue-roofed abbey fortress, while the <strong>Dominion of Dusk</strong> bore the scarlet shard northeast to its hilltop keep.</p>
+
+      <p>Ever since that breaking, the valley’s waters run swift and restless, and the shards sing to one another across the three dirt roads. Neither realm can endure while the rival’s Heart-Crystal still burns — for if one shard is shattered, the surviving crown shall unite the Valley of Vaelor once more. Thus each house summons its swiftest archers, truest knights, cleverest crossbowmen, and most far-seeing magicians, marching alongside steadfast <strong>Vassal Hosts</strong> to claim the river valley before dusk turns to night.</p>
+    </section>
+
+    <div class="ornament">✦ ❖ ✦</div>
+
+    <!-- ==================== CHAPTER II: THE FOUR CHAMPIONS ==================== -->
+    <section id="champions">
+      <h2>II. The Four Champions of the Realm</h2>
+      <p>Each house fields four sworn orders of champions — balanced in strength yet utterly distinct in craft, weapon, and duty upon the field.</p>
+
+      <table class="ledger">
+        <thead>
+          <tr>
+            <th>Champion</th>
+            <th>Base HP</th>
+            <th>Damage / Cadence</th>
+            <th>Range</th>
+            <th>Speed (Run)</th>
+            <th>Signature Craft</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Sword Knight</strong></td><td>1,080</td><td>78 every 0.72s (108 DPS)</td><td>6.6m cleave</td><td>9.8 m/s</td><td>Knight Charge &amp; 3s Spin</td></tr>
+          <tr><td><strong>Repeating Crossbowman</strong></td><td>690</td><td>14 every 0.16s (88 DPS)</td><td>23m</td><td>9.3 m/s</td><td>Hand Cannon (7-shot cone)</td></tr>
+          <tr><td><strong>Magician</strong></td><td>620</td><td>124 every 1.35s (92 DPS)</td><td>32m (+10m)</td><td>8.8 m/s</td><td>All-Seeing Eye (×3 Sight)</td></tr>
+          <tr><td><strong>Swift Archer</strong></td><td>720</td><td>52 every 0.56s (93 DPS)</td><td>25m (→34m)</td><td><strong>13.8 m/s</strong></td><td>Tri-Volley &amp; Full-Draw Bow</td></tr>
+        </tbody>
+      </table>
+
+      <!-- CHAMPION 1: SWORD KNIGHT -->
+      <article class="champion-card">
+        <div class="champ-head">
+          <figure>
+            <img src="/vaelor/assets/codex/hero-knight.jpg" alt="Sword Knight Champion Dawnblade" />
+            <figcaption>Dawnblade — Sword Knight</figcaption>
+          </figure>
+          <div>
+            <span class="champ-tag">Frontline Vanguard · Melee Cleave</span>
+            <h3>1. The Sword Knight</h3>
+            <p>Clad in royal plate and bearing the gilded blade of Dawn, the Sword Knight breaks enemy ranks from the front. His ground arc shows precisely where each sweeping steel blow shall fall, turning every third strike into a wider orange-lit finisher.</p>
+            <div class="stat-row">
+              <span class="stat-pill">HP: 1,080 (+125/lvl)</span>
+              <span class="stat-pill">Reach: 6.6m Arc</span>
+              <span class="stat-pill">3rd Hit: 1.28× Cleave</span>
+            </div>
+            <ul class="abilities-list">
+              <li><strong>Whirlwind Charge (Hold Attack 3s):</strong> Cease swinging and channel golden steel for three full seconds; release to unleash a devastating 360° <em>Spin Attack</em> (9.2m radius, 2.8× damage, slows foes).</li>
+              <li><strong>Knight Charge (Tap F):</strong> Dash 16m forward behind your buckler, gaining a 120-point shield and slowing all enemies struck.</li>
+              <li><strong>Crescent Wave (F ↑):</strong> Hurl a piercing blade of golden light 18m down the road.</li>
+              <li><strong>Sovereign Verdict (F ← Ult):</strong> Leap high and slam down across a 9.5m circle for 280 damage.</li>
+            </ul>
+          </div>
+        </div>
+        <figure>
+          <img src="/vaelor/assets/codex/abilities-knight.jpg" alt="Sword Knight abilities in battle" />
+          <figcaption>Plate II — Knight Charge and the radiant 360° Spin Attack scattering enemy soldiers across the courtyard.</figcaption>
+        </figure>
+        <div class="sw-grid">
+          <div class="sw-box str"><h4>Strengths</h4>Highest armor &amp; health, wide multi-target cleaves, strong engage shield, thrives in close bridge skirmishes.</div>
+          <div class="sw-box wk"><h4>Weaknesses</h4>Short reach; can be kited by the Swift Archer or worn down by the Magician’s Sightlance across open ground.</div>
+        </div>
+      </article>
+
+      <!-- CHAMPION 2: REPEATING CROSSBOWMAN -->
+      <article class="champion-card">
+        <div class="champ-head">
+          <figure>
+            <img src="/vaelor/assets/codex/hero-crossbowman.jpg" alt="Repeating Crossbowman with hand cannon" />
+            <figcaption>Master of the Crank &amp; Powder</figcaption>
+          </figure>
+          <div>
+            <span class="champ-tag">Rapid Bolts · Close Burst</span>
+            <h3>2. The Repeating Crossbowman</h3>
+            <p>An ingenious yeoman artisan bearing a box-fed wooden repeating crossbow for relentless, accurate volleys — and a flared bronze <strong>Hand Cannon</strong> strapped to his hip for whenever enemy knights press too near.</p>
+            <div class="stat-row">
+              <span class="stat-pill">HP: 690 (+76/lvl)</span>
+              <span class="stat-pill">Fire Rate: 0.16s/bolt</span>
+              <span class="stat-pill">Range: 23m</span>
+            </div>
+            <ul class="abilities-list">
+              <li><strong>Rapid Quarrels (Attack):</strong> Light yet razor-accurate steel bolts fired swiftly while striding sideways or falling back.</li>
+              <li><strong>Hand Cannon (Tap F):</strong> Ignite the bronze hand cannon to blast a wide 42° cone of 7 iron pellets (14m reach, deadly up close).</li>
+              <li><strong>Bolt Barrage (F ↑):</strong> Loose a tight 5-bolt fan across 25m to finish fleeing foes.</li>
+              <li><strong>Quarrel Storm (F ← Ult):</strong> Empty a thunderous 10-bolt iron barrage that overwhelms squads and towers alike.</li>
+            </ul>
+          </div>
+        </div>
+        <figure>
+          <img src="/vaelor/assets/codex/abilities-crossbowman.jpg" alt="Repeating Crossbowman firing bolts and hand cannon" />
+          <figcaption>Plate III — Rapid repeating-crossbow fire paired with a booming bronze Hand Cannon blast.</figcaption>
+        </figure>
+        <div class="sw-grid">
+          <div class="sw-box str"><h4>Strengths</h4>Relentless steady damage, supreme accuracy while strafing, and lethal close-range Hand Cannon punish.</div>
+          <div class="sw-box wk"><h4>Weaknesses</h4>Lowest damage per single bolt; vulnerable to long-range Sight Magic beyond 23m and heavy burst dives.</div>
+        </div>
+      </article>
+
+      <!-- CHAMPION 3: MAGICIAN (SIGHT MAGIC / SNIPER) -->
+      <article class="champion-card">
+        <div class="champ-head">
+          <figure>
+            <img src="/vaelor/assets/codex/hero-magician.jpg" alt="Magician sage holding staff of Sight Magic" />
+            <figcaption>Archmage Valen — Seer of Vaelor</figcaption>
+          </figure>
+          <div>
+            <span class="champ-tag">Sight Magic · Long-Range Burst</span>
+            <h3>3. The Magician</h3>
+            <p>A silver-bearded sage reminiscent of the wandering wizards of old. His gnarled staff crowns an ancient relic — the <strong>All-Seeing Eye</strong> — allowing him to bend light across vast distances and strike enemies cleanly through the mist before they ever reach his cloak.</p>
+            <div class="stat-row">
+              <span class="stat-pill">HP: 620 (+68/lvl)</span>
+              <span class="stat-pill">Base Bolt: 124 / 1.35s</span>
+              <span class="stat-pill">Sight Range: 32m → 42m</span>
+            </div>
+            <ul class="abilities-list">
+              <li><strong>All-Seeing Eye (Tap F — Instant Toggle):</strong> Open the glowing Eye upon your staff for instant ×3 sight magnification, +10m range, and +22% arcane damage (slightly slower footstep). Tap again to lower the Eye immediately.</li>
+              <li><strong>Arcane Lance (Basic):</strong> Fires a piercing ray blocked only by stone walls and ridges; deals +20% bonus damage beyond 20m, and −18% when foes rush inside 10m.</li>
+              <li><strong>Sightlance (F ↑):</strong> Channel a 38m piercing line of white-violet light through every foe in its path (185 dmg, 6.5s CD).</li>
+              <li><strong>Starfall Judgment (F ← Ult):</strong> Call down a celestial pillar 44m away across a 5.4m ring for 340 devastating damage.</li>
+            </ul>
+          </div>
+        </div>
+        <figure>
+          <img src="/vaelor/assets/codex/abilities-magician.jpg" alt="Magician casting Sightlance and Starfall" />
+          <figcaption>Plate IV — Peering through the All-Seeing Eye to loose a piercing Sightlance and call Starfall from the heavens.</figcaption>
+        </figure>
+        <div class="sw-grid">
+          <div class="sw-box str"><h4>Strengths</h4>Unmatched reach (42m–44m), highest single-hit burst, safe siege pressure, and instant zero-cooldown Sight Eye toggle.</div>
+          <div class="sw-box wk"><h4>Weaknesses</h4>Fragile health (620 HP), slowest walk/run pace, reduced damage at close quarters (&lt;10m), and shots stop on walls &amp; hills.</div>
+        </div>
+      </article>
+
+      <!-- CHAMPION 4: SWIFT ARCHER -->
+      <article class="champion-card">
+        <div class="champ-head">
+          <figure>
+            <img src="/vaelor/assets/codex/hero-archer.jpg" alt="Swift Archer champion running across meadow" />
+            <figcaption>Swift Archer — Outrider of the Vale</figcaption>
+          </figure>
+          <div>
+            <span class="champ-tag">Swift Scout · Charged Longbow</span>
+            <h3>4. The Swift Archer</h3>
+            <p>Fleetest of all who tread Vaelor’s roads, moving at half-again the pace of ordinary warriors. Whether loosing brisk arrows on the run or planting his heels to draw the great bowstring full for a blazing sun-arrow, no fleeing enemy escapes his eye.</p>
+            <div class="stat-row">
+              <span class="stat-pill">HP: 720 (+80/lvl)</span>
+              <span class="stat-pill">Speed: 13.8 m/s (1.5×!)</span>
+              <span class="stat-pill">Draw Shot: 2.35× · 34m</span>
+            </div>
+            <ul class="abilities-list">
+              <li><strong>Drawn Longbow (Hold Attack):</strong> Hold Attack up to 0.85s to pull the bowstring taut — turning your arrow golden, accelerating flight to 145 m/s, extending reach to 34m, and boosting impact to 2.35× damage!</li>
+              <li><strong>Tri-Volley (Tap F):</strong> Snap off a wide 3-arrow fan to sweep Vassal hosts or duel skirmishers.</li>
+              <li><strong>Star Lance (F ↑):</strong> Loose an enchanted high-speed piercing arrow across 28m.</li>
+              <li><strong>Astral Meteor (F ← Ult):</strong> Rain down a starlight meteor burst over a 7.8m circle for 280 damage.</li>
+            </ul>
+          </div>
+        </div>
+        <figure>
+          <img src="/vaelor/assets/codex/abilities-archer.jpg" alt="Swift Archer unleashing Tri-Volley and charged arrow" />
+          <figcaption>Plate V — Outrunning pursuit while unleashing Tri-Volley and a full-draw sun-gold arrow.</figcaption>
+        </figure>
+        <div class="sw-grid">
+          <div class="sw-box str"><h4>Strengths</h4>Fastest champion in the realm (1.5× speed), huge burst reward on fully drawn arrows, superb roamer &amp; Objective hunter.</div>
+          <div class="sw-box wk"><h4>Weaknesses</h4>Lower sustained melee brawling; holding a full bow draw demands clean timing and distance from the Sword Knight’s charge.</div>
+        </div>
+      </article>
+    </section>
+
+    <div class="ornament">✦ ❖ ✦</div>
+
+    <!-- ==================== CHAPTER III: THE VASSAL HOSTS ==================== -->
+    <section id="vassals">
+      <h2>III. The Vassal Hosts</h2>
+      <figure>
+        <img src="/vaelor/assets/codex/armies-vassals.jpg" alt="Dawn and Dusk Vassal Hosts clashing beneath a stone bridge" />
+        <figcaption>Plate VI — The Vassal Hosts of Dawn (blue) and Dusk (crimson) meeting in battle beneath the valley’s granite arches.</figcaption>
+      </figure>
+
+      <p class="dropcap">Neither champion fights alone. Every half-minute, the bells of both citadels toll and fresh companies of sworn <strong>Vassals</strong> march down the three valley roads — two <strong>Halberdier Vassals</strong> leading the shield wall and two <strong>Longbow Vassals</strong> loosing shafts from behind.</p>
+
+      <p>Respect your Vassals: enemy watchtowers will always target an advancing Vassal before a champion (unless you strike an enemy hero beneath the tower!). Push alongside a wave to take down stone bastions safely, and deal the finishing blow to enemy Vassals to earn gold for the Armory.</p>
+    </section>
+
+    <div class="ornament">✦ ❖ ✦</div>
+
+    <!-- ==================== CHAPTER IV: GIANT OGRES & WILDS ==================== -->
+    <section id="ogres">
+      <h2>IV. The Giant Ogres &amp; Wilds</h2>
+      <figure>
+        <img src="/vaelor/assets/codex/monsters-ogres.jpg" alt="Mossy Tide Ogre and Golden Crown Ogre guarding the forest river" />
+        <figcaption>Plate VII — The ancient Giant Ogres: the mossy Tide Ogre beside the river (left) and the rune-armored Crown Ogre (right).</figcaption>
+      </figure>
+
+      <p class="dropcap">Between the paved roads lie ancient oak groves, abandoned abbey ruins, and the cold rapids of the Sight-River. Here dwell the <strong>Giant Ogres</strong> — towering relics of the elder age whose bodies glow with blue river runes or golden forest amber — alongside swift woodland <strong>Wolves</strong>.</p>
+
+      <ul>
+        <li><strong>River Ogres (Tide Ogre &amp; Crown Ogre):</strong> Colossal river guardians awarding <strong>200 gold, 220 XP, and a 45-second champion blessing</strong> (+22% attack damage &amp; +20% skill potency!).</li>
+        <li><strong>Buff Ogres (Azure, Cinder, Frost &amp; Ember):</strong> Mid-forest champions worth <strong>130 gold, 150 XP, and the same 45-second blessing</strong>.</li>
+        <li><strong>Woodland Wolves (Briar, Fen, Vale &amp; Crag):</strong> Smaller packs ideal for quick gold and leveling between waves.</li>
+        <li><strong>Healing Fruit Groves &amp; Wind Pads:</strong> Scattered across the wilds — green groves restore 22% HP &amp; 25% Mana, while glowing wind rings grant +35% speed for 3.5 seconds.</li>
+        <li><strong>Aether Clouds:</strong> Awakening at <strong>1:00</strong> inside each citadel courtyard, these buoyant sky-clouds carry you swiftly down the middle road to rejoin the battle!</li>
+      </ul>
+    </section>
+
+    <div class="ornament">✦ ❖ ✦</div>
+
+    <!-- ==================== CHAPTER V: LAWS OF THE ARENA ==================== -->
+    <section id="laws">
+      <h2>V. Laws of the Arena &amp; Controls</h2>
+      <p>The duel is won by the first house to march through the rival’s outer watchtowers and <strong>shatter the enemy Heart-Crystal (Nexus)</strong> standing at the far corner of the valley (northeast for Dawn, guided always by your <em>Boussole</em> compass).</p>
+
+      <table class="ledger">
+        <thead>
+          <tr><th>Control</th><th>Action in the Valley</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>A</strong> (Top-Left)</td><td>Main Menu — switch champions, match size (1v1 / 3v3 / 5v5), sound, Map Studio &amp; this Chronicle.</td></tr>
+          <tr><td><strong>B</strong> (Top-Right)</td><td>Armory (Blade+, Boots+, Armor+ upgrades), Scoreboard, Balance Ledger &amp; Graphics/Settings.</td></tr>
+          <tr><td><strong>D / C</strong> (Inner / Outer Ring)</td><td>Move gently to <strong>Walk (D)</strong> or push to the outer rim to <strong>Run (C)</strong>. Running sideways while firing is slightly slower; backing away matches walking pace.</td></tr>
+          <tr><td><strong>H</strong> (Either Side) or <strong>2× Tap</strong></td><td>Attack / Fire. Hold Attack as the <em>Swift Archer</em> to draw full power, or hold 3s as the <em>Sword Knight</em> to unleash the 360° Spin Attack.</td></tr>
+          <tr><td><strong>F</strong> (Lower-Right)</td><td><strong>Tap</strong> for your signature craft (Charge / Hand Cannon / All-Seeing Eye / Tri-Volley). <strong>Hold &amp; Drag</strong> across the Orange Cross to cast your Primary (↑), Ultimate (←), Heal (→), or Recall (↓).</td></tr>
+          <tr><td><strong>Drag Screen</strong></td><td>Look &amp; turn the 3D view. You may also climb high atop the sculpted mountains of Vaelor!</td></tr>
+        </tbody>
+      </table>
+
+      <p><strong>Keyboard Fallback (Desktop):</strong> <code>WASD</code> Walk · <code>Shift+WASD</code> Run · <code>Space</code> / 2×Click Fire · <code>Mouse Drag</code> Camera · <code>F</code> Signature · <code>Q</code> Primary · <code>R</code> Ult · <code>E</code> Heal · <code>B</code> Recall · <code>Esc</code> Menu · <code>Tab</code> Armory.</p>
+    </section>
+
+    <footer>
+      <p>Here ends the First Book of the Chronicle of Vaelor — faithfully inscribed for the champions of the Golden Valley.</p>
+      <div class="actions">
+        <a class="nav-btn primary" href="/vaelor/">⚔️ Enter the Arena</a>
+        <a class="nav-btn" href="/vaelor/editor/">🏰 Open Medieval Map Studio</a>
+      </div>
+    </footer>
+  </main>
+</body>
+</html>

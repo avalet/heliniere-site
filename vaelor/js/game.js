@@ -8,13 +8,13 @@ import {
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
   getUpgradeCost,
-} from './config.js?v=15';
-import { AudioEngine } from './audio.js?v=14';
-import { createWorld } from './world.js?v=13';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=14';
+} from './config.js?v=16';
+import { AudioEngine } from './audio.js?v=15';
+import { createWorld } from './world.js?v=14';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=15';
-import { BalanceStatsTracker } from './stats.js';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
+import { BalanceStatsTracker } from './stats.js?v=16';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -587,8 +587,13 @@ class VaelorGame {
     const teamSize = MODE_TEAM_SIZE[this.mode] || 3;
     const laneAssign = ['mid', 'top', 'bot', 'mid', 'bot'];
 
-    // Diverse team rosters (avoid homogeneous shooter vs shooter matches)
-    const blueRoles = [this.selectedHero, ...ROLE_ORDER.filter((r) => r !== this.selectedHero)].slice(0, teamSize);
+    // Diverse medieval team rosters (4 champions: Sword Knight, Repeating Crossbowman, Magician, Swift Archer)
+    const blueRoles = [];
+    blueRoles.push(this.selectedHero);
+    const others = ROLE_ORDER.filter((r) => r !== this.selectedHero);
+    while (blueRoles.length < teamSize) {
+      blueRoles.push(others[(blueRoles.length - 1) % others.length]);
+    }
     let redRoles;
     if (teamSize === 1) {
       const counter = this.selectedHero === 'sword' ? 'auto' : this.selectedHero === 'auto' ? 'sword' : this.selectedHero === 'sniper' ? 'sword' : 'sniper';
@@ -596,7 +601,7 @@ class VaelorGame {
     } else if (teamSize === 3) {
       redRoles = ['sword', 'auto', 'sniper'];
     } else {
-      redRoles = ['sword', 'auto', 'sniper', 'pyro', 'ranger'];
+      redRoles = ['sword', 'auto', 'sniper', 'ranger', 'sword'];
     }
 
     // Player hero spawns inside Blue Citadel courtyard facing the Mid gate
@@ -714,12 +719,12 @@ class VaelorGame {
     });
     const cs = p.cls.centerSkill;
     const cCd = p.centerCooldown;
-    const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
+    const cActive = cs.id === 'scope' && p.scopeTimer > 0;
     out.center = {
       icon: cs.icon,
       short: cs.short,
       desc: cActive
-        ? (cs.duration > 0 ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : 'SCOPED (Tap to exit)')
+        ? (cs.duration > 0 ? `ACTIVE (${p.scopeTimer.toFixed(1)}s)` : 'SIGHT ACTIVE (Tap to exit)')
         : cs.desc,
       cdPct: cCd > 0 && cs.cd > 0 ? Math.min(1, cCd / cs.cd) : 0,
       cdText: cCd > 0 ? `${cCd.toFixed(1)}s` : '',
@@ -889,9 +894,10 @@ class VaelorGame {
     this.vfx.spawnBeam(start, end, 0xfffbeb, isSkill ? 0.16 : 0.11, isSkill ? 0.07 : 0.055);
     this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.42 : 0.28, isSkill ? 0.16 : 0.095);
     const isSelfScoped = hero.isPlayer && hero.scopeTimer > 0;
-    this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, isSelfScoped ? 0.55 : 1.4, this.quality !== 'low' && !isSelfScoped);
-    if (this.quality !== 'low') {
-      this.vfx.spawnShellCasing(mz.x - dirX * 0.9, mz.y + 0.05, mz.z - dirZ * 0.9, mz.rx, mz.rz, 0xfbbf24);
+    if (hero.classId === 'sniper') {
+      this.vfx.spawnRingBurst(mz.x, mz.z, isSelfScoped ? 0.8 : 1.5, colorHex, 0.22);
+    } else {
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, isSelfScoped ? 0.55 : 1.4, this.quality !== 'low' && !isSelfScoped);
     }
     if (hero.isPlayer) {
       this.recoilPitch = Math.min(0.045, this.recoilPitch + 0.032);
@@ -990,7 +996,7 @@ class VaelorGame {
       return true;
     }
 
-    // 3) AUTOMATIC: Battlefield-style high-velocity tracers, muzzle star, smoke & ejected brass
+    // 3) REPEATING CROSSBOWMAN: rapid steel-blue bolts with crisp accuracy
     if (style === 'auto') {
       if (hero.isPlayer) this.audio.playAttack('auto');
       const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad ?? 0.01) * 2;
@@ -1006,13 +1012,9 @@ class VaelorGame {
       const targetDist = target && target.alive ? Math.hypot(target.x - hero.x, target.z - hero.z) - (target.radius || 0.8) : Infinity;
       const blockedBeforeTarget = cover.hit && coverDist < targetDist;
 
-      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, sx, sz, 0.95, this.quality !== 'low');
-      if (this.quality !== 'low') {
-        this.vfx.spawnShellCasing(mz.x - sx * 0.9, mz.y + 0.05, mz.z - sz * 0.9, mz.rx, mz.rz, 0xfbbf24);
-      }
       if (hero.isPlayer) {
-        this.recoilPitch = Math.min(0.032, this.recoilPitch + 0.0055);
-        this.fireKickTimer = 0.085;
+        this.recoilPitch = Math.min(0.032, this.recoilPitch + 0.004);
+        this.fireKickTimer = 0.075;
       }
 
       this.spawnProjectile({
@@ -1024,12 +1026,12 @@ class VaelorGame {
         tx: ex,
         ty: this.world.getGroundY(tx, tz) + ty,
         tz: ez,
-        speed: 185,
+        speed: 175,
         damage: hero.attackDamage * buffMult,
-        color: 0xffe082,
-        radius: 0.055,
+        color: 0xbae6fd,
+        radius: 0.06,
         isTracer: true,
-        tracerLen: 2.8,
+        tracerLen: 2.3,
         maxDist: cover.hit ? coverDist + 0.4 : hero.attackRange + 2.0,
         hitCover: cover.hit,
         homing: (!blockedBeforeTarget && target && target.alive) ? target : null,
@@ -1117,7 +1119,7 @@ class VaelorGame {
       if (hero.stats) hero.stats.centerUses += 1;
       if (hero.isPlayer) {
         this.audio.playScope();
-        this._spawnFloat(hero.x, 3.2, hero.z, 'SCOPE ON', 'info');
+        this._spawnFloat(hero.x, 3.2, hero.z, 'SIGHT EYE ON', 'info');
       }
       return true;
     }
@@ -1148,7 +1150,7 @@ class VaelorGame {
       if (hero.isPlayer) this.audio.playCharge();
       this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, 0xfbbf24, 0.38);
     } else if (cs.id === 'shotgun') {
-      // Gunman: wide 7-pellet Battlefield shotgun blast (tracers + big muzzle flash + red hull casing)
+      // Repeating Crossbowman: wide 7-shot medieval Hand Cannon blast (flash + black-powder smoke)
       const aimYaw = hero.isPlayer ? this.camYaw : hero.yaw;
       hero.aimYaw = aimYaw;
       hero.yaw = aimYaw;
@@ -1160,10 +1162,7 @@ class VaelorGame {
       }
       const arcRad = (cs.arcDeg * Math.PI) / 180;
       const mz = this._getGunMuzzlePos(hero, fwd.x, fwd.z);
-      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, fwd.x, fwd.z, 1.55, this.quality !== 'low');
-      if (this.quality !== 'low') {
-        this.vfx.spawnShellCasing(mz.x - fwd.x * 0.9, mz.y + 0.05, mz.z - fwd.z * 0.9, mz.rx, mz.rz, 0xdc2626);
-      }
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, fwd.x, fwd.z, 1.6, this.quality !== 'low');
       this.vfx.spawnSwordSlashField(hero.x, hero.z, aimYaw, cs.range, arcRad, 0xff9d2e, false, 0.24);
       const baseAng = Math.atan2(fwd.z, fwd.x);
       for (let p = 0; p < cs.pellets; p++) {
@@ -1273,15 +1272,11 @@ class VaelorGame {
         // Sniper piercing Railshot beam
         this._fireLineBeam(hero, dirX, dirZ, s.range, s.radius, dmg, 0xe879f9, true, true);
       } else if (hero.classId === 'auto') {
-        // Automatic tight 5-round Battlefield tracer burst salvo
+        // Bolt Barrage: tight 5-bolt repeating crossbow salvo
         const mz = this._getGunMuzzlePos(hero, dirX, dirZ);
-        this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, 1.15, this.quality !== 'low');
-        if (this.quality !== 'low') {
-          this.vfx.spawnShellCasing(mz.x - dirX * 0.9, mz.y + 0.05, mz.z - dirZ * 0.9, mz.rx, mz.rz, 0xfbbf24);
-        }
         if (hero.isPlayer) {
-          this.recoilPitch = Math.min(0.04, this.recoilPitch + 0.018);
-          this.fireKickTimer = 0.12;
+          this.recoilPitch = Math.min(0.04, this.recoilPitch + 0.014);
+          this.fireKickTimer = 0.11;
         }
         const baseAng = Math.atan2(dirZ, dirX);
         [-0.08, -0.04, 0, 0.04, 0.08].forEach((off) => {
@@ -1298,12 +1293,12 @@ class VaelorGame {
             tx: bx,
             ty: this.world.getGroundY(bx, bz) + 1.2,
             tz: bz,
-            speed: 195,
+            speed: 185,
             damage: dmg,
-            color: 0xffe082,
-            radius: 0.06,
+            color: 0xbae6fd,
+            radius: 0.065,
             isTracer: true,
-            tracerLen: 3.0,
+            tracerLen: 2.5,
             maxDist: cov.hit ? cov.t * s.range + 0.35 : s.range + 1.5,
             hitCover: cov.hit,
             isBasic: false,
@@ -1360,12 +1355,8 @@ class VaelorGame {
       hero.aimYaw = sYaw;
       hero.yaw = sYaw;
       hero.fireAimTimer = 0.42;
-      // Bullet Storm: tight 10-round rapid tracer barrage + zone splash
+      // Quarrel Storm: tight 10-bolt repeating crossbow barrage
       const mz = this._getGunMuzzlePos(hero, bnx, bnz);
-      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, bnx, bnz, 1.35, this.quality !== 'low');
-      if (this.quality !== 'low') {
-        this.vfx.spawnShellCasing(mz.x - bnx * 0.9, mz.y + 0.05, mz.z - bnz * 0.9, mz.rx, mz.rz, 0xfbbf24);
-      }
       const baseAng = Math.atan2(bnz, bnx);
       for (let b = 0; b < 10; b++) {
         const a = baseAng + (b - 4.5) * 0.055;
@@ -1381,12 +1372,12 @@ class VaelorGame {
           tx: bx,
           ty: this.world.getGroundY(bx, bz) + 1.2,
           tz: bz,
-          speed: 195,
+          speed: 185,
           damage: dmg,
-          color: 0xffb74d,
-          radius: 0.065,
+          color: 0x7dd3fc,
+          radius: 0.07,
           isTracer: true,
-          tracerLen: 3.0,
+          tracerLen: 2.5,
           maxDist: cov.hit ? cov.t * s.range + 0.35 : s.range + 1.5,
           hitCover: cov.hit,
           isBasic: false,
@@ -2673,7 +2664,7 @@ class VaelorGame {
     // Center Signature Skill button (F) icon, label & live cooldown timer
     const cs = p.cls.centerSkill;
     const cCd = p.centerCooldown;
-    const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
+    const cActive = cs.id === 'scope' && p.scopeTimer > 0;
     this._setHudText('fi', this.dom.btnFIcon, cs.icon);
     this._setHudText('fn', this.dom.btnFName, cs.short);
     if (this._hudCache.fAct !== cActive) {
@@ -2712,7 +2703,7 @@ class VaelorGame {
         this._hudCache.tgtVis = true;
         this.dom.targetBar.classList.remove('hidden');
       }
-      this._setHudText('tn', this.dom.targetName, tgt.name || tgt.label || (tgt.kind === 'minion' ? 'Enemy Minion' : 'Objective'));
+      this._setHudText('tn', this.dom.targetName, tgt.name || tgt.label || (tgt.kind === 'minion' ? 'Enemy Vassal' : 'Objective'));
       this._setHudWidth('thp', this.dom.targetHpFill, `${Math.max(0, (tgt.hp / tgt.maxHp) * 100).toFixed(1)}%`);
     } else if (this._hudCache.tgtVis !== false) {
       this._hudCache.tgtVis = false;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js?v=15';
+import { MAP_CONFIG } from './config.js?v=16';
+import { buildMedievalPropMesh, MEDIEVAL_BY_ID } from './medievalProps.js?v=1';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
 import { getCatalogById, getItemFootprint } from '/domaine/js/catalog500.js?v=23';
@@ -979,8 +980,6 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     const plantBuckets = { tuft: [], cone: [], hedge: [] };
 
     customMap.objects.forEach((o, idx) => {
-      const def = getCatalogById(o.id);
-      if (!def) return;
       const x = Number(o.x) || 0;
       const z = Number(o.z) || 0;
       const rot = Number(o.rot) || 0;
@@ -988,6 +987,63 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       const w = Number(o.w) || 0;
       const d = Number(o.d) || 0;
       const baseY = terrain.getHeight(x, z);
+
+      // Custom medieval 3D props added from Vaelor Map Studio
+      const medDef = MEDIEVAL_BY_ID.get(o.id);
+      if (medDef) {
+        const obj = buildMedievalPropMesh(medDef);
+        obj.position.set(x, baseY, z);
+        obj.rotation.y = rot;
+        obj.scale.setScalar(scale);
+        placedRoot.add(obj);
+        env.applyToObjects(obj);
+        mergeStaticGroup(obj, currentShadowOn);
+        cullables.push({ obj, x, z, maxDist: 175 });
+        const cos = Math.cos(rot);
+        const sin = Math.sin(rot);
+        if (medDef.kind !== 'banner' && medDef.kind !== 'brazier' && medDef.kind !== 'prop') {
+          colliders.push({
+            type: medDef.kind === 'tower_prop' || medDef.kind === 'tent' ? 'circle' : 'obb',
+            x,
+            z,
+            r: Math.max(1.2, (w || medDef.w) * scale * 0.44),
+            hx: Math.max(0.5, (w || medDef.w) * scale * 0.46),
+            hz: Math.max(0.5, (d || medDef.d) * scale * 0.46),
+            cos,
+            sin,
+            blocksCamera: Boolean(medDef.blocksCamera),
+          });
+        }
+        return;
+      }
+
+      const def = getCatalogById(o.id);
+      if (!def) return;
+
+      // Replace modern cars/vans/trucks with medieval Horse & Carriages
+      if (VEHICLE_KINDS.has(def.kind)) {
+        const carriageId = idx % 2 === 0 ? 'med_carriage_wood' : 'med_war_wagon';
+        const cDef = MEDIEVAL_BY_ID.get(carriageId);
+        const obj = buildMedievalPropMesh(cDef);
+        obj.position.set(x, baseY, z);
+        obj.rotation.y = rot;
+        obj.scale.setScalar(scale);
+        placedRoot.add(obj);
+        env.applyToObjects(obj);
+        mergeStaticGroup(obj, currentShadowOn);
+        cullables.push({ obj, x, z, maxDist: 175 });
+        colliders.push({
+          type: 'obb',
+          x,
+          z,
+          hx: Math.max(0.8, cDef.w * scale * 0.46),
+          hz: Math.max(1.2, cDef.d * scale * 0.46),
+          cos: Math.cos(rot),
+          sin: Math.sin(rot),
+          blocksCamera: false,
+        });
+        return;
+      }
       const cos = Math.cos(rot);
       const sin = Math.sin(rot);
 
