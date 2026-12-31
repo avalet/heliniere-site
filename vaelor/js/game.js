@@ -99,10 +99,18 @@ class VaelorGame {
     const camFar = this.customMap ? 650 : MAP_CONFIG.cameraFar;
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, camFar);
 
-    window.addEventListener('resize', () => {
-      this.camera.aspect = window.innerWidth / window.innerHeight;
+    const handleResize = () => {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
-      this.renderer.setSize(window.innerWidth, window.innerHeight);
+      this.renderer.setSize(w, h);
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => {
+      handleResize();
+      setTimeout(handleResize, 120);
+      setTimeout(handleResize, 320);
     });
   }
 
@@ -285,9 +293,18 @@ class VaelorGame {
       });
     });
 
+    document.getElementById('btn-rotate-lock')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this._tryLockLandscape(true);
+    });
+    document.getElementById('btn-allow-portrait')?.addEventListener('click', () => {
+      document.body.classList.add('allow-portrait');
+    });
+
     document.getElementById('btn-play').addEventListener('click', () => {
       this.audio.unlock();
       this.audio.playUiClick();
+      this._tryLockLandscape(true);
       this.startMatch();
     });
 
@@ -423,6 +440,25 @@ class VaelorGame {
       if (this.world?.setQuality) this.world.setQuality(this.quality);
       this.renderer.setPixelRatio(this._getPixelRatioForQuality(this.quality));
     });
+  }
+
+  _tryLockLandscape(requestFs = false) {
+    const isTouch = window.matchMedia?.('(pointer: coarse)')?.matches || 'ontouchstart' in window;
+    if (!isTouch) return;
+    const doLock = () => {
+      try {
+        if (window.screen?.orientation?.lock) {
+          window.screen.orientation.lock('landscape').catch(() => {});
+        }
+      } catch {
+        // Unsupported on iOS Safari; rotate overlay guides the user
+      }
+    };
+    if (requestFs && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(doLock).catch(doLock);
+    } else {
+      doLock();
+    }
   }
 
   startMatch() {
