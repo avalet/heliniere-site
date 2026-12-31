@@ -86,8 +86,8 @@ const VAELOR_ITEMS = [
   { id: "vaelor_camp_minor", tab: "vaelor", isVaelor: true, sub: "Camps", name: "Camp Loup", icon: "🐺", swatch: "#475569", anchorType: "camp_minor", radius: 1.5, height: 2.6 },
   { id: "vaelor_shrine_heal", tab: "vaelor", isVaelor: true, sub: "Bonus", name: "Fruit de soin", icon: "💚", swatch: "#10b981", anchorType: "shrine_heal", radius: 2.8, height: 2.6 },
   { id: "vaelor_pad_speed", tab: "vaelor", isVaelor: true, sub: "Bonus", name: "Boost de vitesse", icon: "💨", swatch: "#06b6d4", anchorType: "pad_speed", radius: 3.2, height: 1.2 },
-  { id: "vaelor_cloud_blue", tab: "vaelor", isVaelor: true, sub: "Nuage", name: "Nuage Bleu (Dawn)", icon: "☁️", swatch: "#38bdf8", anchorType: "cloud_blue", mirrorId: "vaelor_cloud_red", radius: 4.2, height: 3.4 },
-  { id: "vaelor_cloud_red", tab: "vaelor", isVaelor: true, sub: "Nuage", name: "Nuage Rouge (Dusk)", icon: "☁️", swatch: "#f87171", anchorType: "cloud_red", mirrorId: "vaelor_cloud_blue", radius: 4.2, height: 3.4 },
+  { id: "vaelor_cloud_blue", tab: "vaelor", isVaelor: true, sub: "Portail", name: "Portail Bleu (Dawn)", icon: "🌀", swatch: "#38bdf8", anchorType: "cloud_blue", mirrorId: "vaelor_cloud_red", radius: 4.2, height: 6.2 },
+  { id: "vaelor_cloud_red", tab: "vaelor", isVaelor: true, sub: "Portail", name: "Portail Rouge (Dusk)", icon: "🌀", swatch: "#f87171", anchorType: "cloud_red", mirrorId: "vaelor_cloud_blue", radius: 4.2, height: 6.2 },
   { id: "vaelor_cover_pier", tab: "vaelor", isVaelor: true, sub: "Couvert", name: "Pilier de couvert", icon: "🏛️", swatch: "#94a3b8", anchorType: "cover_pier", radius: 2.3, height: 4.8 },
 ];
 
@@ -132,13 +132,12 @@ function buildVaelorAnchorMesh(def) {
       c.position.set(Math.cos(a) * d, 1.35, Math.sin(a) * d); g.add(c);
     }
   } else if (t === "cloud_blue" || t === "cloud_red") {
-    const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.3, 32), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.14; g.add(ring);
-    const puff = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: color, emissiveIntensity: 0.35, transparent: true, opacity: 0.9 });
-    [[0, 1.8, 0, 1.5], [-1.3, 1.6, 0.3, 1.1], [1.3, 1.6, -0.3, 1.1]].forEach(([px, py, pz, r]) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), puff);
-      m.position.set(px, py, pz); g.add(m);
-    });
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.9, 0.42, 8, 24), new THREE.MeshStandardMaterial({ color: 0xd9cfbc, roughness: 0.8 }));
+    arch.position.y = 3.1; g.add(arch);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(2.55, 24), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.65, side: THREE.DoubleSide }));
+    disc.position.y = 3.1; g.add(disc);
   } else if (t === "shrine_heal") {
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 0.7, 10), new THREE.MeshStandardMaterial({ color: 0x64748b }));
     basin.position.y = 0.35; g.add(basin);

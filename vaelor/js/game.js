@@ -10,7 +10,7 @@ import {
   getUpgradeCost,
 } from './config.js?v=16';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=15';
+import { createWorld } from './world.js?v=16';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
@@ -2457,31 +2457,39 @@ class VaelorGame {
     const unlocked = this.matchTime >= MAP_CONFIG.cloudUnlockTime;
     if (unlocked && !this.cloudsAnnounced) {
       this.cloudsAnnounced = true;
-      this.showAnnouncer('☁️ AETHER CLOUDS AWAKENED!');
+      this.showAnnouncer('✨ MAGIC PORTALS OPEN!');
       this.audio.playCloudRide();
     }
 
     this.world.cloudPads.forEach((cp) => {
       if (!unlocked) {
         const rem = Math.max(0, Math.ceil(MAP_CONFIG.cloudUnlockTime - this.matchTime));
-        this.world.updateCloudPadLabel(cp, `CLOUD IN ${rem}s`, false);
+        this.world.updateCloudPadLabel(cp, `PORTAL IN ${rem}s`, false);
         return;
       }
       if (cp.team === 'blue' && this.player && this.player.cloudCooldown > 0) {
-        this.world.updateCloudPadLabel(cp, `CLOUD ${Math.ceil(this.player.cloudCooldown)}s`, false);
+        this.world.updateCloudPadLabel(cp, `PORTAL ${Math.ceil(this.player.cloudCooldown)}s`, false);
       } else {
-        this.world.updateCloudPadLabel(cp, '☁️ CLOUD READY', true);
+        this.world.updateCloudPadLabel(cp, '✨ PORTAL READY', true);
       }
 
       for (const h of this.heroes) {
-        if (!h.alive || h.team !== cp.team || h.cloudRide || h.cloudCooldown > 0) continue;
+        if (!h.alive || h.team !== cp.team || h.cloudCooldown > 0) continue;
         if (Math.hypot(h.x - cp.x, h.z - cp.z) <= 4.4) {
-          h.cloudRide = { path: cp.path, wpIndex: 1 };
+          const dest = cp.path[cp.path.length - 1];
+          const pColor = cp.team === 'blue' ? 0x60a5fa : 0xfb7185;
+          this.vfx.spawnRingBurst(cp.x, cp.z, 4.5, pColor, 0.55);
+          this.vfx.spawnPillar(cp.x, cp.z, 2.2, pColor, 0.55);
+          h.x = dest.x;
+          h.z = dest.z;
+          h.cloudRide = null;
+          h.hasteTimer = Math.max(h.hasteTimer, 2.2);
           h.cloudCooldown = MAP_CONFIG.cloudCooldown;
-          this.vfx.spawnRingBurst(cp.x, cp.z, 4.5, 0x7dd3fc, 0.55);
+          this.vfx.spawnRingBurst(dest.x, dest.z, 4.8, pColor, 0.65);
+          this.vfx.spawnPillar(dest.x, dest.z, 2.4, pColor, 0.65);
           if (h.isPlayer) {
             this.audio.playCloudRide();
-            this._spawnFloat(h.x, 3.6, h.z, 'CLOUD LAUNCH!', 'info');
+            this._spawnFloat(h.x, 3.6, h.z, 'PORTAL WARP!', 'info');
           }
         }
       }

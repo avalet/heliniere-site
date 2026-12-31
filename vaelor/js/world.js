@@ -1776,7 +1776,6 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
   midSign.position.y = Math.max(getGroundY(0, 0), WATER_SURFACE_Y) + 0.12;
   scene.add(midSign);
 
-  // Mid-game Aether Cloud launch pads
   const makeLabelSprite = (w = 7.5, h = 1.4) => {
     const c = document.createElement('canvas');
     c.width = 256;
@@ -1804,63 +1803,95 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     return { sprite, setText };
   };
 
+  // Mid-game Arcane Magic Portals (instant warp from base courtyard to Mid lane)
   const cloudPads = MAP_CONFIG.cloudPads.map((def) => {
     const isBlue = def.team === 'blue';
     const g = new THREE.Group();
     g.position.set(def.x, getGroundY(def.x, def.z), def.z);
+    // Face portal diagonally along the Mid lane road
+    g.rotation.y = Math.PI * 0.25;
+
     const padColor = isBlue ? 0x38bdf8 : 0xf87171;
+    const vortexColor = isBlue ? 0x60a5fa : 0xfb7185;
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd9cfbc, roughness: 0.78 });
+    const runeMat = new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 });
+
+    // Ground circle pad
     const baseRing = new THREE.Mesh(
-      new THREE.RingGeometry(3.2, 4.4, 32),
-      new THREE.MeshBasicMaterial({ color: padColor, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.RingGeometry(3.2, 4.3, 32),
+      new THREE.MeshBasicMaterial({ color: padColor, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })
     );
     baseRing.rotation.x = -Math.PI / 2;
     baseRing.position.y = 0.14;
     g.add(baseRing);
 
+    // Carved upright Gothic stone portal frame + glowing vortex swirl
     const cloudGroup = new THREE.Group();
-    cloudGroup.position.y = 1.65;
-    const puffMat = new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      emissive: isBlue ? 0xbae6fd : 0xfecaca,
-      emissiveIntensity: 0.4,
-      roughness: 0.45,
+    cloudGroup.position.y = 3.2;
+
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.95, 0.44, 8, 28), stoneMat);
+    arch.castShadow = currentShadowOn;
+    cloudGroup.add(arch);
+
+    [-2.85, 2.85].forEach((ox) => {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.2, 1.15), stoneMat);
+      foot.position.set(ox, -2.15, 0);
+      cloudGroup.add(foot);
+    });
+
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: vortexColor,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     });
-    [
-      [0, 0, 0, 1.4],
-      [-1.3, -0.1, 0.4, 1.0],
-      [1.3, -0.1, -0.3, 1.05],
-      [0.4, 0.25, 0.9, 0.92],
-      [-0.5, 0.2, -0.85, 0.88],
-    ].forEach(([px, py, pz, r]) => {
-      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), puffMat);
-      s.position.set(px, py, pz);
-      cloudGroup.add(s);
-    });
+    const vortex = new THREE.Mesh(new THREE.CircleGeometry(2.58, 28), puffMat);
+    cloudGroup.add(vortex);
+
     const windRing = new THREE.Mesh(
-      new THREE.TorusGeometry(2.6, 0.12, 6, 28),
-      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75 })
+      new THREE.TorusGeometry(2.1, 0.11, 6, 24),
+      runeMat
     );
-    windRing.rotation.x = Math.PI / 2;
     cloudGroup.add(windRing);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.2, 0.08, 6, 18),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.78 })
+    );
+    cloudGroup.add(innerRing);
+
     g.add(cloudGroup);
 
     const label = makeLabelSprite(8.4, 1.55);
-    label.sprite.position.y = 5.2;
-    label.setText('CLOUD IN 60s', '#94a3b8');
+    label.sprite.position.y = 7.1;
+    label.setText('PORTAL IN 60s', '#94a3b8');
     g.add(label.sprite);
 
     scene.add(g);
-    return { ...def, group: g, cloudGroup, windRing, baseRing, label, puffMat, lastText: '' };
+
+    // Subtle matching Mid-lane exit rune ring showing where the portal arrives
+    const dest = def.path[def.path.length - 1];
+    if (dest) {
+      const exitRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.2, 3.0, 28),
+        new THREE.MeshBasicMaterial({ color: padColor, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false })
+      );
+      exitRing.rotation.x = -Math.PI / 2;
+      exitRing.position.set(dest.x, getGroundY(dest.x, dest.z) + 0.14, dest.z);
+      scene.add(exitRing);
+    }
+
+    return { ...def, group: g, cloudGroup, windRing, innerRing, vortex, baseRing, label, puffMat, lastText: '' };
   });
 
   const updateCloudPadLabel = (pad, text, active) => {
     if (pad.lastText === text) return;
     pad.lastText = text;
     pad.label.setText(text, active ? '#fde047' : '#94a3b8');
-    pad.puffMat.opacity = active ? 0.92 : 0.36;
+    pad.puffMat.opacity = active ? 0.72 : 0.18;
     pad.windRing.visible = active;
+    if (pad.innerRing) pad.innerRing.visible = active;
   };
 
   // 4 Gothic Wayside Healing Shrines (glowing roadside stone alcoves matching the Valley painting)
@@ -2288,8 +2319,9 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     midSign.rotation.z += dt * 0.25;
 
     cloudPads.forEach((cp, idx) => {
-      cp.cloudGroup.position.y = 1.65 + Math.sin(time * 2.2 + idx) * 0.35;
-      cp.windRing.rotation.z += dt * 1.4;
+      cp.windRing.rotation.z += dt * 1.8;
+      if (cp.innerRing) cp.innerRing.rotation.z -= dt * 2.6;
+      if (cp.vortex) cp.vortex.scale.setScalar(0.95 + Math.sin(time * 3.4 + idx) * 0.05);
     });
     healingShrines.forEach((sh, idx) => {
       sh.fruitGroup.visible = sh.active;

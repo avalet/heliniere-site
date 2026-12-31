@@ -1315,6 +1315,77 @@ body.show-labels .ring-label {
 
 /* ==================== RESPONSIVE: LANDSCAPE PHONES ==================== */
 @media (max-height: 540px) and (orientation: landscape) {
+  .top-strip {
+    inset: 0;
+    transform: none;
+    width: auto;
+    height: auto;
+    display: block;
+    pointer-events: none;
+  }
+  .scoreboard-pill {
+    position: absolute;
+    top: calc(8px + var(--safe-t));
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 2px 12px;
+    gap: 9px;
+  }
+  .compass-bar {
+    position: absolute;
+    top: calc(35px + var(--safe-t));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(220px, calc(100vw - 410px));
+    min-width: 155px;
+    padding: 2px 7px;
+  }
+  .hero-status-row {
+    display: contents;
+  }
+  .vitals-card {
+    position: absolute;
+    top: calc(8px + var(--safe-t));
+    left: calc(76px + var(--safe-l));
+    width: 142px;
+    max-width: 150px;
+    min-width: 120px;
+    padding: 3px 6px;
+  }
+  .minimap-wrap {
+    position: absolute;
+    top: calc(8px + var(--safe-t));
+    right: calc(76px + var(--safe-r));
+    width: 58px;
+    height: 58px;
+    pointer-events: auto;
+  }
+  .minimap-wrap.expanded {
+    width: 148px;
+    height: 148px;
+    z-index: 30;
+  }
+  .skill-cd-strip {
+    position: absolute;
+    bottom: calc(24px + var(--safe-b));
+    left: 50%;
+    transform: translateX(-50%);
+    margin-top: 0;
+    gap: 6px;
+  }
+  .scd-pill {
+    min-width: 68px;
+    padding: 3px 8px;
+    font-size: 10px;
+  }
+  .target-bar {
+    position: absolute;
+    top: calc(68px + var(--safe-t));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(190px, calc(100vw - 410px));
+    margin-top: 0;
+  }
   .move-pad {
     width: 130px;
     height: 130px;
@@ -1339,8 +1410,6 @@ body.show-labels .ring-label {
     top: 52%;
     transform: translate(-50%, -50%) scale(0.84);
   }
-  .minimap-wrap { width: 58px; height: 58px; }
-  .top-strip { width: min(320px, calc(100vw - 150px)); }
   .start-card {
     max-width: 680px;
     max-height: calc(100dvh - 18px);
