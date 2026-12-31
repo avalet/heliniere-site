@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=21';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=22';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -913,7 +913,13 @@ export function createEnvironment(canvas) {
   fenceInst.castShadow = true;
   scene.add(fenceInst);
 
+  let pondRippleTex = null;
+
   function updateAtmosphere(dt) {
+    if (pondRippleTex) {
+      pondRippleTex.offset.x = (pondRippleTex.offset.x + dt * 0.018) % 1;
+      pondRippleTex.offset.y = (pondRippleTex.offset.y + dt * 0.011) % 1;
+    }
     // Drift clouds & subtle cloud shadows across Mayenne
     for (const c of clouds) {
       c.group.position.x += dt * c.speed;
@@ -1346,64 +1352,170 @@ export function createEnvironment(canvas) {
   }
 
   // ==================== EXACT IGN SSOT: LA HÉLINIÈRE HOUSES, POND, LA MIZIÈRE, LA LANDE HAVARD & ST. ÉPUR. ====================
-  // 1. La Hélinière Garden Gravel Courtyard & Lawn (matching sat_zoomed.jpg!)
+  // High-detail world-UV textures (razor-sharp gravel & manicured grass for ShapeGeometry — zero stretched UV blur!)
+  const crispGravelTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 0.11, 0.11);
+  const crispLawnTex = loadTiledGroundTex('./assets/textures/pasture_meadow.jpg?v=11', 0.08, 0.08);
+
+  // 1. La Hélinière Crisp Limestone Gravel Courtyard, Manicured Lawn Beds & Barn Yard (world-UV ShapeGeometry!)
+  const giteCourtyardPoly = [
+    [-98, 92], [-96, 70], [-82, 58], [-62, 56], [-42, 62],
+    [-34, 76], [-48, 88], [-66, 98], [-82, 108]
+  ];
   const giteCourtyard = new THREE.Mesh(
-    new THREE.CircleGeometry(24, 24),
-    new THREE.MeshStandardMaterial({ map: gravelTex, color: 0xe6decb, roughness: 0.9 })
+    new THREE.ShapeGeometry(makeShapeFromPoly(giteCourtyardPoly)),
+    new THREE.MeshStandardMaterial({ map: crispGravelTex, bumpMap: crispGravelTex, bumpScale: 0.08, color: 0xe6dfd0, roughness: 0.91 })
   );
   giteCourtyard.rotation.x = -Math.PI / 2;
-  giteCourtyard.scale.set(1.25, 0.92, 1);
-  giteCourtyard.position.set(-68, 0.058, 82);
+  giteCourtyard.position.y = 0.056;
   giteCourtyard.receiveShadow = true;
 
+  // Manicured green garden lawn beds inside the Gîte courtyard framing the ornamental trees (matching sat_zoomed.jpg!)
+  const gardenLawnPoly1 = [[-93, 86], [-92, 68], [-74, 62], [-66, 76], [-78, 88]];
+  const gardenLawnPoly2 = [[-60, 62], [-44, 65], [-39, 75], [-54, 80], [-62, 72]];
+  const gardenLawnMat = new THREE.MeshStandardMaterial({ map: crispLawnTex, bumpMap: crispLawnTex, bumpScale: 0.06, color: 0xb7cc94, roughness: 0.94 });
+  const gardenLawn1 = new THREE.Mesh(new THREE.ShapeGeometry(makeShapeFromPoly(gardenLawnPoly1)), gardenLawnMat);
+  gardenLawn1.rotation.x = -Math.PI / 2;
+  gardenLawn1.position.y = 0.061;
+  gardenLawn1.receiveShadow = true;
+  const gardenLawn2 = new THREE.Mesh(new THREE.ShapeGeometry(makeShapeFromPoly(gardenLawnPoly2)), gardenLawnMat);
+  gardenLawn2.rotation.x = -Math.PI / 2;
+  gardenLawn2.position.y = 0.061;
+  gardenLawn2.receiveShadow = true;
+
+  // Low limestone estate wall along roadside edge of the Gîte garden
+  const wallMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.9 });
+  const gardenWall = new THREE.Mesh(new THREE.BoxGeometry(24, 1.15, 0.45), wallMat);
+  gardenWall.position.set(-64, 0.57, 94.5);
+  gardenWall.rotation.y = 0.56;
+  gardenWall.castShadow = true;
+  gardenWall.receiveShadow = true;
+
+  // Crisp gravel yard tucked cleanly between the Big Red Barn, L-longère & small slate outbuilding
+  const barnYardPoly = [[-128, 72], [-118, 48], [-94, 52], [-102, 78], [-116, 82]];
   const barnYard = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 26),
-    new THREE.MeshStandardMaterial({ map: gravelTex, color: 0xd9cfb8, roughness: 0.92 })
+    new THREE.ShapeGeometry(makeShapeFromPoly(barnYardPoly)),
+    new THREE.MeshStandardMaterial({ map: crispGravelTex, bumpMap: crispGravelTex, bumpScale: 0.08, color: 0xdcd3bf, roughness: 0.92 })
   );
   barnYard.rotation.x = -Math.PI / 2;
-  barnYard.rotation.z = 0.52;
-  barnYard.position.set(-116, 0.056, 60);
+  barnYard.position.y = 0.056;
   barnYard.receiveShadow = true;
 
+  // Crisp natural grass meadow parcel around the Pond (bounded strictly north of Route de La Hélinière!)
+  const pondMeadowPoly = [
+    [-178, 134], [-182, 108], [-164, 84], [-134, 78], [-126, 102], [-132, 128], [-152, 138]
+  ];
   const pondMeadow = new THREE.Mesh(
-    new THREE.CircleGeometry(32, 26),
-    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x739054, roughness: 0.95 })
+    new THREE.ShapeGeometry(makeShapeFromPoly(pondMeadowPoly)),
+    new THREE.MeshStandardMaterial({ map: crispLawnTex, bumpMap: crispLawnTex, bumpScale: 0.08, color: 0xb0c28e, roughness: 0.95 })
   );
   pondMeadow.rotation.x = -Math.PI / 2;
-  pondMeadow.scale.set(1.18, 0.88, 1);
-  pondMeadow.position.set(-154, 0.048, 114);
+  pondMeadow.position.y = 0.048;
   pondMeadow.receiveShadow = true;
-  estateGroup.add(giteCourtyard, barnYard, pondMeadow);
+  estateGroup.add(giteCourtyard, gardenLawn1, gardenLawn2, gardenWall, barnYard, pondMeadow);
 
-  // 2. EXACT IGN POND (exact 20-point kidney polygon at (-153.5, 118.6), ~42 m × 21 m!)
-  const pondShape = makeShapeFromPoly(POND_POLYGON);
-  const pondBankMat = new THREE.MeshStandardMaterial({ color: 0x5d6b47, roughness: 0.96 });
+  // 2. EXACT IGN POND — Smooth 64-pt Curved Shoreline + Animated Rippling Pond Water + Natural Reeds & Stones!
+  const pondCurve = new THREE.CatmullRomCurve3(
+    POND_POLYGON.map(([x, z]) => new THREE.Vector3(x, 0, z)),
+    true,
+    'catmullrom',
+    0.45
+  );
+  const smoothPondPts = pondCurve.getPoints(64).map(v => [v.x, v.z]);
+  const pondShape = makeShapeFromPoly(smoothPondPts);
+
+  // Procedural 512x512 seamless pond-water color & animated ripple bump texture
+  function makePondWaterMaps() {
+    const cCol = document.createElement('canvas');
+    const cBmp = document.createElement('canvas');
+    cCol.width = cCol.height = cBmp.width = cBmp.height = 256;
+    const ctxC = cCol.getContext('2d');
+    const ctxB = cBmp.getContext('2d');
+    ctxC.fillStyle = '#254a49';
+    ctxC.fillRect(0, 0, 256, 256);
+    ctxB.fillStyle = '#808080';
+    ctxB.fillRect(0, 0, 256, 256);
+    // Soft dappled reflections & wind-driven water wavelets
+    for (let i = 0; i < 240; i++) {
+      const x = (i * 73.1) % 256;
+      const y = (i * 41.7) % 256;
+      const w = 18 + (i % 5) * 9;
+      const h = 2.5 + (i % 3) * 1.4;
+      ctxC.fillStyle = i % 3 === 0 ? 'rgba(66,112,110,0.22)' : (i % 3 === 1 ? 'rgba(24,52,48,0.24)' : 'rgba(92,136,128,0.14)');
+      ctxC.beginPath();
+      ctxC.ellipse(x, y, w, h, 0.08, 0, Math.PI * 2);
+      ctxC.fill();
+      ctxB.fillStyle = i % 2 === 0 ? 'rgba(230,230,230,0.28)' : 'rgba(35,35,35,0.28)';
+      ctxB.beginPath();
+      ctxB.ellipse(x, y, w * 0.85, h * 0.9, 0.05, 0, Math.PI * 2);
+      ctxB.fill();
+    }
+    const tCol = new THREE.CanvasTexture(cCol);
+    tCol.wrapS = tCol.wrapT = THREE.RepeatWrapping;
+    tCol.repeat.set(0.085, 0.085);
+    tCol.colorSpace = THREE.SRGBColorSpace;
+    const tBmp = new THREE.CanvasTexture(cBmp);
+    tBmp.wrapS = tBmp.wrapT = THREE.RepeatWrapping;
+    tBmp.repeat.set(0.11, 0.11);
+    return { tCol, tBmp };
+  }
+  const { tCol: pondColTex, tBmp: pondBmpTex } = makePondWaterMaps();
+  pondRippleTex = pondBmpTex;
+
+  // Natural mossy-earth shoreline embankment (crisp textured rim, zero flat solid plastic ring!)
+  const pondBankMat = new THREE.MeshStandardMaterial({
+    map: crispGravelTex,
+    bumpMap: crispGravelTex,
+    bumpScale: 0.1,
+    color: 0x7c7b62,
+    roughness: 0.96
+  });
   const pondBank = new THREE.Mesh(new THREE.ShapeGeometry(pondShape), pondBankMat);
   pondBank.rotation.x = -Math.PI / 2;
-  pondBank.scale.set(1.07, 1.07, 1);
-  pondBank.position.set(-153.5 * (1 - 1.07), 0.058, 118.6 * (1 - 1.07));
+  pondBank.scale.set(1.045, 1.045, 1);
+  pondBank.position.set(-153.5 * (1 - 1.045), 0.062, 118.6 * (1 - 1.045));
   pondBank.receiveShadow = true;
 
   const pondWaterMat = new THREE.MeshStandardMaterial({
-    color: 0x2a616d,
-    roughness: 0.12,
-    metalness: 0.38,
-    envMapIntensity: 1.25
+    map: pondColTex,
+    bumpMap: pondBmpTex,
+    bumpScale: 0.14,
+    color: 0xaed0ce,
+    roughness: 0.14,
+    metalness: 0.28,
+    envMapIntensity: 1.15
   });
   const pondWater = new THREE.Mesh(new THREE.ShapeGeometry(pondShape), pondWaterMat);
   pondWater.rotation.x = -Math.PI / 2;
-  pondWater.position.y = 0.082;
+  pondWater.position.y = 0.084;
   pondWater.receiveShadow = true;
   estateGroup.add(pondBank, pondWater);
 
-  // Subtle shoreline reeds & bushes along the exact pond perimeter
-  const reedMat = new THREE.MeshStandardMaterial({ color: 0x4b6a35, roughness: 0.92 });
-  POND_POLYGON.forEach(([px, pz], idx) => {
-    if (idx % 2 === 0) {
-      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.65, 5), reedMat);
-      tuft.position.set(px, 0.72, pz);
-      tuft.scale.set(1.1, 0.9 + (idx % 3) * 0.2, 1.1);
-      estateGroup.add(tuft);
+  // Natural shoreline reed-grass clusters & mossy stones around the smooth pond curve (replacing blocky cones!)
+  const reedBladeGeo = new THREE.PlaneGeometry(0.14, 1.15);
+  reedBladeGeo.translate(0, 0.52, 0);
+  const reedBladeMat = new THREE.MeshStandardMaterial({ color: 0x5c7539, roughness: 0.9, side: THREE.DoubleSide });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7d7a6e, roughness: 0.92 });
+  const rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
+
+  smoothPondPts.forEach(([px, pz], idx) => {
+    if (idx % 3 === 0) {
+      // Fan of 4 slender angled reed blades
+      const clump = new THREE.Group();
+      clump.position.set(px, 0.06, pz);
+      for (let b = 0; b < 4; b++) {
+        const blade = new THREE.Mesh(reedBladeGeo, reedBladeMat);
+        blade.position.set((b - 1.5) * 0.16, 0, ((b * 7) % 3 - 1) * 0.14);
+        blade.rotation.set((b % 2 ? 0.18 : -0.16), b * 0.9 + idx, (b - 1.5) * 0.14);
+        blade.scale.y = 0.72 + ((idx + b) % 4) * 0.16;
+        clump.add(blade);
+      }
+      estateGroup.add(clump);
+    } else if (idx % 7 === 0) {
+      const rock = new THREE.Mesh(rockGeo, rockMat);
+      rock.position.set(px, 0.14, pz);
+      rock.scale.set(1.2, 0.45, 0.9);
+      rock.rotation.y = idx * 0.7;
+      estateGroup.add(rock);
     }
   });
 
@@ -1464,12 +1576,13 @@ export function createEnvironment(canvas) {
   stEpurPad.rotation.z = -0.82;
   stEpurPad.position.set(-462, 0.04, -138);
   estateGroup.add(stEpurPad);
+  const lagoonWaterMat = new THREE.MeshStandardMaterial({ color: 0x2d5e66, roughness: 0.18, metalness: 0.32 });
   for (const [lx, lz, lw, ld, la] of [
     [-439.1, -176.7, 88, 58, -0.78],
     [-477.6, -120.9, 44, 24, -0.86],
     [-491.2, -74.4, 40, 22, -0.86]
   ]) {
-    const basin = new THREE.Mesh(new THREE.PlaneGeometry(lw, ld), pondWaterMat);
+    const basin = new THREE.Mesh(new THREE.PlaneGeometry(lw, ld), lagoonWaterMat);
     basin.rotation.x = -Math.PI / 2;
     basin.rotation.z = la;
     basin.position.set(lx, 0.068, lz);
@@ -1550,10 +1663,10 @@ export function createEnvironment(canvas) {
     treeCoords.push([tx, tz, ts, Math.abs(Math.round(tx)) % 4]);
   }
 
-  // 3. Pond perimeter woodland & bushes (west, south & NW of the exact IGN Pond — exact sat_zoomed.jpg!)
+  // 3. Pond perimeter woodland & bushes (west, south & NW of the exact IGN Pond — clear of Big Red Barn!)
   addHedgeLine(-184, 102, -176, 134, 4.8, 1.8, 1.0, 1.5);  // West bank oaks behind pond
   addHedgeLine(-174, 135, -142, 134, 4.8, 1.5, 0.95, 1.4); // South bank trees between pond and road
-  addHedgeLine(-168, 76, -148, 62, 6.2, 1.8, 0.9, 1.35);   // Scattered grove NW of Big Red Barn
+  addHedgeLine(-174, 86, -162, 68, 6.2, 1.5, 0.9, 1.3);    // Scattered grove west of Big Red Barn (clear of roof!)
 
   // 4. Roadside hedgerow along NW side of Route de La Hélinière (between La Mizière & La Hélinière!)
   addHedgeLine(-262, 224, -214, 188, 5.4, 1.6, 0.95, 1.45);
