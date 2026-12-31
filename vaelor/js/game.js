@@ -35,7 +35,10 @@ class VaelorGame {
     this.focusLock = false;
     this.showMinimap = true;
     this._projGeo = new THREE.SphereGeometry(1, 6, 6);
+    this._tracerGeo = new THREE.CylinderGeometry(0.032, 0.052, 1.0, 5);
     this._projMats = new Map();
+    this._velVec = new THREE.Vector3();
+    this._upVec = new THREE.Vector3(0, 1, 0);
     this._floatVec = new THREE.Vector3();
     this._hudCache = {};
     this._mmTimer = 0;
@@ -51,6 +54,9 @@ class VaelorGame {
     this.camYaw = Math.PI * 0.25; // face diagonally across Mid lane from Blue Base toward Red Base!
     this.camPitch = 0.24;
     this.currentFov = 60;
+    this.recoilPitch = 0;
+    this.fireKickTimer = 0;
+    this.aimBlocked = false;
     this.hitFlash = 0;
     this.damageFlash = 0;
     this.announcerTimer = 0;
@@ -521,6 +527,13 @@ class VaelorGame {
       alive: true,
       respawnTimer: 0,
       inBrush: false,
+      isMoving: false,
+      moveDirX: 0,
+      moveDirZ: 0,
+      aimYaw: opts.team === 'blue' ? -Math.PI * 0.25 : Math.PI * 0.75,
+      fireAimTimer: 0,
+      strafeDir: Math.random() < 0.5 ? 1 : -1,
+      strafeTimer: 1.8 + Math.random(),
       animSpeed: 0,
       animMode: 'idle',
       stridePhase: 0,
@@ -757,9 +770,30 @@ class VaelorGame {
     return out;
   }
 
+  _canShootInDirection(hero, dirX, dirZ) {
+    if (!hero || (hero.classId !== 'auto' && hero.classId !== 'sniper')) return true;
+    if (!hero.isMoving) return true;
+    const dot = hero.moveDirX * dirX + hero.moveDirZ * dirZ;
+    // Allow forward & full sideways run-and-gun (±10° thumbstick margin); block firing backwards
+    return dot >= -0.18;
+  }
+
+  _getGunMuzzlePos(hero, dirX, dirZ) {
+    const rx = -dirZ;
+    const rz = dirX;
+    const hy = this.world.getGroundY(hero.x, hero.z);
+    return {
+      x: hero.x + dirX * 1.82 + rx * 0.58,
+      y: hy + 1.44,
+      z: hero.z + dirZ * 1.82 + rz * 0.58,
+      rx,
+      rz,
+    };
+  }
+
   _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false) {
-    const sy = this.world.getGroundY(hero.x, hero.z);
-    const start = new THREE.Vector3(hero.x, sy + 1.55, hero.z);
+    const mz = this._getGunMuzzlePos(hero, dirX, dirZ);
+    const start = new THREE.Vector3(mz.x, mz.y, mz.z);
     const cover = this.world.raycastCover
       ? this.world.raycastCover(hero.x, hero.z, hero.x + dirX * maxRange, hero.z + dirZ * maxRange)
       : { hit: false, t: 1.0, kind: null };
@@ -783,7 +817,7 @@ class VaelorGame {
     if (pierce) {
       for (const h of hits) {
         didHit = true;
-        this.vfx.spawnHitSparks(h.t.x, this.world.getGroundY(h.t.x, h.t.z) + 1.5, h.t.z, colorHex, 6);
+        this.vfx.spawnBulletImpact(h.t.x, this.world.getGroundY(h.t.x, h.t.z) + 1.5, h.t.z, false);
         this.applyDamage(h.t, damage, hero, isSkill);
       }
     } else if (hits.length > 0) {
@@ -799,7 +833,7 @@ class VaelorGame {
       if (first.t.turretOrigin && first.dist > hero.attackRange + 0.5) {
         finalDmg *= 0.65;
       }
-      this.vfx.spawnHitSparks(first.t.x, this.world.getGroundY(first.t.x, first.t.z) + 1.5, first.t.z, colorHex, isLongshot ? 10 : 6);
+      this.vfx.spawnBulletImpact(first.t.x, this.world.getGroundY(first.t.x, first.t.z) + 1.5, first.t.z, false);
       this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
       if (hero.isPlayer && isLongshot) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
@@ -809,7 +843,7 @@ class VaelorGame {
     } else if (cover.hit) {
       const cx = hero.x + dirX * coverDist;
       const cz = hero.z + dirZ * coverDist;
-      this.vfx.spawnHitSparks(cx, this.world.getGroundY(cx, cz) + 1.45, cz, 0xcbd5e1, 4);
+      this.vfx.spawnBulletImpact(cx, this.world.getGroundY(cx, cz) + 1.45, cz, true);
       if (hero.isPlayer && cover.kind) {
         this._spawnFloat(cx, 2.2, cz, 'BLOCKED', 'info');
       }
@@ -819,25 +853,26 @@ class VaelorGame {
     const ez = hero.z + dirZ * beamLen;
     const ey = this.world.getGroundY(ex, ez);
     const end = new THREE.Vector3(ex, ey + 1.45, ez);
-    this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.34 : 0.24, isSkill ? 0.24 : 0.14);
-    const mx = hero.x + dirX * 1.9;
-    const mz = hero.z + dirZ * 1.9;
-    this.vfx.spawnMuzzleFlash(mx, this.world.getGroundY(mx, mz) + 1.55, mz, 0xf5d0fe);
+    // Battlefield rifle tracer: crisp hot-white core + thin fading vapor trail
+    this.vfx.spawnBeam(start, end, 0xfffbeb, isSkill ? 0.16 : 0.11, isSkill ? 0.07 : 0.055);
+    this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.42 : 0.28, isSkill ? 0.16 : 0.095);
+    this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, 1.4, this.quality !== 'low');
+    if (this.quality !== 'low') {
+      this.vfx.spawnShellCasing(mz.x - dirX * 0.9, mz.y + 0.05, mz.z - dirZ * 0.9, mz.rx, mz.rz, 0xfbbf24);
+    }
+    if (hero.isPlayer) {
+      this.recoilPitch = Math.min(0.045, this.recoilPitch + 0.032);
+      this.fireKickTimer = 0.14;
+    }
     return didHit;
   }
 
   tryBasicAttack(hero, target = null) {
     if (!hero.alive || hero.attackCooldown > 0) return false;
-    if (hero.cloudRide) hero.cloudRide = null;
-    if (hero.stats) hero.stats.basicFired += 1;
     const style = hero.cls.attackStyle || 'projectile';
     const isOverdrive = style === 'auto' && hero.overdriveTimer > 0;
     const scoped = style === 'sniper' && hero.scopeTimer > 0;
     const effRange = hero.attackRange + (scoped ? hero.cls.centerSkill.rangeBonus : 0);
-    hero.attackCooldown = isOverdrive ? hero.attackInterval * 0.72 : hero.attackInterval;
-    hero.attackAnim = 1.0;
-    hero.recallTimer = 0;
-    hero.homeguardTimer = 0;
 
     let tx;
     let tz;
@@ -846,22 +881,40 @@ class VaelorGame {
       tx = target.x;
       tz = target.z;
       ty = target.bodyHeight ? target.bodyHeight * 0.55 : 1.2;
-      if (!hero.isPlayer) hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
     } else {
       const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
       tx = hero.x + fwd.x * effRange;
       tz = hero.z + fwd.z * effRange;
     }
 
-    const buffMult = (hero.buffTimer > 0 ? 1.22 : 1.0) * (scoped ? hero.cls.centerSkill.dmgMult : 1.0);
     const dx = tx - hero.x;
     const dz = tz - hero.z;
     const dLen = Math.max(0.001, Math.hypot(dx, dz));
     const dirX = dx / dLen;
     const dirZ = dz / dLen;
 
-    if (hero.isPlayer) {
-      hero.yaw = Math.atan2(-dirX, -dirZ);
+    // Prevent gunners from firing backwards while running (allow forward + sideways strafe)
+    if (!this._canShootInDirection(hero, dirX, dirZ)) {
+      return false;
+    }
+
+    if (hero.cloudRide) hero.cloudRide = null;
+    if (hero.stats) hero.stats.basicFired += 1;
+    hero.attackCooldown = isOverdrive ? hero.attackInterval * 0.72 : hero.attackInterval;
+    hero.attackAnim = 1.0;
+    hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
+
+    const buffMult = (hero.buffTimer > 0 ? 1.22 : 1.0) * (scoped ? hero.cls.centerSkill.dmgMult : 1.0);
+    const shotYaw = Math.atan2(-dirX, -dirZ);
+    hero.aimYaw = shotYaw;
+    hero.fireAimTimer = style === 'sniper' ? 0.42 : 0.28;
+
+    // Keep legs aligned to strafe direction while moving for gun classes
+    if (style !== 'auto' && style !== 'sniper') {
+      hero.yaw = shotYaw;
+    } else if (!hero.isMoving) {
+      hero.yaw = shotYaw;
     }
 
     // 1) SWORD: melee 3-hit cleave combo + glowing 3D attack field visualization
@@ -909,30 +962,49 @@ class VaelorGame {
       return true;
     }
 
-    // 3) AUTOMATIC: high-accuracy rapid-fire light rounds with muzzle flash
+    // 3) AUTOMATIC: Battlefield-style high-velocity tracers, muzzle star, smoke & ejected brass
     if (style === 'auto') {
       if (hero.isPlayer) this.audio.playAttack('auto');
       const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad ?? 0.01) * 2;
       const sx = Math.cos(ang);
       const sz = Math.sin(ang);
-      const hy = this.world.getGroundY(hero.x, hero.z);
+      const mz = this._getGunMuzzlePos(hero, sx, sz);
       const ex = hero.x + sx * hero.attackRange;
       const ez = hero.z + sz * hero.attackRange;
-      this.vfx.spawnMuzzleFlash(hero.x + sx * 1.4, hy + 1.48, hero.z + sz * 1.4, 0x22d3ee);
+      const cover = this.world.raycastCover
+        ? this.world.raycastCover(hero.x, hero.z, ex, ez)
+        : { hit: false, t: 1.0, kind: null };
+      const coverDist = cover.hit ? cover.t * hero.attackRange : hero.attackRange + 2.0;
+      const targetDist = target && target.alive ? Math.hypot(target.x - hero.x, target.z - hero.z) - (target.radius || 0.8) : Infinity;
+      const blockedBeforeTarget = cover.hit && coverDist < targetDist;
+
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, sx, sz, 0.95, this.quality !== 'low');
+      if (this.quality !== 'low') {
+        this.vfx.spawnShellCasing(mz.x - sx * 0.9, mz.y + 0.05, mz.z - sz * 0.9, mz.rx, mz.rz, 0xfbbf24);
+      }
+      if (hero.isPlayer) {
+        this.recoilPitch = Math.min(0.032, this.recoilPitch + 0.0055);
+        this.fireKickTimer = 0.085;
+      }
+
       this.spawnProjectile({
         owner: hero,
         team: hero.team,
-        x: hero.x + sx * 1.2,
-        y: hy + 1.48,
-        z: hero.z + sz * 1.2,
+        x: mz.x,
+        y: mz.y,
+        z: mz.z,
         tx: ex,
         ty: this.world.getGroundY(tx, tz) + ty,
         tz: ez,
-        speed: hero.cls.projectileSpeed,
+        speed: 185,
         damage: hero.attackDamage * buffMult,
-        color: 0x22d3ee,
-        radius: 0.30,
-        homing: target && target.alive ? target : null,
+        color: 0xffe082,
+        radius: 0.055,
+        isTracer: true,
+        tracerLen: 2.8,
+        maxDist: cover.hit ? coverDist + 0.4 : hero.attackRange + 2.0,
+        hitCover: cover.hit,
+        homing: (!blockedBeforeTarget && target && target.alive) ? target : null,
       });
       return true;
     }
@@ -987,13 +1059,17 @@ class VaelorGame {
     }
 
     if (hero.centerCooldown > 0 || hero.mana < (cs.mana || 0)) return false;
+    const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+    if (cs.id === 'shotgun' && !this._canShootInDirection(hero, fwd.x, fwd.z)) {
+      if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
+      return false;
+    }
     hero.mana -= cs.mana || 0;
     hero.centerCooldown = cs.cd * (1 - hero.cdr);
     hero.homeguardTimer = 0;
     hero.attackAnim = 1.0;
     if (hero.stats) hero.stats.centerUses += 1;
 
-    const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
     const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.16;
 
     if (cs.id === 'charge') {
@@ -1012,31 +1088,48 @@ class VaelorGame {
       if (hero.isPlayer) this.audio.playCharge();
       this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, 0xfbbf24, 0.38);
     } else if (cs.id === 'shotgun') {
-      // Gunman: wide 7-pellet shotgun blast with vivid cone target field
+      // Gunman: wide 7-pellet Battlefield shotgun blast (tracers + big muzzle flash + red hull casing)
       const aimYaw = hero.isPlayer ? this.camYaw : hero.yaw;
-      hero.yaw = aimYaw;
-      if (hero.isPlayer) this.audio.playShotgun();
+      hero.aimYaw = aimYaw;
+      hero.fireAimTimer = 0.34;
+      if (!hero.isMoving) hero.yaw = aimYaw;
+      if (hero.isPlayer) {
+        this.audio.playShotgun();
+        this.recoilPitch = Math.min(0.05, this.recoilPitch + 0.036);
+        this.fireKickTimer = 0.16;
+      }
       const arcRad = (cs.arcDeg * Math.PI) / 180;
-      this.vfx.spawnSwordSlashField(hero.x, hero.z, aimYaw, cs.range, arcRad, 0x22d3ee, false, 0.28);
+      const mz = this._getGunMuzzlePos(hero, fwd.x, fwd.z);
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, fwd.x, fwd.z, 1.55, this.quality !== 'low');
+      if (this.quality !== 'low') {
+        this.vfx.spawnShellCasing(mz.x - fwd.x * 0.9, mz.y + 0.05, mz.z - fwd.z * 0.9, mz.rx, mz.rz, 0xdc2626);
+      }
+      this.vfx.spawnSwordSlashField(hero.x, hero.z, aimYaw, cs.range, arcRad, 0xff9d2e, false, 0.24);
       const baseAng = Math.atan2(fwd.z, fwd.x);
-      const hy = this.world.getGroundY(hero.x, hero.z);
       for (let p = 0; p < cs.pellets; p++) {
         const a = baseAng + ((p / (cs.pellets - 1)) - 0.5) * arcRad;
-        const tx = hero.x + Math.cos(a) * cs.range;
-        const tz = hero.z + Math.sin(a) * cs.range;
+        const sx = Math.cos(a);
+        const sz = Math.sin(a);
+        const tx = hero.x + sx * cs.range;
+        const tz = hero.z + sz * cs.range;
+        const cov = this.world.raycastCover ? this.world.raycastCover(hero.x, hero.z, tx, tz) : { hit: false, t: 1.0 };
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
-          x: hero.x + Math.cos(a) * 1.1,
-          y: hy + 1.45,
-          z: hero.z + Math.sin(a) * 1.1,
+          x: mz.x,
+          y: mz.y,
+          z: mz.z,
           tx,
           ty: this.world.getGroundY(tx, tz) + 1.25,
           tz,
-          speed: 74,
+          speed: 165,
           damage: cs.damage * dmgScale,
-          color: 0x67e8f9,
-          radius: 0.32,
+          color: 0xffb74d,
+          radius: 0.06,
+          isTracer: true,
+          tracerLen: 2.1,
+          maxDist: cov.hit ? cov.t * cs.range + 0.35 : cs.range + 1.5,
+          hitCover: cov.hit,
           isBasic: false,
         });
       }
@@ -1083,17 +1176,7 @@ class VaelorGame {
     const s = hero.cls.skills[slot];
     if (!s || hero.skillCooldowns[slot] > 0 || hero.mana < s.mana) return false;
 
-    hero.mana -= s.mana;
-    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
-    hero.recallTimer = 0;
-    hero.homeguardTimer = 0;
-    hero.cloudRide = null;
-    hero.attackAnim = 1.0;
-    if (hero.stats) hero.stats.skillsUsed += 1;
-
     const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
-    if (hero.isPlayer) this.audio.playSkill(slot);
-
     const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.16;
     const dmg = s.damage * dmgScale * (hero.buffTimer > 0 ? 1.2 : 1);
 
@@ -1107,30 +1190,65 @@ class VaelorGame {
       const dirX = dx / dl;
       const dirZ = dz / dl;
 
+      if ((hero.classId === 'auto' || hero.classId === 'sniper') && !this._canShootInDirection(hero, dirX, dirZ)) {
+        if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
+        return false;
+      }
+
+      hero.mana -= s.mana;
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+      hero.recallTimer = 0;
+      hero.homeguardTimer = 0;
+      hero.cloudRide = null;
+      hero.attackAnim = 1.0;
+      if (hero.stats) hero.stats.skillsUsed += 1;
+      if (hero.isPlayer) this.audio.playSkill(slot);
+
+      if (hero.classId === 'auto' || hero.classId === 'sniper') {
+        const sYaw = Math.atan2(-dirX, -dirZ);
+        hero.aimYaw = sYaw;
+        hero.fireAimTimer = 0.34;
+        if (!hero.isMoving) hero.yaw = sYaw;
+      }
+
       if (s.isBeam) {
-        // Sniper piercing 48m Railshot beam
+        // Sniper piercing Railshot beam
         this._fireLineBeam(hero, dirX, dirZ, s.range, s.radius, dmg, 0xe879f9, true, true);
       } else if (hero.classId === 'auto') {
-        // Automatic tight 5-bolt burst salvo
+        // Automatic tight 5-round Battlefield tracer burst salvo
+        const mz = this._getGunMuzzlePos(hero, dirX, dirZ);
+        this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, 1.15, this.quality !== 'low');
+        if (this.quality !== 'low') {
+          this.vfx.spawnShellCasing(mz.x - dirX * 0.9, mz.y + 0.05, mz.z - dirZ * 0.9, mz.rx, mz.rz, 0xfbbf24);
+        }
+        if (hero.isPlayer) {
+          this.recoilPitch = Math.min(0.04, this.recoilPitch + 0.018);
+          this.fireKickTimer = 0.12;
+        }
         const baseAng = Math.atan2(dirZ, dirX);
-        const hy = this.world.getGroundY(hero.x, hero.z);
         [-0.08, -0.04, 0, 0.04, 0.08].forEach((off) => {
           const a = baseAng + off;
           const bx = hero.x + Math.cos(a) * s.range;
           const bz = hero.z + Math.sin(a) * s.range;
+          const cov = this.world.raycastCover ? this.world.raycastCover(hero.x, hero.z, bx, bz) : { hit: false, t: 1.0 };
           this.spawnProjectile({
             owner: hero,
             team: hero.team,
-            x: hero.x,
-            y: hy + 1.5,
-            z: hero.z,
+            x: mz.x,
+            y: mz.y,
+            z: mz.z,
             tx: bx,
             ty: this.world.getGroundY(bx, bz) + 1.2,
             tz: bz,
-            speed: 78,
+            speed: 195,
             damage: dmg,
-            color: 0x22d3ee,
-            radius: 0.3,
+            color: 0xffe082,
+            radius: 0.06,
+            isTracer: true,
+            tracerLen: 3.0,
+            maxDist: cov.hit ? cov.t * s.range + 0.35 : s.range + 1.5,
+            hitCover: cov.hit,
+            isBasic: false,
           });
         });
       } else {
@@ -1151,7 +1269,87 @@ class VaelorGame {
           splashRadius: s.radius > 1.8 ? s.radius : 0,
         });
       }
-    } else if (slot === 'right') {
+      this._refreshHeroBar(hero);
+      return true;
+    }
+
+    if (slot === 'left' && hero.classId === 'auto') {
+      const pt = explicitTarget && explicitTarget.alive
+        ? { x: explicitTarget.x, z: explicitTarget.z }
+        : this._getAimPoint(hero, s.range);
+      const bdx = pt.x - hero.x;
+      const bdz = pt.z - hero.z;
+      const bl = Math.max(0.001, Math.hypot(bdx, bdz));
+      const bnx = bdx / bl;
+      const bnz = bdz / bl;
+      if (!this._canShootInDirection(hero, bnx, bnz)) {
+        if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
+        return false;
+      }
+      hero.mana -= s.mana;
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+      hero.recallTimer = 0;
+      hero.homeguardTimer = 0;
+      hero.cloudRide = null;
+      hero.attackAnim = 1.0;
+      if (hero.stats) hero.stats.skillsUsed += 1;
+      if (hero.isPlayer) {
+        this.audio.playSkill(slot);
+        this.recoilPitch = Math.min(0.05, this.recoilPitch + 0.028);
+        this.fireKickTimer = 0.16;
+      }
+      const sYaw = Math.atan2(-bnx, -bnz);
+      hero.aimYaw = sYaw;
+      hero.fireAimTimer = 0.42;
+      if (!hero.isMoving) hero.yaw = sYaw;
+      // Bullet Storm: tight 10-round rapid tracer barrage + zone splash
+      const mz = this._getGunMuzzlePos(hero, bnx, bnz);
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, bnx, bnz, 1.35, this.quality !== 'low');
+      if (this.quality !== 'low') {
+        this.vfx.spawnShellCasing(mz.x - bnx * 0.9, mz.y + 0.05, mz.z - bnz * 0.9, mz.rx, mz.rz, 0xfbbf24);
+      }
+      const baseAng = Math.atan2(bnz, bnx);
+      for (let b = 0; b < 10; b++) {
+        const a = baseAng + (b - 4.5) * 0.055;
+        const bx = hero.x + Math.cos(a) * s.range;
+        const bz = hero.z + Math.sin(a) * s.range;
+        const cov = this.world.raycastCover ? this.world.raycastCover(hero.x, hero.z, bx, bz) : { hit: false, t: 1.0 };
+        this.spawnProjectile({
+          owner: hero,
+          team: hero.team,
+          x: mz.x,
+          y: mz.y,
+          z: mz.z,
+          tx: bx,
+          ty: this.world.getGroundY(bx, bz) + 1.2,
+          tz: bz,
+          speed: 195,
+          damage: dmg,
+          color: 0xffb74d,
+          radius: 0.065,
+          isTracer: true,
+          tracerLen: 3.0,
+          maxDist: cov.hit ? cov.t * s.range + 0.35 : s.range + 1.5,
+          hitCover: cov.hit,
+          isBasic: false,
+        });
+      }
+      this._dealAreaDamage(hero, pt.x, pt.z, s.radius * 0.7, dmg * 2.2, 0xffb74d, true);
+      if (hero.isPlayer) this.showAnnouncer(`${s.name.toUpperCase()}!`);
+      this._refreshHeroBar(hero);
+      return true;
+    }
+
+    hero.mana -= s.mana;
+    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+    hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
+    hero.cloudRide = null;
+    hero.attackAnim = 1.0;
+    if (hero.stats) hero.stats.skillsUsed += 1;
+    if (hero.isPlayer) this.audio.playSkill(slot);
+
+    if (slot === 'right') {
       // Role dash / slide / vault
       const ox = hero.x;
       const oz = hero.z;
@@ -1280,21 +1478,33 @@ class VaelorGame {
     const dy = cfg.ty - cfg.y;
     const dz = cfg.tz - cfg.z;
     const len = Math.max(0.001, Math.hypot(dx, dy, dz));
+    const vx = (dx / len) * cfg.speed;
+    const vy = (dy / len) * cfg.speed;
+    const vz = (dz / len) * cfg.speed;
     let mat = this._projMats.get(cfg.color);
     if (!mat) {
       mat = new THREE.MeshBasicMaterial({ color: cfg.color });
       this._projMats.set(cfg.color, mat);
     }
-    const mesh = new THREE.Mesh(this._projGeo, mat);
-    mesh.scale.setScalar(cfg.radius);
+    const isTracer = Boolean(cfg.isTracer);
+    const mesh = new THREE.Mesh(isTracer ? this._tracerGeo : this._projGeo, mat);
+    if (isTracer) {
+      this._velVec.set(vx, vy, vz).normalize();
+      mesh.quaternion.setFromUnitVectors(this._upVec, this._velVec);
+      mesh.scale.set(cfg.radius || 0.055, Math.min(cfg.tracerLen || 2.6, 0.7), cfg.radius || 0.055);
+    } else {
+      mesh.scale.setScalar(cfg.radius);
+    }
     mesh.position.set(cfg.x, cfg.y, cfg.z);
     this.scene.add(mesh);
 
     this.projectiles.push({
       ...cfg,
-      vx: (dx / len) * cfg.speed,
-      vy: (dy / len) * cfg.speed,
-      vz: (dz / len) * cfg.speed,
+      isTracer,
+      vx,
+      vy,
+      vz,
+      traveled: 0,
       life: 1.05,
       mesh,
     });
@@ -1313,10 +1523,18 @@ class VaelorGame {
         p.vx = (dx / l) * p.speed;
         p.vy = (dy / l) * p.speed;
         p.vz = (dz / l) * p.speed;
+        if (p.isTracer) {
+          this._velVec.set(p.vx, p.vy, p.vz).normalize();
+          p.mesh.quaternion.setFromUnitVectors(this._upVec, this._velVec);
+        }
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
+      p.traveled += p.speed * dt;
+      if (p.isTracer) {
+        p.mesh.scale.y = Math.min(p.tracerLen || 2.6, p.traveled + 0.5);
+      }
       p.mesh.position.set(p.x, p.y, p.z);
 
       let hit = null;
@@ -1337,17 +1555,24 @@ class VaelorGame {
         }
       }
 
-      if (hit || p.life <= 0) {
+      const stoppedByMax = Boolean(p.maxDist && p.traveled >= p.maxDist);
+      if (hit || stoppedByMax || p.life <= 0) {
         if (hit) {
           if (p.owner && p.owner.stats && p.owner.kind === 'hero' && p.isBasic !== false && Math.abs(p.damage - p.owner.attackDamage) <= p.owner.attackDamage * 0.45) {
             p.owner.stats.basicHit += 1;
           }
-          this.vfx.spawnHitSparks(p.x, p.y, p.z, p.color, 5);
+          if (p.isTracer) {
+            this.vfx.spawnBulletImpact(p.x, p.y, p.z, false);
+          } else {
+            this.vfx.spawnHitSparks(p.x, p.y, p.z, p.color, 5);
+          }
           if (p.splashRadius > 0) {
             this._dealAreaDamage(p.owner, p.x, p.z, p.splashRadius, p.damage, p.color);
           } else {
             this.applyDamage(hit, p.damage, p.owner, false);
           }
+        } else if (stoppedByMax && p.hitCover) {
+          this.vfx.spawnBulletImpact(p.x, p.y, p.z, true);
         }
         this.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
@@ -1709,6 +1934,8 @@ class VaelorGame {
         const dirX = right.x * mx + fwd.x * -my;
         const dirZ = right.z * mx + fwd.z * -my;
         const dLen = Math.hypot(dirX, dirZ) || 1;
+        const nx = dirX / dLen;
+        const nz = dirZ / dLen;
         const isRun = this.controls.moveMode === 'run';
         const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
         const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
@@ -1716,15 +1943,41 @@ class VaelorGame {
         const scopeMult = (p.classId === 'sniper' && p.scopeTimer > 0) ? (p.cls.centerSkill.moveMult || 0.72) : 1;
         const spd = baseSpeed * scale * fbMult * scopeMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
-        p.x += (dirX / dLen) * spd * dt;
-        p.z += (dirZ / dLen) * spd * dt;
-        p.yaw = Math.atan2(-(dirX / dLen), -(dirZ / dLen));
+        p.x += nx * spd * dt;
+        p.z += nz * spd * dt;
+        p.yaw = Math.atan2(-nx, -nz);
+        p.isMoving = true;
+        p.moveDirX = nx;
+        p.moveDirZ = nz;
         p.animSpeed = spd;
         p.animMode = isRun ? 'run' : 'walk';
+      } else {
+        p.isMoving = false;
+        p.moveDirX = 0;
+        p.moveDirZ = 0;
       }
     } else {
+      p.isMoving = false;
+      p.moveDirX = 0;
+      p.moveDirZ = 0;
       p.animSpeed = 0;
       p.animMode = 'idle';
+    }
+
+    // Track whether the player's current aim is blocked (shooting backwards while running)
+    if (p.classId === 'auto' || p.classId === 'sniper') {
+      const effRange = p.attackRange + (p.classId === 'sniper' && p.scopeTimer > 0 ? p.cls.centerSkill.rangeBonus : 0);
+      let afx = fwd.x;
+      let afz = fwd.z;
+      const t = this.currentAimTarget;
+      if (t && t.alive && Math.hypot(t.x - p.x, t.z - p.z) <= effRange + (t.radius || 0.9) + 1.8) {
+        const dl = Math.max(0.001, Math.hypot(t.x - p.x, t.z - p.z));
+        afx = (t.x - p.x) / dl;
+        afz = (t.z - p.z) / dl;
+      }
+      this.aimBlocked = !this._canShootInDirection(p, afx, afz);
+    } else {
+      this.aimBlocked = false;
     }
 
     if (this.controls.isFiring()) {
@@ -1734,6 +1987,7 @@ class VaelorGame {
 
   _updateHeroCommon(hero, dt) {
     hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
+    hero.fireAimTimer = Math.max(0, hero.fireAimTimer - dt);
     hero.hasteTimer = Math.max(0, hero.hasteTimer - dt);
     hero.homeguardTimer = Math.max(0, hero.homeguardTimer - dt);
     hero.overdriveTimer = Math.max(0, hero.overdriveTimer - dt);
@@ -1903,7 +2157,7 @@ class VaelorGame {
 
     const lookAt = new THREE.Vector3(
       this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
-      py + 1.9 - Math.sin(this.camPitch) * 5.0,
+      py + 1.9 - Math.sin(this.camPitch) * 5.0 + Math.sin(this.recoilPitch) * 6.0,
       this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
     );
 
@@ -2142,6 +2396,16 @@ class VaelorGame {
     if (this._hudCache.chHit !== hit) {
       this._hudCache.chHit = hit;
       this.dom.crosshair.classList.toggle('hit', hit);
+    }
+    const firingKick = this.fireKickTimer > 0;
+    if (this._hudCache.chFire !== firingKick) {
+      this._hudCache.chFire = firingKick;
+      this.dom.crosshair.classList.toggle('firing', firingKick);
+    }
+    const chBlocked = Boolean(this.aimBlocked && this.controls.isFiring());
+    if (this._hudCache.chBlocked !== chBlocked) {
+      this._hudCache.chBlocked = chBlocked;
+      this.dom.crosshair.classList.toggle('blocked', chBlocked);
     }
     const dmgV = this.damageFlash > 0;
     if (this._hudCache.dmgV !== dmgV) {
@@ -2467,6 +2731,9 @@ class VaelorGame {
       this.matchTime += dt;
       this.hitFlash = Math.max(0, this.hitFlash - dt);
       this.damageFlash = Math.max(0, this.damageFlash - dt);
+      this.fireKickTimer = Math.max(0, this.fireKickTimer - dt);
+      this.recoilPitch *= Math.exp(-14 * dt);
+      if (this.recoilPitch < 0.0002) this.recoilPitch = 0;
 
       if (this.announcerTimer > 0) {
         this.announcerTimer -= dt;

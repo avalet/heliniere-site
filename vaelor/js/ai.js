@@ -228,12 +228,20 @@ export function updateAiHero(game, hero, dt) {
         moveTx = attackTarget.x;
         moveTz = attackTarget.z;
       } else if (kiteDist > 0 && dist < kiteDist && attackTarget.kind !== 'minion') {
-        // Sniper / ranged kites back when dove
-        const dx = hero.x - attackTarget.x;
-        const dz = hero.z - attackTarget.z;
-        const d = Math.max(0.01, Math.hypot(dx, dz));
-        moveTx = hero.x + (dx / d) * 6;
-        moveTz = hero.z + (dz / d) * 6;
+        // Sideways strafe-kite instead of backing straight away (keeps gun firing forward/sideways)
+        const toX = (attackTarget.x - hero.x) / Math.max(0.01, dist);
+        const toZ = (attackTarget.z - hero.z) / Math.max(0.01, dist);
+        hero.strafeTimer = (hero.strafeTimer ?? 2.0) - dt;
+        if (hero.strafeTimer <= 0) {
+          hero.strafeDir = -(hero.strafeDir || 1);
+          hero.strafeTimer = 1.8 + Math.random() * 1.1;
+        }
+        const sDir = hero.strafeDir || 1;
+        const sx = -toZ * sDir - toX * 0.1;
+        const sz = toX * sDir - toZ * 0.1;
+        const sLen = Math.max(0.01, Math.hypot(sx, sz));
+        moveTx = hero.x + (sx / sLen) * 6;
+        moveTz = hero.z + (sz / sLen) * 6;
       } else {
         moveTx = hero.x;
         moveTz = hero.z;
@@ -264,9 +272,15 @@ export function updateAiHero(game, hero, dt) {
     hero.x += nx * spd * dt;
     hero.z += nz * spd * dt;
     hero.yaw = Math.atan2(-nx, -nz);
+    hero.isMoving = true;
+    hero.moveDirX = nx;
+    hero.moveDirZ = nz;
     hero.animSpeed = spd;
     hero.animMode = run ? 'run' : 'walk';
   } else {
+    hero.isMoving = false;
+    hero.moveDirX = 0;
+    hero.moveDirZ = 0;
     hero.animSpeed = 0;
     hero.animMode = 'idle';
   }
@@ -276,7 +290,9 @@ export function updateAiHero(game, hero, dt) {
     const tx = attackTarget.x;
     const tz = attackTarget.z;
     const dist = Math.hypot(tx - hero.x, tz - hero.z);
-    hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+    if (!hero.isMoving) {
+      hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
+    }
 
     if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
       if (hero.centerCooldown <= 0) game.castCenterSkill(hero);

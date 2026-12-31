@@ -18,6 +18,15 @@ export class AudioEngine {
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
+    if (this.ctx && !this._noiseBuf) {
+      const len = Math.floor(this.ctx.sampleRate * 0.35);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = Math.random() * 2 - 1;
+      }
+      this._noiseBuf = buf;
+    }
   }
 
   setMuted(flag) {
@@ -43,6 +52,26 @@ export class AudioEngine {
     osc.stop(t0 + dur + 0.02);
   }
 
+  _noiseBurst({ dur = 0.06, gain = 0.08, filterType = 'bandpass', freq = 1800, q = 1.1, delay = 0 }) {
+    if (this.muted || !this.ctx || !this._noiseBuf) return;
+    const t0 = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this._noiseBuf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = filterType;
+    flt.frequency.setValueAtTime(freq, t0);
+    flt.Q.setValueAtTime(q, t0);
+    const amp = this.ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, t0);
+    amp.gain.linearRampToValueAtTime(gain, t0 + 0.004);
+    amp.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(flt);
+    flt.connect(amp);
+    amp.connect(this.ctx.destination);
+    src.start(t0);
+    src.stop(t0 + dur + 0.02);
+  }
+
   playAttack(classId, comboStep = 0) {
     if (classId === 'sword') {
       const f0 = comboStep === 2 ? 320 : 250;
@@ -51,10 +80,12 @@ export class AudioEngine {
         this._tone({ type: 'triangle', f0: 540, f1: 220, dur: 0.22, gain: 0.055, delay: 0.03 });
       }
     } else if (classId === 'auto') {
-      this._tone({ type: 'square', f0: 560, f1: 240, dur: 0.042, gain: 0.028 });
+      const p = 0.94 + Math.random() * 0.13;
+      this._noiseBurst({ dur: 0.048, gain: 0.065, filterType: 'bandpass', freq: 2200 * p, q: 0.9 });
+      this._tone({ type: 'triangle', f0: 175 * p, f1: 65, dur: 0.055, gain: 0.05 });
     } else if (classId === 'sniper') {
-      this._tone({ type: 'sawtooth', f0: 920, f1: 72, dur: 0.24, gain: 0.095 });
-      this._tone({ type: 'triangle', f0: 1480, f1: 420, dur: 0.16, gain: 0.055, delay: 0.02 });
+      this._noiseBurst({ dur: 0.14, gain: 0.11, filterType: 'bandpass', freq: 2600, q: 0.75 });
+      this._tone({ type: 'sawtooth', f0: 420, f1: 55, dur: 0.24, gain: 0.085 });
     } else if (classId === 'pyro') {
       this._tone({ type: 'sawtooth', f0: 360, f1: 95, dur: 0.13, gain: 0.05 });
     } else {
@@ -133,8 +164,9 @@ export class AudioEngine {
   }
 
   playShotgun() {
-    this._tone({ type: 'sawtooth', f0: 210, f1: 48, dur: 0.2, gain: 0.1 });
-    this._tone({ type: 'square', f0: 360, f1: 90, dur: 0.11, gain: 0.055 });
+    this._noiseBurst({ dur: 0.22, gain: 0.14, filterType: 'bandpass', freq: 900, q: 0.65 });
+    this._noiseBurst({ dur: 0.09, gain: 0.08, filterType: 'bandpass', freq: 2400, q: 1.0 });
+    this._tone({ type: 'sawtooth', f0: 155, f1: 42, dur: 0.18, gain: 0.09 });
   }
 
   playCharge() {

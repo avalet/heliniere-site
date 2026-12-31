@@ -156,21 +156,24 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   rightLeg.castShadow = true;
   body.add(rightLeg);
 
-  // Torso
+  // Torso (upperBody twists independently so legs run sideways while aiming)
+  const upperBody = new THREE.Group();
+  body.add(upperBody);
+
   const torsoW = classId === 'sword' ? 1.08 : 0.92;
   const torso = new THREE.Mesh(new THREE.BoxGeometry(torsoW, 1.15, 0.56), clothMat);
   torso.position.y = 1.45;
   torso.castShadow = true;
-  body.add(torso);
+  upperBody.add(torso);
 
   // Pauldrons
   const pRad = classId === 'sword' ? 0.38 : 0.3;
   const pL = new THREE.Mesh(new THREE.SphereGeometry(pRad, 8, 8), trimMat);
   pL.position.set(-torsoW * 0.65, 1.92, 0);
-  body.add(pL);
+  upperBody.add(pL);
   const pR = new THREE.Mesh(new THREE.SphereGeometry(pRad, 8, 8), trimMat);
   pR.position.set(torsoW * 0.65, 1.92, 0);
-  body.add(pR);
+  upperBody.add(pR);
 
   // Cape
   const cape = new THREE.Mesh(
@@ -179,49 +182,49 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   );
   cape.position.set(0, 1.35, 0.34);
   cape.rotation.x = 0.18;
-  body.add(cape);
+  upperBody.add(cape);
 
   // Head
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.4, 12, 12), skinMat);
   head.position.y = 2.4;
   head.castShadow = true;
-  body.add(head);
+  upperBody.add(head);
 
   // Distinct role headgear
   if (classId === 'sword') {
     const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.45, 0.44, 8), trimMat);
     helm.position.y = 2.52;
-    body.add(helm);
+    upperBody.add(helm);
     const crest = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.72), clothMat);
     crest.position.set(0, 2.86, 0.04);
-    body.add(crest);
+    upperBody.add(crest);
   } else if (classId === 'auto') {
     const cap = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.28, 0.78), darkMat);
     cap.position.set(0, 2.66, 0);
-    body.add(cap);
+    upperBody.add(cap);
     const visor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.22), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
     visor.position.set(0, 2.48, -0.36);
-    body.add(visor);
+    upperBody.add(visor);
   } else if (classId === 'sniper') {
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 0.08, 10), darkMat);
     brim.position.set(0, 2.66, 0);
-    body.add(brim);
+    upperBody.add(brim);
     const hood = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.62, 8), trimMat);
     hood.position.set(0, 2.94, 0.05);
-    body.add(hood);
+    upperBody.add(hood);
     const optic = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 8), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
     optic.rotation.x = Math.PI / 2;
     optic.position.set(0.16, 2.46, -0.38);
-    body.add(optic);
+    upperBody.add(optic);
   } else if (classId === 'pyro') {
     const hat = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.95, 8), trimMat);
     hat.position.y = 2.95;
-    body.add(hat);
+    upperBody.add(hat);
   } else {
     const hood = new THREE.Mesh(new THREE.ConeGeometry(0.54, 0.65, 7), clothMat);
     hood.position.set(0, 2.66, 0.08);
     hood.rotation.x = -0.22;
-    body.add(hood);
+    upperBody.add(hood);
   }
 
   // Arms + Role Weapon (local forward = -Z)
@@ -230,14 +233,14 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.82, 0.28), clothMat);
   lMesh.position.y = -0.32;
   leftArm.add(lMesh);
-  body.add(leftArm);
+  upperBody.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.position.set(torsoW * 0.69, 1.82, 0);
   const rMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.82, 0.28), clothMat);
   rMesh.position.y = -0.32;
   rightArm.add(rMesh);
-  body.add(rightArm);
+  upperBody.add(rightArm);
 
   if (classId === 'sword') {
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.18), trimMat);
@@ -364,6 +367,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   return {
     root,
     body,
+    upperBody,
     leftLeg,
     rightLeg,
     leftArm,
@@ -377,6 +381,13 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     cloudMount,
     bar,
   };
+}
+
+function wrapAngle(a) {
+  let r = a;
+  while (r > Math.PI) r -= Math.PI * 2;
+  while (r < -Math.PI) r += Math.PI * 2;
+  return r;
 }
 
 export function animateHeroMesh(hero, dt, time) {
@@ -447,7 +458,17 @@ export function animateHeroMesh(hero, dt, time) {
     m.body.position.y = baseY + Math.sin(time * 2.6 + hero.seed) * 0.04;
   }
 
-  // Role-specific attack animation
+  // Independent upper-body torso twist for strafe run-and-gun
+  if (m.upperBody) {
+    let targetTwist = 0;
+    if (hero.fireAimTimer > 0 && hero.isMoving && (hero.classId === 'auto' || hero.classId === 'sniper')) {
+      targetTwist = Math.max(-1.78, Math.min(1.78, wrapAngle((hero.aimYaw ?? hero.yaw) - hero.yaw)));
+    }
+    const twistLerp = Math.min(1, 1 - Math.exp(-18 * dt));
+    m.upperBody.rotation.y += (targetTwist - m.upperBody.rotation.y) * twistLerp;
+  }
+
+  // Role-specific attack animation + crisp gun recoil kickback
   if (hero.attackAnim > 0) {
     hero.attackAnim = Math.max(0, hero.attackAnim - dt * (hero.classId === 'auto' ? 11.0 : hero.classId === 'sniper' ? 3.2 : 4.8));
     if (hero.classId === 'sword') {
@@ -455,19 +476,26 @@ export function animateHeroMesh(hero, dt, time) {
       const dir = (hero.comboStep % 2 === 1) ? -1 : 1;
       m.rightArm.rotation.x = -0.35;
       m.rightArm.rotation.y = dir * (-1.25 + p * 2.5);
+      m.rightArm.position.z *= 0.7;
     } else if (hero.classId === 'sniper') {
-      m.rightArm.rotation.x = Math.sin(hero.attackAnim * Math.PI) * 0.45;
+      const kick = Math.sin(hero.attackAnim * Math.PI);
+      m.rightArm.rotation.x = kick * 0.45;
       m.rightArm.rotation.y *= 0.7;
+      m.rightArm.position.z = kick * 0.28;
     } else if (hero.classId === 'auto') {
-      m.rightArm.rotation.x = Math.sin(hero.attackAnim * Math.PI) * 0.16;
+      const kick = Math.sin(hero.attackAnim * Math.PI);
+      m.rightArm.rotation.x = kick * 0.16;
       m.rightArm.rotation.y *= 0.7;
+      m.rightArm.position.z = kick * 0.14;
     } else {
       m.rightArm.rotation.x = -Math.sin(hero.attackAnim * Math.PI) * 1.1;
       m.rightArm.rotation.y *= 0.7;
+      m.rightArm.position.z *= 0.7;
     }
   } else {
     m.rightArm.rotation.x *= 0.8;
     m.rightArm.rotation.y *= 0.8;
+    m.rightArm.position.z *= 0.72;
   }
 
   // Subtle stealth fade when inside brush
@@ -553,7 +581,13 @@ export class VfxManager {
     this._ringGeo = new THREE.RingGeometry(0.65, 1.0, 28);
     this._cylGeo = new THREE.CylinderGeometry(1, 1, 1, 6);
     this._pillarGeo = new THREE.CylinderGeometry(0.8, 1.15, 22, 14, 1, true);
+    this._flashPlaneGeo = new THREE.PlaneGeometry(0.85, 0.28);
+    this._flashCoreGeo = new THREE.ConeGeometry(0.16, 0.72, 5);
+    this._flashCoreGeo.rotateX(Math.PI / 2);
+    this._casingGeo = new THREE.BoxGeometry(0.055, 0.045, 0.15);
+    this._casingMats = new Map();
     this._tmpDir = new THREE.Vector3();
+    this._tmpVec = new THREE.Vector3();
     this._upVec = new THREE.Vector3(0, 1, 0);
 
     // Ground preview ring used when holding the F skill wheel
@@ -646,6 +680,146 @@ export class VfxManager {
     this.effects.push({ mesh, age: 0, duration: 0.08, type: 'fade', sharedGeo: true });
   }
 
+  // Battlefield-style directional crossed-star muzzle flash + optional smoke wisp
+  spawnGunMuzzleFlash(x, y, z, dirX, dirZ, scale = 1.0, withSmoke = true) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    group.rotation.y = Math.atan2(dirX, dirZ);
+    const roll = new THREE.Group();
+    roll.rotation.z = Math.random() * Math.PI;
+    group.add(roll);
+
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xff9d2e,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const p1 = new THREE.Mesh(this._flashPlaneGeo, flameMat);
+    p1.scale.setScalar(scale);
+    roll.add(p1);
+
+    const p2 = new THREE.Mesh(this._flashPlaneGeo, flameMat);
+    p2.rotation.z = Math.PI / 2;
+    p2.scale.setScalar(scale);
+    roll.add(p2);
+
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8dc,
+      transparent: true,
+      opacity: 0.98,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const cone = new THREE.Mesh(this._flashCoreGeo, coreMat);
+    cone.position.z = 0.24 * scale;
+    cone.scale.setScalar(scale);
+    roll.add(cone);
+
+    const hotCore = new THREE.Mesh(this._sphereGeo, coreMat);
+    hotCore.scale.set(0.14 * scale, 0.14 * scale, 0.36 * scale);
+    roll.add(hotCore);
+
+    this.scene.add(group);
+    this.effects.push({
+      mesh: group,
+      age: 0,
+      duration: 0.055,
+      type: 'muzzle',
+      flameMat,
+      coreMat,
+    });
+
+    if (withSmoke && this.effects.length < 70) {
+      const sMat = new THREE.MeshBasicMaterial({
+        color: 0xcbd5e1,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+      });
+      const smoke = new THREE.Mesh(this._sphereGeo, sMat);
+      smoke.position.set(x + dirX * 0.25, y + 0.06, z + dirZ * 0.25);
+      smoke.scale.setScalar(0.16 * scale);
+      this.scene.add(smoke);
+      this.effects.push({
+        mesh: smoke,
+        age: 0,
+        duration: 0.24,
+        type: 'smoke',
+        sharedGeo: true,
+        baseScale: 0.16 * scale,
+        grow: 0.52 * scale,
+        vx: dirX * 0.9 + (Math.random() - 0.5) * 0.3,
+        vy: 1.0 + Math.random() * 0.4,
+        vz: dirZ * 0.9 + (Math.random() - 0.5) * 0.3,
+      });
+    }
+  }
+
+  // Spinning ejected brass / shotgun shell casing
+  spawnShellCasing(x, y, z, rightX, rightZ, colorHex = 0xfbbf24) {
+    if (this.effects.length >= 70) return;
+    let mat = this._casingMats.get(colorHex);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this._casingMats.set(colorHex, mat);
+    }
+    const mesh = new THREE.Mesh(this._casingGeo, mat);
+    mesh.position.set(x, y, z);
+    this.scene.add(mesh);
+    const outSpd = 2.6 + Math.random() * 1.4;
+    this.effects.push({
+      mesh,
+      age: 0,
+      duration: 0.42,
+      type: 'casing',
+      sharedGeo: true,
+      sharedMat: true,
+      vx: rightX * outSpd + (Math.random() - 0.5) * 0.6,
+      vy: 2.8 + Math.random() * 1.2,
+      vz: rightZ * outSpd + (Math.random() - 0.5) * 0.6,
+      rx: 14 + Math.random() * 12,
+      ry: 10 + Math.random() * 10,
+      rz: 12 + Math.random() * 10,
+    });
+  }
+
+  // Battlefield ballistic impact sparks + optional stone/concrete dust puff on cover
+  spawnBulletImpact(x, y, z, isCover = false) {
+    if (isCover) {
+      this.spawnHitSparks(x, y, z, 0xffe4b5, 4);
+      if (this.effects.length < 70) {
+        const dMat = new THREE.MeshBasicMaterial({
+          color: 0xd6cfc2,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        });
+        const dust = new THREE.Mesh(this._sphereGeo, dMat);
+        dust.position.set(x, y, z);
+        dust.scale.setScalar(0.22);
+        this.scene.add(dust);
+        this.effects.push({
+          mesh: dust,
+          age: 0,
+          duration: 0.26,
+          type: 'smoke',
+          sharedGeo: true,
+          baseScale: 0.22,
+          grow: 0.62,
+          vx: (Math.random() - 0.5) * 0.6,
+          vy: 0.9,
+          vz: (Math.random() - 0.5) * 0.6,
+        });
+      }
+    } else {
+      this.spawnHitSparks(x, y, z, 0xffc857, 3);
+      this.spawnHitSparks(x, y, z, 0xffffff, 2);
+    }
+  }
+
   spawnRingBurst(x, z, maxRadius, colorHex = 0xfbbf24, duration = 0.45) {
     const mesh = new THREE.Mesh(
       this._ringGeo,
@@ -721,8 +895,11 @@ export class VfxManager {
         this.scene.remove(fx.mesh);
         if (fx.type === 'slashField') {
           this._disposeObject(fx.mesh);
+        } else if (fx.type === 'muzzle') {
+          fx.flameMat?.dispose();
+          fx.coreMat?.dispose();
         } else {
-          if (fx.mesh.material) fx.mesh.material.dispose();
+          if (!fx.sharedMat && fx.mesh.material) fx.mesh.material.dispose();
           if (!fx.sharedGeo && fx.mesh.geometry) fx.mesh.geometry.dispose();
         }
         this.effects.splice(i, 1);
@@ -738,6 +915,24 @@ export class VfxManager {
         fx.sector.edgeMats.forEach((m) => { m.opacity = 0.85 * fade; });
         fx.sweepMat.opacity = 0.92 * fade;
         fx.glowMat.opacity = 0.72 * fade;
+      } else if (fx.type === 'muzzle') {
+        const fade = 1 - t;
+        fx.flameMat.opacity = 0.95 * fade;
+        fx.coreMat.opacity = 0.98 * fade;
+      } else if (fx.type === 'smoke') {
+        fx.mesh.position.x += fx.vx * dt;
+        fx.mesh.position.y += fx.vy * dt;
+        fx.mesh.position.z += fx.vz * dt;
+        fx.mesh.scale.setScalar(fx.baseScale + fx.grow * t);
+        fx.mesh.material.opacity = 0.38 * (1 - t);
+      } else if (fx.type === 'casing') {
+        fx.vy -= 15 * dt;
+        fx.mesh.position.x += fx.vx * dt;
+        fx.mesh.position.y += fx.vy * dt;
+        fx.mesh.position.z += fx.vz * dt;
+        fx.mesh.rotation.x += fx.rx * dt;
+        fx.mesh.rotation.y += fx.ry * dt;
+        fx.mesh.rotation.z += fx.rz * dt;
       } else if (fx.type === 'ring') {
         const s = 0.5 + fx.maxRadius * (1 - Math.pow(1 - t, 2));
         fx.mesh.scale.setScalar(s);
@@ -762,8 +957,11 @@ export class VfxManager {
     for (const fx of this.effects) {
       this.scene.remove(fx.mesh);
       if (fx.type === 'slashField') this._disposeObject(fx.mesh);
-      else {
-        if (fx.mesh.material) fx.mesh.material.dispose();
+      else if (fx.type === 'muzzle') {
+        fx.flameMat?.dispose();
+        fx.coreMat?.dispose();
+      } else {
+        if (!fx.sharedMat && fx.mesh.material) fx.mesh.material.dispose();
         if (!fx.sharedGeo && fx.mesh.geometry) fx.mesh.geometry.dispose();
       }
     }
