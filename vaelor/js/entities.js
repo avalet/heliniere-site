@@ -406,6 +406,18 @@ export function animateHeroMesh(hero, dt, time) {
     return;
   }
 
+  const hideSelfScoped = Boolean(hero.isPlayer && hero.classId === 'sniper' && hero.scopeTimer > 0);
+  if (hideSelfScoped) {
+    m.body.visible = false;
+    m.halo.visible = false;
+    m.shieldDome.visible = false;
+    m.buffRing.visible = false;
+    m.fireballAura.visible = false;
+    m.cloudMount.visible = false;
+    m.bar.sprite.visible = false;
+    return;
+  }
+
   m.body.visible = true;
   m.halo.visible = true;
   m.bar.sprite.visible = true;

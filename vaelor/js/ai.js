@@ -309,6 +309,9 @@ export function updateAiHero(game, hero, dt) {
     if (hero.classId === 'pyro' && attackTarget.kind === 'hero' && dist < 10.5 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
+    if (hero.classId === 'sniper' && hero.scopeTimer > 0 && (dist < 14.0 || hero.hp / hero.maxHp < 0.28)) {
+      hero.scopeTimer = 0;
+    }
     if (hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 18.0 && dist < 38.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
@@ -323,6 +326,8 @@ export function updateAiHero(game, hero, dt) {
         }
       }
     }
+  } else if (hero.classId === 'sniper' && hero.scopeTimer > 0) {
+    hero.scopeTimer = 0;
   }
 }
 

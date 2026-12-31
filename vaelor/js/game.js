@@ -693,8 +693,10 @@ class VaelorGame {
     out.center = {
       icon: cs.icon,
       short: cs.short,
-      desc: cActive ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : cs.desc,
-      cdPct: cCd > 0 ? Math.min(1, cCd / cs.cd) : 0,
+      desc: cActive
+        ? (cs.duration > 0 ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : 'SCOPED (Tap to exit)')
+        : cs.desc,
+      cdPct: cCd > 0 && cs.cd > 0 ? Math.min(1, cCd / cs.cd) : 0,
       cdText: cCd > 0 ? `${cCd.toFixed(1)}s` : '',
       active: cActive,
     };
@@ -861,7 +863,8 @@ class VaelorGame {
     // Battlefield rifle tracer: crisp hot-white core + thin fading vapor trail
     this.vfx.spawnBeam(start, end, 0xfffbeb, isSkill ? 0.16 : 0.11, isSkill ? 0.07 : 0.055);
     this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.42 : 0.28, isSkill ? 0.16 : 0.095);
-    this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, 1.4, this.quality !== 'low');
+    const isSelfScoped = hero.isPlayer && hero.scopeTimer > 0;
+    this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, isSelfScoped ? 0.55 : 1.4, this.quality !== 'low' && !isSelfScoped);
     if (this.quality !== 'low') {
       this.vfx.spawnShellCasing(mz.x - dirX * 0.9, mz.y + 0.05, mz.z - dirZ * 0.9, mz.rx, mz.rz, 0xfbbf24);
     }
@@ -1033,17 +1036,17 @@ class VaelorGame {
     hero.cloudRide = null;
     hero.recallTimer = 0;
 
-    // Sniper Lens Scope toggles cleanly (now costs mana and slows movement)
+    // Sniper Lens Scope toggles cleanly (instant on/off when cd === 0 & duration === 0)
     if (cs.id === 'scope') {
       if (hero.scopeTimer > 0) {
         hero.scopeTimer = 0;
-        hero.centerCooldown = cs.cd * (1 - hero.cdr);
+        hero.centerCooldown = cs.cd > 0 ? cs.cd * (1 - hero.cdr) : 0;
         if (hero.isPlayer) this.audio.playScope();
         return true;
       }
       if (hero.centerCooldown > 0 || hero.mana < (cs.mana || 0)) return false;
       hero.mana -= cs.mana || 0;
-      hero.scopeTimer = cs.duration;
+      hero.scopeTimer = cs.duration > 0 ? cs.duration : 1;
       if (hero.stats) hero.stats.centerUses += 1;
       if (hero.isPlayer) {
         this.audio.playScope();
@@ -2007,12 +2010,16 @@ class VaelorGame {
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
 
-    // Sniper Lens Scope duration expiration
+    // Sniper Lens Scope duration expiration (only if finite duration configured)
     if (hero.scopeTimer > 0) {
-      hero.scopeTimer -= dt;
-      if (hero.scopeTimer <= 0) {
+      if (!hero.alive || hero.cloudRide) {
         hero.scopeTimer = 0;
-        hero.centerCooldown = hero.cls.centerSkill.cd * (1 - hero.cdr);
+      } else if (hero.cls.centerSkill.duration > 0) {
+        hero.scopeTimer -= dt;
+        if (hero.scopeTimer <= 0) {
+          hero.scopeTimer = 0;
+          hero.centerCooldown = hero.cls.centerSkill.cd > 0 ? hero.cls.centerSkill.cd * (1 - hero.cdr) : 0;
+        }
       }
     }
 
@@ -2153,32 +2160,47 @@ class VaelorGame {
 
     const fwd = this._getForwardVector(this.camYaw);
     const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
-    const isPortrait = window.innerHeight > window.innerWidth;
-    const dist = isPortrait ? 8.6 : 7.4;
-    const height = isPortrait ? 3.8 : 3.2;
-    const shoulder = isPortrait ? 0.62 : 0.88;
+    const isScoped = this.player.classId === 'sniper' && this.player.scopeTimer > 0 && this.player.alive;
+    this.controls.setScopeSensMult(isScoped ? 0.38 : 1.0);
     const py = this.world.getGroundY(this.player.x, this.player.z);
 
-    const targetPos = new THREE.Vector3(
-      this.player.x - fwd.x * dist + right.x * shoulder,
-      py + height + Math.sin(this.camPitch) * 4.5,
-      this.player.z - fwd.z * dist + right.z * shoulder
-    );
-    this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
+    let targetPos;
+    let lookAt;
+    if (isScoped) {
+      // First-person sniper optic view (player mesh hidden in entities.js)
+      targetPos = new THREE.Vector3(
+        this.player.x + fwd.x * 0.45,
+        py + 2.2,
+        this.player.z + fwd.z * 0.45
+      );
+      lookAt = new THREE.Vector3(
+        this.player.x + fwd.x * 30,
+        py + 2.2 - Math.sin(this.camPitch - 0.20) * 30 + Math.sin(this.recoilPitch) * 14,
+        this.player.z + fwd.z * 30
+      );
+    } else {
+      const isPortrait = window.innerHeight > window.innerWidth;
+      const dist = isPortrait ? 8.6 : 7.4;
+      const height = isPortrait ? 3.8 : 3.2;
+      const shoulder = isPortrait ? 0.62 : 0.88;
+      targetPos = new THREE.Vector3(
+        this.player.x - fwd.x * dist + right.x * shoulder,
+        py + height + Math.sin(this.camPitch) * 4.5,
+        this.player.z - fwd.z * dist + right.z * shoulder
+      );
+      this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
+      lookAt = new THREE.Vector3(
+        this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
+        py + 1.9 - Math.sin(this.camPitch) * 5.0 + Math.sin(this.recoilPitch) * 6.0,
+        this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
+      );
+    }
 
-    const lookAt = new THREE.Vector3(
-      this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
-      py + 1.9 - Math.sin(this.camPitch) * 5.0 + Math.sin(this.recoilPitch) * 6.0,
-      this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
-    );
-
-    const smooth = dt >= 1 ? 1 : 1 - Math.exp(-12 * dt);
+    const smooth = dt >= 1 ? 1 : 1 - Math.exp(-(isScoped ? 24 : 12) * dt);
     this.camera.position.lerp(targetPos, smooth);
     this.camera.lookAt(lookAt);
 
     // Dynamic FOV boost for cloud ride, sniper scope, or sprinting on outer ring C
-    const isScoped = this.player.classId === 'sniper' && this.player.scopeTimer > 0;
-    this.controls.setScopeSensMult(isScoped ? 0.55 : 1.0);
     const targetFov = isScoped
       ? this.player.cls.centerSkill.zoomFov
       : this.player.cloudRide
@@ -2187,7 +2209,7 @@ class VaelorGame {
           ? 66
           : 60;
     if (Math.abs(targetFov - this.currentFov) > 0.05) {
-      this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 8);
+      this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * (isScoped ? 16 : 8));
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
     }
@@ -2429,7 +2451,7 @@ class VaelorGame {
       this._hudCache.fAct = cActive;
       this.dom.btnF.classList.toggle('is-active-glow', cActive);
     }
-    this._setHudHeight('fcf', this.dom.btnFCdFill, cCd > 0 ? `${Math.min(100, (cCd / cs.cd) * 100).toFixed(0)}%` : '0%');
+    this._setHudHeight('fcf', this.dom.btnFCdFill, cCd > 0 && cs.cd > 0 ? `${Math.min(100, (cCd / cs.cd) * 100).toFixed(0)}%` : '0%');
     const cCdStr = cCd > 0 ? `${cCd.toFixed(1)}s` : '';
     this._setHudText('fct', this.dom.btnFCdText, cCdStr);
     if (this._hudCache.fch !== (cCd <= 0)) {
