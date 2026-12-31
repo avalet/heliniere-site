@@ -451,16 +451,17 @@ export function animateHeroMesh(hero, dt, time) {
     m.cape.rotation.x = 0.72;
     m.body.position.y = baseY;
   } else if (hero.animSpeed > 0.25) {
-    const isRun = hero.animMode === 'run';
+    const backpedaling = (hero.moveRelDot ?? 1) < -0.25;
+    const isRun = hero.animMode === 'run' && !backpedaling;
     const freq = isRun ? 13.0 : 7.5;
     const amp = isRun ? 0.85 : 0.42;
-    hero.stridePhase += dt * freq;
+    hero.stridePhase += (backpedaling ? -1 : 1) * dt * freq;
     const s = Math.sin(hero.stridePhase);
     m.leftLeg.rotation.x = s * amp;
     m.rightLeg.rotation.x = -s * amp;
     m.leftArm.rotation.x = -s * amp * 0.6;
-    m.cape.rotation.x = isRun ? 0.62 : 0.32;
-    m.body.rotation.x = isRun ? -0.18 : -0.05;
+    m.cape.rotation.x = backpedaling ? 0.05 : isRun ? 0.62 : 0.32;
+    m.body.rotation.x = backpedaling ? 0.06 : isRun ? -0.18 : -0.05;
     m.body.position.y = baseY + Math.abs(s) * (isRun ? 0.18 : 0.08);
   } else {
     hero.stridePhase = 0;
@@ -472,14 +473,10 @@ export function animateHeroMesh(hero, dt, time) {
     m.body.position.y = baseY + Math.sin(time * 2.6 + hero.seed) * 0.04;
   }
 
-  // Independent upper-body torso twist for strafe run-and-gun
+  // Keep upperBody aligned smoothly with body facing (hero.yaw faces the shot while firing)
   if (m.upperBody) {
-    let targetTwist = 0;
-    if (hero.fireAimTimer > 0 && hero.isMoving && (hero.classId === 'auto' || hero.classId === 'sniper')) {
-      targetTwist = Math.max(-1.78, Math.min(1.78, wrapAngle((hero.aimYaw ?? hero.yaw) - hero.yaw)));
-    }
     const twistLerp = Math.min(1, 1 - Math.exp(-18 * dt));
-    m.upperBody.rotation.y += (targetTwist - m.upperBody.rotation.y) * twistLerp;
+    m.upperBody.rotation.y += (0 - m.upperBody.rotation.y) * twistLerp;
   }
 
   // Role-specific attack animation + crisp gun recoil kickback

@@ -56,7 +56,6 @@ class VaelorGame {
     this.currentFov = 60;
     this.recoilPitch = 0;
     this.fireKickTimer = 0;
-    this.aimBlocked = false;
     this.hitFlash = 0;
     this.damageFlash = 0;
     this.announcerTimer = 0;
@@ -530,6 +529,7 @@ class VaelorGame {
       isMoving: false,
       moveDirX: 0,
       moveDirZ: 0,
+      moveRelDot: 1,
       aimYaw: opts.team === 'blue' ? -Math.PI * 0.25 : Math.PI * 0.75,
       fireAimTimer: 0,
       strafeDir: Math.random() < 0.5 ? 1 : -1,
@@ -770,12 +770,17 @@ class VaelorGame {
     return out;
   }
 
-  _canShootInDirection(hero, dirX, dirZ) {
-    if (!hero || (hero.classId !== 'auto' && hero.classId !== 'sniper')) return true;
-    if (!hero.isMoving) return true;
-    const dot = hero.moveDirX * dirX + hero.moveDirZ * dirZ;
-    // Allow forward & full sideways run-and-gun (±10° thumbstick margin); block firing backwards
-    return dot >= -0.18;
+  _computeShootMoveSpeed(hero, isRun, nx, nz, aimDirX, aimDirZ, isShooting) {
+    if (!isShooting || !isRun) {
+      return { baseSpeed: isRun ? hero.runSpeed : hero.walkSpeed, effectiveMode: isRun ? 'run' : 'walk', dot: 1 };
+    }
+    const dot = Math.max(-1, Math.min(1, nx * aimDirX + nz * aimDirZ));
+    const sideSpeed = hero.runSpeed * 0.82;
+    const baseSpeed = dot >= 0
+      ? hero.runSpeed * (0.82 + 0.18 * dot)
+      : hero.walkSpeed + (sideSpeed - hero.walkSpeed) * (1 + dot);
+    const effectiveMode = dot < -0.35 ? 'walk' : 'run';
+    return { baseSpeed, effectiveMode, dot };
   }
 
   _getGunMuzzlePos(hero, dirX, dirZ) {
@@ -893,11 +898,6 @@ class VaelorGame {
     const dirX = dx / dLen;
     const dirZ = dz / dLen;
 
-    // Prevent gunners from firing backwards while running (allow forward + sideways strafe)
-    if (!this._canShootInDirection(hero, dirX, dirZ)) {
-      return false;
-    }
-
     if (hero.cloudRide) hero.cloudRide = null;
     if (hero.stats) hero.stats.basicFired += 1;
     hero.attackCooldown = isOverdrive ? hero.attackInterval * 0.72 : hero.attackInterval;
@@ -908,14 +908,8 @@ class VaelorGame {
     const buffMult = (hero.buffTimer > 0 ? 1.22 : 1.0) * (scoped ? hero.cls.centerSkill.dmgMult : 1.0);
     const shotYaw = Math.atan2(-dirX, -dirZ);
     hero.aimYaw = shotYaw;
-    hero.fireAimTimer = style === 'sniper' ? 0.42 : 0.28;
-
-    // Keep legs aligned to strafe direction while moving for gun classes
-    if (style !== 'auto' && style !== 'sniper') {
-      hero.yaw = shotYaw;
-    } else if (!hero.isMoving) {
-      hero.yaw = shotYaw;
-    }
+    hero.yaw = shotYaw;
+    hero.fireAimTimer = style === 'sniper' ? 0.45 : 0.30;
 
     // 1) SWORD: melee 3-hit cleave combo + glowing 3D attack field visualization
     if (style === 'melee') {
@@ -1060,10 +1054,6 @@ class VaelorGame {
 
     if (hero.centerCooldown > 0 || hero.mana < (cs.mana || 0)) return false;
     const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
-    if (cs.id === 'shotgun' && !this._canShootInDirection(hero, fwd.x, fwd.z)) {
-      if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
-      return false;
-    }
     hero.mana -= cs.mana || 0;
     hero.centerCooldown = cs.cd * (1 - hero.cdr);
     hero.homeguardTimer = 0;
@@ -1091,8 +1081,8 @@ class VaelorGame {
       // Gunman: wide 7-pellet Battlefield shotgun blast (tracers + big muzzle flash + red hull casing)
       const aimYaw = hero.isPlayer ? this.camYaw : hero.yaw;
       hero.aimYaw = aimYaw;
+      hero.yaw = aimYaw;
       hero.fireAimTimer = 0.34;
-      if (!hero.isMoving) hero.yaw = aimYaw;
       if (hero.isPlayer) {
         this.audio.playShotgun();
         this.recoilPitch = Math.min(0.05, this.recoilPitch + 0.036);
@@ -1190,11 +1180,6 @@ class VaelorGame {
       const dirX = dx / dl;
       const dirZ = dz / dl;
 
-      if ((hero.classId === 'auto' || hero.classId === 'sniper') && !this._canShootInDirection(hero, dirX, dirZ)) {
-        if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
-        return false;
-      }
-
       hero.mana -= s.mana;
       hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
       hero.recallTimer = 0;
@@ -1207,8 +1192,8 @@ class VaelorGame {
       if (hero.classId === 'auto' || hero.classId === 'sniper') {
         const sYaw = Math.atan2(-dirX, -dirZ);
         hero.aimYaw = sYaw;
+        hero.yaw = sYaw;
         hero.fireAimTimer = 0.34;
-        if (!hero.isMoving) hero.yaw = sYaw;
       }
 
       if (s.isBeam) {
@@ -1282,10 +1267,6 @@ class VaelorGame {
       const bl = Math.max(0.001, Math.hypot(bdx, bdz));
       const bnx = bdx / bl;
       const bnz = bdz / bl;
-      if (!this._canShootInDirection(hero, bnx, bnz)) {
-        if (hero.isPlayer) this._spawnFloat(hero.x, 3.1, hero.z, 'TURN TO FIRE', 'info');
-        return false;
-      }
       hero.mana -= s.mana;
       hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
       hero.recallTimer = 0;
@@ -1300,8 +1281,8 @@ class VaelorGame {
       }
       const sYaw = Math.atan2(-bnx, -bnz);
       hero.aimYaw = sYaw;
+      hero.yaw = sYaw;
       hero.fireAimTimer = 0.42;
-      if (!hero.isMoving) hero.yaw = sYaw;
       // Bullet Storm: tight 10-round rapid tracer barrage + zone splash
       const mz = this._getGunMuzzlePos(hero, bnx, bnz);
       this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, bnx, bnz, 1.35, this.quality !== 'low');
@@ -1949,6 +1930,20 @@ class VaelorGame {
     const mx = this.controls.moveX;
     const my = this.controls.moveY;
 
+    // Compute live aim direction (toward target if in range, else camera forward)
+    let aimDirX = fwd.x;
+    let aimDirZ = fwd.z;
+    let aimYaw = this.camYaw;
+    const effRange = p.attackRange + (p.classId === 'sniper' && p.scopeTimer > 0 ? p.cls.centerSkill.rangeBonus : 0);
+    const t = this.currentAimTarget;
+    if (t && t.alive && Math.hypot(t.x - p.x, t.z - p.z) <= effRange + (t.radius || 0.9) + 1.8) {
+      const dl = Math.max(0.001, Math.hypot(t.x - p.x, t.z - p.z));
+      aimDirX = (t.x - p.x) / dl;
+      aimDirZ = (t.z - p.z) / dl;
+      aimYaw = Math.atan2(-aimDirX, -aimDirZ);
+    }
+    const isShooting = this.controls.isFiring() || p.fireAimTimer > 0;
+
     if (this.controls.moveMode !== 'idle') {
       p.recallTimer = 0; // moving cancels Recall
       if (p.cloudRide && this.controls.moveY > 0.7) p.cloudRide = null; // pull back hard to dismount
@@ -1959,52 +1954,41 @@ class VaelorGame {
         const nx = dirX / dLen;
         const nz = dirZ / dLen;
         const isRun = this.controls.moveMode === 'run';
-        const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
+        const mv = this._computeShootMoveSpeed(p, isRun, nx, nz, aimDirX, aimDirZ, isShooting);
         const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
         const fbMult = p.fireballTimer > 0 ? p.cls.centerSkill.speedMult : 1;
         const scopeMult = (p.classId === 'sniper' && p.scopeTimer > 0) ? (p.cls.centerSkill.moveMult || 0.72) : 1;
-        const spd = baseSpeed * scale * fbMult * scopeMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+        const spd = mv.baseSpeed * scale * fbMult * scopeMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
         p.x += nx * spd * dt;
         p.z += nz * spd * dt;
-        p.yaw = Math.atan2(-nx, -nz);
+        p.yaw = isShooting ? aimYaw : Math.atan2(-nx, -nz);
         p.isMoving = true;
         p.moveDirX = nx;
         p.moveDirZ = nz;
+        p.moveRelDot = isShooting ? mv.dot : 1;
         p.animSpeed = spd;
-        p.animMode = isRun ? 'run' : 'walk';
+        p.animMode = mv.effectiveMode;
       } else {
         p.isMoving = false;
         p.moveDirX = 0;
         p.moveDirZ = 0;
+        p.moveRelDot = 1;
       }
     } else {
+      if (isShooting) p.yaw = aimYaw;
       p.isMoving = false;
       p.moveDirX = 0;
       p.moveDirZ = 0;
+      p.moveRelDot = 1;
       p.animSpeed = 0;
       p.animMode = 'idle';
     }
 
-    // Track whether the player's current aim is blocked (shooting backwards while running)
     if (p.classId === 'sword') {
       const sw = this._getSwordAimYaw(p);
       p.aimYaw = sw.yaw;
       p.swordHasTarget = sw.hasTarget;
-      this.aimBlocked = false;
-    } else if (p.classId === 'auto' || p.classId === 'sniper') {
-      const effRange = p.attackRange + (p.classId === 'sniper' && p.scopeTimer > 0 ? p.cls.centerSkill.rangeBonus : 0);
-      let afx = fwd.x;
-      let afz = fwd.z;
-      const t = this.currentAimTarget;
-      if (t && t.alive && Math.hypot(t.x - p.x, t.z - p.z) <= effRange + (t.radius || 0.9) + 1.8) {
-        const dl = Math.max(0.001, Math.hypot(t.x - p.x, t.z - p.z));
-        afx = (t.x - p.x) / dl;
-        afz = (t.z - p.z) / dl;
-      }
-      this.aimBlocked = !this._canShootInDirection(p, afx, afz);
-    } else {
-      this.aimBlocked = false;
     }
 
     if (this.controls.isFiring()) {
@@ -2199,7 +2183,7 @@ class VaelorGame {
       ? this.player.cls.centerSkill.zoomFov
       : this.player.cloudRide
         ? 72
-        : this.controls.moveMode === 'run'
+        : this.player.animMode === 'run'
           ? 66
           : 60;
     if (Math.abs(targetFov - this.currentFov) > 0.05) {
@@ -2428,11 +2412,6 @@ class VaelorGame {
     if (this._hudCache.chFire !== firingKick) {
       this._hudCache.chFire = firingKick;
       this.dom.crosshair.classList.toggle('firing', firingKick);
-    }
-    const chBlocked = Boolean(this.aimBlocked && this.controls.isFiring());
-    if (this._hudCache.chBlocked !== chBlocked) {
-      this._hudCache.chBlocked = chBlocked;
-      this.dom.crosshair.classList.toggle('blocked', chBlocked);
     }
     const dmgV = this.damageFlash > 0;
     if (this._hudCache.dmgV !== dmgV) {

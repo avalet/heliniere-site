@@ -264,23 +264,29 @@ export function updateAiHero(game, hero, dt) {
   const dz = moveTz - hero.z;
   const d = Math.hypot(dx, dz);
   if (d > 0.7 && !hero.chargeState && !hero.cloudRide) {
-    const fbMult = hero.fireballTimer > 0 ? hero.cls.centerSkill.speedMult : 1;
-    const scopeMult = (hero.classId === 'sniper' && hero.scopeTimer > 0) ? (hero.cls.centerSkill.moveMult || 0.72) : 1;
-    const spd = (run ? hero.runSpeed : hero.walkSpeed) * fbMult * scopeMult * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     const nx = dx / d;
     const nz = dz / d;
+    const isShooting = hero.fireAimTimer > 0;
+    const aimDirX = -Math.sin(hero.aimYaw ?? hero.yaw);
+    const aimDirZ = -Math.cos(hero.aimYaw ?? hero.yaw);
+    const mv = game._computeShootMoveSpeed(hero, run, nx, nz, aimDirX, aimDirZ, isShooting);
+    const fbMult = hero.fireballTimer > 0 ? hero.cls.centerSkill.speedMult : 1;
+    const scopeMult = (hero.classId === 'sniper' && hero.scopeTimer > 0) ? (hero.cls.centerSkill.moveMult || 0.72) : 1;
+    const spd = mv.baseSpeed * fbMult * scopeMult * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     hero.x += nx * spd * dt;
     hero.z += nz * spd * dt;
-    hero.yaw = Math.atan2(-nx, -nz);
+    hero.yaw = isShooting ? (hero.aimYaw ?? hero.yaw) : Math.atan2(-nx, -nz);
     hero.isMoving = true;
     hero.moveDirX = nx;
     hero.moveDirZ = nz;
+    hero.moveRelDot = isShooting ? mv.dot : 1;
     hero.animSpeed = spd;
-    hero.animMode = run ? 'run' : 'walk';
+    hero.animMode = mv.effectiveMode;
   } else {
     hero.isMoving = false;
     hero.moveDirX = 0;
     hero.moveDirZ = 0;
+    hero.moveRelDot = 1;
     hero.animSpeed = 0;
     hero.animMode = 'idle';
   }
