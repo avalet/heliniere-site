@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=6';
+import { LAYOUT, COLORS } from './config.js?v=7';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -11,7 +11,7 @@ import {
   createTractorBenne,
   createManitou,
   createYardContainers
-} from './machines.js?v=6';
+} from './machines.js?v=7';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -82,17 +82,15 @@ export class FarmSimulation {
     this.day = 1;
     this.hourOfDay = 8.0;
 
-    // Stage 1: Field & Harvester
-    this.harvWpIdx = 0;
-    this.harvPos = this.env.harvesterWaypoints[0]
-      ? this.env.harvesterWaypoints[0].clone()
-      : new THREE.Vector3(0, 0, 75);
-    this.harvYaw = 0;
-    this.harvBinKg = 420;       // starts partially filled mid-pass!
-    this.harvBinCap = 1200;     // kg in harvester rear hopper
-    this.harvState = 'harvesting'; // 'harvesting' | 'waiting_benne' | 'dumping_to_benne'
+    // Stage 1: Field & Harvester (100% locked to exact row progress!)
+    this.haHarvested = 0.25;
+    const initPose = this.env.getHarvesterPoseAtFraction(this.haHarvested / Math.max(1, this.params.fieldArea));
+    this.harvPos = new THREE.Vector3(initPose.x, 0, initPose.z);
+    this.harvYaw = initPose.yaw;
+    this.harvBinKg = 420;
+    this.harvBinCap = 1200;
+    this.harvState = 'harvesting';
     this.harvDumpTimer = 0;
-    this.haHarvested = 0.35;
     this.totalGreenHarvestedKg = 1850;
 
     // Tractor + Benne ("Godiot") fleet state
@@ -176,7 +174,7 @@ export class FarmSimulation {
     ];
 
     this.bottleneck = { level: 'ok', text: 'Flux équilibré — Saison de récolte active' };
-    this.env.updateFieldHarvest(0.035);
+    this.env.updateFieldHarvest(this.haHarvested / Math.max(1, this.params.fieldArea));
   }
 
   applyParams() {
@@ -260,7 +258,6 @@ export class FarmSimulation {
 
   _stepHarvester(dt) {
     const p = this.params;
-    const wps = this.env.harvesterWaypoints;
     let movingSpeed = 0;
     let dumpAngle = 0;
 
@@ -269,27 +266,23 @@ export class FarmSimulation {
 
     if (this.harvState === 'harvesting') {
       if (this.haHarvested >= p.fieldArea) {
-        // Loop new priming pass (Virginia tobacco is primed in 4-5 sequential bottom-to-top passes!)
+        // Loop new priming pass (Virginia tobacco is primed in 4–5 sequential bottom-to-top passes!)
         this.haHarvested = 0;
-        this.harvWpIdx = 0;
       }
 
-      if (wps.length > 1) {
-        const target = wps[this.harvWpIdx % wps.length];
-        const moveDist = dt * 2.2 * p.harvSpeed;
-        const res = moveTowards(this.harvPos, target, moveDist);
-        this.harvYaw = res.yaw;
-        if (res.arrived) {
-          this.harvWpIdx = (this.harvWpIdx + 1) % wps.length;
-        }
-      }
       movingSpeed = 1.6 * p.harvSpeed;
       const gained = pickRateKgPerSec * dt;
       this.harvBinKg = Math.min(this.harvBinCap, this.harvBinKg + gained);
       this.totalGreenHarvestedKg += gained;
-      // 1 hectare Virginia tobacco yield ~18,000 kg green per season (~4,500 kg per priming pass)
+      // 1 hectare Virginia tobacco yield ~4,500 kg green per priming pass
       this.haHarvested = Math.min(p.fieldArea, this.haHarvested + gained / 4500);
-      this.env.updateFieldHarvest(this.haHarvested / Math.max(1, p.fieldArea));
+
+      const frac = this.haHarvested / Math.max(1, p.fieldArea);
+      // Lock harvester position & yaw 100% to the exact row frontier being harvested!
+      const pose = this.env.getHarvesterPoseAtFraction(frac);
+      this.harvPos.set(pose.x, 0, pose.z);
+      this.harvYaw = pose.yaw;
+      this.env.updateFieldHarvest(frac);
 
       if (this.harvBinKg >= this.harvBinCap * 0.99) {
         this.harvState = 'waiting_benne';

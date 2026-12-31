@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=6';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=7';
 
 export function pointInPolygon(x, z, poly) {
   let inside = false;
@@ -705,19 +705,61 @@ export function createEnvironment(canvas) {
   }
   const sortedKeys = Array.from(rowMap.keys()).sort((a, b) => b - a);
   const orderedPlants = [];
-  const harvesterWaypoints = [];
-  sortedKeys.forEach((key, rIdx) => {
-    const row = rowMap.get(key);
-    row.sort((a, b) => (rIdx % 2 === 0 ? a.v - b.v : b.v - a.v));
-    orderedPlants.push(...row);
-    if (rIdx % 2 === 0 && row.length >= 6) {
-      const step = Math.max(1, Math.floor(row.length / 8));
-      for (let i = 0; i < row.length; i += step) {
-        harvesterWaypoints.push(new THREE.Vector3(row[i].x, 0, row[i].z));
+  const harvestPathSamples = [];
+
+  // Pair adjacent rows into straddle passes so the 5-man harvester drives right down the center
+  // of each pass and harvests the exact plants directly underneath & behind it in 100% lock-step!
+  for (let passIdx = 0; passIdx < sortedKeys.length; passIdx += 2) {
+    const dir = (Math.floor(passIdx / 2) % 2 === 0) ? 1 : -1;
+    const rowA = rowMap.get(sortedKeys[passIdx]) || [];
+    const rowB = (passIdx + 1 < sortedKeys.length) ? (rowMap.get(sortedKeys[passIdx + 1]) || []) : [];
+    const passPlants = [...rowA, ...rowB];
+    passPlants.sort((a, b) => (dir > 0 ? a.v - b.v : b.v - a.v));
+
+    if (passPlants.length === 0) continue;
+    const passStartIdx = orderedPlants.length;
+    orderedPlants.push(...passPlants);
+    const passEndIdx = orderedPlants.length - 1;
+
+    // Average u of this 2-row straddle pass so the harvester rides cleanly down the middle of the pass
+    const avgU = passPlants.reduce((acc, p) => acc + p.u, 0) / passPlants.length;
+    const minV = dir > 0 ? passPlants[0].v : passPlants[passPlants.length - 1].v;
+    const maxV = dir > 0 ? passPlants[passPlants.length - 1].v : passPlants[0].v;
+
+    // Store path sample mapping exact plant index range -> exact harvester world (x, z, yaw)!
+    harvestPathSamples.push({
+      startIdx: passStartIdx,
+      endIdx: passEndIdx,
+      avgU,
+      startV: dir > 0 ? minV : maxV,
+      endV: dir > 0 ? maxV : minV,
+      dir
+    });
+  }
+
+  // Exact lock-step harvester pose for any harvest fraction (0..1)!
+  function getHarvesterPoseAtFraction(fraction) {
+    const total = Math.max(1, orderedPlants.length);
+    const f = Math.max(0, Math.min(0.9999, fraction));
+    const idx = f * total;
+    for (const seg of harvestPathSamples) {
+      if (idx >= seg.startIdx && idx <= seg.endIdx + 1) {
+        const span = Math.max(1, seg.endIdx - seg.startIdx + 1);
+        const localT = Math.max(0, Math.min(1, (idx - seg.startIdx) / span));
+        const v = seg.startV + (seg.endV - seg.startV) * localT;
+        const wx = seg.avgU * cosA - v * sinA;
+        const wz = seg.avgU * sinA + v * cosA;
+        // Tangent vector along +v or -v in rotated row frame
+        const dv = seg.endV - seg.startV >= 0 ? 1 : -1;
+        const tx = -dv * sinA;
+        const tz = dv * cosA;
+        const yaw = Math.atan2(tx, tz);
+        return { x: wx, z: wz, yaw };
       }
-      harvesterWaypoints.push(new THREE.Vector3(row[row.length - 1].x, 0, row[row.length - 1].z));
     }
-  });
+    const last = harvestPathSamples[harvestPathSamples.length - 1];
+    return { x: last ? last.avgU * cosA - last.endV * sinA : 0, z: last ? last.avgU * sinA + last.endV * cosA : 100, yaw: 0 };
+  }
 
   const plantSpriteTex = makeTobaccoPlantSpriteTexture();
   const plantGeo = createCrossedBotanicalGeo(2.85, 2.05, false);
@@ -1103,7 +1145,7 @@ export function createEnvironment(canvas) {
     updateOverlayLayout,
     setVisibilityFlags,
     haulCurve: yellowRoute.curve,
-    harvesterWaypoints,
+    getHarvesterPoseAtFraction,
     fieldGroup
   };
 }

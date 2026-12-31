@@ -39,7 +39,7 @@ export const DEFAULT_PARAMS = {
   showLabels: false,    // False by default: click/tap any element to inspect its label!
   cutawayRoofs: true,
   showArrows: false,    // Toggleable satellite flow arrows
-  showRoute: true,
+  showRoute: false,     // Unchecked by default for clean realistic view
   sunHour: 11.0
 };
 
