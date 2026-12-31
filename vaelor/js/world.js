@@ -761,6 +761,207 @@ export function createWorld(scene, quality = 'high') {
   midSign.position.y = 0.08;
   scene.add(midSign);
 
+  // ==================== MID-GAME AETHER CLOUD LAUNCH PADS ====================
+  const makeLabelSprite = (w = 7.5, h = 1.4) => {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 48;
+    const ctx = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+    sprite.scale.set(w, h, 1);
+    sprite.renderOrder = 12;
+    const setText = (text, color = '#7dd3fc') => {
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.fillStyle = 'rgba(8, 18, 34, 0.82)';
+      ctx.fillRect(6, 6, 244, 36);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(6, 6, 244, 36);
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 128, 25);
+      tex.needsUpdate = true;
+    };
+    return { sprite, setText };
+  };
+
+  const cloudPads = MAP_CONFIG.cloudPads.map((def) => {
+    const isBlue = def.team === 'blue';
+    const g = new THREE.Group();
+    g.position.set(def.x, 0, def.z);
+    const padColor = isBlue ? 0x38bdf8 : 0xf87171;
+    const baseRing = new THREE.Mesh(
+      new THREE.RingGeometry(3.2, 4.4, 32),
+      new THREE.MeshBasicMaterial({ color: padColor, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    );
+    baseRing.rotation.x = -Math.PI / 2;
+    baseRing.position.y = 0.14;
+    g.add(baseRing);
+
+    const cloudGroup = new THREE.Group();
+    cloudGroup.position.y = 1.65;
+    const puffMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: isBlue ? 0xbae6fd : 0xfecaca,
+      emissiveIntensity: 0.4,
+      roughness: 0.45,
+      transparent: true,
+      opacity: 0.88,
+    });
+    [
+      [0, 0, 0, 1.4],
+      [-1.3, -0.1, 0.4, 1.0],
+      [1.3, -0.1, -0.3, 1.05],
+      [0.4, 0.25, 0.9, 0.92],
+      [-0.5, 0.2, -0.85, 0.88],
+    ].forEach(([px, py, pz, r]) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), puffMat);
+      s.position.set(px, py, pz);
+      cloudGroup.add(s);
+    });
+    const windRing = new THREE.Mesh(
+      new THREE.TorusGeometry(2.6, 0.12, 6, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.75 })
+    );
+    windRing.rotation.x = Math.PI / 2;
+    cloudGroup.add(windRing);
+    g.add(cloudGroup);
+
+    const label = makeLabelSprite(8.4, 1.55);
+    label.sprite.position.y = 5.2;
+    label.setText('CLOUD IN 60s', '#94a3b8');
+    g.add(label.sprite);
+
+    scene.add(g);
+    return { ...def, group: g, cloudGroup, windRing, baseRing, label, puffMat, lastText: '' };
+  });
+
+  const updateCloudPadLabel = (pad, text, active) => {
+    if (pad.lastText === text) return;
+    pad.lastText = text;
+    pad.label.setText(text, active ? '#fde047' : '#94a3b8');
+    pad.puffMat.opacity = active ? 0.92 : 0.36;
+    pad.windRing.visible = active;
+  };
+
+  // ==================== 4 JUNGLE HEALING FRUIT GROVES ====================
+  const healingShrines = MAP_CONFIG.healingShrines.map((def) => {
+    const g = new THREE.Group();
+    g.position.set(def.x, 0, def.z);
+    const basin = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.2, 2.7, 0.7, 10),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 })
+    );
+    basin.position.y = 0.35;
+    g.add(basin);
+
+    const aura = new THREE.Mesh(
+      new THREE.RingGeometry(2.6, 3.4, 24),
+      new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+    );
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.1;
+    g.add(aura);
+
+    const fruitGroup = new THREE.Group();
+    const fruitMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.8 });
+    [0, 2.1, 4.2].forEach((a) => {
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), fruitMat);
+      orb.position.set(Math.cos(a) * 1.1, 1.85, Math.sin(a) * 1.1);
+      fruitGroup.add(orb);
+    });
+    g.add(fruitGroup);
+    scene.add(g);
+    return { ...def, group: g, fruitGroup, aura, timer: 0, active: true };
+  });
+
+  // ==================== 4 JUNGLE WIND-BOOST SPEED PADS ====================
+  const speedPads = MAP_CONFIG.speedPads.map((def) => {
+    const g = new THREE.Group();
+    g.position.set(def.x, 0, def.z);
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(3.2, 24),
+      new THREE.MeshBasicMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.25, depthWrite: false })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.1;
+    g.add(disc);
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(2.8, 0.16, 6, 28),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.25;
+    g.add(ring);
+
+    // Subtle stone lantern arch flanking each speed pad corridor
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
+    [-4.2, 4.2].forEach((ox) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.8, 6), rockDarkMat);
+      post.position.set(ox, 2.4, 0);
+      g.add(post);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), lanternMat);
+      lamp.position.set(ox, 5.0, 0);
+      g.add(lamp);
+    });
+
+    scene.add(g);
+    return { ...def, group: g, ring, disc, timer: 0, active: true };
+  });
+
+  // ==================== AMBIENT JUNGLE CRYSTALS, MUSHROOMS & RIVER FORDS ====================
+  const mushCapA = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 });
+  const mushCapB = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.65 });
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 });
+  MAP_CONFIG.brushes.forEach((b, idx) => {
+    for (let k = 0; k < 2; k++) {
+      const ang = idx * 1.3 + k * 2.8;
+      const mx = b.x + Math.cos(ang) * (b.r + 1.8);
+      const mz = b.z + Math.sin(ang) * (b.r + 1.8);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.9, 5), stemMat);
+      stem.position.set(mx, 0.45, mz);
+      scene.add(stem);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.55, 6), (idx + k) % 2 === 0 ? mushCapA : mushCapB);
+      cap.position.set(mx, 1.0, mz);
+      scene.add(cap);
+    }
+  });
+
+  // 4 Stepped stone river fords (visual depth landmarks across the diagonal river)
+  const fordMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.85 });
+  [-105, -28, 28, 105].forEach((pos) => {
+    for (let s = -1; s <= 1; s++) {
+      const stone = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.3, 0.35, 7), fordMat);
+      stone.position.set(pos + s * 4.5, 0.12, pos - s * 4.5);
+      scene.add(stone);
+    }
+  });
+
+  // 64 drifting fantasy firefly motes across the jungle
+  const ffCount = 64;
+  const ffPos = new Float32Array(ffCount * 3);
+  const ffBaseY = new Float32Array(ffCount);
+  for (let i = 0; i < ffCount; i++) {
+    const fx = (Math.sin(i * 45.123) * 0.5 + 0.5 - 0.5) * 320;
+    const fz = (Math.cos(i * 91.771) * 0.5 + 0.5 - 0.5) * 320;
+    const fy = 2.0 + (i % 6) * 0.85;
+    ffPos[i * 3] = fx;
+    ffPos[i * 3 + 1] = fy;
+    ffPos[i * 3 + 2] = fz;
+    ffBaseY[i] = fy;
+  }
+  const ffGeo = new THREE.BufferGeometry();
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPos, 3));
+  const ffPoints = new THREE.Points(
+    ffGeo,
+    new THREE.PointsMaterial({ color: 0xfde68a, size: 0.9, transparent: true, opacity: 0.82 })
+  );
+  scene.add(ffPoints);
+
   const resolveCollision = (pos, radius = 0.85) => {
     const limit = MAP_CONFIG.half - 2.2 - radius;
     if (pos.x < -limit) pos.x = -limit;
@@ -860,6 +1061,30 @@ export function createWorld(scene, quality = 'high') {
       bg.rotation.y = Math.sin(time * 0.9 + idx) * 0.028;
     });
     midSign.rotation.z += dt * 0.25;
+
+    cloudPads.forEach((cp, idx) => {
+      cp.cloudGroup.position.y = 1.65 + Math.sin(time * 2.2 + idx) * 0.35;
+      cp.windRing.rotation.z += dt * 1.4;
+    });
+    healingShrines.forEach((sh, idx) => {
+      sh.fruitGroup.visible = sh.active;
+      sh.aura.material.opacity = sh.active ? 0.45 + Math.sin(time * 3 + idx) * 0.1 : 0.12;
+      if (sh.active) {
+        sh.fruitGroup.rotation.y += dt * 1.2;
+        sh.fruitGroup.position.y = Math.sin(time * 2.6 + idx) * 0.22;
+      }
+    });
+    speedPads.forEach((sp, idx) => {
+      sp.ring.rotation.z += dt * (sp.active ? 2.5 : 0.3);
+      sp.ring.material.opacity = sp.active ? 0.85 : 0.22;
+      sp.disc.material.opacity = sp.active ? 0.24 + Math.sin(time * 4 + idx) * 0.08 : 0.06;
+    });
+
+    const pArr = ffGeo.attributes.position.array;
+    for (let i = 0; i < ffCount; i++) {
+      pArr[i * 3 + 1] = ffBaseY[i] + Math.sin(time * 1.4 + i) * 0.85;
+    }
+    ffGeo.attributes.position.needsUpdate = true;
   };
 
   const resetStructures = () => {
@@ -882,6 +1107,10 @@ export function createWorld(scene, quality = 'high') {
     towers,
     nexuses,
     fountains,
+    cloudPads,
+    healingShrines,
+    speedPads,
+    updateCloudPadLabel,
     updateWorld,
     resolveCollision,
     clampCameraPosition,

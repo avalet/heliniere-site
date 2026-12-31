@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#0d1726" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <script type="importmap">
   {
     "imports": {
@@ -21,9 +21,16 @@
 <body class="show-labels">
   <canvas id="game-canvas" aria-label="Vaelor 3D Arena"></canvas>
 
-  <!-- Subtle speed / damage screen vignettes -->
+  <!-- Subtle speed / damage / sniper scope screen overlays -->
   <div id="sprint-vignette" class="screen-fx" aria-hidden="true"></div>
   <div id="damage-vignette" class="screen-fx" aria-hidden="true"></div>
+  <div id="scope-overlay" class="scope-overlay hidden" aria-hidden="true">
+    <div class="scope-ring">
+      <span class="scope-cross-h"></span>
+      <span class="scope-cross-v"></span>
+      <span class="scope-tag">OPTIC ×2 · +25% DMG</span>
+    </div>
+  </div>
   <div id="recall-banner" class="recall-banner hidden" aria-live="polite">
     <span class="recall-text">RECALLING…</span>
     <div class="recall-track"><div id="recall-fill" class="recall-fill"></div></div>
@@ -58,6 +65,21 @@
         <span class="score-timer" id="match-timer">00:00</span>
         <span class="score-team score-red" id="score-red">0</span>
       </div>
+      <!-- Boussole / Direction Compass pointing toward Enemy Base (NE corner) -->
+      <div class="compass-bar" id="compass-bar" aria-label="Compass pointing toward Enemy Base">
+        <div class="boussole-dial" title="Points to Enemy Base (Top-Right / NE)">
+          <svg id="boussole-needle" viewBox="0 0 24 24" width="18" height="18">
+            <path d="M12 2 L17 18 L12 14 L7 18 Z" fill="#f87171" stroke="#fef2f2" stroke-width="1.2" />
+          </svg>
+        </div>
+        <div class="compass-ribbon" id="compass-ribbon">
+          <span class="compass-cardinal" id="compass-bearing">NE</span>
+          <span class="compass-pip pip-enemy" id="compass-pip-enemy">BASE</span>
+          <span class="compass-pip pip-mid" id="compass-pip-mid">MID</span>
+          <span class="compass-center-mark"></span>
+        </div>
+        <span class="compass-dist" id="compass-dist">NE · 543m</span>
+      </div>
       <div class="hero-status-row">
         <div class="vitals-card">
           <div class="vitals-top">
@@ -73,6 +95,13 @@
         <div class="minimap-wrap" id="minimap-wrap" title="Tap to expand minimap">
           <canvas id="minimap" width="160" height="160"></canvas>
         </div>
+      </div>
+      <!-- Always-visible live 4-skill cooldown strip -->
+      <div class="skill-cd-strip" id="skill-cd-strip" aria-label="Skill Cooldowns">
+        <div class="scd-pill" data-cd="up"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
+        <div class="scd-pill" data-cd="right"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
+        <div class="scd-pill" data-cd="down"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
+        <div class="scd-pill" data-cd="left"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
       </div>
       <div class="target-bar hidden" id="target-bar">
         <span class="target-name" id="target-name">Enemy</span>
@@ -142,15 +171,19 @@
 
     <!-- E: Bottom-Center Battle Spells Joystick Wheel -->
     <button id="btn-e" class="hud-btn hud-wheel hud-e" type="button" aria-label="Battle Spells Wheel (E)">
+      <span class="btn-cd-fill" id="btn-e-cd-fill"></span>
       <span class="wheel-glyph">✦</span>
       <span class="wheel-name">SPELLS</span>
+      <span class="btn-cd-text hidden" id="btn-e-cd-text"></span>
       <span class="sketch-tag">E</span>
     </button>
 
-    <!-- F: Lower-Right Hero Abilities Joystick Wheel -->
-    <button id="btn-f" class="hud-btn hud-wheel hud-f" type="button" aria-label="Hero Skills Wheel (F)">
-      <span class="wheel-glyph">⚔</span>
-      <span class="wheel-name">SKILLS</span>
+    <!-- F: Lower-Right Center Signature Skill + Hero Skills Joystick Wheel -->
+    <button id="btn-f" class="hud-btn hud-wheel hud-f" type="button" aria-label="Center Signature Skill and Hero Skills Wheel (F)">
+      <span class="btn-cd-fill" id="btn-f-cd-fill"></span>
+      <span class="wheel-glyph" id="btn-f-icon">⚡</span>
+      <span class="wheel-name" id="btn-f-name">CHARGE</span>
+      <span class="btn-cd-text hidden" id="btn-f-cd-text"></span>
       <span class="sketch-tag">F</span>
     </button>
 
@@ -170,28 +203,37 @@
         <span class="ow-arm ow-arm-left" data-arm="left"></span>
       </div>
       <div class="ow-hub" id="ow-hub">
+        <span class="ow-cd-fill" id="ow-hub-cd"></span>
         <span class="ow-wheel-title" id="ow-wheel-title">SKILLS</span>
         <span class="ow-wheel-hint" id="ow-wheel-hint">Drag to select</span>
       </div>
       <div class="ow-node ow-up" data-slot="up">
+        <span class="ow-cd-fill"></span>
         <span class="ow-icon"></span>
         <span class="ow-label"></span>
         <span class="ow-meta"></span>
+        <span class="ow-cd-big hidden"></span>
       </div>
       <div class="ow-node ow-right" data-slot="right">
+        <span class="ow-cd-fill"></span>
         <span class="ow-icon"></span>
         <span class="ow-label"></span>
         <span class="ow-meta"></span>
+        <span class="ow-cd-big hidden"></span>
       </div>
       <div class="ow-node ow-down" data-slot="down">
+        <span class="ow-cd-fill"></span>
         <span class="ow-icon"></span>
         <span class="ow-label"></span>
         <span class="ow-meta"></span>
+        <span class="ow-cd-big hidden"></span>
       </div>
       <div class="ow-node ow-left" data-slot="left">
+        <span class="ow-cd-fill"></span>
         <span class="ow-icon"></span>
         <span class="ow-label"></span>
         <span class="ow-meta"></span>
+        <span class="ow-cd-big hidden"></span>
       </div>
     </div>
 
@@ -202,9 +244,9 @@
   <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.3</span>
+        <span class="brand-badge">3D MOBILE MOBA · v0.4</span>
         <h1 id="game-title">VAELOR</h1>
-        <p class="brand-sub">480×480 3-Lane Fantasy Arena · 5 Combat Roles</p>
+        <p class="brand-sub">480×480 Arena · Signature Skills, Clouds &amp; Balance Telemetry</p>
       </div>
 
       <div class="selector-section">
@@ -319,9 +361,10 @@
         <h2>Extras <span class="badge-inline">B</span></h2>
         <button type="button" class="modal-close" data-close="extras-modal">✕</button>
       </div>
-      <div class="tabs-row">
+      <div class="tabs-row tabs-4">
         <button type="button" class="tab-btn active" data-tab="shop">Armory</button>
-        <button type="button" class="tab-btn" data-tab="scores">Scoreboard</button>
+        <button type="button" class="tab-btn" data-tab="scores">Scores</button>
+        <button type="button" class="tab-btn" data-tab="balance">Balance</button>
         <button type="button" class="tab-btn" data-tab="settings">Settings</button>
       </div>
 
@@ -332,6 +375,20 @@
 
       <div class="tab-panel hidden" id="tab-scores">
         <div id="scoreboard-table-wrap" class="table-wrap"></div>
+      </div>
+
+      <div class="tab-panel hidden" id="tab-balance">
+        <div class="balance-actions">
+          <button type="button" class="btn-secondary btn-xs" id="btn-bal-snapshot">Save Snapshot</button>
+          <button type="button" class="btn-secondary btn-xs" id="btn-bal-copy">Copy JSON</button>
+          <button type="button" class="btn-secondary btn-xs" id="btn-bal-csv">Export CSV</button>
+          <button type="button" class="btn-secondary btn-xs" id="btn-bal-reset">Reset</button>
+        </div>
+        <div class="balance-note" id="balance-note">Matches recorded: 0</div>
+        <div class="section-label">Live Match Combat Breakdown</div>
+        <div id="balance-live-wrap" class="table-wrap"></div>
+        <div class="section-label">All-Time Role Balance (vs Mean DPM)</div>
+        <div id="balance-role-wrap" class="table-wrap"></div>
       </div>
 
       <div class="tab-panel hidden" id="tab-settings">
@@ -373,10 +430,11 @@
       <div class="go-kicker" id="go-kicker">MATCH COMPLETE</div>
       <h2 class="go-title" id="go-title">VICTORY</h2>
       <div class="go-stats" id="go-stats"></div>
+      <div id="go-balance-wrap" class="table-wrap go-balance-wrap"></div>
       <button type="button" class="btn-primary btn-block" id="btn-play-again">PLAY AGAIN</button>
     </div>
   </div>
 
-  <script type="module" src="./js/game.js?v=4"></script>
+  <script type="module" src="./js/game.js?v=5"></script>
 </body>
 </html>

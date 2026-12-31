@@ -128,6 +128,34 @@ export class AudioEngine {
     this._tone({ type: 'triangle', f0: 520, f1: 680, dur: 0.045, gain: 0.035 });
   }
 
+  playScope() {
+    this._tone({ type: 'sine', f0: 660, f1: 990, dur: 0.09, gain: 0.045 });
+  }
+
+  playShotgun() {
+    this._tone({ type: 'sawtooth', f0: 210, f1: 48, dur: 0.2, gain: 0.1 });
+    this._tone({ type: 'square', f0: 360, f1: 90, dur: 0.11, gain: 0.055 });
+  }
+
+  playCharge() {
+    this._tone({ type: 'sawtooth', f0: 200, f1: 580, dur: 0.22, gain: 0.075 });
+  }
+
+  playFireballAura() {
+    this._tone({ type: 'sawtooth', f0: 180, f1: 440, dur: 0.24, gain: 0.07 });
+    this._tone({ type: 'sine', f0: 360, f1: 520, dur: 0.22, gain: 0.05, delay: 0.05 });
+  }
+
+  playCloudRide() {
+    this._tone({ type: 'sine', f0: 420, f1: 880, dur: 0.28, gain: 0.065 });
+    this._tone({ type: 'triangle', f0: 620, f1: 1120, dur: 0.26, gain: 0.045, delay: 0.06 });
+  }
+
+  playPickup() {
+    this._tone({ type: 'sine', f0: 587, f1: 880, dur: 0.12, gain: 0.05 });
+    this._tone({ type: 'sine', f0: 880, f1: 1175, dur: 0.14, gain: 0.045, delay: 0.06 });
+  }
+
   playVictory() {
     [523, 659, 784, 1046].forEach((f, i) => {
       this._tone({ type: 'triangle', f0: f, f1: f, dur: 0.34, gain: 0.075, delay: i * 0.12 });

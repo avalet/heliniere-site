@@ -1,7 +1,7 @@
 export const GAME_META = {
   title: 'VAELOR',
   subtitle: '3D Fantasy Lane Arena',
-  version: '0.3',
+  version: '0.4',
 };
 
 // Uniform ~1.41x scale-up from verified 340m blueprint -> 480m x 480m arena
@@ -169,7 +169,7 @@ export const MAP_CONFIG = {
     ...NW_BRUSHES,
     ...NW_BRUSHES.map((b) => ({ x: -b.x, z: -b.z, r: b.r })),
   ],
-  // 6 neutral jungle & river buff camps
+  // 10 neutral jungle & river buff camps (2 epic river, 4 buff golems, 4 minor stalkers)
   golemCamps: [
     { id: 'river-nw', name: 'Aether Turtle', x: sc(-42), z: sc(-42), color: 0x38bdf8, maxHp: 1100, damage: 46, gold: 200, xp: 220, isEpic: true },
     { id: 'river-se', name: 'Golden Titan', x: sc(42), z: sc(42), color: 0xfbbf24, maxHp: 1100, damage: 46, gold: 200, xp: 220, isEpic: true },
@@ -177,6 +177,54 @@ export const MAP_CONFIG = {
     { id: 'buff-b-flame', name: 'Dawn Flame Golem', x: sc(14), z: sc(96), color: 0xf97316, maxHp: 720, damage: 36, gold: 130, xp: 150 },
     { id: 'buff-r-mana', name: 'Dusk Mana Sentinel', x: sc(84), z: sc(-14), color: 0x60a5fa, maxHp: 720, damage: 36, gold: 130, xp: 150 },
     { id: 'buff-r-flame', name: 'Dusk Flame Golem', x: sc(-14), z: sc(-96), color: 0xf97316, maxHp: 720, damage: 36, gold: 130, xp: 150 },
+    { id: 'wolves-nw-1', name: 'Moon Stalker', x: -128, z: 28, color: 0x94a3b8, maxHp: 380, damage: 24, gold: 75, xp: 90, isMinor: true },
+    { id: 'wolves-nw-2', name: 'Rift Stalker', x: -68, z: -110, color: 0x94a3b8, maxHp: 380, damage: 24, gold: 75, xp: 90, isMinor: true },
+    { id: 'wolves-se-1', name: 'Sun Stalker', x: 128, z: -28, color: 0xfde047, maxHp: 380, damage: 24, gold: 75, xp: 90, isMinor: true },
+    { id: 'wolves-se-2', name: 'Canyon Stalker', x: 68, z: 110, color: 0xfde047, maxHp: 380, damage: 24, gold: 75, xp: 90, isMinor: true },
+  ],
+  // Mid-game Aether Cloud launch pads (unlock at 60s to fly swiftly toward Mid)
+  cloudUnlockTime: 60,
+  cloudCooldown: 25,
+  cloudSpeed: 28,
+  cloudPads: [
+    {
+      id: 'cloud-blue',
+      team: 'blue',
+      x: -139,
+      z: 139,
+      path: [
+        { x: -139, z: 139 },
+        { x: -107, z: 102 },
+        { x: -62, z: 48 },
+        { x: -34, z: 24 },
+      ],
+    },
+    {
+      id: 'cloud-red',
+      team: 'red',
+      x: 139,
+      z: -139,
+      path: [
+        { x: 139, z: -139 },
+        { x: 107, z: -102 },
+        { x: 62, z: -48 },
+        { x: 34, z: -24 },
+      ],
+    },
+  ],
+  // 4 jungle Healing Fruit Groves (+22% HP & +25% Mana, 45s respawn)
+  healingShrines: [
+    { id: 'heal-nw-1', x: -108, z: -16 },
+    { id: 'heal-nw-2', x: -48, z: -82 },
+    { id: 'heal-se-1', x: 108, z: 16 },
+    { id: 'heal-se-2', x: 48, z: 82 },
+  ],
+  // 4 jungle Wind-Boost Speed Pads (+35% speed for 3.5s, 10s pad cooldown)
+  speedPads: [
+    { id: 'speed-nw-1', x: -86, z: 80 },
+    { id: 'speed-nw-2', x: -126, z: -42 },
+    { id: 'speed-se-1', x: 86, z: -80 },
+    { id: 'speed-se-2', x: 126, z: 42 },
   ],
 };
 
@@ -206,6 +254,19 @@ export const HERO_CLASSES = {
     walkSpeed: 6.0,
     runSpeed: 9.8,
     accent: 0xfbbf24,
+    centerSkill: {
+      id: 'charge',
+      name: 'Knight Charge',
+      short: 'CHARGE',
+      icon: '⚡',
+      cd: 7.5,
+      mana: 30,
+      range: 16,
+      duration: 0.42,
+      damage: 95,
+      shield: 120,
+      desc: '16m blazing forward charge',
+    },
     skills: {
       up: {
         id: 'crescent',
@@ -279,6 +340,19 @@ export const HERO_CLASSES = {
     walkSpeed: 5.6,
     runSpeed: 9.3,
     accent: 0x22d3ee,
+    centerSkill: {
+      id: 'shotgun',
+      name: 'Scatter Blast',
+      short: 'SHOTGUN',
+      icon: '💥',
+      cd: 6.5,
+      mana: 35,
+      range: 14,
+      arcDeg: 42,
+      pellets: 7,
+      damage: 22,
+      desc: 'Wide 7-pellet shotgun cone',
+    },
     skills: {
       up: {
         id: 'overclock',
@@ -353,6 +427,20 @@ export const HERO_CLASSES = {
     walkSpeed: 5.2,
     runSpeed: 8.8,
     accent: 0xc084fc,
+    centerSkill: {
+      id: 'scope',
+      name: 'Lens Scope',
+      short: 'SCOPE',
+      icon: '🔭',
+      cd: 4.0,
+      duration: 6.0,
+      mana: 0,
+      isToggle: true,
+      zoomFov: 32,
+      rangeBonus: 16,
+      dmgMult: 1.25,
+      desc: 'Zoom scope (+range & +25% dmg)',
+    },
     skills: {
       up: {
         id: 'railshot',
@@ -426,6 +514,20 @@ export const HERO_CLASSES = {
     walkSpeed: 5.4,
     runSpeed: 9.0,
     accent: 0xf97316,
+    centerSkill: {
+      id: 'fireball',
+      name: 'Fireball Form',
+      short: 'FIREBALL',
+      icon: '🔥',
+      cd: 11.0,
+      mana: 45,
+      duration: 4.5,
+      speedMult: 1.22,
+      radius: 4.2,
+      tickDmg: 28,
+      tickInterval: 0.35,
+      desc: '+22% speed + touch burn aura',
+    },
     skills: {
       up: {
         id: 'fireball',
@@ -497,6 +599,17 @@ export const HERO_CLASSES = {
     walkSpeed: 5.7,
     runSpeed: 9.4,
     accent: 0x38bdf8,
+    centerSkill: {
+      id: 'volley',
+      name: 'Tri-Volley',
+      short: 'VOLLEY',
+      icon: '🏹',
+      cd: 6.0,
+      mana: 30,
+      range: 26,
+      damage: 42,
+      desc: '3-arrow rapid fan volley',
+    },
     skills: {
       up: {
         id: 'lance',

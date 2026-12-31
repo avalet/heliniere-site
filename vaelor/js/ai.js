@@ -257,8 +257,9 @@ export function updateAiHero(game, hero, dt) {
   const dx = moveTx - hero.x;
   const dz = moveTz - hero.z;
   const d = Math.hypot(dx, dz);
-  if (d > 0.7) {
-    const spd = (run ? hero.runSpeed : hero.walkSpeed) * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
+  if (d > 0.7 && !hero.chargeState && !hero.cloudRide) {
+    const fbMult = hero.fireballTimer > 0 ? hero.cls.centerSkill.speedMult : 1;
+    const spd = (run ? hero.runSpeed : hero.walkSpeed) * fbMult * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     const nx = dx / d;
     const nz = dz / d;
     hero.x += nx * spd * dt;
@@ -278,8 +279,18 @@ export function updateAiHero(game, hero, dt) {
     const dist = Math.hypot(tx - hero.x, tz - hero.z);
     hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
 
-    if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5 && hero.skillCooldowns.right <= 0) {
-      game.castSkill(hero, 'right', attackTarget);
+    if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
+      if (hero.centerCooldown <= 0) game.castCenterSkill(hero);
+      else if (hero.skillCooldowns.right <= 0) game.castSkill(hero, 'right', attackTarget);
+    }
+    if (hero.classId === 'auto' && attackTarget.kind === 'hero' && dist < 12.0 && hero.centerCooldown <= 0) {
+      game.castCenterSkill(hero);
+    }
+    if (hero.classId === 'pyro' && attackTarget.kind === 'hero' && dist < 10.5 && hero.centerCooldown <= 0) {
+      game.castCenterSkill(hero);
+    }
+    if (hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 20.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
+      game.castCenterSkill(hero);
     }
 
     if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {

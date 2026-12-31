@@ -12,6 +12,7 @@ export class ControlsManager {
     this.onCameraDelta = opts.onCameraDelta;
     this.onFirePulse = opts.onFirePulse;
     this.onWheelExecute = opts.onWheelExecute;
+    this.onWheelCenter = opts.onWheelCenter;
     this.onWheelQuickTap = opts.onWheelQuickTap;
     this.onWheelPreview = opts.onWheelPreview;
     this.getWheelItems = opts.getWheelItems;
@@ -28,6 +29,8 @@ export class ControlsManager {
     this.btnHLeft = document.getElementById('btn-h-left');
     this.btnHRight = document.getElementById('btn-h-right');
     this.orangeWheel = document.getElementById('orange-wheel');
+    this.owHub = document.getElementById('ow-hub');
+    this.owHubCd = document.getElementById('ow-hub-cd');
     this.owTitle = document.getElementById('ow-wheel-title');
     this.owHint = document.getElementById('ow-wheel-hint');
     this.wheelBtns = {
@@ -51,6 +54,7 @@ export class ControlsManager {
     this.autoFireTimer = 0;
     this.enabled = false;
     this.sensitivity = 1.0;
+    this.scopeSensMult = 1.0;
 
     // Active pointer tracking
     this.movePointerId = null;
@@ -77,6 +81,10 @@ export class ControlsManager {
 
   setSensitivity(val) {
     this.sensitivity = Math.max(0.4, Math.min(2.2, Number(val) || 1.0));
+  }
+
+  setScopeSensMult(val) {
+    this.scopeSensMult = Math.max(0.3, Math.min(1.0, Number(val) || 1.0));
   }
 
   resetAll() {
@@ -224,13 +232,13 @@ export class ControlsManager {
       const finish = (e) => {
         if (!this.activeWheel || this.activeWheel.id !== id || this.activeWheel.pointerId !== e.pointerId) return;
         e.preventDefault();
-        const { slot, startTime } = this.activeWheel;
-        const heldMs = performance.now() - startTime;
+        const { slot, hasDraggedOut } = this.activeWheel;
         this._closeWheel();
         if (slot) {
           this.onWheelExecute?.(id, slot);
-        } else if (heldMs < 240) {
-          this.onWheelQuickTap?.(id);
+        } else if (!hasDraggedOut) {
+          if (this.onWheelCenter) this.onWheelCenter(id);
+          else this.onWheelQuickTap?.(id);
         }
       };
       btn.addEventListener('pointerup', finish);
@@ -272,7 +280,8 @@ export class ControlsManager {
       this.camStart.lastY = e.clientY;
       this.camStart.moved += Math.hypot(dx, dy);
       if (dx !== 0 || dy !== 0) {
-        this.onCameraDelta?.(dx * 0.0055 * this.sensitivity, dy * 0.0042 * this.sensitivity);
+        const s = this.sensitivity * this.scopeSensMult;
+        this.onCameraDelta?.(dx * 0.0055 * s, dy * 0.0042 * s);
       }
     });
 
@@ -329,10 +338,13 @@ export class ControlsManager {
         KeyX: ['G', 'right'],
         KeyC: ['G', 'down'],
         KeyV: ['G', 'left'],
+        KeyT: ['F', 'center'],
+        Digit5: ['F', 'center'],
       };
       if (keyMap[e.code]) {
         const [wheelId, slot] = keyMap[e.code];
-        this.onKeyAction?.(wheelId, slot);
+        if (slot === 'center') this.onWheelCenter?.(wheelId);
+        else this.onKeyAction?.(wheelId, slot);
       }
     });
 
@@ -406,7 +418,7 @@ export class ControlsManager {
   }
 
   _openWheel(id, pointerId, x, y) {
-    this.activeWheel = { id, pointerId, startX: x, startY: y, startTime: performance.now(), slot: null };
+    this.activeWheel = { id, pointerId, startX: x, startY: y, startTime: performance.now(), slot: null, hasDraggedOut: false };
     this.wheelBtns[id].classList.add('is-active');
     this.owTitle.textContent = WHEEL_TITLES[id] || id;
     this.owHint.textContent = 'Drag to select';
@@ -424,13 +436,39 @@ export class ControlsManager {
       node.querySelector('.ow-icon').textContent = item.icon || '';
       node.querySelector('.ow-label').textContent = item.short || item.name || '';
       node.querySelector('.ow-meta').textContent = item.meta || '';
+      const cdFill = node.querySelector('.ow-cd-fill');
+      const cdBig = node.querySelector('.ow-cd-big');
+      const pct = Math.max(0, Math.min(1, item.cdPct || 0));
+      if (cdFill) cdFill.style.height = `${(pct * 100).toFixed(0)}%`;
+      if (cdBig) {
+        cdBig.textContent = item.cdText || '';
+        cdBig.classList.toggle('hidden', !item.cdText);
+      }
       node.classList.toggle('disabled', Boolean(item.disabled));
     });
+
+    const center = items.center;
+    if (this.owHubCd) {
+      const cpct = center ? Math.max(0, Math.min(1, center.cdPct || 0)) : 0;
+      this.owHubCd.style.height = `${(cpct * 100).toFixed(0)}%`;
+    }
+    this.owHub?.classList.toggle('is-active-glow', Boolean(center && center.active));
+
     if (selectedSlot && items[selectedSlot]) {
-      this.owHint.textContent = items[selectedSlot].desc || items[selectedSlot].name;
-    } else if (this.activeWheel) {
-      const held = performance.now() - this.activeWheel.startTime;
-      this.owHint.textContent = held > 240 ? 'Release: Cancel' : 'Drag to select';
+      this.owTitle.textContent = items[selectedSlot].short || WHEEL_TITLES[id];
+      this.owHint.textContent = items[selectedSlot].cdText
+        ? `CD: ${items[selectedSlot].cdText}`
+        : items[selectedSlot].desc || items[selectedSlot].name;
+    } else if (center) {
+      this.owTitle.textContent = `${center.icon || ''} ${center.short || WHEEL_TITLES[id]}`;
+      this.owHint.textContent = center.cdText
+        ? `Wait ${center.cdText}`
+        : this.activeWheel && this.activeWheel.hasDraggedOut
+          ? 'Release: Cancel'
+          : center.desc || 'Release: Use';
+    } else {
+      this.owTitle.textContent = WHEEL_TITLES[id] || id;
+      this.owHint.textContent = this.activeWheel && this.activeWheel.hasDraggedOut ? 'Release: Cancel' : 'Drag to select';
     }
   }
 
@@ -442,6 +480,7 @@ export class ControlsManager {
 
     let slot = null;
     if (dist >= 13) {
+      this.activeWheel.hasDraggedOut = true;
       const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
       if (deg >= -135 && deg < -45) slot = 'up';
       else if (deg >= -45 && deg < 45) slot = 'right';

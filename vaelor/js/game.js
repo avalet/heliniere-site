@@ -14,6 +14,7 @@ import { createWorld } from './world.js';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';
+import { BalanceStatsTracker } from './stats.js';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -24,7 +25,9 @@ class VaelorGame {
   constructor() {
     this.canvas = document.getElementById('game-canvas');
     this.audio = new AudioEngine();
+    this.stats = new BalanceStatsTracker();
     this.selectedHero = 'sword';
+    this.cloudsAnnounced = false;
     this.mode = '3v3';
     this.quality = 'high';
     this.aimAssist = true;
@@ -151,9 +154,27 @@ class VaelorGame {
       shopGold: document.getElementById('shop-gold'),
       shopList: document.getElementById('shop-list'),
       scoreWrap: document.getElementById('scoreboard-table-wrap'),
+      balanceNote: document.getElementById('balance-note'),
+      balanceLiveWrap: document.getElementById('balance-live-wrap'),
+      balanceRoleWrap: document.getElementById('balance-role-wrap'),
+      scopeOverlay: document.getElementById('scope-overlay'),
+      boussoleNeedle: document.getElementById('boussole-needle'),
+      compassBearing: document.getElementById('compass-bearing'),
+      compassDist: document.getElementById('compass-dist'),
+      compassPipEnemy: document.getElementById('compass-pip-enemy'),
+      compassPipMid: document.getElementById('compass-pip-mid'),
+      btnFIcon: document.getElementById('btn-f-icon'),
+      btnFName: document.getElementById('btn-f-name'),
+      btnFCdFill: document.getElementById('btn-f-cd-fill'),
+      btnFCdText: document.getElementById('btn-f-cd-text'),
+      btnF: document.getElementById('btn-f'),
+      btnECdFill: document.getElementById('btn-e-cd-fill'),
+      btnECdText: document.getElementById('btn-e-cd-text'),
+      skillCdStrip: document.getElementById('skill-cd-strip'),
       goKicker: document.getElementById('go-kicker'),
       goTitle: document.getElementById('go-title'),
       goStats: document.getElementById('go-stats'),
+      goBalanceWrap: document.getElementById('go-balance-wrap'),
       btnSound: document.getElementById('btn-toggle-sound'),
     };
     this.mmCtx = this.dom.minimap.getContext('2d');
@@ -175,9 +196,14 @@ class VaelorGame {
         }
       },
       onWheelExecute: (wheelId, slot) => this._executeWheelAction(wheelId, slot),
+      onWheelCenter: (wheelId) => {
+        if (!this.player || !this.player.alive || this.state !== 'playing') return;
+        if (wheelId === 'F') this.castCenterSkill(this.player);
+        else if (wheelId === 'E') this._executeWheelAction('E', 'right');
+        else if (wheelId === 'G') this._executeWheelAction('G', 'left');
+      },
       onWheelQuickTap: (wheelId) => {
-        // Quick tap executes the default primary slot for fast thumb play
-        if (wheelId === 'F') this._executeWheelAction('F', 'up');
+        if (wheelId === 'F') this.castCenterSkill(this.player);
         else if (wheelId === 'E') this._executeWheelAction('E', 'right');
         else if (wheelId === 'G') this._executeWheelAction('G', 'left');
       },
@@ -293,10 +319,46 @@ class VaelorGame {
         document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b === btn));
         document.getElementById('tab-shop').classList.toggle('hidden', tab !== 'shop');
         document.getElementById('tab-scores').classList.toggle('hidden', tab !== 'scores');
+        document.getElementById('tab-balance').classList.toggle('hidden', tab !== 'balance');
         document.getElementById('tab-settings').classList.toggle('hidden', tab !== 'settings');
         if (tab === 'shop') this._renderShop();
         if (tab === 'scores') this._renderScoreboard();
+        if (tab === 'balance') this._renderBalanceTab();
       });
+    });
+
+    // Balance export / snapshot buttons
+    document.getElementById('btn-bal-snapshot').addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.stats.recordMatch(this, null, true);
+      this._renderBalanceTab();
+      this.showAnnouncer('BALANCE SNAPSHOT SAVED');
+    });
+    document.getElementById('btn-bal-copy').addEventListener('click', () => {
+      this.audio.playUiClick();
+      const json = this.stats.exportJson(this);
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(json).catch(() => {});
+      }
+      this.dom.balanceNote.textContent = `Copied JSON (${json.length} chars) · Matches: ${this.stats.getMatchCount()}`;
+    });
+    document.getElementById('btn-bal-csv').addEventListener('click', () => {
+      this.audio.playUiClick();
+      const csv = this.stats.exportCsv(this);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `vaelor-balance-stats-${Date.now()}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+    document.getElementById('btn-bal-reset').addEventListener('click', () => {
+      this.audio.playUiClick();
+      this.stats.resetSaved();
+      this._renderBalanceTab();
     });
 
     // Settings controls
@@ -354,6 +416,7 @@ class VaelorGame {
       this.dom.extrasModal.classList.remove('hidden');
       this._renderShop();
       this._renderScoreboard();
+      this._renderBalanceTab();
     }
   }
 
@@ -423,6 +486,13 @@ class VaelorGame {
       hasteTimer: 0,
       homeguardTimer: 4.0,
       overdriveTimer: 0,
+      centerCooldown: 0,
+      scopeTimer: 0,
+      fireballTimer: 0,
+      fireballTick: 0,
+      chargeState: null,
+      cloudCooldown: 0,
+      cloudRide: null,
       comboStep: 0,
       slowTimer: 0,
       buffTimer: 0,
@@ -446,6 +516,7 @@ class VaelorGame {
       towersDestroyed: 0,
       visual,
     };
+    this.stats.initHeroStats(hero);
     this._refreshHeroBar(hero);
     return hero;
   }
@@ -454,6 +525,7 @@ class VaelorGame {
     this._clearEntities();
     this.world.resetStructures();
     this.matchTime = 0;
+    this.cloudsAnnounced = false;
     this.waveTimer = 28.0;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
@@ -517,9 +589,9 @@ class VaelorGame {
       );
     }
 
-    // Spawn Jungle Buff Golems
+    // Spawn Jungle Buff Golems, Epic River Guardians & Minor Stalkers
     MAP_CONFIG.golemCamps.forEach((c) => {
-      const visual = createGolemMesh(c.color);
+      const visual = createGolemMesh(c.color, Boolean(c.isMinor));
       visual.root.position.set(c.x, 0, c.z);
       this.scene.add(visual.root);
       this.golems.push({
@@ -527,12 +599,14 @@ class VaelorGame {
         kind: 'golem',
         name: c.name,
         team: 'neutral',
+        isEpic: Boolean(c.isEpic),
+        isMinor: Boolean(c.isMinor),
         x: c.x,
         z: c.z,
         homeX: c.x,
         homeZ: c.z,
-        radius: 1.55,
-        bodyHeight: 2.5,
+        radius: c.isMinor ? 1.15 : 1.55,
+        bodyHeight: c.isMinor ? 1.6 : 2.5,
         hp: c.maxHp,
         maxHp: c.maxHp,
         damage: c.damage,
@@ -559,14 +633,28 @@ class VaelorGame {
       ['up', 'right', 'down', 'left'].forEach((slot) => {
         const s = p.cls.skills[slot];
         const cd = p.skillCooldowns[slot];
+        const maxCd = Math.max(0.1, s.cd * (1 - p.cdr));
         out[slot] = {
           icon: s.icon,
           short: s.short,
           desc: s.desc,
           meta: cd > 0 ? `${cd.toFixed(1)}s` : `${s.mana} MP`,
+          cdPct: cd > 0 ? Math.min(1, cd / maxCd) : 0,
+          cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
           disabled: cd > 0 || p.mana < s.mana || !p.alive,
         };
       });
+      const cs = p.cls.centerSkill;
+      const cCd = p.centerCooldown;
+      const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
+      out.center = {
+        icon: cs.icon,
+        short: cs.short,
+        desc: cActive ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : cs.desc,
+        cdPct: cCd > 0 ? Math.min(1, cCd / cs.cd) : 0,
+        cdText: cCd > 0 ? `${cCd.toFixed(1)}s` : '',
+        active: cActive,
+      };
       return out;
     }
     if (wheelId === 'E') {
@@ -579,6 +667,8 @@ class VaelorGame {
           short: sp.short,
           desc: sp.desc,
           meta: cd > 0 ? `${cd.toFixed(1)}s` : 'READY',
+          cdPct: cd > 0 ? Math.min(1, cd / sp.cd) : 0,
+          cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
           disabled: cd > 0 || !p.alive,
         };
       });
@@ -726,8 +816,12 @@ class VaelorGame {
 
   tryBasicAttack(hero, target = null) {
     if (!hero.alive || hero.attackCooldown > 0) return false;
+    if (hero.cloudRide) hero.cloudRide = null;
+    if (hero.stats) hero.stats.basicFired += 1;
     const style = hero.cls.attackStyle || 'projectile';
     const isOverdrive = style === 'auto' && hero.overdriveTimer > 0;
+    const scoped = style === 'sniper' && hero.scopeTimer > 0;
+    const effRange = hero.attackRange + (scoped ? hero.cls.centerSkill.rangeBonus : 0);
     hero.attackCooldown = isOverdrive ? hero.attackInterval * 0.72 : hero.attackInterval;
     hero.attackAnim = 1.0;
     hero.recallTimer = 0;
@@ -736,18 +830,18 @@ class VaelorGame {
     let tx;
     let tz;
     let ty = 1.25;
-    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= hero.attackRange + (target.radius || 0.9) + 1.8) {
+    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= effRange + (target.radius || 0.9) + 1.8) {
       tx = target.x;
       tz = target.z;
       ty = target.bodyHeight ? target.bodyHeight * 0.55 : 1.2;
       if (!hero.isPlayer) hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
     } else {
       const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
-      tx = hero.x + fwd.x * hero.attackRange;
-      tz = hero.z + fwd.z * hero.attackRange;
+      tx = hero.x + fwd.x * effRange;
+      tz = hero.z + fwd.z * effRange;
     }
 
-    const buffMult = hero.buffTimer > 0 ? 1.22 : 1.0;
+    const buffMult = (hero.buffTimer > 0 ? 1.22 : 1.0) * (scoped ? hero.cls.centerSkill.dmgMult : 1.0);
     const dx = tx - hero.x;
     const dz = tz - hero.z;
     const dLen = Math.max(0.001, Math.hypot(dx, dz));
@@ -778,6 +872,7 @@ class VaelorGame {
       this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, hero.attackRange, arcRad, fieldColor, step === 1, isFinisher ? 0.38 : 0.3);
 
       const cosHalf = Math.cos(arcRad * 0.5);
+      let swordConnected = false;
       for (const c of this._getCombatTargets(hero.team)) {
         const cx = c.x - hero.x;
         const cz = c.z - hero.z;
@@ -785,17 +880,20 @@ class VaelorGame {
         if (dist > hero.attackRange + (c.radius || 0.85)) continue;
         const dot = dist > 0.01 ? (cx * dirX + cz * dirZ) / dist : 1;
         if (dot >= cosHalf || dist < 2.2) {
+          swordConnected = true;
           this.vfx.spawnHitSparks(c.x, 1.4, c.z, fieldColor, 5);
           this.applyDamage(c, dmg, hero, isFinisher);
         }
       }
+      if (swordConnected && hero.stats) hero.stats.basicHit += 1;
       return true;
     }
 
     // 2) SNIPER: instant high-velocity precision rail beam with +20% Longshot bonus
     if (style === 'sniper') {
       if (hero.isPlayer) this.audio.playAttack('sniper');
-      this._fireLineBeam(hero, dirX, dirZ, hero.attackRange, 1.15, hero.attackDamage * buffMult, 0xd8b4fe, false, false);
+      this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 1.45 : 1.15, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
+      if (hero.stats) hero.stats.basicHit += 1;
       return true;
     }
 
@@ -846,6 +944,117 @@ class VaelorGame {
     return true;
   }
 
+  castCenterSkill(hero) {
+    if (!hero || !hero.alive) return false;
+    const cs = hero.cls.centerSkill;
+    if (!cs) return false;
+    hero.cloudRide = null;
+    hero.recallTimer = 0;
+
+    // Sniper Lens Scope toggles cleanly
+    if (cs.id === 'scope') {
+      if (hero.scopeTimer > 0) {
+        hero.scopeTimer = 0;
+        hero.centerCooldown = cs.cd * (1 - hero.cdr);
+        if (hero.isPlayer) this.audio.playScope();
+        return true;
+      }
+      if (hero.centerCooldown > 0) return false;
+      hero.scopeTimer = cs.duration;
+      if (hero.stats) hero.stats.centerUses += 1;
+      if (hero.isPlayer) {
+        this.audio.playScope();
+        this._spawnFloat(hero.x, 3.2, hero.z, 'SCOPE ON', 'info');
+      }
+      return true;
+    }
+
+    if (hero.centerCooldown > 0 || hero.mana < (cs.mana || 0)) return false;
+    hero.mana -= cs.mana || 0;
+    hero.centerCooldown = cs.cd * (1 - hero.cdr);
+    hero.homeguardTimer = 0;
+    hero.attackAnim = 1.0;
+    if (hero.stats) hero.stats.centerUses += 1;
+
+    const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
+    const dmgScale = 1 + (hero.level - 1) * 0.14 + hero.upgrades.blade * 0.16;
+
+    if (cs.id === 'charge') {
+      // Sword Knight: blazing forward charge along facing direction
+      hero.chargeState = {
+        dirX: fwd.x,
+        dirZ: fwd.z,
+        speed: cs.range / cs.duration,
+        timeLeft: cs.duration,
+        hitIds: new Set(),
+        damage: cs.damage * dmgScale,
+      };
+      hero.shield += cs.shield + hero.level * 12;
+      hero.shieldTimer = Math.max(hero.shieldTimer, 2.5);
+      hero.yaw = Math.atan2(-fwd.x, -fwd.z);
+      if (hero.isPlayer) this.audio.playCharge();
+      this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, 0xfbbf24, 0.38);
+    } else if (cs.id === 'shotgun') {
+      // Gunman: wide 7-pellet shotgun blast with vivid cone target field
+      const aimYaw = hero.isPlayer ? this.camYaw : hero.yaw;
+      hero.yaw = aimYaw;
+      if (hero.isPlayer) this.audio.playShotgun();
+      const arcRad = (cs.arcDeg * Math.PI) / 180;
+      this.vfx.spawnSwordSlashField(hero.x, hero.z, aimYaw, cs.range, arcRad, 0x22d3ee, false, 0.28);
+      const baseAng = Math.atan2(fwd.z, fwd.x);
+      for (let p = 0; p < cs.pellets; p++) {
+        const a = baseAng + ((p / (cs.pellets - 1)) - 0.5) * arcRad;
+        this.spawnProjectile({
+          owner: hero,
+          team: hero.team,
+          x: hero.x + Math.cos(a) * 1.1,
+          y: 1.45,
+          z: hero.z + Math.sin(a) * 1.1,
+          tx: hero.x + Math.cos(a) * cs.range,
+          ty: 1.25,
+          tz: hero.z + Math.sin(a) * cs.range,
+          speed: 74,
+          damage: cs.damage * dmgScale,
+          color: 0x67e8f9,
+          radius: 0.32,
+          isBasic: false,
+        });
+      }
+    } else if (cs.id === 'fireball') {
+      // Pyromancer: living fireball form (+22% speed + touch burn aura!)
+      hero.fireballTimer = cs.duration;
+      hero.fireballTick = 0.05;
+      if (hero.isPlayer) {
+        this.audio.playFireballAura();
+        this._spawnFloat(hero.x, 3.4, hero.z, 'FIREBALL FORM!', 'crit');
+      }
+      this.vfx.spawnRingBurst(hero.x, hero.z, cs.radius, 0xf97316, 0.5);
+    } else if (cs.id === 'volley') {
+      // Ranger: crisp 3-arrow rapid fan volley
+      if (hero.isPlayer) this.audio.playAttack('ranger');
+      const baseAng = Math.atan2(fwd.z, fwd.x);
+      [-0.14, 0, 0.14].forEach((off) => {
+        const a = baseAng + off;
+        this.spawnProjectile({
+          owner: hero,
+          team: hero.team,
+          x: hero.x,
+          y: 1.5,
+          z: hero.z,
+          tx: hero.x + Math.cos(a) * cs.range,
+          ty: 1.25,
+          tz: hero.z + Math.sin(a) * cs.range,
+          speed: 58,
+          damage: cs.damage * dmgScale,
+          color: 0x38bdf8,
+          radius: 0.34,
+        });
+      });
+    }
+    this._refreshHeroBar(hero);
+    return true;
+  }
+
   castSkill(hero, slot, explicitTarget = null) {
     if (!hero.alive) return false;
     const s = hero.cls.skills[slot];
@@ -855,7 +1064,9 @@ class VaelorGame {
     hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
     hero.recallTimer = 0;
     hero.homeguardTimer = 0;
+    hero.cloudRide = null;
     hero.attackAnim = 1.0;
+    if (hero.stats) hero.stats.skillsUsed += 1;
 
     const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
     if (hero.isPlayer) this.audio.playSkill(slot);
@@ -1114,6 +1325,9 @@ class VaelorGame {
 
       if (hit || p.life <= 0) {
         if (hit) {
+          if (p.owner && p.owner.stats && p.owner.kind === 'hero' && p.isBasic !== false && Math.abs(p.damage - p.owner.attackDamage) <= p.owner.attackDamage * 0.45) {
+            p.owner.stats.basicHit += 1;
+          }
           this.vfx.spawnHitSparks(p.x, p.y, p.z, p.color, 5);
           if (p.splashRadius > 0) {
             this._dealAreaDamage(p.owner, p.x, p.z, p.splashRadius, p.damage, p.color);
@@ -1150,14 +1364,23 @@ class VaelorGame {
     if (target.kind === 'hero') {
       target.recallTimer = 0; // taking damage interrupts Recall
       target.homeguardTimer = 0;
+      if (attacker && attacker.kind === 'hero') target.cloudRide = null;
       if (target.shield > 0) {
         const absorbed = Math.min(target.shield, dmg);
         target.shield -= absorbed;
+        if (target.stats) target.stats.shieldAbsorbed += absorbed;
         dmg -= absorbed;
       }
+      if (target.stats) target.stats.damageTaken += dmg;
       if (target.isPlayer && dmg > 0) {
         this.damageFlash = 0.28;
       }
+    }
+
+    if (attacker && attacker.kind === 'hero' && attacker.stats) {
+      attacker.stats.totalDamage += dmg;
+      if (target.kind === 'hero') attacker.stats.heroDamage += dmg;
+      if (target.turretOrigin) attacker.stats.towerDamage += dmg;
     }
 
     target.hp -= dmg;
@@ -1204,15 +1427,16 @@ class VaelorGame {
 
     if (target.kind === 'golem') {
       target.visual.root.visible = false;
-      target.respawnTimer = 55;
+      target.respawnTimer = target.isMinor ? 40 : 55;
       if (killerHero) {
-        killerHero.buffTimer = 45;
+        if (killerHero.stats) killerHero.stats.jungleKills += 1;
+        if (!target.isMinor) killerHero.buffTimer = 45;
         this._grantReward(killerHero, target.gold, target.xp);
         if (killerHero.isPlayer) {
-          this.showAnnouncer(`${target.name.toUpperCase()} SLAIN! +BUFF`);
+          this.showAnnouncer(target.isMinor ? `${target.name.toUpperCase()} SLAIN!` : `${target.name.toUpperCase()} SLAIN! +BUFF`);
         }
       }
-      this.vfx.spawnRingBurst(target.x, target.z, 5.0, 0xfbbf24, 0.7);
+      this.vfx.spawnRingBurst(target.x, target.z, target.isMinor ? 3.5 : 5.0, 0xfbbf24, 0.7);
       return;
     }
 
@@ -1468,19 +1692,23 @@ class VaelorGame {
 
     if (this.controls.moveMode !== 'idle') {
       p.recallTimer = 0; // moving cancels Recall
-      const dirX = right.x * mx + fwd.x * -my;
-      const dirZ = right.z * mx + fwd.z * -my;
-      const dLen = Math.hypot(dirX, dirZ) || 1;
-      const isRun = this.controls.moveMode === 'run';
-      const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
-      const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
-      const spd = baseSpeed * scale * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+      if (p.cloudRide && this.controls.moveY > 0.7) p.cloudRide = null; // pull back hard to dismount
+      if (!p.cloudRide && !p.chargeState) {
+        const dirX = right.x * mx + fwd.x * -my;
+        const dirZ = right.z * mx + fwd.z * -my;
+        const dLen = Math.hypot(dirX, dirZ) || 1;
+        const isRun = this.controls.moveMode === 'run';
+        const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
+        const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
+        const fbMult = p.fireballTimer > 0 ? p.cls.centerSkill.speedMult : 1;
+        const spd = baseSpeed * scale * fbMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
-      p.x += (dirX / dLen) * spd * dt;
-      p.z += (dirZ / dLen) * spd * dt;
-      p.yaw = Math.atan2(-(dirX / dLen), -(dirZ / dLen));
-      p.animSpeed = spd;
-      p.animMode = isRun ? 'run' : 'walk';
+        p.x += (dirX / dLen) * spd * dt;
+        p.z += (dirZ / dLen) * spd * dt;
+        p.yaw = Math.atan2(-(dirX / dLen), -(dirZ / dLen));
+        p.animSpeed = spd;
+        p.animMode = isRun ? 'run' : 'walk';
+      }
     } else {
       p.animSpeed = 0;
       p.animMode = 'idle';
@@ -1496,8 +1724,80 @@ class VaelorGame {
     hero.hasteTimer = Math.max(0, hero.hasteTimer - dt);
     hero.homeguardTimer = Math.max(0, hero.homeguardTimer - dt);
     hero.overdriveTimer = Math.max(0, hero.overdriveTimer - dt);
+    hero.centerCooldown = Math.max(0, hero.centerCooldown - dt);
+    hero.cloudCooldown = Math.max(0, hero.cloudCooldown - dt);
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
+
+    // Sniper Lens Scope duration expiration
+    if (hero.scopeTimer > 0) {
+      hero.scopeTimer -= dt;
+      if (hero.scopeTimer <= 0) {
+        hero.scopeTimer = 0;
+        hero.centerCooldown = hero.cls.centerSkill.cd * (1 - hero.cdr);
+      }
+    }
+
+    // Pyromancer Fireball Form touch-burn aura
+    if (hero.alive && hero.fireballTimer > 0) {
+      hero.fireballTimer -= dt;
+      hero.fireballTick -= dt;
+      if (hero.fireballTick <= 0) {
+        const cs = hero.cls.centerSkill;
+        hero.fireballTick = cs.tickInterval;
+        const burnDmg = (cs.tickDmg + hero.level * 3) * (1 + hero.upgrades.blade * 0.14);
+        for (const c of this._getCombatTargets(hero.team)) {
+          if (Math.hypot(c.x - hero.x, c.z - hero.z) <= cs.radius + (c.radius || 0.85)) {
+            this.vfx.spawnHitSparks(c.x, 1.3, c.z, 0xf97316, 4);
+            this.applyDamage(c, burnDmg, hero, true);
+          }
+        }
+      }
+      if (hero.fireballTimer <= 0) hero.fireballTimer = 0;
+    }
+
+    // Sword Knight active Charge motion
+    if (hero.alive && hero.chargeState) {
+      const ch = hero.chargeState;
+      ch.timeLeft -= dt;
+      hero.x += ch.dirX * ch.speed * dt;
+      hero.z += ch.dirZ * ch.speed * dt;
+      hero.yaw = Math.atan2(-ch.dirX, -ch.dirZ);
+      for (const c of this._getCombatTargets(hero.team)) {
+        if (ch.hitIds.has(c.id)) continue;
+        if (Math.hypot(c.x - hero.x, c.z - hero.z) <= 3.6 + (c.radius || 0.85)) {
+          ch.hitIds.add(c.id);
+          this.vfx.spawnHitSparks(c.x, 1.5, c.z, 0xfbbf24, 7);
+          this.applyDamage(c, ch.damage, hero, true);
+          if (c.kind === 'hero') c.slowTimer = Math.max(c.slowTimer, 1.4);
+        }
+      }
+      if (ch.timeLeft <= 0) {
+        this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, 6.8, (150 * Math.PI) / 180, 0xfbbf24, false, 0.34);
+        hero.chargeState = null;
+      }
+    }
+
+    // Mid-game Aether Cloud glide
+    if (hero.alive && hero.cloudRide) {
+      const cr = hero.cloudRide;
+      const wp = cr.path[cr.wpIndex];
+      const dx = wp.x - hero.x;
+      const dz = wp.z - hero.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 4.5) {
+        cr.wpIndex += 1;
+        if (cr.wpIndex >= cr.path.length) {
+          hero.cloudRide = null;
+          this.vfx.spawnRingBurst(hero.x, hero.z, 3.8, 0x7dd3fc, 0.5);
+        }
+      } else {
+        const spd = MAP_CONFIG.cloudSpeed;
+        hero.x += (dx / dist) * spd * dt;
+        hero.z += (dz / dist) * spd * dt;
+        hero.yaw = Math.atan2(-dx, -dz);
+      }
+    }
 
     ['up', 'right', 'down', 'left'].forEach((k) => {
       hero.skillCooldowns[k] = Math.max(0, hero.skillCooldowns[k] - dt);
@@ -1593,13 +1893,137 @@ class VaelorGame {
     this.camera.position.lerp(targetPos, smooth);
     this.camera.lookAt(lookAt);
 
-    // Dynamic FOV boost when sprinting on outer ring C
-    const targetFov = this.controls.moveMode === 'run' ? 66 : 60;
+    // Dynamic FOV boost for cloud ride, sniper scope, or sprinting on outer ring C
+    const isScoped = this.player.classId === 'sniper' && this.player.scopeTimer > 0;
+    this.controls.setScopeSensMult(isScoped ? 0.55 : 1.0);
+    const targetFov = isScoped
+      ? this.player.cls.centerSkill.zoomFov
+      : this.player.cloudRide
+        ? 72
+        : this.controls.moveMode === 'run'
+          ? 66
+          : 60;
     if (Math.abs(targetFov - this.currentFov) > 0.05) {
       this.currentFov += (targetFov - this.currentFov) * Math.min(1, dt * 8);
       this.camera.fov = this.currentFov;
       this.camera.updateProjectionMatrix();
     }
+  }
+
+  _updateCloudPads(dt) {
+    const unlocked = this.matchTime >= MAP_CONFIG.cloudUnlockTime;
+    if (unlocked && !this.cloudsAnnounced) {
+      this.cloudsAnnounced = true;
+      this.showAnnouncer('☁️ AETHER CLOUDS AWAKENED!');
+      this.audio.playCloudRide();
+    }
+
+    this.world.cloudPads.forEach((cp) => {
+      if (!unlocked) {
+        const rem = Math.max(0, Math.ceil(MAP_CONFIG.cloudUnlockTime - this.matchTime));
+        this.world.updateCloudPadLabel(cp, `CLOUD IN ${rem}s`, false);
+        return;
+      }
+      if (cp.team === 'blue' && this.player && this.player.cloudCooldown > 0) {
+        this.world.updateCloudPadLabel(cp, `CLOUD ${Math.ceil(this.player.cloudCooldown)}s`, false);
+      } else {
+        this.world.updateCloudPadLabel(cp, '☁️ CLOUD READY', true);
+      }
+
+      for (const h of this.heroes) {
+        if (!h.alive || h.team !== cp.team || h.cloudRide || h.cloudCooldown > 0) continue;
+        if (Math.hypot(h.x - cp.x, h.z - cp.z) <= 4.4) {
+          h.cloudRide = { path: cp.path, wpIndex: 1 };
+          h.cloudCooldown = MAP_CONFIG.cloudCooldown;
+          this.vfx.spawnRingBurst(cp.x, cp.z, 4.5, 0x7dd3fc, 0.55);
+          if (h.isPlayer) {
+            this.audio.playCloudRide();
+            this._spawnFloat(h.x, 3.6, h.z, 'CLOUD LAUNCH!', 'info');
+          }
+        }
+      }
+    });
+  }
+
+  _updateJunglePickups(dt) {
+    this.world.healingShrines.forEach((sh) => {
+      if (!sh.active) {
+        sh.timer -= dt;
+        if (sh.timer <= 0) sh.active = true;
+        return;
+      }
+      for (const h of this.heroes) {
+        if (!h.alive || h.hp >= h.maxHp * 0.99 && h.mana >= h.maxMana * 0.99) continue;
+        if (Math.hypot(h.x - sh.x, h.z - sh.z) <= 4.2) {
+          sh.active = false;
+          sh.timer = 45;
+          const heal = h.maxHp * 0.22;
+          h.hp = Math.min(h.maxHp, h.hp + heal);
+          h.mana = Math.min(h.maxMana, h.mana + h.maxMana * 0.25);
+          if (h.stats) h.stats.healingDone += heal;
+          this.vfx.spawnRingBurst(sh.x, sh.z, 4.2, 0x34d399, 0.5);
+          if (h.isPlayer) {
+            this.audio.playPickup();
+            this._spawnFloat(h.x, 3.2, h.z, `+${Math.round(heal)} HP`, 'heal');
+          }
+          break;
+        }
+      }
+    });
+
+    this.world.speedPads.forEach((sp) => {
+      if (!sp.active) {
+        sp.timer -= dt;
+        if (sp.timer <= 0) sp.active = true;
+        return;
+      }
+      for (const h of this.heroes) {
+        if (!h.alive) continue;
+        if (Math.hypot(h.x - sp.x, h.z - sp.z) <= 4.5) {
+          sp.active = false;
+          sp.timer = 10;
+          h.hasteTimer = Math.max(h.hasteTimer, 3.5);
+          this.vfx.spawnRingBurst(sp.x, sp.z, 4.4, 0x22d3ee, 0.48);
+          if (h.isPlayer) {
+            this.audio.playPickup();
+            this._spawnFloat(h.x, 3.2, h.z, 'WIND BOOST!', 'info');
+          }
+          break;
+        }
+      }
+    });
+  }
+
+  _updateCompass() {
+    const p = this.player;
+    if (!p) return;
+    const fwd = this._getForwardVector(this.camYaw);
+    const right = { x: Math.cos(this.camYaw), z: -Math.sin(this.camYaw) };
+    const tx = MAP_CONFIG.redBase.x - p.x;
+    const tz = MAP_CONFIG.redBase.z - p.z;
+    const dist = Math.round(Math.hypot(tx, tz));
+    const localFwd = tx * fwd.x + tz * fwd.z;
+    const localRight = tx * right.x + tz * right.z;
+    const relRad = Math.atan2(localRight, localFwd);
+
+    // Rotate Boussole dial needle toward Enemy Base (top-right / NE corner)
+    this.dom.boussoleNeedle.style.transform = `rotate(${((relRad * 180) / Math.PI).toFixed(1)}deg)`;
+
+    // World bearing label (N=0°, NE=45° toward +x,-z, E=90°)
+    const deg = ((Math.atan2(fwd.x, -fwd.z) * 180) / Math.PI + 360) % 360;
+    const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const card = dirs[Math.round(deg / 45) % 8];
+    this.dom.compassBearing.textContent = card;
+    this.dom.compassDist.textContent = `NE · ${dist}m`;
+
+    // Position Enemy Base & Mid pips smoothly along the horizontal ribbon
+    const enemyOffset = Math.max(-44, Math.min(44, (relRad / (Math.PI * 0.7)) * 44));
+    this.dom.compassPipEnemy.style.left = `${50 + enemyOffset}%`;
+    const mx = 0 - p.x;
+    const mz = 0 - p.z;
+    const midRel = Math.atan2(mx * right.x + mz * right.z, mx * fwd.x + mz * fwd.z);
+    const midOffset = Math.max(-44, Math.min(44, (midRel / (Math.PI * 0.7)) * 44));
+    this.dom.compassPipMid.style.left = `${50 + midOffset}%`;
   }
 
   _spawnFloat(x, y, z, text, kind = 'dmg') {
@@ -1660,10 +2084,46 @@ class VaelorGame {
     this.dom.mpText.textContent = `${Math.round(p.mana)}/${Math.round(p.maxMana)}`;
     this.dom.xpFill.style.width = `${(p.xp / p.xpNext) * 100}%`;
 
-    // Crosshair feedback
+    // Crosshair, Sniper Scope overlay & hit/damage feedback
+    const isScoped = p.classId === 'sniper' && p.scopeTimer > 0;
+    this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
     this.dom.crosshair.classList.toggle('locked', Boolean(this.currentAimTarget));
     this.dom.crosshair.classList.toggle('hit', this.hitFlash > 0);
     this.dom.damageVignette.classList.toggle('active', this.damageFlash > 0);
+
+    // Center Signature Skill button (F) icon, label & live cooldown timer
+    const cs = p.cls.centerSkill;
+    const cCd = p.centerCooldown;
+    const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
+    this.dom.btnFIcon.textContent = cs.icon;
+    this.dom.btnFName.textContent = cs.short;
+    this.dom.btnF.classList.toggle('is-active-glow', cActive);
+    this.dom.btnFCdFill.style.height = cCd > 0 ? `${Math.min(100, (cCd / cs.cd) * 100).toFixed(0)}%` : '0%';
+    this.dom.btnFCdText.textContent = cCd > 0 ? `${cCd.toFixed(1)}s` : '';
+    this.dom.btnFCdText.classList.toggle('hidden', cCd <= 0);
+
+    // Spells button (E) shortest active cooldown indicator
+    const eCds = ['up', 'right', 'down', 'left'].map((k) => p.spellCooldowns[k]).filter((v) => v > 0);
+    const minECd = eCds.length > 0 ? Math.min(...eCds) : 0;
+    this.dom.btnECdFill.style.height = minECd > 0 ? `${Math.min(100, (minECd / 26) * 100).toFixed(0)}%` : '0%';
+    this.dom.btnECdText.textContent = minECd > 0 ? `${Math.ceil(minECd)}s` : '';
+    this.dom.btnECdText.classList.toggle('hidden', minECd <= 0);
+
+    // Always-visible 4-skill cooldown strip
+    ['up', 'right', 'down', 'left'].forEach((slot) => {
+      const pill = this.dom.skillCdStrip.querySelector(`[data-cd="${slot}"]`);
+      if (!pill) return;
+      const s = p.cls.skills[slot];
+      const cd = p.skillCooldowns[slot];
+      const maxCd = Math.max(0.1, s.cd * (1 - p.cdr));
+      pill.querySelector('.scd-ico').textContent = s.icon;
+      pill.querySelector('.scd-txt').textContent = cd > 0 ? `${cd.toFixed(1)}s` : 'RDY';
+      pill.querySelector('.scd-fill').style.height = cd > 0 ? `${Math.min(100, (cd / maxCd) * 100).toFixed(0)}%` : '0%';
+      pill.classList.toggle('on-cd', cd > 0);
+      pill.classList.toggle('no-mana', cd <= 0 && p.mana < s.mana);
+    });
+
+    this._updateCompass();
 
     // Target bar
     const tgt = this.currentAimTarget;
@@ -1841,9 +2301,53 @@ class VaelorGame {
     `;
   }
 
+  _renderBalanceTab() {
+    const liveRows = this.stats.buildMatchRows(this, null);
+    const roleRows = this.stats.getRoleSummary();
+    this.dom.balanceNote.textContent = `Matches recorded: ${this.stats.getMatchCount()} · Flags roles > ±18% vs mean DPM`;
+
+    this.dom.balanceLiveWrap.innerHTML = `
+      <table class="score-table">
+        <thead><tr><th>Hero</th><th>Dmg</th><th>DPM</th><th>Taken</th><th>Acc%</th><th>Ctr</th></tr></thead>
+        <tbody>${liveRows.map((r) => `
+          <tr class="team-${r.team} ${r.isPlayer ? 'is-player' : ''}">
+            <td>${r.role.toUpperCase()}</td>
+            <td>${r.heroDamage}</td>
+            <td>${r.dpm}</td>
+            <td>${r.damageTaken}</td>
+            <td>${r.accuracyPct}%</td>
+            <td>${r.centerUses}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    `;
+
+    const badge = (flag) => {
+      const cls = flag === 'STRONG' ? 'bal-strong' : flag === 'WEAK' ? 'bal-weak' : flag === 'BALANCED' ? 'bal-ok' : 'bal-none';
+      return `<span class="bal-badge ${cls}">${flag}</span>`;
+    };
+    this.dom.balanceRoleWrap.innerHTML = `
+      <table class="score-table">
+        <thead><tr><th>Role</th><th>G</th><th>WR%</th><th>AvgDPM</th><th>Δ%</th><th>Status</th></tr></thead>
+        <tbody>${roleRows.map((s) => `
+          <tr>
+            <td><strong>${s.role.toUpperCase()}</strong></td>
+            <td>${s.games}</td>
+            <td>${s.winRate}%</td>
+            <td>${s.avgDpm}</td>
+            <td>${s.deltaPct > 0 ? '+' : ''}${s.deltaPct}%</td>
+            <td>${badge(s.flag)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
   _finishMatch(playerWon) {
     this.state = 'gameover';
     this.controls.setEnabled(false);
+    const winner = playerWon ? 'blue' : 'red';
+    const matchRows = this.stats.recordMatch(this, winner, false);
     if (playerWon) this.audio.playVictory();
     else this.audio.playDefeat();
     this.dom.goTitle.textContent = playerWon ? 'VICTORY' : 'DEFEAT';
@@ -1853,9 +2357,23 @@ class VaelorGame {
     const secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
     this.dom.goStats.innerHTML = `
       <div class="go-stat"><span>K / D / A</span><strong>${p.kills} / ${p.deaths} / ${p.assists}</strong></div>
-      <div class="go-stat"><span>Minions Slain</span><strong>${p.minionKills}</strong></div>
+      <div class="go-stat"><span>Hero Damage</span><strong>${Math.round(p.stats?.heroDamage || 0)}</strong></div>
       <div class="go-stat"><span>Towers Destroyed</span><strong>${p.towersDestroyed}</strong></div>
       <div class="go-stat"><span>Duration</span><strong>${mins}:${secs}</strong></div>
+    `;
+    this.dom.goBalanceWrap.innerHTML = `
+      <table class="score-table">
+        <thead><tr><th>Role</th><th>K/D</th><th>Dmg</th><th>DPM</th><th>Acc%</th></tr></thead>
+        <tbody>${matchRows.map((r) => `
+          <tr class="team-${r.team} ${r.isPlayer ? 'is-player' : ''}">
+            <td>${r.role.toUpperCase()}</td>
+            <td>${r.kills}/${r.deaths}</td>
+            <td>${r.heroDamage}</td>
+            <td>${r.dpm}</td>
+            <td>${r.accuracyPct}%</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
     `;
     this.dom.gameoverModal.classList.remove('hidden');
   }
@@ -1888,6 +2406,8 @@ class VaelorGame {
       }
       updateMinions(this, dt);
       updateJungleGolems(this, dt, this.time);
+      this._updateCloudPads(dt);
+      this._updateJunglePickups(dt);
       this._updateTowers(dt);
       this._updateProjectiles(dt);
       this._updateFogOfWar();
@@ -1931,6 +2451,10 @@ class VaelorGame {
       openWheel: (id, slot) => this.controls.simulateWheelOpen(id, slot),
       closeWheel: () => this.controls.simulateWheelClose(),
       startMatch: () => this.startMatch(),
+      getBalanceReport: () => ({
+        live: this.stats.buildMatchRows(this, null),
+        roles: this.stats.getRoleSummary(),
+      }),
     };
   }
 }

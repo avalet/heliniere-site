@@ -1336,3 +1336,323 @@ body.show-labels .ring-label {
     height: 82px;
   }
 }
+
+/* ==================== BOUSSOLE / DIRECTION COMPASS ==================== */
+.compass-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(230px, 100%);
+  height: 24px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(8, 16, 30, 0.82);
+  border: 1px solid rgba(148, 197, 255, 0.34);
+  backdrop-filter: blur(6px);
+}
+
+.boussole-dial {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(251, 191, 36, 0.72);
+  background: rgba(15, 23, 42, 0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+#boussole-needle {
+  transform-origin: center center;
+  transition: transform 0.06s linear;
+}
+
+.compass-ribbon {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.compass-center-mark {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(253, 224, 71, 0.7);
+  transform: translateX(-50%);
+}
+
+.compass-cardinal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 9px;
+  font-weight: 800;
+  color: rgba(226, 232, 240, 0.55);
+  pointer-events: none;
+}
+
+.compass-pip {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 8px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pip-enemy {
+  background: rgba(220, 38, 38, 0.85);
+  color: #fff;
+}
+
+.pip-mid {
+  background: rgba(56, 189, 248, 0.72);
+  color: #082f49;
+}
+
+.compass-dist {
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #fca5a5;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ==================== LIVE 4-SKILL COOLDOWN STRIP ==================== */
+.skill-cd-strip {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+  width: 100%;
+}
+
+.scd-pill {
+  position: relative;
+  flex: 1;
+  max-width: 56px;
+  height: 22px;
+  border-radius: 6px;
+  background: rgba(9, 17, 30, 0.82);
+  border: 1px solid rgba(255, 179, 71, 0.45);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 9px;
+  font-weight: 900;
+  color: #fff;
+}
+
+.scd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(2, 6, 23, 0.78);
+  pointer-events: none;
+}
+
+.scd-ico, .scd-txt {
+  position: relative;
+  z-index: 1;
+}
+
+.scd-ico { font-size: 11px; }
+.scd-txt { font-size: 9px; color: #fde68a; font-variant-numeric: tabular-nums; }
+.scd-pill.on-cd { border-color: rgba(148, 163, 184, 0.35); }
+.scd-pill.no-mana .scd-txt { color: #93c5fd; }
+
+/* ==================== BUTTON & ORANGE WHEEL COOLDOWN OVERLAYS ==================== */
+.hud-wheel {
+  overflow: visible;
+}
+
+.btn-cd-fill {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  height: 0%;
+  border-radius: 999px;
+  background: rgba(2, 6, 23, 0.76);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.btn-cd-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 6px #000;
+  z-index: 3;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-wheel .wheel-glyph,
+.hud-wheel .wheel-name {
+  position: relative;
+  z-index: 2;
+}
+
+.hud-wheel.is-active-glow {
+  border-color: #fde047;
+  box-shadow: 0 0 24px rgba(251, 191, 36, 0.85), inset 0 0 14px rgba(251, 191, 36, 0.4);
+}
+
+.ow-hub, .ow-node {
+  overflow: hidden;
+}
+
+.ow-cd-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: rgba(2, 6, 23, 0.78);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ow-hub > :not(.ow-cd-fill),
+.ow-node > :not(.ow-cd-fill):not(.ow-cd-big) {
+  position: relative;
+  z-index: 2;
+}
+
+.ow-hub.is-active-glow {
+  border-color: #fde047;
+  box-shadow: 0 0 26px rgba(253, 224, 71, 0.9);
+}
+
+.ow-cd-big {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 6px #000;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* ==================== SNIPER LENS SCOPE OVERLAY ==================== */
+.scope-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 44%, transparent 28%, rgba(8, 5, 22, 0.86) 62%);
+}
+
+.scope-ring {
+  position: relative;
+  width: min(74vmin, 420px);
+  height: min(74vmin, 420px);
+  border-radius: 50%;
+  border: 2.5px solid rgba(216, 180, 254, 0.85);
+  box-shadow: 0 0 30px rgba(192, 132, 252, 0.45), inset 0 0 30px rgba(192, 132, 252, 0.16);
+  transform: translateY(-6%);
+}
+
+.scope-cross-h {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1.5px;
+  background: rgba(245, 208, 254, 0.65);
+}
+
+.scope-cross-v {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1.5px;
+  background: rgba(245, 208, 254, 0.65);
+}
+
+.scope-tag {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  color: #f5d0fe;
+  background: rgba(20, 10, 42, 0.82);
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* ==================== EXTRAS BALANCE TAB ==================== */
+.tabs-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.balance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.btn-xs {
+  padding: 6px 9px;
+  font-size: 11px;
+}
+
+.balance-note {
+  font-size: 11px;
+  color: #93c5fd;
+  margin-bottom: 6px;
+}
+
+.bal-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 900;
+}
+
+.bal-strong { background: rgba(239, 68, 68, 0.25); color: #fca5a5; border: 1px solid #ef4444; }
+.bal-weak   { background: rgba(59, 130, 246, 0.25); color: #93c5fd; border: 1px solid #3b82f6; }
+.bal-ok     { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid #10b981; }
+.bal-none   { background: rgba(71, 85, 105, 0.35); color: #94a3b8; }
+
+.go-balance-wrap {
+  margin-bottom: 14px;
+  max-height: 170px;
+  overflow-y: auto;
+}

@@ -315,6 +315,41 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   buffRing.visible = false;
   root.add(buffRing);
 
+  // Pyromancer Fireball Form living aura (visible when fireballTimer > 0)
+  const fireballAura = new THREE.Group();
+  const fbCore = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.32, depthWrite: false })
+  );
+  fbCore.position.y = 1.6;
+  fireballAura.add(fbCore);
+  const fbRing = new THREE.Mesh(
+    new THREE.RingGeometry(3.4, 4.2, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+  );
+  fbRing.rotation.x = -Math.PI / 2;
+  fbRing.position.y = 0.25;
+  fireballAura.add(fbRing);
+  fireballAura.visible = false;
+  root.add(fireballAura);
+
+  // Aether Cloud mount shown beneath hero when riding mid-game cloud
+  const cloudMount = new THREE.Group();
+  const cMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xbae6fd, emissiveIntensity: 0.45, roughness: 0.4 });
+  [
+    [0, 1.0, 0, 1.05],
+    [-0.95, 0.9, 0.25, 0.78],
+    [0.95, 0.9, -0.25, 0.8],
+    [0.2, 0.85, 0.8, 0.7],
+    [-0.2, 0.85, -0.8, 0.7],
+  ].forEach(([cx, cy, cz, cr]) => {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(cr, 8, 8), cMat);
+    p.position.set(cx, cy, cz);
+    cloudMount.add(p);
+  });
+  cloudMount.visible = false;
+  root.add(cloudMount);
+
   const bar = createOverheadBar(2.7, 0.56, true);
   bar.sprite.position.y = 3.95;
   root.add(bar.sprite);
@@ -331,6 +366,8 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     meleeGuide,
     shieldDome,
     buffRing,
+    fireballAura,
+    cloudMount,
     bar,
   };
 }
@@ -344,6 +381,8 @@ export function animateHeroMesh(hero, dt, time) {
     m.halo.visible = false;
     m.shieldDome.visible = false;
     m.buffRing.visible = false;
+    m.fireballAura.visible = false;
+    m.cloudMount.visible = false;
     m.bar.sprite.visible = false;
     if (m.meleeGuide) m.meleeGuide.group.visible = false;
     return;
@@ -354,8 +393,15 @@ export function animateHeroMesh(hero, dt, time) {
   m.bar.sprite.visible = true;
   m.shieldDome.visible = hero.shield > 0;
   m.buffRing.visible = hero.buffTimer > 0;
-  if (m.meleeGuide) m.meleeGuide.group.visible = true;
+  m.fireballAura.visible = hero.fireballTimer > 0;
+  m.cloudMount.visible = Boolean(hero.cloudRide);
+  if (m.meleeGuide) m.meleeGuide.group.visible = !hero.cloudRide;
 
+  if (hero.fireballTimer > 0) {
+    m.fireballAura.rotation.y += dt * 4.5;
+    const pulse = 1 + Math.sin(time * 12) * 0.08;
+    m.fireballAura.scale.setScalar(pulse);
+  }
   if (hero.buffTimer > 0) {
     m.buffRing.rotation.z += dt * 3.0;
     m.buffRing.position.y = 0.4 + Math.sin(time * 5) * 0.14;
@@ -364,8 +410,15 @@ export function animateHeroMesh(hero, dt, time) {
     m.shieldDome.rotation.y += dt * 1.4;
   }
 
-  // Locomotion animation: distinct Idle vs Walk (D) vs Run (C)
-  if (hero.animSpeed > 0.25) {
+  // Locomotion animation: distinct Idle vs Walk (D) vs Run (C) vs Cloud Ride
+  const baseY = hero.cloudRide ? 1.85 + Math.sin(time * 4) * 0.18 : 0;
+  if (hero.cloudRide) {
+    m.leftLeg.rotation.x *= 0.8;
+    m.rightLeg.rotation.x *= 0.8;
+    m.body.rotation.x = -0.14;
+    m.cape.rotation.x = 0.72;
+    m.body.position.y = baseY;
+  } else if (hero.animSpeed > 0.25) {
     const isRun = hero.animMode === 'run';
     const freq = isRun ? 13.0 : 7.5;
     const amp = isRun ? 0.85 : 0.42;
@@ -376,7 +429,7 @@ export function animateHeroMesh(hero, dt, time) {
     m.leftArm.rotation.x = -s * amp * 0.6;
     m.cape.rotation.x = isRun ? 0.62 : 0.32;
     m.body.rotation.x = isRun ? -0.18 : -0.05;
-    m.body.position.y = Math.abs(s) * (isRun ? 0.18 : 0.08);
+    m.body.position.y = baseY + Math.abs(s) * (isRun ? 0.18 : 0.08);
   } else {
     hero.stridePhase = 0;
     m.leftLeg.rotation.x *= 0.8;
@@ -384,7 +437,7 @@ export function animateHeroMesh(hero, dt, time) {
     m.leftArm.rotation.x *= 0.8;
     m.cape.rotation.x = 0.16 + Math.sin(time * 2.2) * 0.04;
     m.body.rotation.x *= 0.82;
-    m.body.position.y = Math.sin(time * 2.6 + hero.seed) * 0.04;
+    m.body.position.y = baseY + Math.sin(time * 2.6 + hero.seed) * 0.04;
   }
 
   // Role-specific attack animation
@@ -447,22 +500,35 @@ export function createMinionMesh(team, kind = 'melee') {
   return { root, bar };
 }
 
-export function createGolemMesh(colorHex = 0xfbbf24) {
+export function createGolemMesh(colorHex = 0xfbbf24, isMinor = false) {
   const root = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85, metalness: 0.15 });
+  const stoneMat = new THREE.MeshStandardMaterial({ color: isMinor ? 0x64748b : 0x475569, roughness: 0.85, metalness: 0.15 });
   const glowMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.65 });
 
-  const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), stoneMat);
-  torso.position.y = 2.1;
-  torso.castShadow = true;
-  root.add(torso);
+  let torso;
+  let core;
+  if (isMinor) {
+    // Sleeker jungle stalker/wolf silhouette for minor camps
+    torso = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.95, 2.0), stoneMat);
+    torso.position.y = 0.95;
+    torso.castShadow = true;
+    root.add(torso);
+    core = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.95, 5), glowMat);
+    core.rotation.x = -Math.PI / 2;
+    core.position.set(0, 1.3, -1.2);
+    root.add(core);
+  } else {
+    torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), stoneMat);
+    torso.position.y = 2.1;
+    torso.castShadow = true;
+    root.add(torso);
+    core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), glowMat);
+    core.position.set(0, 2.2, -1.05);
+    root.add(core);
+  }
 
-  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), glowMat);
-  core.position.set(0, 2.2, -1.05);
-  root.add(core);
-
-  const bar = createOverheadBar(2.8, 0.36, false);
-  bar.sprite.position.y = 4.4;
+  const bar = createOverheadBar(isMinor ? 2.1 : 2.8, isMinor ? 0.28 : 0.36, false);
+  bar.sprite.position.y = isMinor ? 2.6 : 4.4;
   root.add(bar.sprite);
 
   return { root, torso, core, bar };
