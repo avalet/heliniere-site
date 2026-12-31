@@ -10,7 +10,7 @@
   <title>La Hélinière — Simulation 3D Ferme de Tabac Virginie</title>
   <meta name="description" content="Simulation 3D interactive et paramétrable du cycle complet de récolte, remplissage de conteneurs, séchage en fours et triage du tabac blond Virginie à La Hélinière (53170 Villiers-Charlemagne)." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=7" />
+  <link rel="stylesheet" href="./style.css?v=8" />
   <script type="importmap">
   {
     "imports": {
@@ -176,7 +176,8 @@
 
     <div class="panel-tabs">
       <button class="tab-btn active" data-tab="params">Paramètres</button>
-      <button class="tab-btn" data-tab="layout">Plan / Agencement</button>
+      <button class="tab-btn" data-tab="setups">Autres Setups</button>
+      <button class="tab-btn" data-tab="layout">Plan</button>
       <button class="tab-btn" data-tab="view">Affichage</button>
     </div>
 
@@ -274,7 +275,17 @@
         </details>
       </div>
 
-      <!-- TAB 2: Adjustable Spatial Layout -->
+      <!-- TAB 2: Other Setups (10 selectable farm setups with OK apply button) -->
+      <div class="tab-pane" id="tab-setups">
+        <p class="hint-text">Choisissez l'une des 10 configurations d'exploitation puis cliquez sur <strong>OK — Appliquer</strong> pour l'exécuter dans la simulation 3D.</p>
+        <div id="setups-list" class="setups-list"></div>
+        <div class="setups-footer">
+          <button id="btn-apply-setup" class="action-btn primary-apply" type="button">OK — Appliquer ce setup</button>
+          <div id="setup-applied-msg" class="setup-applied-msg hidden">✓ Configuration appliquée</div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Adjustable Spatial Layout -->
       <div class="tab-pane" id="tab-layout">
         <p class="hint-text">Ajustez l'implantation des postes dans le hangar B et l'orientation des fours A en direct pour tester des variantes d'organisation.</p>
 
@@ -390,6 +401,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=7"></script>
+  <script type="module" src="./js/main.js?v=8"></script>
 </body>
 </html>

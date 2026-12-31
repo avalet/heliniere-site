@@ -43,6 +43,139 @@ export const DEFAULT_PARAMS = {
   sunHour: 11.0
 };
 
+export const OTHER_SETUPS = [
+  {
+    id: 'real_heliniere',
+    name: '1. La Hélinière — Plan Réel',
+    desc: 'Configuration réelle actuelle : 10 ha, 5 cueilleurs, 1 Case IH 7230 + Godiot, 8 fours, 3 trieurs.',
+    tags: ['10 ha', '5 cueilleurs', '1 Godiot', '8 fours', '3 trieurs'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 1.0, tractorCount: 1, benneCap: 2400,
+      grappleSpeed: 1.0, beltSpeed: 1.0, contCap: 650, fourches: 4,
+      ovenCount: 8, dryDays: 6.0, manitouSpeed: 1.0,
+      sorters: 3, sortSpeed: 1.0, lot1Pct: 72, lot2Pct: 20, baleWeight: 50,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 100
+    }
+  },
+  {
+    id: 'double_godiot',
+    name: '2. Double Godiot — Zéro Attente Champ',
+    desc: 'Ajoute un 2e tracteur Case IH 7220 + Benne Godiot en rotation continue pour supprimer les arrêts de la récolteuse.',
+    tags: ['10 ha', '5 cueilleurs', '2 Godiots', '8 fours', 'Flux fluide'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 1.2, tractorCount: 2, benneCap: 2600,
+      grappleSpeed: 1.3, beltSpeed: 1.3, contCap: 650, fourches: 4,
+      ovenCount: 8, dryDays: 5.5, manitouSpeed: 1.2,
+      sorters: 3, sortSpeed: 1.2, lot1Pct: 72, lot2Pct: 20, baleWeight: 50,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 100
+    }
+  },
+  {
+    id: 'peak_august',
+    name: '3. Pic de Récolte Août — 10 Fours',
+    desc: 'Cadence maximale avec équipe complète (7 cueilleurs, 5 trieurs), 10 fours actifs et double benne.',
+    tags: ['10 ha', '7 cueilleurs', '2 Godiots', '10 fours', '5 trieurs'],
+    params: {
+      fieldArea: 10, harvesters: 7, harvSpeed: 1.6, tractorCount: 2, benneCap: 3200,
+      grappleSpeed: 1.8, beltSpeed: 1.7, contCap: 700, fourches: 6,
+      ovenCount: 10, dryDays: 5.0, manitouSpeed: 1.6,
+      sorters: 5, sortSpeed: 1.6, lot1Pct: 75, lot2Pct: 19, baleWeight: 60,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 100
+    }
+  },
+  {
+    id: 'compact_manitou',
+    name: '4. Plan Compact — Trajets JCB Optimisés',
+    desc: 'Rapproche les fours A (+7 m), décale le conteneur E vers l’ouest et remonte le triage F pour réduire les trajets du JCB 540.',
+    tags: ['Plan modifié', 'Trajets -30%', '8 fours', 'JCB rapide'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 1.1, tractorCount: 1, benneCap: 2400,
+      grappleSpeed: 1.2, beltSpeed: 1.2, contCap: 650, fourches: 4,
+      ovenCount: 8, dryDays: 6.0, manitouSpeed: 1.4,
+      sorters: 3, sortSpeed: 1.2, lot1Pct: 74, lot2Pct: 18, baleWeight: 50,
+      posC: -2, posDE: -4, posFG: -2.5, posA: 7, hangarScale: 100
+    }
+  },
+  {
+    id: 'premium_lot1',
+    name: '5. Qualité Premium — Lot 1 Maximum (84%)',
+    desc: 'Cueillette soignée, séchage lent (7 jours) et 4 trieurs minutieux pour maximiser le premier choix doré.',
+    tags: ['Lot 1 : 84%', 'Séchage 7 j', '4 trieurs', 'Cartons 40 kg'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 0.8, tractorCount: 1, benneCap: 2200,
+      grappleSpeed: 0.9, beltSpeed: 0.9, contCap: 600, fourches: 6,
+      ovenCount: 8, dryDays: 7.0, manitouSpeed: 1.0,
+      sorters: 4, sortSpeed: 0.85, lot1Pct: 84, lot2Pct: 11, baleWeight: 40,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 100
+    }
+  },
+  {
+    id: 'small_family',
+    name: '6. Petite Exploitation Familiale (6 ha)',
+    desc: 'Chantier léger à effectif réduit : 3 cueilleurs, 1 petit godiot, 6 fours actifs et 2 trieurs.',
+    tags: ['6 ha', '3 cueilleurs', '6 fours', '2 trieurs'],
+    params: {
+      fieldArea: 6, harvesters: 3, harvSpeed: 0.85, tractorCount: 1, benneCap: 1800,
+      grappleSpeed: 0.85, beltSpeed: 0.85, contCap: 550, fourches: 4,
+      ovenCount: 6, dryDays: 6.5, manitouSpeed: 0.9,
+      sorters: 2, sortSpeed: 0.85, lot1Pct: 70, lot2Pct: 22, baleWeight: 45,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 95
+    }
+  },
+  {
+    id: 'industrial_16ha',
+    name: '7. Grande Campagne — 16 Hectares',
+    desc: 'Extension à 16 ha avec 2 grosses bennes 3,6 t, 10 fours rapides, 5 trieurs et hangar élargi (+15%).',
+    tags: ['16 ha', '2×3.6 t', '10 fours', 'Hangar 115%'],
+    params: {
+      fieldArea: 16, harvesters: 7, harvSpeed: 1.8, tractorCount: 2, benneCap: 3600,
+      grappleSpeed: 2.0, beltSpeed: 1.9, contCap: 800, fourches: 6,
+      ovenCount: 10, dryDays: 4.5, manitouSpeed: 1.8,
+      sorters: 5, sortSpeed: 1.8, lot1Pct: 74, lot2Pct: 19, baleWeight: 75,
+      posC: 2, posDE: 2, posFG: 1, posA: 0, hangarScale: 115
+    }
+  },
+  {
+    id: 'express_curing',
+    name: '8. Rotation Fours Express (4,5 jours)',
+    desc: 'Conteneurs plus aérés (500 kg) pour accélérer le séchage en 4,5 jours et éviter toute saturation des 8 fours.',
+    tags: ['Séchage 4.5 j', 'Cont. 500 kg', '8 fours', 'JCB 1.6×'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 1.15, tractorCount: 1, benneCap: 2400,
+      grappleSpeed: 1.3, beltSpeed: 1.35, contCap: 500, fourches: 4,
+      ovenCount: 8, dryDays: 4.5, manitouSpeed: 1.6,
+      sorters: 4, sortSpeed: 1.35, lot1Pct: 73, lot2Pct: 19, baleWeight: 50,
+      posC: 0, posDE: 0, posFG: 0, posA: 3, hangarScale: 100
+    }
+  },
+  {
+    id: 'heavy_density',
+    name: '9. Haute Densité — Gros Conteneurs 900 kg',
+    desc: 'Tassage renforcé à 8 fourches (900 kg/conteneur), grosses bennes 4 t et balles lourdes 75 kg pour limiter les allers-retours.',
+    tags: ['Cont. 900 kg', '8 fourches', 'Godiot 4 t', 'Balles 75 kg'],
+    params: {
+      fieldArea: 12, harvesters: 6, harvSpeed: 1.25, tractorCount: 1, benneCap: 4000,
+      grappleSpeed: 1.4, beltSpeed: 1.2, contCap: 900, fourches: 8,
+      ovenCount: 8, dryDays: 6.5, manitouSpeed: 1.0,
+      sorters: 4, sortSpeed: 1.25, lot1Pct: 71, lot2Pct: 21, baleWeight: 75,
+      posC: 0, posDE: 0, posFG: 0, posA: 0, hangarScale: 100
+    }
+  },
+  {
+    id: 'wide_ergonomic',
+    name: '10. Hangar Étendu — Zone Manœuvre Large',
+    desc: 'Hangar élargi à 125% avec postes espacés (Grappin +3,5 m, Remplissage +4 m, Triage +2 m) et fours reculés (-5 m).',
+    tags: ['Hangar 125%', 'Postes espacés', '8 fours', 'Manœuvre XL'],
+    params: {
+      fieldArea: 10, harvesters: 5, harvSpeed: 1.1, tractorCount: 2, benneCap: 2800,
+      grappleSpeed: 1.2, beltSpeed: 1.2, contCap: 650, fourches: 5,
+      ovenCount: 8, dryDays: 6.0, manitouSpeed: 1.3,
+      sorters: 4, sortSpeed: 1.2, lot1Pct: 74, lot2Pct: 18, baleWeight: 55,
+      posC: 3.5, posDE: 4, posFG: 2, posA: -5, hangarScale: 125
+    }
+  }
+];
+
 export const PRESETS = {
   real: {
     fieldArea: 10, harvesters: 5, harvSpeed: 1.0, tractorCount: 1, benneCap: 2400,

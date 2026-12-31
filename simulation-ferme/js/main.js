@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, LAYOUT } from './config.js?v=7';
-import { createEnvironment } from './scene.js?v=7';
-import { CameraController } from './camera.js?v=7';
-import { FarmSimulation } from './simulation.js?v=7';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=8';
+import { createEnvironment } from './scene.js?v=8';
+import { CameraController } from './camera.js?v=8';
+import { FarmSimulation } from './simulation.js?v=8';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -357,6 +357,58 @@ for (const [key, fmt] of SLIDER_SPECS) {
     updateLayoutMetricsUI();
   });
 }
+
+// ==================== OTHER SETUPS TAB (10 CONFIGURATIONS + OK BUTTON) ====================
+const setupsListEl = document.getElementById('setups-list');
+const btnApplySetup = document.getElementById('btn-apply-setup');
+const setupAppliedMsg = document.getElementById('setup-applied-msg');
+let selectedSetupId = OTHER_SETUPS[0].id;
+let activeSetupId = OTHER_SETUPS[0].id;
+
+function renderOtherSetups() {
+  if (!setupsListEl) return;
+  setupsListEl.innerHTML = '';
+  for (const s of OTHER_SETUPS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'setup-card' + (s.id === selectedSetupId ? ' selected' : '');
+    const isActive = s.id === activeSetupId;
+    card.innerHTML = `
+      <div class="setup-card-head">
+        <span class="setup-card-title">${s.name}</span>
+        ${isActive ? '<span class="setup-active-badge">Actif</span>' : ''}
+      </div>
+      <div class="setup-card-desc">${s.desc}</div>
+      <div class="setup-tags">${s.tags.map(t => `<span class="setup-tag">${t}</span>`).join('')}</div>
+    `;
+    card.addEventListener('click', () => {
+      selectedSetupId = s.id;
+      renderOtherSetups();
+    });
+    setupsListEl.appendChild(card);
+  }
+}
+
+btnApplySetup?.addEventListener('click', () => {
+  const chosen = OTHER_SETUPS.find(s => s.id === selectedSetupId);
+  if (!chosen) return;
+  Object.assign(params, chosen.params);
+  activeSetupId = chosen.id;
+  syncSlidersToUI();
+  sim.applyParams();
+  renderOtherSetups();
+  if (setupAppliedMsg) {
+    setupAppliedMsg.textContent = `✓ Appliqué : ${chosen.name}`;
+    setupAppliedMsg.classList.remove('hidden');
+    clearTimeout(btnApplySetup._t);
+    btnApplySetup._t = setTimeout(() => setupAppliedMsg.classList.add('hidden'), 2600);
+  }
+  if (isCompactViewport()) {
+    setTimeout(closeMobileDrawers, 550);
+  }
+});
+
+renderOtherSetups();
 
 // Presets
 document.querySelectorAll('.preset-btn').forEach(btn => {
