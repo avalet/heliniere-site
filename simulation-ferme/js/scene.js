@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=4';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=6';
 
 export function pointInPolygon(x, z, poly) {
   let inside = false;
@@ -22,29 +22,30 @@ function makeShapeFromPoly(poly) {
   return shape;
 }
 
-// ==================== HIGH-DETAIL PROCEDURAL PBR TEXTURES ====================
+// ==================== PHOTOREALISTIC PROCEDURAL PBR TEXTURES & BUMP MAPS ====================
 function makeMeadowTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#5d7443';
+  ctx.fillStyle = '#5c733d';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Soft organic patches
-  for (let i = 0; i < 160; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const r = 18 + Math.random() * 55;
+  // Subtle agricultural mowing bands + organic sunlit/shaded meadow patches
+  for (let x = 0; x < 512; x += 32) {
+    ctx.fillStyle = (x / 32) % 2 === 0 ? 'rgba(136,158,86,0.08)' : 'rgba(54,74,34,0.08)';
+    ctx.fillRect(x, 0, 32, 512);
+  }
+  for (let i = 0; i < 200; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 16 + Math.random() * 56;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    const col = i % 3 === 0 ? 'rgba(122,142,82,0.18)' : (i % 3 === 1 ? 'rgba(65,86,44,0.22)' : 'rgba(148,136,88,0.14)');
+    const col = i % 3 === 0 ? 'rgba(138,156,82,0.2)' : (i % 3 === 1 ? 'rgba(55,76,36,0.22)' : 'rgba(164,152,96,0.14)');
     g.addColorStop(0, col);
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  // Fine grass grain
-  for (let i = 0; i < 6000; i++) {
-    ctx.fillStyle = i % 2 ? 'rgba(42,60,28,0.16)' : 'rgba(165,180,112,0.14)';
+  for (let i = 0; i < 8000; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(38,56,22,0.18)' : 'rgba(176,192,116,0.15)';
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 4);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -57,25 +58,24 @@ function makePlowedWheatTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#b49e7c';
+  ctx.fillStyle = '#bca47c';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Warm harvest stubble & parallel combine/plow tracks matching satellite photo!
-  for (let x = 0; x < 512; x += 10) {
-    ctx.fillStyle = x % 40 === 0 ? 'rgba(130,104,74,0.28)' : 'rgba(160,136,102,0.15)';
+  for (let x = 0; x < 512; x += 8) {
+    ctx.fillStyle = x % 32 === 0 ? 'rgba(122,94,62,0.3)' : 'rgba(162,136,98,0.17)';
     ctx.fillRect(x, 0, 3, 512);
   }
-  for (let i = 0; i < 120; i++) {
-    const x = Math.random() * 512, y = Math.random() * 512, r = 20 + Math.random() * 65;
+  for (let i = 0; i < 150; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 22 + Math.random() * 68;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, i % 2 ? 'rgba(132,106,76,0.16)' : 'rgba(208,188,152,0.16)');
+    g.addColorStop(0, i % 2 ? 'rgba(130,102,70,0.18)' : 'rgba(222,202,162,0.18)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 5000; i++) {
-    ctx.fillStyle = i % 2 ? 'rgba(92,74,52,0.12)' : 'rgba(224,208,176,0.12)';
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  for (let i = 0; i < 6000; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(92,72,48,0.14)' : 'rgba(232,216,180,0.14)';
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 3);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -87,20 +87,28 @@ function makeGravelYardTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 512;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#a49b8c';
+  ctx.fillStyle = '#b4a892';
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 140; i++) {
-    const x = Math.random() * 512, y = Math.random() * 512, r = 15 + Math.random() * 48;
+  // Warm sunlit French farm limestone gravel with subtle tire tracks & dust mottling (like Scene 7!)
+  for (let i = 0; i < 180; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 14 + Math.random() * 52;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, i % 2 ? 'rgba(128,118,104,0.22)' : 'rgba(196,188,174,0.18)');
+    g.addColorStop(0, i % 2 ? 'rgba(134,120,100,0.24)' : 'rgba(218,208,188,0.22)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
-  for (let i = 0; i < 9000; i++) {
-    const v = 115 + Math.floor(Math.random() * 78);
-    ctx.fillStyle = `rgba(${v},${v - 5},${v - 14},0.28)`;
+  // Subtle wheel track bands
+  ctx.strokeStyle = 'rgba(116, 104, 86, 0.16)';
+  ctx.lineWidth = 14;
+  for (let y = 60; y < 512; y += 110) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y + 18); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, y + 26); ctx.lineTo(512, y + 44); ctx.stroke();
+  }
+  for (let i = 0; i < 12000; i++) {
+    const v = 122 + Math.floor(Math.random() * 88);
+    ctx.fillStyle = `rgba(${v},${v - 7},${v - 18},0.32)`;
     ctx.fillRect(Math.random() * 512, Math.random() * 512, 2.2, 2.2);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -113,15 +121,18 @@ function makeAsphaltTexture() {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#474c52';
+  ctx.fillStyle = '#50555b';
   ctx.fillRect(0, 0, 256, 256);
-  // Subtle worn wheel tracks along road
-  ctx.fillStyle = 'rgba(32,36,40,0.28)';
-  ctx.fillRect(0, 62, 256, 36);
-  ctx.fillRect(0, 158, 256, 36);
-  for (let i = 0; i < 4500; i++) {
-    const v = 50 + Math.floor(Math.random() * 55);
-    ctx.fillStyle = `rgba(${v},${v},${v + 4},0.22)`;
+  // Sun-bleached center & darker tire tracks + subtle gravel edge dust
+  ctx.fillStyle = 'rgba(34,38,42,0.26)';
+  ctx.fillRect(0, 56, 256, 40);
+  ctx.fillRect(0, 160, 256, 40);
+  ctx.fillStyle = 'rgba(182,172,152,0.24)';
+  ctx.fillRect(0, 0, 256, 12);
+  ctx.fillRect(0, 244, 256, 12);
+  for (let i = 0; i < 5500; i++) {
+    const v = 56 + Math.floor(Math.random() * 62);
+    ctx.fillStyle = `rgba(${v},${v},${v + 3},0.26)`;
     ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
   const tex = new THREE.CanvasTexture(c);
@@ -130,57 +141,240 @@ function makeAsphaltTexture() {
   return tex;
 }
 
-// Lush Virginia Tobacco Crop Row Texture (deep foliage ridges + subtle soil troughs + tractor tramlines!)
-function makeTobaccoFieldTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#3f632b';
-  ctx.fillRect(0, 0, 512, 512);
+// High-contrast sunlit/shaded Virginia tobacco crop rows (matches Scene 1 aerial!)
+function makeTobaccoFieldTextures() {
+  const colC = document.createElement('canvas');
+  colC.width = colC.height = 512;
+  const ctx = colC.getContext('2d');
 
-  // Parallel tobacco rows with lush leafy ridges & dark furrow troughs
+  const bumpC = document.createElement('canvas');
+  bumpC.width = bumpC.height = 512;
+  const bctx = bumpC.getContext('2d');
+
+  ctx.fillStyle = '#2d451d';
+  ctx.fillRect(0, 0, 512, 512);
+  bctx.fillStyle = '#181818';
+  bctx.fillRect(0, 0, 512, 512);
+
   for (let x = 0; x < 512; x += 16) {
-    // Soil trough
-    ctx.fillStyle = '#534733';
-    ctx.fillRect(x, 0, 3, 512);
-    // Lush green leaf row
-    ctx.fillStyle = '#527e33';
-    ctx.fillRect(x + 3, 0, 11, 512);
-    // Sunlit crown of leaves
-    ctx.fillStyle = '#6f9c3e';
-    ctx.fillRect(x + 6, 0, 5, 512);
+    // Deep shaded earth furrow trough
+    ctx.fillStyle = '#3b3322';
+    ctx.fillRect(x, 0, 4, 512);
+    // Mid green foliage flanks
+    ctx.fillStyle = '#47762a';
+    ctx.fillRect(x + 4, 0, 11, 512);
+    // Bright warm sunlit leaf crown
+    ctx.fillStyle = '#75a33b';
+    ctx.fillRect(x + 6, 0, 6, 512);
+    // Bump ridge height
+    const g = bctx.createLinearGradient(x, 0, x + 16, 0);
+    g.addColorStop(0.0, '#101010');
+    g.addColorStop(0.25, '#252525');
+    g.addColorStop(0.55, '#e8e8e8');
+    g.addColorStop(0.85, '#909090');
+    g.addColorStop(1.0, '#101010');
+    bctx.fillStyle = g;
+    bctx.fillRect(x, 0, 16, 512);
   }
-  // Occasional tractor tramline pair (visible in Image 2 satellite photo!)
-  ctx.fillStyle = 'rgba(138, 116, 86, 0.55)';
+  // Tractor tramline pair
+  ctx.fillStyle = 'rgba(138, 116, 84, 0.62)';
   ctx.fillRect(240, 0, 6, 512);
   ctx.fillRect(262, 0, 6, 512);
 
-  // Fine leafy & pale-pink blossom speckle across rows
-  for (let i = 0; i < 6500; i++) {
+  // Dense leafy highlight + pale-pink Virginia blossom speckle
+  for (let i = 0; i < 9500; i++) {
     const pick = Math.random();
-    ctx.fillStyle = pick > 0.91
-      ? 'rgba(242, 198, 212, 0.48)' // pale pink Virginia blossoms
-      : (pick > 0.45 ? 'rgba(130, 168, 56, 0.25)' : 'rgba(38, 66, 24, 0.25)');
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+    const rx = Math.random() * 512, ry = Math.random() * 512;
+    if (pick > 0.88) {
+      ctx.fillStyle = 'rgba(248, 212, 224, 0.58)';
+      ctx.fillRect(rx, ry, 2.5, 2.5);
+    } else if (pick > 0.45) {
+      ctx.fillStyle = 'rgba(146, 182, 62, 0.34)';
+      ctx.fillRect(rx, ry, 3, 3);
+    } else {
+      ctx.fillStyle = 'rgba(28, 52, 16, 0.34)';
+      ctx.fillRect(rx, ry, 3, 3);
+    }
+  }
+
+  const colorTex = new THREE.CanvasTexture(colC);
+  colorTex.wrapS = colorTex.wrapT = THREE.RepeatWrapping;
+  colorTex.colorSpace = THREE.SRGBColorSpace;
+  const bumpTex = new THREE.CanvasTexture(bumpC);
+  bumpTex.wrapS = bumpTex.wrapT = THREE.RepeatWrapping;
+  return { colorTex, bumpTex };
+}
+
+// Botanical Alpha-Cutout Virginia Tobacco Plant Card (broad drooping green leaves + pink blossoms on top!)
+function makeTobaccoPlantSpriteTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Central stalk
+  ctx.strokeStyle = '#4e7830';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(128, 252);
+  ctx.lineTo(128, 48);
+  ctx.stroke();
+
+  // Broad drooping Virginia tobacco leaves radiating outward (lower leaves slightly yellowish-green!)
+  const leaves = [
+    { y: 215, dir: -1, len: 92, w: 34, ang: 0.25, col: '#7ca338' },
+    { y: 210, dir:  1, len: 94, w: 34, ang: -0.25, col: '#759d36' },
+    { y: 175, dir: -1, len: 102, w: 36, ang: 0.12, col: '#5a8e31' },
+    { y: 170, dir:  1, len: 100, w: 36, ang: -0.15, col: '#619635' },
+    { y: 132, dir: -1, len: 90, w: 30, ang: -0.12, col: '#4a7d29' },
+    { y: 128, dir:  1, len: 88, w: 30, ang: 0.12, col: '#558a2f' },
+    { y: 92,  dir: -1, len: 68, w: 24, ang: -0.35, col: '#5c9134' },
+    { y: 90,  dir:  1, len: 66, w: 24, ang: 0.35, col: '#659c39' },
+    { y: 150, dir:  0, len: 60, w: 28, ang: 0, col: '#6ca03a' }
+  ];
+  leaves.forEach(l => {
+    ctx.save();
+    ctx.translate(128, l.y);
+    ctx.rotate(l.ang);
+    ctx.fillStyle = l.col;
+    ctx.beginPath();
+    if (l.dir === 0) {
+      ctx.ellipse(0, 0, 26, 42, 0, 0, Math.PI * 2);
+    } else {
+      ctx.ellipse(l.dir * l.len * 0.52, 0, l.len * 0.55, l.w * 0.5, 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+    // Sunlit midrib vein
+    ctx.strokeStyle = 'rgba(205, 224, 130, 0.5)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(l.dir * l.len * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  // Delicate pale-pink Virginia tobacco blossom cluster crowning the plant (exact Photo 1 & Scene 2 look!)
+  const blossoms = [
+    [128, 34, 13], [110, 44, 11], [146, 44, 11], [118, 24, 10], [139, 25, 10],
+    [98, 56, 9], [158, 56, 9], [128, 52, 12]
+  ];
+  blossoms.forEach(([bx, by, r], i) => {
+    ctx.fillStyle = i % 2 === 0 ? '#f7d1de' : '#fce7ef';
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e59eb5';
+    ctx.beginPath();
+    ctx.arc(bx, by, r * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Botanical Alpha-Cutout Oak/Bocage Tree Leaf Cluster Card (replaces smooth plastic green spheres!)
+function makeBotanicalFoliageTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Subtle interior woody twigs
+  ctx.strokeStyle = '#473624';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(128, 230); ctx.lineTo(128, 70);
+  ctx.moveTo(128, 155); ctx.lineTo(65, 105);
+  ctx.moveTo(128, 140); ctx.lineTo(192, 96);
+  ctx.stroke();
+
+  // Layered organic oak/beech leaf clusters with dark shadowed undersides & sunlit olive tips!
+  const palettes = ['#1e3818', '#2a4b1f', '#386026', '#4a752e', '#658c38', '#7fa146'];
+  for (let i = 0; i < 210; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const rad = Math.pow(Math.random(), 0.62) * 102;
+    const x = 128 + Math.cos(ang) * rad;
+    const y = 126 + Math.sin(ang) * rad * 0.94;
+    // Upper-left leaves catch warm golden sunlight, lower-right deeper shadow
+    const sunBias = ((256 - y) / 256) * 0.65 + ((256 - x) / 256) * 0.25 + Math.random() * 0.25;
+    const idx = Math.min(palettes.length - 1, Math.floor(sunBias * palettes.length));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.random() * Math.PI * 2);
+    ctx.fillStyle = palettes[idx];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 10 + Math.random() * 11, 5 + Math.random() * 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// Build a crossed 3-plane botanical card geometry (looks full & volumetric from every angle including top-down!)
+function createCrossedBotanicalGeo(width, height, addTopCap = true) {
+  const planes = [];
+  const angles = [0, Math.PI / 3, (2 * Math.PI) / 3];
+  for (const a of angles) {
+    const g = new THREE.PlaneGeometry(width, height);
+    g.rotateY(a);
+    planes.push(g);
+  }
+  if (addTopCap) {
+    const top1 = new THREE.PlaneGeometry(width * 0.92, width * 0.92);
+    top1.rotateX(-Math.PI / 2);
+    top1.translate(0, height * 0.14, 0);
+    planes.push(top1);
+  }
+
+  // Merge non-indexed/indexed PlaneGeometries cleanly
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const indices = [];
+  let vertOffset = 0;
+
+  for (const g of planes) {
+    const pos = g.attributes.position;
+    const norm = g.attributes.normal;
+    const uv = g.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+      normals.push(norm.getX(i), norm.getY(i), norm.getZ(i));
+      uvs.push(uv.getX(i), uv.getY(i));
+    }
+    const idx = g.index;
+    for (let i = 0; i < idx.count; i++) {
+      indices.push(idx.getX(i) + vertOffset);
+    }
+    vertOffset += pos.count;
+    g.dispose();
+  }
+
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  merged.setIndex(indices);
+  return merged;
 }
 
 function makeStoneWallTexture() {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#c4b89f';
+  ctx.fillStyle = '#a99d88';
   ctx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 16) {
     for (let x = 0; x < 256; x += 28) {
       const ox = (y / 16) % 2 ? 14 : 0;
-      const shade = 165 + Math.floor(Math.random() * 42);
-      ctx.fillStyle = `rgb(${shade},${shade - 8},${shade - 22})`;
+      const shade = 148 + Math.floor(Math.random() * 52);
+      ctx.fillStyle = `rgb(${shade},${shade - 10},${shade - 24})`;
       ctx.fillRect((x + ox) % 256, y + 1, 25, 13);
     }
   }
@@ -192,25 +386,27 @@ function makeStoneWallTexture() {
 
 function createSkyDome() {
   const c = document.createElement('canvas');
-  c.width = 512; c.height = 256;
+  c.width = 1024; c.height = 512;
   const ctx = c.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, '#366fb5');
-  grad.addColorStop(0.36, '#6ea5db');
-  grad.addColorStop(0.62, '#b9d6ea');
-  grad.addColorStop(0.78, '#e8e5d8');
-  grad.addColorStop(1.0, '#9ba88c');
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0.0, '#2a64ad');
+  grad.addColorStop(0.32, '#5c9ad6');
+  grad.addColorStop(0.56, '#a9cde8');
+  grad.addColorStop(0.70, '#e8e2cc'); // Warm French late-summer golden horizon haze
+  grad.addColorStop(0.78, '#c8c6aa');
+  grad.addColorStop(1.0, '#7c8b64');
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillRect(0, 0, 1024, 512);
 
-  // Soft summer cumulus/cirrus clouds
-  for (let i = 0; i < 42; i++) {
-    const x = Math.random() * 512;
-    const y = 35 + Math.random() * 90;
-    const rx = 20 + Math.random() * 55;
-    const ry = 6 + Math.random() * 14;
-    const g = ctx.createRadialGradient(x, y, 2, x, y, rx);
-    g.addColorStop(0, 'rgba(255,255,255,0.42)');
+  // Soft sunlit cumulus clouds across upper sky (matching Scene 2 & Scene 7!)
+  for (let i = 0; i < 64; i++) {
+    const x = Math.random() * 1024;
+    const y = 70 + Math.random() * 185;
+    const rx = 28 + Math.random() * 78;
+    const ry = 8 + Math.random() * 20;
+    const g = ctx.createRadialGradient(x, y, 3, x, y, rx);
+    g.addColorStop(0, 'rgba(255,252,244,0.52)');
+    g.addColorStop(0.6, 'rgba(244,246,252,0.22)');
     g.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.save();
     ctx.translate(x, y);
@@ -224,11 +420,36 @@ function createSkyDome() {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(520, 28, 18),
-    new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+  return {
+    mesh: new THREE.Mesh(
+      new THREE.SphereGeometry(640, 32, 20),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, fog: false, depthWrite: false })
+    ),
+    tex
+  };
+}
+
+// Generate real outdoor sunlit IBL environment map so galvanized steel, chrome, glass & yellow paint shine naturally!
+function buildOutdoorEnvMap(renderer, skyTex) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  const sphere = new THREE.Mesh(
+    new THREE.SphereGeometry(40, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
   );
-  return dome;
+  envScene.add(sphere);
+  // Bright warm sun disc for crisp specular highlights on metal & glass
+  const sunDisc = new THREE.Mesh(
+    new THREE.SphereGeometry(3.2, 12, 12),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 4.1, 3.2) })
+  );
+  sunDisc.position.set(18, 22, 14);
+  envScene.add(sunDisc);
+
+  const envRT = pmrem.fromScene(envScene, 0.03);
+  pmrem.dispose();
+  return envRT.texture;
 }
 
 export function createRibbon(points, width, y, color, opacity = 0.85, texture = null) {
@@ -251,7 +472,7 @@ export function createRibbon(points, width, y, color, opacity = 0.85, texture = 
     positions.push(p.x - side.x, y, p.z - side.z);
     positions.push(p.x + side.x, y, p.z + side.z);
     const u = i / (sampled.length - 1);
-    uvs.push(u * 26, 0, u * 26, 1);
+    uvs.push(u * 28, 0, u * 28, 1);
 
     if (i < sampled.length - 1) {
       const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
@@ -266,7 +487,7 @@ export function createRibbon(points, width, y, color, opacity = 0.85, texture = 
   geo.computeVertexNormals();
 
   const mat = texture
-    ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9, metalness: 0.04, side: THREE.DoubleSide })
+    ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, metalness: 0.04, side: THREE.DoubleSide })
     : new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, side: THREE.DoubleSide, depthWrite: false });
   return { mesh: new THREE.Mesh(geo, mat), curve };
 }
@@ -293,160 +514,162 @@ export function createEnvironment(canvas) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.06;
+  renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec4e2);
-  scene.fog = new THREE.FogExp2(0xcbdbe6, 0.0014);
+  scene.fog = new THREE.FogExp2(0xd5decf, 0.00125); // Warm golden French summer horizon haze!
 
-  const camera = new THREE.PerspectiveCamera(isCompactDevice ? 52 : 45, window.innerWidth / window.innerHeight, 0.4, 1200);
+  const camera = new THREE.PerspectiveCamera(isCompactDevice ? 52 : 45, window.innerWidth / window.innerHeight, 0.4, 1400);
 
-  // Atmospheric Sky Dome
-  const skyDome = createSkyDome();
-  scene.add(skyDome);
+  // Atmospheric Sky Dome + Real Procedural Outdoor IBL Reflections!
+  const sky = createSkyDome();
+  scene.add(sky.mesh);
+  scene.environment = buildOutdoorEnvMap(renderer, sky.tex);
+  scene.environmentIntensity = 0.72;
 
-  // Lights
-  const hemi = new THREE.HemisphereLight(0xdfefff, 0x676f4e, 0.78);
+  // Warm Golden-Hour / Late-Morning Natural Lighting (calibrated to Scene 1 & Scene 7!)
+  const hemi = new THREE.HemisphereLight(0xd9ecff, 0x6f744c, 0.68);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff4da, 2.15);
-  sun.position.set(85, 118, 66);
+  const sun = new THREE.DirectionalLight(0xfff0cf, 2.35);
+  sun.position.set(110, 96, 78);
   sun.castShadow = true;
   const shadowRes = isCompactDevice ? 1024 : 2048;
   sun.shadow.mapSize.set(shadowRes, shadowRes);
-  sun.shadow.camera.left = -140;
-  sun.shadow.camera.right = 140;
-  sun.shadow.camera.top = 150;
-  sun.shadow.camera.bottom = -130;
+  sun.shadow.camera.left = -150;
+  sun.shadow.camera.right = 150;
+  sun.shadow.camera.top = 155;
+  sun.shadow.camera.bottom = -135;
   sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 420;
-  sun.shadow.bias = -0.00045;
+  sun.shadow.camera.far = 450;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.04;
   scene.add(sun);
 
-  const fillLight = new THREE.DirectionalLight(0xb5d3f8, 0.36);
-  fillLight.position.set(-70, 48, -60);
+  const fillLight = new THREE.DirectionalLight(0xaacdf5, 0.35);
+  fillLight.position.set(-80, 46, -65);
   scene.add(fillLight);
 
   function setSunHour(hour) {
     const t = (hour - 6) / 14;
     const elev = Math.sin(Math.max(0.08, Math.min(0.92, t)) * Math.PI);
-    const azim = (t - 0.5) * Math.PI * 1.1;
-    const dist = 165;
-    sun.position.set(Math.sin(azim) * dist, Math.max(22, elev * dist), Math.cos(azim) * dist * 0.72);
+    const azim = (t - 0.5) * Math.PI * 1.15;
+    const dist = 175;
+    sun.position.set(Math.sin(azim) * dist, Math.max(20, elev * dist * 0.85), Math.cos(azim) * dist * 0.76);
     const warm = 1 - elev;
-    const fogCol = new THREE.Color().setHSL(0.56 - warm * 0.07, 0.34 + warm * 0.14, 0.80 - warm * 0.2);
+    const fogCol = new THREE.Color().setHSL(0.14 + elev * 0.38, 0.22 + warm * 0.22, 0.82 - warm * 0.16);
     scene.fog.color.copy(fogCol);
-    sun.color.setHSL(0.11 - warm * 0.04, 0.48 + warm * 0.38, 0.96 - warm * 0.12);
-    sun.intensity = 1.45 + elev * 0.9;
-    hemi.intensity = 0.55 + elev * 0.3;
+    sun.color.setHSL(0.10 - warm * 0.04, 0.52 + warm * 0.4, 0.95 - warm * 0.1);
+    sun.intensity = 1.65 + elev * 0.85;
+    hemi.intensity = 0.5 + elev * 0.25;
   }
 
-  // ==================== REAL-SATELLITE TERRAIN & PARCELS ====================
+  // ==================== REAL-SATELLITE TERRAIN, ROLLING HILLS & PARCELS ====================
   const meadowTex = makeMeadowTexture();
-  meadowTex.repeat.set(34, 34);
+  meadowTex.repeat.set(38, 38);
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(950, 950),
-    new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.96 })
+    new THREE.PlaneGeometry(1180, 1180),
+    new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.95 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // 1. North Plowed / Harvested Wheat Field (exact diagonal boundary sloping NNW from satellite view!)
+  // Distant gentle Mayenne rolling horizon hills (eliminates flat infinite plane edge, matches Scene 1!)
+  const hillMat = new THREE.MeshStandardMaterial({ map: meadowTex, color: 0x8ea378, roughness: 0.96 });
+  const hillDefs = [
+    [-260, -340, 210, 24, 130], [180, -360, 240, 28, 150], [380, -80, 180, 22, 220],
+    [340, 260, 220, 26, 170], [-340, 220, 210, 25, 190], [-360, -60, 170, 20, 190]
+  ];
+  hillDefs.forEach(([hx, hz, rx, hy, rz]) => {
+    const hGeo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+    const hill = new THREE.Mesh(hGeo, hillMat);
+    hill.position.set(hx, -2, hz);
+    hill.scale.set(rx, hy, rz);
+    scene.add(hill);
+  });
+
+  // 1. North Plowed / Harvested Wheat Field (diagonal boundary sloping NNW)
   const wheatTex = makePlowedWheatTexture();
   wheatTex.repeat.set(0.025, 0.025);
   const northWheatPoly = [
-    [-260, -260],
-    [45, -260],
-    [88, -110],
-    [168, -135],
-    [240, -25],
-    [60, -18],
-    [46, -24],
-    [-36, -26],
-    [-50, -10],
-    [-260, 80]
+    [-280, -280], [45, -280], [88, -110], [168, -135], [260, -25],
+    [60, -18], [46, -24], [-36, -26], [-50, -10], [-280, 80]
   ];
   const northWheat = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(northWheatPoly)),
-    new THREE.MeshStandardMaterial({ map: wheatTex, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ map: wheatTex, bumpMap: wheatTex, bumpScale: 0.14, roughness: 0.94 })
   );
   northWheat.rotation.x = -Math.PI / 2;
   northWheat.position.y = 0.025;
   northWheat.receiveShadow = true;
   scene.add(northWheat);
 
-  // 2. Northeast Bocage Green Pasture (exact rectangular green field top-right in satellite photo!)
+  // 2. Northeast Bocage Green Pasture
   const pastureTex = makeMeadowTexture();
   pastureTex.repeat.set(0.04, 0.04);
-  const nePasturePoly = [
-    [45, -260],
-    [250, -260],
-    [250, -135],
-    [88, -110]
-  ];
+  const nePasturePoly = [[45, -280], [280, -280], [280, -135], [88, -110]];
   const nePasture = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(nePasturePoly)),
-    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x9ab07e, roughness: 0.96 })
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0xa2b682, roughness: 0.95 })
   );
   nePasture.rotation.x = -Math.PI / 2;
   nePasture.position.y = 0.032;
   nePasture.receiveShadow = true;
   scene.add(nePasture);
 
-  // 3. Sculpted Farm Gravel Courtyard (matches exact footprint around A & north of Hangar B!)
+  // 3. Sculpted Farm Gravel Courtyard (with stone bump map & wheel ruts like Scene 7!)
   const gravelTex = makeGravelYardTexture();
   gravelTex.repeat.set(0.055, 0.055);
   const yardPoly = [
-    [-36, -26],
-    [48, -24],
-    [57, -10],
-    [58, 22],
-    [48, 27],
-    [-19, 27],
-    [-25, 16],
-    [-37, 12]
+    [-36, -26], [48, -24], [57, -10], [58, 22], [48, 27], [-19, 27], [-25, 16], [-37, 12]
   ];
   const yardMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(yardPoly)),
-    new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({ map: gravelTex, bumpMap: gravelTex, bumpScale: 0.12, roughness: 0.92 })
   );
   yardMesh.rotation.x = -Math.PI / 2;
   yardMesh.position.y = 0.045;
   yardMesh.receiveShadow = true;
   scene.add(yardMesh);
 
-  // 4. Route de La Hélinière (tarmac road with worn verges — matches exact blue line in satellite photo!)
+  // 4. Route de La Hélinière & Farm Lanes
   const asphaltTex = makeAsphaltTexture();
-  const roadVerge = createRibbon(ROAD_POINTS, 7.6, 0.055, 0x867d6a, 1.0);
-  const roadRibbon = createRibbon(ROAD_POINTS, 5.8, 0.072, 0x45494e, 1.0, asphaltTex);
+  const roadVerge = createRibbon(ROAD_POINTS, 7.8, 0.055, 0x9b9078, 1.0);
+  const roadRibbon = createRibbon(ROAD_POINTS, 5.8, 0.072, 0x4b5056, 1.0, asphaltTex);
   roadRibbon.mesh.receiveShadow = true;
   scene.add(roadVerge.mesh, roadRibbon.mesh);
 
-  // Curved gravel farm lane sweeping from Route de La Hélinière up past the west side of Hangar B & A (exact satellite curve!)
-  const westLane = createRibbon([[-6, 58], [-15, 36], [-23, 21], [-30, 12], [-22, 4]], 3.8, 0.062, 0x9f9685, 1.0, gravelTex);
+  const westLane = createRibbon([[-6, 58], [-15, 36], [-23, 21], [-30, 12], [-22, 4]], 3.8, 0.062, 0xaa9f8b, 1.0, gravelTex);
   westLane.mesh.receiveShadow = true;
   scene.add(westLane.mesh);
 
-  // East farm ramp connecting Route de La Hélinière north past east end of Hangar B into courtyard
-  const eastLane = createRibbon([[54, 29], [56, 20], [53, 2], [44, -8]], 4.2, 0.062, 0x9f9685, 1.0, gravelTex);
+  const eastLane = createRibbon([[54, 29], [56, 20], [53, 2], [44, -8]], 4.2, 0.062, 0xaa9f8b, 1.0, gravelTex);
   eastLane.mesh.receiveShadow = true;
   scene.add(eastLane.mesh);
 
-  // ==================== TRUE-SCALE 10-HECTARE VIRGINIA TOBACCO FIELD ====================
+  // ==================== TRUE-SCALE 10-HECTARE FLOWERING VIRGINIA TOBACCO FIELD ====================
   const fieldGroup = new THREE.Group();
   fieldGroup.userData.inspectId = 'FIELD';
   scene.add(fieldGroup);
 
   const fieldShape = makeShapeFromPoly(FIELD_POLYGON);
-  const tobaccoGroundTex = makeTobaccoFieldTexture();
-  tobaccoGroundTex.repeat.set(0.032, 0.032);
-  tobaccoGroundTex.rotation = 0.19; // Align crop rows NNE–SSW just like the satellite tramlines!
+  const { colorTex: tobaccoGroundTex, bumpTex: tobaccoBumpTex } = makeTobaccoFieldTextures();
+  tobaccoGroundTex.repeat.set(0.036, 0.036);
+  tobaccoGroundTex.rotation = 0.19;
+  tobaccoBumpTex.repeat.set(0.036, 0.036);
+  tobaccoBumpTex.rotation = 0.19;
 
   const soilGeo = new THREE.ShapeGeometry(fieldShape);
   const soilMesh = new THREE.Mesh(
     soilGeo,
-    new THREE.MeshStandardMaterial({ map: tobaccoGroundTex, roughness: 0.94 })
+    new THREE.MeshStandardMaterial({
+      map: tobaccoGroundTex,
+      bumpMap: tobaccoBumpTex,
+      bumpScale: 0.42,
+      roughness: 0.92
+    })
   );
   soilMesh.rotation.x = -Math.PI / 2;
   soilMesh.position.y = 0.055;
@@ -454,21 +677,21 @@ export function createEnvironment(canvas) {
   soilMesh.userData.inspectId = 'FIELD';
   fieldGroup.add(soilMesh);
 
-  // Generate lush instanced Virginia tobacco plants + pink blossoms across the full 10 ha field
+  // Botanical Crossed-Plane Virginia Tobacco Plants (broad drooping leaves + pink blossoms!)
   const rowAngle = -0.19;
   const cosA = Math.cos(rowAngle);
   const sinA = Math.sin(rowAngle);
 
   const plantPositions = [];
-  const rowSpacing = 4.4;
-  const plantSpacing = 3.8;
+  const rowSpacing = 4.1;
+  const plantSpacing = 3.5;
 
   for (let u = -185; u <= 95; u += rowSpacing) {
     for (let v = 45; v <= 390; v += plantSpacing) {
       const wx = u * cosA - v * sinA;
       const wz = u * sinA + v * cosA;
       if (pointInPolygon(wx, wz, FIELD_POLYGON)) {
-        if (Math.hypot(wx + 6, wz - 68) < 8) continue; // Keep NE gate headland clear
+        if (Math.hypot(wx + 6, wz - 68) < 8) continue;
         plantPositions.push({ x: wx, z: wz, u, v });
       }
     }
@@ -496,46 +719,39 @@ export function createEnvironment(canvas) {
     }
   });
 
-  // Broad leafy tobacco bush cluster geometry (looks lush from close-up & aerial!)
-  const leafGeo = new THREE.DodecahedronGeometry(1.15, 0);
-  leafGeo.scale(1.18, 0.72, 1.18);
-  leafGeo.translate(0, 0.68, 0);
-  const plantMat = new THREE.MeshStandardMaterial({ roughness: 0.82, metalness: 0.02 });
-  const plantInst = new THREE.InstancedMesh(leafGeo, plantMat, orderedPlants.length);
+  const plantSpriteTex = makeTobaccoPlantSpriteTexture();
+  const plantGeo = createCrossedBotanicalGeo(2.85, 2.05, false);
+  plantGeo.translate(0, 1.0, 0);
+  const plantMat = new THREE.MeshStandardMaterial({
+    map: plantSpriteTex,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+    roughness: 0.85
+  });
+  const plantInst = new THREE.InstancedMesh(plantGeo, plantMat, orderedPlants.length);
   plantInst.receiveShadow = true;
 
-  // Delicate pale-pink Virginia tobacco blossoms crowning unharvested plants (Photo 1!)
-  const flowerGeo = new THREE.DodecahedronGeometry(0.32, 0);
-  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xf5cad7, roughness: 0.84 });
-  const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, orderedPlants.length);
-
   const dummy = new THREE.Object3D();
-  const cFresh1 = new THREE.Color(0x4a7f31);
-  const cFresh2 = new THREE.Color(0x639438);
-  const cRipe = new THREE.Color(0x8dad3a);
-  const cHarvested = new THREE.Color(0x4e5c36);
+  const cFresh1 = new THREE.Color(0xffffff);
+  const cFresh2 = new THREE.Color(0xf4f8e4);
+  const cRipe = new THREE.Color(0xfef3d4);
+  const cHarvested = new THREE.Color(0x6e7c4d);
 
   const plantMeta = orderedPlants.map((p, idx) => {
-    const s = 0.82 + ((idx * 17) % 10) * 0.036;
+    const s = 0.86 + ((idx * 17) % 10) * 0.032;
     const rot = ((idx * 37) % 100) * 0.0628;
     const baseCol = idx % 3 === 0 ? cRipe : (idx % 2 === 0 ? cFresh2 : cFresh1);
-    dummy.position.set(p.x, 0.06, p.z);
+    dummy.position.set(p.x, 0.04, p.z);
     dummy.rotation.set(0, rot, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     plantInst.setMatrixAt(idx, dummy.matrix);
     plantInst.setColorAt(idx, baseCol);
-
-    dummy.position.set(p.x, 0.06 + 1.48 * s, p.z);
-    dummy.scale.set(s * 0.95, s * 0.52, s * 0.95);
-    dummy.updateMatrix();
-    flowerInst.setMatrixAt(idx, dummy.matrix);
     return { x: p.x, z: p.z, s, rot, baseCol, harvested: false };
   });
   plantInst.instanceMatrix.needsUpdate = true;
-  flowerInst.instanceMatrix.needsUpdate = true;
   if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
-  fieldGroup.add(plantInst, flowerInst);
+  fieldGroup.add(plantInst);
 
   let lastHarvestIdx = 0;
   function updateFieldHarvest(fraction) {
@@ -547,27 +763,21 @@ export function createEnvironment(canvas) {
       const m = plantMeta[i];
       const isHarv = i < targetIdx;
       m.harvested = isHarv;
-      dummy.position.set(m.x, 0.06, m.z);
+      dummy.position.set(m.x, 0.04, m.z);
       dummy.rotation.set(0, m.rot, 0);
-      dummy.scale.set(isHarv ? m.s * 0.42 : m.s, isHarv ? m.s * 0.45 : m.s, isHarv ? m.s * 0.42 : m.s);
+      dummy.scale.set(isHarv ? m.s * 0.45 : m.s, isHarv ? m.s * 0.42 : m.s, isHarv ? m.s * 0.45 : m.s);
       dummy.updateMatrix();
       plantInst.setMatrixAt(i, dummy.matrix);
       plantInst.setColorAt(i, isHarv ? cHarvested : m.baseCol);
-
-      dummy.position.set(m.x, isHarv ? -6 : 0.06 + 1.48 * m.s, m.z);
-      dummy.scale.set(isHarv ? 0.001 : m.s * 0.95, isHarv ? 0.001 : m.s * 0.52, isHarv ? 0.001 : m.s * 0.95);
-      dummy.updateMatrix();
-      flowerInst.setMatrixAt(i, dummy.matrix);
     }
     plantInst.instanceMatrix.needsUpdate = true;
-    flowerInst.instanceMatrix.needsUpdate = true;
     if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
     lastHarvestIdx = targetIdx;
   }
 
   function updateFieldScale(areaHa) {
     const f = Math.sqrt(areaHa / 10);
-    const ax = -6, az = 65; // Anchor right at NE field gate onto Route de La Hélinière
+    const ax = -6, az = 65;
     fieldGroup.position.set(ax * (1 - f), 0, az * (1 - f));
     fieldGroup.scale.set(f, 1, f);
   }
@@ -578,10 +788,11 @@ export function createEnvironment(canvas) {
 
   const stoneTex = makeStoneWallTexture();
   stoneTex.repeat.set(3, 1.5);
-  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, roughness: 0.88 });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x39414b, roughness: 0.68, metalness: 0.12 });
-  const tileRoofMat = new THREE.MeshStandardMaterial({ color: 0x8b4a36, roughness: 0.78 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0x263547, roughness: 0.2, metalness: 0.35 });
+  const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.08, roughness: 0.88 });
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.58, metalness: 0.18 });
+  const tileRoofMat = new THREE.MeshStandardMaterial({ color: 0x8b4c37, roughness: 0.76 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x26394e, roughness: 0.15, metalness: 0.55 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x7a8a94, roughness: 0.75 });
 
   function addFarmhouse(x, z, w, d, h, rotY, roofMat) {
     const g = new THREE.Group();
@@ -593,8 +804,7 @@ export function createEnvironment(canvas) {
     walls.receiveShadow = true;
     g.add(walls);
 
-    // Pitched gable roof prism (extruded triangle)
-    const roofH = Math.min(3.6, d * 0.42);
+    const roofH = Math.min(3.6, d * 0.44);
     const rShape = new THREE.Shape();
     rShape.moveTo(-d / 2 - 0.35, 0);
     rShape.lineTo(0, roofH);
@@ -607,58 +817,60 @@ export function createEnvironment(canvas) {
     roof.castShadow = true;
     g.add(roof);
 
-    // Chimney
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.6, 0.8), stoneMat);
-    chim.position.set(w * 0.28, h + roofH * 0.85, 0);
+    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.8, 0.85), stoneMat);
+    chim.position.set(w * 0.28, h + roofH * 0.88, 0);
     g.add(chim);
 
-    // Windows along front wall
     const winCount = Math.max(2, Math.floor(w / 4));
     for (let i = 0; i < winCount; i++) {
       const wx = -w * 0.36 + (i / Math.max(1, winCount - 1)) * w * 0.72;
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.45), winMat);
-      win.position.set(wx, h * 0.58, d / 2 + 0.03);
-      g.add(win);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.45), winMat);
+      win.position.set(wx, h * 0.58, d / 2 + 0.04);
+      const shutL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 1.45), shutterMat);
+      shutL.position.set(wx - 0.76, h * 0.58, d / 2 + 0.03);
+      const shutR = shutL.clone();
+      shutR.position.x = wx + 0.76;
+      g.add(win, shutL, shutR);
     }
     estateGroup.add(g);
   }
 
-  // Gîte de la Hélinière farmhouse cluster (West-Southwest of courtyard, North of road)
   addFarmhouse(-94, 42, 20, 9.5, 5.4, -0.45, tileRoofMat);
   addFarmhouse(-66, 56, 15, 8.0, 4.8, -0.45, slateMat);
   addFarmhouse(-50, 64, 12, 6.5, 4.2, -0.45, slateMat);
+  // Distant neighboring Mayenne hamlet farmhouses (adds Scene 1 countryside depth!)
+  addFarmhouse(-180, -210, 16, 8, 4.8, 0.2, slateMat);
+  addFarmhouse(-156, -205, 12, 7, 4.2, 0.2, tileRoofMat);
+  addFarmhouse(195, -205, 22, 10, 5.5, -0.15, slateMat);
 
-  // Polytunnel Tobacco Seedling Greenhouse (exact satellite position East of Hangar B & parallel to road!)
+  // Polytunnel Tobacco Seedling Greenhouse (East of Hangar B, translucent ribbed plastic!)
   const gh = LAYOUT.greenhouse;
   const ghGroup = new THREE.Group();
   ghGroup.position.set(gh.x, 0.05, gh.z);
   ghGroup.rotation.y = gh.rotY;
 
-  const tunnelGeo = new THREE.CylinderGeometry(gh.width / 2, gh.width / 2, gh.length, 16, 1, false, 0, Math.PI);
+  const tunnelGeo = new THREE.CylinderGeometry(gh.width / 2, gh.width / 2, gh.length, 18, 1, false, 0, Math.PI);
   tunnelGeo.rotateZ(Math.PI / 2);
   const tunnelMat = new THREE.MeshStandardMaterial({
-    color: 0xeaf0ed, roughness: 0.36, metalness: 0.05, transparent: true, opacity: 0.74, side: THREE.DoubleSide
+    color: 0xf0f4f1, roughness: 0.28, metalness: 0.06, transparent: true, opacity: 0.74, side: THREE.DoubleSide
   });
   const tunnelMesh = new THREE.Mesh(tunnelGeo, tunnelMat);
   tunnelMesh.castShadow = true;
   ghGroup.add(tunnelMesh);
 
-  // Galvanized steel hoop ribs along the polytunnel (authentic detail!)
-  const hoopMat = new THREE.MeshStandardMaterial({ color: 0xaab4bc, roughness: 0.4, metalness: 0.6 });
-  for (let hx = -gh.length / 2 + 2; hx <= gh.length / 2 - 2; hx += 4.0) {
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(gh.width / 2 + 0.03, 0.06, 6, 16, Math.PI), hoopMat);
+  const hoopMat = new THREE.MeshStandardMaterial({ color: 0xb0bac2, roughness: 0.35, metalness: 0.7 });
+  for (let hx = -gh.length / 2 + 2; hx <= gh.length / 2 - 2; hx += 3.5) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(gh.width / 2 + 0.03, 0.06, 6, 18, Math.PI), hoopMat);
     hoop.rotation.y = Math.PI / 2;
     hoop.position.x = hx;
     ghGroup.add(hoop);
   }
   estateGroup.add(ghGroup);
 
-  // ==================== LUSH MAYENNE BOCAGE HEDGEROWS & TREES (EXACT SATELLITE BELTS!) ====================
+  // ==================== BOTANICAL ALPHA-LEAF MAYENNE BOCAGE TREES & HEDGEROWS ====================
   const treeCoords = [];
-  // Helper: ensure no hedgerow tree/bush ever lands INSIDE the tobacco field (strict outer delimitation!)
-  function isClearOfField(x, z, margin = 3.2) {
+  function isClearOfField(x, z, margin = 3.4) {
     if (pointInPolygon(x, z, FIELD_POLYGON)) return false;
-    // Check 4 cardinal offsets around the point to guarantee trunk & canopy stay cleanly outside the crop edge
     if (pointInPolygon(x - margin, z, FIELD_POLYGON)) return false;
     if (pointInPolygon(x + margin, z, FIELD_POLYGON)) return false;
     if (pointInPolygon(x, z - margin, FIELD_POLYGON)) return false;
@@ -666,7 +878,7 @@ export function createEnvironment(canvas) {
     return true;
   }
 
-  function addHedgeLine(x1, z1, x2, z2, spacing, jitter = 1.8, scaleMin = 0.85, scaleMax = 1.35) {
+  function addHedgeLine(x1, z1, x2, z2, spacing, jitter = 1.6, scaleMin = 0.9, scaleMax = 1.45) {
     const dist = Math.hypot(x2 - x1, z2 - z1);
     const n = Math.max(2, Math.floor(dist / spacing));
     for (let i = 0; i <= n; i++) {
@@ -676,80 +888,91 @@ export function createEnvironment(canvas) {
       const r2 = ((seed * 1.7) - Math.floor(seed * 1.7));
       const x = x1 + (x2 - x1) * t + (r1 - 0.5) * jitter * 2;
       const z = z1 + (z2 - z1) * t + (r2 - 0.5) * jitter * 2;
-      if (!isClearOfField(x, z, 3.2)) continue;
+      if (!isClearOfField(x, z, 3.4)) continue;
       const s = scaleMin + r1 * (scaleMax - scaleMin);
-      treeCoords.push([x, z, s, i % 3]);
+      treeCoords.push([x, z, s, i % 4]);
     }
   }
 
-  // 1. Thick dark-green hedgerow strictly delimiting the EASTERN outer edge of the tobacco field!
-  // Follows FIELD_POLYGON east segments ([-6,65]->[18,92]->[40,146]) offset cleanly +4.5m OUTSIDE to the East!
-  addHedgeLine(0, 66, 23, 91, 5.2, 1.4, 1.0, 1.45);
-  addHedgeLine(23, 91, 45, 146, 5.2, 1.4, 1.0, 1.5);
-  addHedgeLine(5, 68, 28, 92, 6.2, 1.4, 0.9, 1.3);
-  addHedgeLine(28, 92, 49, 144, 6.2, 1.4, 0.9, 1.35);
+  // 1. Thick dark-green bocage hedgerow strictly delimiting the EASTERN outer edge of the tobacco field!
+  addHedgeLine(0, 66, 23, 91, 4.6, 1.3, 1.0, 1.5);
+  addHedgeLine(23, 91, 45, 146, 4.6, 1.3, 1.0, 1.55);
+  addHedgeLine(5, 68, 28, 92, 5.8, 1.3, 0.85, 1.3);
+  addHedgeLine(28, 92, 49, 144, 5.8, 1.3, 0.85, 1.35);
 
-  // 2. L-shaped hedgerows framing the NE green pasture (top-right of satellite image!)
-  addHedgeLine(46, -255, 86, -112, 6.5, 2.2, 0.95, 1.45);
-  addHedgeLine(88, -110, 245, -135, 6.5, 2.0, 0.95, 1.45);
+  // 2. L-shaped hedgerows framing the NE green pasture + distant Mayenne bocage horizon belts!
+  addHedgeLine(46, -260, 86, -112, 6.0, 2.0, 1.0, 1.55);
+  addHedgeLine(88, -110, 255, -135, 6.0, 2.0, 1.0, 1.55);
+  addHedgeLine(-250, -180, 42, -195, 11.0, 3.0, 1.1, 1.65);
 
-  // 3. Hedgerow along north-east corner of farmyard & beside greenhouse
-  addHedgeLine(44, -28, 66, -20, 5.5, 1.8, 0.85, 1.25);
-  addHedgeLine(-38, -28, -38, 12, 7.0, 1.5, 0.8, 1.2);
+  // 3. Hedgerow along north-east corner of farmyard & west of Building A
+  addHedgeLine(44, -28, 68, -20, 5.2, 1.6, 0.85, 1.3);
+  addHedgeLine(-38, -28, -38, 12, 6.2, 1.4, 0.9, 1.35);
 
   // 4. Woodlot copse strictly outside the eastern indentation of the tobacco field
-  for (let i = 0; i < 42; i++) {
+  for (let i = 0; i < 48; i++) {
     const a = i * 2.399;
-    const rad = Math.sqrt(i / 42) * 26;
+    const rad = Math.sqrt(i / 48) * 28;
     const tx = 48 + Math.cos(a) * rad;
     const tz = 196 + Math.sin(a) * rad * 1.15;
     if (isClearOfField(tx, tz, 4.0)) {
-      treeCoords.push([tx, tz, 1.05 + (i % 4) * 0.24, i % 3]);
+      treeCoords.push([tx, tz, 1.05 + (i % 4) * 0.28, i % 4]);
     }
   }
 
   // 5. Trees & hedgerows around Gîte de la Hélinière & strictly OUTSIDE field south/west borders
-  addHedgeLine(-110, 32, -45, 42, 7.5, 2.4, 0.9, 1.35);
-  addHedgeLine(-128, 56, -54, 72, 9.0, 2.5, 0.85, 1.3);
-  addHedgeLine(54, 306, 42, 360, 12.0, 2.0, 1.0, 1.4);
-  addHedgeLine(-162, 142, -180, 290, 16.0, 2.5, 1.0, 1.45);
+  addHedgeLine(-112, 30, -45, 42, 6.8, 2.2, 0.95, 1.45);
+  addHedgeLine(-130, 56, -54, 72, 8.2, 2.2, 0.9, 1.4);
+  addHedgeLine(54, 306, 42, 360, 10.5, 2.0, 1.0, 1.5);
+  addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
 
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.0, 6);
-  const crownGeo = new THREE.DodecahedronGeometry(2.55, 1);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x563f2a, roughness: 0.95 });
-  const crownMat = new THREE.MeshStandardMaterial({ roughness: 0.86, metalness: 0.02 });
+  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.44, 3.6, 7);
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e3927, roughness: 0.95 });
+
+  // Botanical alpha-cutout leafy foliage clusters (3 intersecting leafy planes + top crown!)
+  const foliageTex = makeBotanicalFoliageTexture();
+  const foliageGeo = createCrossedBotanicalGeo(6.4, 6.0, true);
+  const foliageMat = new THREE.MeshStandardMaterial({
+    map: foliageTex,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    roughness: 0.88
+  });
 
   const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
-  const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treeCoords.length * 2);
+  const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length * 2);
   crownInst.castShadow = true;
   crownInst.receiveShadow = true;
 
-  const treeShades = [
-    new THREE.Color(0x284b22), // Deep bocage oak green
-    new THREE.Color(0x355e2a), // Mid woodland green
-    new THREE.Color(0x456e30)  // Sunlit foliage green
+  const treeTints = [
+    new THREE.Color(0xeef5e2), // Sunlit Mayenne oak
+    new THREE.Color(0xdbe8cc), // Mid rich woodland
+    new THREE.Color(0xf6f4d8), // Warm golden-tipped foliage
+    new THREE.Color(0xc9dbb8)  // Deep shaded hedgerow
   ];
 
   treeCoords.forEach(([x, z, s, shadeIdx], i) => {
-    dummy.position.set(x, 1.45 * s, z);
-    dummy.rotation.set(0, i * 1.1, 0);
+    dummy.position.set(x, 1.65 * s, z);
+    dummy.rotation.set(0, i * 1.17, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     trunkInst.setMatrixAt(i, dummy.matrix);
 
-    // Lower broader canopy lobe
-    dummy.position.set(x, 3.7 * s, z);
-    dummy.scale.set(s * 1.22, s * 0.92, s * 1.18);
+    // Lower broader leafy crown cluster
+    dummy.position.set(x, 3.8 * s, z);
+    dummy.rotation.set(0, i * 0.9, 0);
+    dummy.scale.set(s * 1.15, s * 0.92, s * 1.15);
     dummy.updateMatrix();
     crownInst.setMatrixAt(i * 2, dummy.matrix);
-    crownInst.setColorAt(i * 2, treeShades[shadeIdx]);
+    crownInst.setColorAt(i * 2, treeTints[shadeIdx]);
 
-    // Upper offset sunlit crown lobe for organic silhouette!
-    dummy.position.set(x + Math.cos(i) * 0.7 * s, 5.1 * s, z + Math.sin(i) * 0.7 * s);
-    dummy.scale.set(s * 0.88, s * 0.82, s * 0.88);
+    // Upper offset sunlit leafy crown lobe for organic airy tree silhouette!
+    dummy.position.set(x + Math.cos(i * 1.7) * 0.85 * s, 5.4 * s, z + Math.sin(i * 1.7) * 0.85 * s);
+    dummy.rotation.set(0, i * 1.8 + 0.5, 0);
+    dummy.scale.set(s * 0.85, s * 0.82, s * 0.85);
     dummy.updateMatrix();
     crownInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-    crownInst.setColorAt(i * 2 + 1, treeShades[(shadeIdx + 1) % 3]);
+    crownInst.setColorAt(i * 2 + 1, treeTints[(shadeIdx + 1) % 4]);
   });
   if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
   scene.add(trunkInst, crownInst);
@@ -766,12 +989,10 @@ export function createEnvironment(canvas) {
     return new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color }));
   }
 
-  // Always-visible crisp red floor stripe marking the western tobacco zone inside Hangar B!
   const tz = LAYOUT.tobaccoZone;
   const redZoneStripe = makeRectOutline(tz.centerX, tz.centerZ, tz.width - 0.3, tz.depth - 0.3, COLORS.zoneB, 0.17);
   scene.add(redZoneStripe);
 
-  // Full color-coded satellite overlay group (OFF by default for clean photorealism; toggleable!)
   const overlayGroup = new THREE.Group();
   scene.add(overlayGroup);
 
@@ -811,11 +1032,9 @@ export function createEnvironment(canvas) {
 
   overlayGroup.add(outlineA, ringC, outlineD, outlineE, outlineF, outlineG);
 
-  // Yellow Haul Route (subtle clean golden-yellow guide line from field to Hangar B)
-  const yellowRoute = createRibbon(HAUL_ROUTE_POINTS, 1.35, 0.15, COLORS.routeYellow, 0.72);
+  const yellowRoute = createRibbon(HAUL_ROUTE_POINTS, 1.35, 0.15, COLORS.routeYellow, 0.68);
   routeGroup.add(yellowRoute.mesh);
 
-  // Satellite Flow Arrows (toggleable in Affichage)
   const blackArrowPts = [[12, -5], [8.5, -2], [7.2, 2.0], [6.6, 5.8]];
   const blackArrow = createRibbon(blackArrowPts, 0.55, 0.22, COLORS.arrowBlack, 0.9);
   arrowsGroup.add(blackArrow.mesh);

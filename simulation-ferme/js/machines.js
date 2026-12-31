@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=4';
+import { LAYOUT, COLORS } from './config.js?v=6';
 
 // ==================== PROCEDURAL TEXTURES FOR REAL MACHINE DETAILS ====================
 function makeTextDecal(bgHex, text, textHex = '#ffffff', w = 256, h = 64, subText = null, accentBar = null) {
@@ -149,14 +149,71 @@ function makeCorrugatedRoofTexture(baseHex, ribDarkHex, skylight = false) {
   return tex;
 }
 
+function makeConcreteSlabTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#aba69a';
+  ctx.fillRect(0, 0, 512, 512);
+  // Subtle concrete wear, farm dust & tire smudges (like Scene 5!)
+  for (let i = 0; i < 160; i++) {
+    const x = Math.random() * 512, y = Math.random() * 512, r = 18 + Math.random() * 62;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, i % 2 ? 'rgba(130,122,108,0.22)' : 'rgba(202,198,186,0.18)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // Expansion joint grid lines
+  ctx.strokeStyle = 'rgba(72,68,62,0.32)';
+  ctx.lineWidth = 2;
+  for (let p = 0; p < 512; p += 128) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 512); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(512, p); ctx.stroke();
+  }
+  for (let i = 0; i < 7000; i++) {
+    const v = 132 + Math.floor(Math.random() * 62);
+    ctx.fillStyle = `rgba(${v},${v - 3},${v - 8},0.22)`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 3);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeMetalPanelTexture(baseHex, seamHex) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let x = 0; x < 256; x += 24) {
+    ctx.fillStyle = seamHex;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(x, 0, 2, 256);
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.14;
+    ctx.fillRect(x + 2, 0, 2, 256);
+  }
+  ctx.globalAlpha = 1;
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const TEX = {
   greenLeaves: makeTobaccoLeafTexture('#467a31', '#5d943c', '#2e5520', '#8bb03e'),
   goldLeaves: makeTobaccoLeafTexture('#c8993c', '#dfba59', '#8f6324', '#ebd27f'),
   wireMesh: makeWireMeshTexture(),
   exhaustPerf: makeExhaustPerfTexture(),
   cardboardLabel: makeCardboardBoxTexture(),
+  concreteSlab: makeConcreteSlabTexture(),
+  ovenPanel: makeMetalPanelTexture('#bcc3c8', '#5c666e'),
   hangarRoof: makeCorrugatedRoofTexture('#e4e0d3', '#9d9786', true),
-  ovenRoofTex: makeCorrugatedRoofTexture('#854f3e', '#4c281e', false),
+  ovenRoofTex: makeCorrugatedRoofTexture('#874939', '#4a2319', false),
   case7230: makeTextDecal('#18191c', '7230', '#111827', 256, 64,
     { text: 'CASE INTERNATIONAL', color: '#e5e7eb', x: 10, y: 34, font: 'bold 13px Arial, sans-serif' },
     { color: '#e2e6ea', x: 162, y: 0, w: 94, h: 64 }),
@@ -176,37 +233,37 @@ function tagInspectable(obj, id) {
 
 // Shared materials calibrated directly to the 7 real machine reference photos
 const MATS = {
-  steelDark: new THREE.MeshStandardMaterial({ color: 0x2b3036, roughness: 0.55, metalness: 0.52 }),
-  steelGalv: new THREE.MeshStandardMaterial({ color: 0xb0b8c0, roughness: 0.42, metalness: 0.65 }),
-  steelLight: new THREE.MeshStandardMaterial({ color: 0xd1d8de, roughness: 0.38, metalness: 0.55 }),
-  grappleGrey: new THREE.MeshStandardMaterial({ color: 0x8d99a4, roughness: 0.58, metalness: 0.35 }),
-  grappleCream: new THREE.MeshStandardMaterial({ color: 0xe6dec5, roughness: 0.72, metalness: 0.12 }),
-  hoseOrange: new THREE.MeshStandardMaterial({ color: 0xe86128, roughness: 0.65, metalness: 0.05 }),
-  rubber: new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.92, metalness: 0.04 }),
-  belt: new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.88 }),
-  concrete: new THREE.MeshStandardMaterial({ color: 0xb6b2a6, roughness: 0.92 }),
-  wood: new THREE.MeshStandardMaterial({ color: 0x9c7244, roughness: 0.85 }),
+  steelDark: new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 0.48, metalness: 0.62 }),
+  steelGalv: new THREE.MeshStandardMaterial({ color: 0xb6bec6, roughness: 0.34, metalness: 0.78 }),
+  steelLight: new THREE.MeshStandardMaterial({ color: 0xd6dde3, roughness: 0.28, metalness: 0.74 }),
+  grappleGrey: new THREE.MeshStandardMaterial({ color: 0x8d99a4, roughness: 0.5, metalness: 0.42 }),
+  grappleCream: new THREE.MeshStandardMaterial({ color: 0xe6dec5, roughness: 0.68, metalness: 0.14 }),
+  hoseOrange: new THREE.MeshStandardMaterial({ color: 0xe86128, roughness: 0.62, metalness: 0.05 }),
+  rubber: new THREE.MeshStandardMaterial({ color: 0x1b1d1f, roughness: 0.9, metalness: 0.05 }),
+  belt: new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.86 }),
+  concrete: new THREE.MeshStandardMaterial({ map: TEX.concreteSlab, bumpMap: TEX.concreteSlab, bumpScale: 0.06, roughness: 0.92 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x9c7244, roughness: 0.84 }),
   cardboard: new THREE.MeshStandardMaterial({ color: 0xbe915b, roughness: 0.88 }),
-  cardboardLabeled: new THREE.MeshStandardMaterial({ map: TEX.cardboardLabel, roughness: 0.88 }),
-  strapWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.5 }),
-  jcbYellow: new THREE.MeshStandardMaterial({ color: 0xeeb211, roughness: 0.38, metalness: 0.22 }),
-  yellowShaft: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42, metalness: 0.25 }),
-  harvRed: new THREE.MeshStandardMaterial({ color: 0xc82320, roughness: 0.42, metalness: 0.2 }),
-  caseRed: new THREE.MeshStandardMaterial({ color: 0xb81f22, roughness: 0.38, metalness: 0.24 }),
-  caseSilver: new THREE.MeshStandardMaterial({ color: 0xcbd2d9, roughness: 0.4, metalness: 0.45 }),
-  exhaustChrome: new THREE.MeshStandardMaterial({ map: TEX.exhaustPerf, roughness: 0.35, metalness: 0.65 }),
-  godiotBlue: new THREE.MeshStandardMaterial({ color: 0x16789c, roughness: 0.48, metalness: 0.22 }),
-  godiotRed: new THREE.MeshStandardMaterial({ color: 0xc93a24, roughness: 0.48, metalness: 0.2 }),
-  cyanMach: new THREE.MeshStandardMaterial({ color: 0x1ba6c4, roughness: 0.45, metalness: 0.3 }),
-  blueMach: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45, metalness: 0.3 }),
-  pinkMach: new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.45, metalness: 0.25 }),
-  ovenRoof: new THREE.MeshStandardMaterial({ map: TEX.ovenRoofTex, roughness: 0.68, metalness: 0.22 }),
-  ovenWall: new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.7, metalness: 0.25 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x7cb6e8, roughness: 0.14, metalness: 0.35, transparent: true, opacity: 0.52 }),
-  whiteTank: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.2 }),
-  beaconAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.5, roughness: 0.3 }),
-  greenLeaf: new THREE.MeshStandardMaterial({ map: TEX.greenLeaves, roughness: 0.88 }),
-  goldLeaf: new THREE.MeshStandardMaterial({ map: TEX.goldLeaves, roughness: 0.86 }),
+  cardboardLabeled: new THREE.MeshStandardMaterial({ map: TEX.cardboardLabel, roughness: 0.86 }),
+  strapWhite: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.48 }),
+  jcbYellow: new THREE.MeshStandardMaterial({ color: 0xeeb211, roughness: 0.32, metalness: 0.28 }),
+  yellowShaft: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.38, metalness: 0.3 }),
+  harvRed: new THREE.MeshStandardMaterial({ color: 0xc82320, roughness: 0.36, metalness: 0.26 }),
+  caseRed: new THREE.MeshStandardMaterial({ color: 0xb81f22, roughness: 0.32, metalness: 0.3 }),
+  caseSilver: new THREE.MeshStandardMaterial({ color: 0xcbd2d9, roughness: 0.3, metalness: 0.65 }),
+  exhaustChrome: new THREE.MeshStandardMaterial({ map: TEX.exhaustPerf, roughness: 0.22, metalness: 0.85 }),
+  godiotBlue: new THREE.MeshStandardMaterial({ color: 0x16789c, roughness: 0.4, metalness: 0.28 }),
+  godiotRed: new THREE.MeshStandardMaterial({ color: 0xc93a24, roughness: 0.42, metalness: 0.24 }),
+  cyanMach: new THREE.MeshStandardMaterial({ color: 0x8ea4b5, roughness: 0.42, metalness: 0.52 }),
+  blueMach: new THREE.MeshStandardMaterial({ color: 0x25589c, roughness: 0.42, metalness: 0.36 }),
+  pinkMach: new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.42, metalness: 0.28 }),
+  ovenRoof: new THREE.MeshStandardMaterial({ map: TEX.ovenRoofTex, bumpMap: TEX.ovenRoofTex, bumpScale: 0.08, roughness: 0.58, metalness: 0.32 }),
+  ovenWall: new THREE.MeshStandardMaterial({ map: TEX.ovenPanel, roughness: 0.46, metalness: 0.48 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x7cb6e8, roughness: 0.08, metalness: 0.45, transparent: true, opacity: 0.48 }),
+  whiteTank: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.26, metalness: 0.24 }),
+  beaconAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.55, roughness: 0.25 }),
+  greenLeaf: new THREE.MeshStandardMaterial({ map: TEX.greenLeaves, bumpMap: TEX.greenLeaves, bumpScale: 0.14, roughness: 0.86 }),
+  goldLeaf: new THREE.MeshStandardMaterial({ map: TEX.goldLeaves, bumpMap: TEX.goldLeaves, bumpScale: 0.16, roughness: 0.84 }),
   amberLeaf: new THREE.MeshStandardMaterial({ color: COLORS.tobaccoAmber, roughness: 0.85 }),
   trashLeaf: new THREE.MeshStandardMaterial({ color: COLORS.tobaccoTrash, roughness: 0.92 }),
   wireMesh: new THREE.MeshStandardMaterial({ map: TEX.wireMesh, transparent: true, side: THREE.DoubleSide, alphaTest: 0.15, roughness: 0.5, metalness: 0.6 })
@@ -426,16 +483,27 @@ export function createOvensBuilding() {
     burner.position.set(-width / 2 - 0.75, 1.1, 0);
     bay.add(burner);
 
+    // Pitched reddish-brown corrugated roof panel + stainless exhaust chimney with rain cap (exact Scene 7!)
     const roofMat = MATS.ovenRoof.clone();
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.18, bayDepth - 0.04), roofMat);
-    roof.position.set(0, height + 0.1, 0);
-    roof.castShadow = true;
+    const roof = new THREE.Group();
+    roof.position.set(0, height, 0);
+    const rSlopeE = new THREE.Mesh(new THREE.BoxGeometry(width / 2 + 0.55, 0.14, bayDepth - 0.04), roofMat);
+    rSlopeE.position.set(width / 4, 0.68, 0);
+    rSlopeE.rotation.z = -0.2;
+    rSlopeE.castShadow = true;
+    const rSlopeW = new THREE.Mesh(new THREE.BoxGeometry(width / 2 + 0.55, 0.14, bayDepth - 0.04), roofMat);
+    rSlopeW.position.set(-width / 4, 0.68, 0);
+    rSlopeW.rotation.z = 0.2;
+    rSlopeW.castShadow = true;
+    roof.add(rSlopeE, rSlopeW);
     bay.add(roof);
-    roofMeshes.push(roof);
+    roofMeshes.push(rSlopeE, rSlopeW);
 
-    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.9, 8), MATS.steelGalv);
-    chimney.position.set(-2.5, height + 0.55, 0);
-    bay.add(chimney);
+    const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.35, 10), MATS.steelLight);
+    chimney.position.set(0, height + 1.85, 0);
+    const chimCap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.22, 10), MATS.steelLight);
+    chimCap.position.set(0, height + 2.6, 0);
+    bay.add(chimney, chimCap);
 
     const doorPivotN = new THREE.Group();
     doorPivotN.position.set(width / 2, 0, -bayDepth / 2 + 0.22);
@@ -479,14 +547,24 @@ export function createOvensBuilding() {
     });
   }
 
-  // Two white propane gas tanks south of Building A (matching Image 1!)
+  // Two white propane gas tanks on concrete footings south of Building A (exact Scene 7!)
   const tankGroup = new THREE.Group();
+  const tankPad = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 6.2), MATS.concrete);
+  tankPad.position.set(-0.5, 0.08, 17.8);
+  tankGroup.add(tankPad);
   for (let t = 0; t < 2; t++) {
-    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.85, 3.6, 6, 12), MATS.whiteTank);
+    const tz = 16.5 + t * 2.7;
+    const tank = new THREE.Mesh(new THREE.CapsuleGeometry(0.82, 3.4, 8, 14), MATS.whiteTank);
     tank.rotation.z = Math.PI / 2;
-    tank.position.set(-0.5, 1.15, 16.5 + t * 2.7);
+    tank.position.set(-0.5, 1.15, tz);
     tank.castShadow = true;
-    tankGroup.add(tank);
+    const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.26, 10), MATS.steelLight);
+    dome.position.set(-0.5, 2.02, tz);
+    const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.55, 1.1), MATS.concrete);
+    leg1.position.set(-1.6, 0.32, tz);
+    const leg2 = leg1.clone();
+    leg2.position.x = 0.6;
+    tankGroup.add(tank, dome, leg1, leg2);
   }
   root.add(tankGroup);
 
