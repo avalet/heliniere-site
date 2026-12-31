@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=19';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=20';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -973,11 +973,11 @@ export function createEnvironment(canvas) {
     scene.add(hill);
   });
 
-  // 1. North Harvested Wheat Stubble Field (real photorealistic combine straw stubble texture!)
+  // 1. North Harvested Wheat/Maize Stubble Field (matching sat_extended.jpg patchwork!)
   const wheatTex = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.022, 0.022, -0.14);
   const northWheatPoly = [
-    [-280, -240], [45, -240], [88, -110], [168, -135], [260, -25],
-    [60, -18], [46, -24], [-36, -26], [-50, -10], [-280, 80]
+    [-340, -270], [108, -270], [98, -110], [240, -108], [260, -18],
+    [60, -18], [46, -24], [-36, -26], [-65, 36], [-120, 44], [-185, 70], [-340, 215]
   ];
   const northWheat = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(northWheatPoly)),
@@ -988,34 +988,32 @@ export function createEnvironment(canvas) {
   northWheat.receiveShadow = true;
   scene.add(northWheat);
 
-  // Additional Distant Mayenne Farmland Patchwork North of the Farm (matching goal photo's sweeping French countryside!)
-  const wheatTexFar1 = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.018, 0.018, 0.35);
-  const wheatTexFar2 = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.018, 0.018, -0.6);
-  const farField1 = new THREE.Mesh(
-    new THREE.ShapeGeometry(makeShapeFromPoly([[-260, -440], [20, -440], [45, -240], [-260, -240]])),
-    new THREE.MeshStandardMaterial({ map: wheatTexFar1, color: 0xdecbb0, roughness: 0.95 })
-  );
-  farField1.rotation.x = -Math.PI / 2;
-  farField1.position.y = 0.028;
-  const farField2 = new THREE.Mesh(
-    new THREE.ShapeGeometry(makeShapeFromPoly([[50, -440], [290, -440], [290, -270], [45, -265]])),
-    new THREE.MeshStandardMaterial({ map: wheatTexFar2, color: 0xd5c0a0, roughness: 0.95 })
-  );
-  farField2.rotation.x = -Math.PI / 2;
-  farField2.position.y = 0.028;
-  scene.add(farField1, farField2);
-
-  // 2. Northeast Bocage Green Pasture (real photorealistic Mayenne meadow texture!)
+  // Far-North Lush Green Crop Parcel & Distant Mayenne Patchwork (exact sat_extended.jpg top!)
   const pastureTex = loadTiledGroundTex('./assets/textures/pasture_meadow.jpg?v=11', 0.028, 0.028);
-  const nePasturePoly = [[45, -265], [280, -265], [280, -135], [88, -110]];
+  const farNorthGreen = new THREE.Mesh(
+    new THREE.ShapeGeometry(makeShapeFromPoly([[-220, -480], [135, -480], [110, -270], [-210, -270]])),
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x8bb868, roughness: 0.93 })
+  );
+  farNorthGreen.rotation.x = -Math.PI / 2;
+  farNorthGreen.position.y = 0.03;
+  const wheatTexFar1 = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.018, 0.018, 0.35);
+  const farFieldWest = new THREE.Mesh(
+    new THREE.ShapeGeometry(makeShapeFromPoly([[-460, -460], [-210, -460], [-210, -210], [-460, -210]])),
+    new THREE.MeshStandardMaterial({ map: wheatTexFar1, color: 0xc9be9e, roughness: 0.95 })
+  );
+  farFieldWest.rotation.x = -Math.PI / 2;
+  farFieldWest.position.y = 0.028;
+
+  // 2. Northeast Bocage Paddock & Pasture (between north field and La Lande Havard!)
+  const nePasturePoly = [[108, -320], [320, -320], [320, -108], [98, -110]];
   const nePasture = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(nePasturePoly)),
-    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0xd4dfb8, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0xc6d3aa, roughness: 0.95 })
   );
   nePasture.rotation.x = -Math.PI / 2;
   nePasture.position.y = 0.032;
   nePasture.receiveShadow = true;
-  scene.add(nePasture);
+  scene.add(farNorthGreen, farFieldWest, nePasture);
 
   // 3. Sculpted Farm Limestone Gravel Courtyard (real photorealistic crushed limestone gravel texture!)
   const gravelTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 0.048, 0.048);
@@ -1050,13 +1048,22 @@ export function createEnvironment(canvas) {
   scene.add(roadVerge.mesh, roadRibbon.mesh);
 
   const laneGravelTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 1, 0.5);
-  const westLane = createRibbon([[-6, 58], [-15, 36], [-23, 21], [-30, 12], [-22, 4]], 3.8, 0.062, 0xb8aa92, 1.0, laneGravelTex);
-  westLane.mesh.receiveShadow = true;
-  scene.add(westLane.mesh);
-
-  const eastLane = createRibbon([[54, 29], [56, 20], [53, 2], [44, -8]], 4.2, 0.062, 0xb8aa92, 1.0, laneGravelTex);
-  eastLane.mesh.receiveShadow = true;
-  scene.add(eastLane.mesh);
+  // West farmyard lane connecting Ovens A / Hangar B to Route de La Hélinière & curving behind the Gîte
+  const westLane = createRibbon([[-10, 70], [-18, 46], [-28, 22], [-34, 14], [-22, 4]], 3.8, 0.062, 0xb8aa92, 1.0, laneGravelTex);
+  const giteServiceTrack = createRibbon([[-34, 15], [-52, 32], [-76, 44], [-108, 56], [-126, 68]], 3.4, 0.062, 0xc2b59c, 1.0, laneGravelTex);
+  // Long straight NNW dirt farm track bisecting the north wheat field (signature feature in sat_zoomed & sat_extended!)
+  const northFarmTrack = createRibbon([[-76, 44], [-92, -45], [-112, -160], [-134, -274]], 3.2, 0.056, 0xc7ba9f, 1.0, laneGravelTex);
+  // Curved gravel garden lane looping north & west around the Pond & Big Red Barn
+  const pondGardenLane = createRibbon([[-124, 72], [-156, 80], [-178, 102], [-176, 128], [-156, 138]], 2.8, 0.06, 0xc9bea6, 1.0, laneGravelTex);
+  // East Hangar gravel drive
+  const eastLane = createRibbon([[64, 27], [58, 18], [53, 2], [44, -8]], 4.2, 0.062, 0xb8aa92, 1.0, laneGravelTex);
+  // La Mizière curved driveway loop (SW enclave, exact IGN!)
+  const miziereLoop = createRibbon([[-256, 232], [-226, 258], [-212, 305], [-225, 355], [-256, 368]], 3.4, 0.062, 0xc0b49c, 1.0, laneGravelTex);
+  // La Lande Havard access lane (NE hamlet, exact IGN!)
+  const landeLane = createRibbon([[205, -184], [255, -206], [350, -218]], 3.6, 0.062, 0xc0b49c, 1.0, laneGravelTex);
+  westLane.mesh.receiveShadow = giteServiceTrack.mesh.receiveShadow = northFarmTrack.mesh.receiveShadow = true;
+  pondGardenLane.mesh.receiveShadow = eastLane.mesh.receiveShadow = miziereLoop.mesh.receiveShadow = landeLane.mesh.receiveShadow = true;
+  scene.add(westLane.mesh, giteServiceTrack.mesh, northFarmTrack.mesh, pondGardenLane.mesh, eastLane.mesh, miziereLoop.mesh, landeLane.mesh);
 
   // ==================== TRUE-SCALE 10-HECTARE FLOWERING VIRGINIA TOBACCO FIELD ====================
   const fieldGroup = new THREE.Group();
@@ -1091,12 +1098,12 @@ export function createEnvironment(canvas) {
   const rowSpacing = 4.1;
   const plantSpacing = 3.5;
 
-  for (let u = -185; u <= 95; u += rowSpacing) {
-    for (let v = 45; v <= 390; v += plantSpacing) {
+  for (let u = -220; u <= 95; u += rowSpacing) {
+    for (let v = 55; v <= 425; v += plantSpacing) {
       const wx = u * cosA - v * sinA;
       const wz = u * sinA + v * cosA;
       if (pointInPolygon(wx, wz, FIELD_POLYGON)) {
-        if (Math.hypot(wx + 6, wz - 68) < 8) continue;
+        if (Math.hypot(wx + 6, wz - 78) < 8) continue;
         plantPositions.push({ x: wx, z: wz, u, v });
       }
     }
@@ -1265,7 +1272,7 @@ export function createEnvironment(canvas) {
 
   function updateFieldScale(areaHa) {
     const f = Math.sqrt(areaHa / 10);
-    const ax = -6, az = 65;
+    const ax = -6, az = 76;
     fieldGroup.position.set(ax * (1 - f), 0, az * (1 - f));
     fieldGroup.scale.set(f, 1, f);
   }
@@ -1337,68 +1344,143 @@ export function createEnvironment(canvas) {
     return g;
   }
 
-  // Exact Satellite Layout of Gîte de la Hélinière (West of farmyard, North of Route de La Hélinière!)
-  const giteGroup = new THREE.Group();
-  giteGroup.position.set(-84, 0, 56);
-  giteGroup.rotation.y = 0.24; // Aligns southern garden edge parallel to Route de La Hélinière!
-  estateGroup.add(giteGroup);
-
-  // Lush manicured garden lawn oval inside the curved gravel loop (visible in satellite photo!)
-  const giteLawn = new THREE.Mesh(
-    new THREE.CircleGeometry(18, 28),
-    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x8ea868, roughness: 0.94 })
+  // ==================== EXACT IGN SSOT: LA HÉLINIÈRE HOUSES, POND, LA MIZIÈRE, LA LANDE HAVARD & ST. ÉPUR. ====================
+  // 1. La Hélinière Garden Gravel Courtyard & Lawn (matching sat_zoomed.jpg!)
+  const giteCourtyard = new THREE.Mesh(
+    new THREE.CircleGeometry(24, 24),
+    new THREE.MeshStandardMaterial({ map: gravelTex, color: 0xe6decb, roughness: 0.9 })
   );
-  giteLawn.rotation.x = -Math.PI / 2;
-  giteLawn.scale.set(1.35, 0.95, 1);
-  giteLawn.position.set(-4, 0.052, 0);
-  giteLawn.receiveShadow = true;
-  giteGroup.add(giteLawn);
+  giteCourtyard.rotation.x = -Math.PI / 2;
+  giteCourtyard.scale.set(1.25, 0.92, 1);
+  giteCourtyard.position.set(-68, 0.058, 82);
+  giteCourtyard.receiveShadow = true;
 
-  // Curved beige gravel garden loop arching around the north lawn + East gravel driveway to Route de La Hélinière!
-  const giteLoopPath = createRibbon([
-    [-21, 5], [-19, -6], [-11, -12], [0, -13], [8, -10], [11, -3], [11, 8], [7, 15], [-2, 17]
-  ], 2.6, 0.068, 0xc9bea6, 1.0, laneGravelTex);
-  giteLoopPath.mesh.receiveShadow = true;
-  const giteMainDrive = createRibbon([
-    [22, -16], [21, 2], [20, 18], [19, 32]
-  ], 3.8, 0.068, 0xc9bea6, 1.0, laneGravelTex);
-  giteMainDrive.mesh.receiveShadow = true;
-  // Gravel apron in front of NE red barn & slate wing
-  const giteApron = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 10),
-    new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.92 })
+  const barnYard = new THREE.Mesh(
+    new THREE.PlaneGeometry(34, 26),
+    new THREE.MeshStandardMaterial({ map: gravelTex, color: 0xd9cfb8, roughness: 0.92 })
   );
-  giteApron.rotation.x = -Math.PI / 2;
-  giteApron.position.set(11, 0.062, -14);
-  giteApron.receiveShadow = true;
-  giteGroup.add(giteLoopPath.mesh, giteMainDrive.mesh, giteApron);
+  barnYard.rotation.x = -Math.PI / 2;
+  barnYard.rotation.z = 0.52;
+  barnYard.position.set(-116, 0.056, 60);
+  barnYard.receiveShadow = true;
 
-  // 1. Main Gîte Manor House (Blue highlight in satellite photo: long E-W stone house with dark slate roof & central chimney!)
-  addFarmhouse(-6, 7.5, 20.5, 8.6, 5.6, 0.04, slateMat, giteGroup, true, true);
+  const pondMeadow = new THREE.Mesh(
+    new THREE.CircleGeometry(32, 26),
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x739054, roughness: 0.95 })
+  );
+  pondMeadow.rotation.x = -Math.PI / 2;
+  pondMeadow.scale.set(1.18, 0.88, 1);
+  pondMeadow.position.set(-154, 0.048, 114);
+  pondMeadow.receiveShadow = true;
+  estateGroup.add(giteCourtyard, barnYard, pondMeadow);
 
-  // 2. Large Reddish-Brown Weathered Barn (NE corner of Gîte parcel, with narrow pale grey north lean-to!)
-  addFarmhouse(16.5, -18.5, 16.5, 13.8, 5.8, 0.08, tileRoofMat, giteGroup, false, false);
-  const northLeanTo = new THREE.Mesh(new THREE.BoxGeometry(10.5, 3.2, 2.6), leanToMat);
-  northLeanTo.position.set(15.5, 1.6, -26.4);
-  northLeanTo.rotation.y = 0.08;
-  northLeanTo.castShadow = true;
-  giteGroup.add(northLeanTo);
+  // 2. EXACT IGN POND (exact 20-point kidney polygon at (-153.5, 118.6), ~42 m × 21 m!)
+  const pondShape = makeShapeFromPoly(POND_POLYGON);
+  const pondBankMat = new THREE.MeshStandardMaterial({ color: 0x5d6b47, roughness: 0.96 });
+  const pondBank = new THREE.Mesh(new THREE.ShapeGeometry(pondShape), pondBankMat);
+  pondBank.rotation.x = -Math.PI / 2;
+  pondBank.scale.set(1.07, 1.07, 1);
+  pondBank.position.set(-153.5 * (1 - 1.07), 0.058, 118.6 * (1 - 1.07));
+  pondBank.receiveShadow = true;
 
-  // 3. Long Slate-Roofed Outbuilding Wing extending South from the NE red barn along the East driveway!
-  addFarmhouse(16.8, 1.5, 19.5, 7.2, 4.9, Math.PI / 2 + 0.1, slateMat, giteGroup, true, false);
+  const pondWaterMat = new THREE.MeshStandardMaterial({
+    color: 0x2a616d,
+    roughness: 0.12,
+    metalness: 0.38,
+    envMapIntensity: 1.25
+  });
+  const pondWater = new THREE.Mesh(new THREE.ShapeGeometry(pondShape), pondWaterMat);
+  pondWater.rotation.x = -Math.PI / 2;
+  pondWater.position.y = 0.082;
+  pondWater.receiveShadow = true;
+  estateGroup.add(pondBank, pondWater);
 
-  // 4. SE Corner Gatehouse Cottage curving along the southern edge near Route de La Hélinière + small terracotta porch!
-  addFarmhouse(10.5, 17.2, 12.0, 6.4, 4.4, 0.18, slateMat, giteGroup, true, true);
-  const porch = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.0, 3.0), stoneMat);
-  porch.position.set(3.4, 1.5, 18.2);
-  const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.45, 3.3), tileRoofMat);
-  porchRoof.position.set(3.4, 3.2, 18.2);
-  giteGroup.add(porch, porchRoof);
+  // Subtle shoreline reeds & bushes along the exact pond perimeter
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x4b6a35, roughness: 0.92 });
+  POND_POLYGON.forEach(([px, pz], idx) => {
+    if (idx % 2 === 0) {
+      const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.65, 5), reedMat);
+      tuft.position.set(px, 0.72, pz);
+      tuft.scale.set(1.1, 0.9 + (idx % 3) * 0.2, 1.1);
+      estateGroup.add(tuft);
+    }
+  });
 
-  // Distant neighboring Mayenne hamlet farmhouses (adds Scene 1 countryside depth!)
-  addFarmhouse(-180, -210, 16, 8, 4.8, 0.2, slateMat);
-  addFarmhouse(-156, -205, 12, 7, 4.2, 0.2, tileRoofMat);
-  addFarmhouse(195, -205, 22, 10, 5.5, -0.15, slateMat);
+  // 3. EXACT IGN LA HÉLINIÈRE BUILDINGS (verified against 09_plan_ign_actuel_z18.pdf & sat_zoomed.jpg!)
+  // 3a. Large Weathered Reddish-Brown Corrugated Barn (NW of La Hélinière houses)
+  addFarmhouse(-135.4, 62.2, 30.3, 26.5, 5.8, -1.044, tileRoofMat, estateGroup, false, false);
+
+  // 3b. L-Shaped Dark-Slate Longère directly south of the Big Red Barn, wrapping toward the Pond
+  addFarmhouse(-120.2, 92.0, 34.0, 8.6, 5.0, -1.16, slateMat, estateGroup, true, true);
+  addFarmhouse(-121.0, 114.0, 18.5, 8.5, 4.8, 0.62, slateMat, estateGroup, true, true);
+
+  // 3c. Detached Dark-Slate Outbuilding NE of the Big Red Barn
+  addFarmhouse(-106.3, 43.7, 18.0, 8.2, 4.3, 0.387, slateMat, estateGroup, true, false);
+
+  // 3d. Small Distinctive Twin-Color Shed (pale blue-grey + terracotta) right by the north track junction
+  const blueShedMat = new THREE.MeshStandardMaterial({ color: 0x7cb2bd, roughness: 0.62 });
+  const terracottaShedMat = new THREE.MeshStandardMaterial({ color: 0xc9744d, roughness: 0.68 });
+  addFarmhouse(-68.2, 51.2, 6.2, 9.0, 3.6, 0.57, blueShedMat, estateGroup, false, false);
+  addFarmhouse(-63.4, 48.6, 6.2, 9.0, 3.6, 0.57, terracottaShedMat, estateGroup, false, false);
+
+  // 3e. Central Main Gîte Manor House (thick L-shaped dark slate manor inside the white gravel courtyard!)
+  addFarmhouse(-84.5, 97.5, 22.0, 11.4, 5.8, -0.96, slateMat, estateGroup, true, true);
+  addFarmhouse(-77.5, 91.5, 11.5, 9.2, 5.2, 0.58, slateMat, estateGroup, true, false);
+
+  // 3f. Roadside Dark-Slate Long House along Route de La Hélinière (east of manor)
+  addFarmhouse(-43.5, 81.5, 21.0, 8.4, 4.8, 0.58, slateMat, estateGroup, true, true);
+
+  // 4. EXACT IGN NEIGHBORING HAMLET: LA MIZIÈRE (SW hedged enclave along western edge of field!)
+  const miziereLawn = new THREE.Mesh(
+    new THREE.ShapeGeometry(makeShapeFromPoly([[-292, 245], [-212, 248], [-208, 360], [-266, 382], [-298, 320]])),
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x7c975c, roughness: 0.94 })
+  );
+  miziereLawn.rotation.x = -Math.PI / 2;
+  miziereLawn.position.y = 0.045;
+  estateGroup.add(miziereLawn);
+
+  addFarmhouse(-269.4, 266.3, 14.1, 10.4, 4.6, 2.366, slateMat, estateGroup, true, true);
+  addFarmhouse(-270.1, 301.9, 25.0, 12.2, 5.2, 0.145, slateMat, estateGroup, true, true);
+  addFarmhouse(-266.0, 293.0, 11.0, 9.5, 4.8, 1.71, slateMat, estateGroup, false, false);
+  addFarmhouse(-239.1, 341.2, 36.0, 11.8, 5.0, -1.125, slateMat, estateGroup, true, true);
+  addFarmhouse(-255.6, 365.3, 11.6, 6.5, 4.0, -1.545, slateMat, estateGroup, false, false);
+
+  // 5. EXACT IGN NEIGHBORING HAMLET: LA LANDE HAVARD (NE farm complex!)
+  const greyBarnRoof = new THREE.MeshStandardMaterial({ color: 0x9aa3ab, roughness: 0.56, metalness: 0.34 });
+  addFarmhouse(231.0, -178.8, 43.6, 26.4, 6.4, -1.233, greyBarnRoof, estateGroup, false, false);
+  addFarmhouse(251.3, -195.9, 16.9, 13.0, 5.0, -1.227, greyBarnRoof, estateGroup, false, false);
+  addFarmhouse(211.1, -177.9, 28.8, 9.4, 4.9, -1.163, tileRoofMat, estateGroup, true, true);
+  addFarmhouse(191.0, -175.3, 22.7, 9.3, 4.8, -1.332, slateMat, estateGroup, true, true);
+  addFarmhouse(182.6, -193.6, 13.2, 5.6, 4.0, -1.049, slateMat, estateGroup, false, false);
+  addFarmhouse(185.4, -233.9, 15.0, 10.0, 4.8, -1.708, greyBarnRoof, estateGroup, false, false);
+
+  // 6. EXACT IGN STATION D'ÉPURATION LAGOONS (NW distant background landmark!)
+  const stEpurPad = new THREE.Mesh(
+    new THREE.PlaneGeometry(148, 128),
+    new THREE.MeshStandardMaterial({ color: 0xc8c3b6, roughness: 0.94 })
+  );
+  stEpurPad.rotation.x = -Math.PI / 2;
+  stEpurPad.rotation.z = -0.82;
+  stEpurPad.position.set(-462, 0.04, -138);
+  estateGroup.add(stEpurPad);
+  for (const [lx, lz, lw, ld, la] of [
+    [-439.1, -176.7, 88, 58, -0.78],
+    [-477.6, -120.9, 44, 24, -0.86],
+    [-491.2, -74.4, 40, 22, -0.86]
+  ]) {
+    const basin = new THREE.Mesh(new THREE.PlaneGeometry(lw, ld), pondWaterMat);
+    basin.rotation.x = -Math.PI / 2;
+    basin.rotation.z = la;
+    basin.position.set(lx, 0.068, lz);
+    estateGroup.add(basin);
+  }
+
+  // 7. Distant SE Livestock Farm Complex (bottom-right background in sat_extended.jpg!)
+  addFarmhouse(155, 455, 58, 22, 6.2, -0.82, greyBarnRoof, estateGroup, false, false);
+  addFarmhouse(118, 438, 36, 18, 5.4, -0.82, greyBarnRoof, estateGroup, false, false);
+  addFarmhouse(202, 472, 34, 15, 5.0, 0.75, greyBarnRoof, estateGroup, false, false);
+  addFarmhouse(152, 504, 34, 12, 4.8, -0.82, tileRoofMat, estateGroup, true, true);
+  addFarmhouse(185, 514, 26, 10, 4.6, 0.75, slateMat, estateGroup, true, true);
 
   // Polytunnel Tobacco Seedling Greenhouse (East of Hangar B, translucent ribbed plastic!)
   const gh = LAYOUT.greenhouse;
@@ -1451,41 +1533,64 @@ export function createEnvironment(canvas) {
     }
   }
 
-  // 1. Thick dark-green bocage hedgerow strictly delimiting the EASTERN outer edge of the tobacco field!
-  addHedgeLine(0, 66, 23, 91, 4.6, 1.3, 1.0, 1.5);
-  addHedgeLine(23, 91, 45, 146, 4.6, 1.3, 1.0, 1.55);
-  addHedgeLine(5, 68, 28, 92, 5.8, 1.3, 0.85, 1.3);
-  addHedgeLine(28, 92, 49, 144, 5.8, 1.3, 0.85, 1.35);
+  // 1. Thick dark-green bocage hedgerow strictly delimiting the EASTERN outer edge of the tobacco field (exact IGN WOOD!)
+  addHedgeLine(2, 78, 22, 106, 4.5, 1.4, 1.05, 1.55);
+  addHedgeLine(22, 106, 44, 156, 4.5, 1.4, 1.05, 1.55);
+  addHedgeLine(8, 82, 28, 108, 5.6, 1.4, 0.9, 1.35);
+  addHedgeLine(28, 108, 49, 154, 5.6, 1.4, 0.9, 1.35);
 
-  // 2. L-shaped hedgerows framing the NE green pasture + distant Mayenne bocage belts (exact goal photo tree lines!)
-  addHedgeLine(46, -260, 86, -112, 6.0, 2.0, 1.0, 1.55);
-  addHedgeLine(88, -110, 255, -135, 6.0, 2.0, 1.0, 1.55);
-  addHedgeLine(-260, -240, 45, -240, 10.5, 2.2, 1.15, 1.65);
-  addHedgeLine(45, -240, 20, -430, 12.5, 2.5, 1.15, 1.65);
-  addHedgeLine(-250, -340, 260, -355, 16.0, 3.0, 1.1, 1.6);
-
-  // 3. Hedgerow along north-east corner of farmyard & west of Building A
-  addHedgeLine(44, -28, 68, -20, 5.2, 1.6, 0.85, 1.3);
-  addHedgeLine(-38, -28, -38, 12, 6.2, 1.4, 0.9, 1.35);
-
-  // 4. Woodlot copse strictly outside the eastern indentation of the tobacco field
-  for (let i = 0; i < 48; i++) {
-    const a = i * 2.399;
-    const rad = Math.sqrt(i / 48) * 28;
-    const tx = 48 + Math.cos(a) * rad;
-    const tz = 196 + Math.sin(a) * rad * 1.15;
-    if (isClearOfField(tx, tz, 4.0)) {
-      treeCoords.push([tx, tz, 1.05 + (i % 4) * 0.28, i % 4]);
-    }
+  // 2. Dense horseshoe oak grove & bushes tightly framing La Hélinière Gîte garden (exact sat_zoomed.jpg!)
+  addHedgeLine(-104, 96, -104, 62, 4.6, 1.6, 1.05, 1.5);   // West tree screen separating Gîte courtyard from L-wing
+  addHedgeLine(-102, 60, -76, 54, 4.5, 1.6, 1.05, 1.55);   // NW dense oak crown arc
+  addHedgeLine(-74, 54, -46, 44, 4.5, 1.6, 1.05, 1.55);    // North oak grove curving behind courtyard
+  addHedgeLine(-44, 44, -26, 66, 4.6, 1.6, 1.0, 1.48);     // East oak grove facing Hangar B lane
+  // Ornamental courtyard trees inside La Hélinière white gravel garden
+  for (const [tx, tz, ts] of [[-70, 74, 0.95], [-60, 78, 1.05], [-56, 66, 0.9], [-88, 76, 0.92], [-72, 92, 0.8]]) {
+    treeCoords.push([tx, tz, ts, Math.abs(Math.round(tx)) % 4]);
   }
 
-  // 5. Lush trees & hedgerows tightly framing Gîte de la Hélinière (matching satellite perimeter!) & outer field borders
-  addHedgeLine(-114, 34, -108, 86, 5.2, 1.8, 0.95, 1.45); // West garden woodland border
-  addHedgeLine(-104, 30, -82, 34, 5.5, 1.8, 0.9, 1.35);   // North garden grove above curved path
-  addHedgeLine(-108, 86, -66, 76, 6.0, 1.4, 0.75, 1.15);  // South garden hedge along Route de La Hélinière
-  addHedgeLine(-54, 40, -56, 72, 5.8, 1.6, 0.9, 1.35);    // East garden hedgerow separating gîte from farmyard
-  addHedgeLine(54, 306, 42, 360, 10.5, 2.0, 1.0, 1.5);
-  addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
+  // 3. Pond perimeter woodland & bushes (west, south & NW of the exact IGN Pond — exact sat_zoomed.jpg!)
+  addHedgeLine(-184, 102, -176, 134, 4.8, 1.8, 1.0, 1.5);  // West bank oaks behind pond
+  addHedgeLine(-174, 135, -142, 134, 4.8, 1.5, 0.95, 1.4); // South bank trees between pond and road
+  addHedgeLine(-168, 76, -148, 62, 6.2, 1.8, 0.9, 1.35);   // Scattered grove NW of Big Red Barn
+
+  // 4. Roadside hedgerow along NW side of Route de La Hélinière (between La Mizière & La Hélinière!)
+  addHedgeLine(-262, 224, -214, 188, 5.4, 1.6, 0.95, 1.45);
+  addHedgeLine(-212, 186, -162, 142, 5.4, 1.6, 0.95, 1.45);
+
+  // 5. La Mizière enclave perimeter hedgerows (exact sat_extended.jpg!)
+  addHedgeLine(-296, 250, -296, 336, 6.2, 1.8, 0.95, 1.45);
+  addHedgeLine(-294, 338, -264, 382, 6.2, 1.8, 0.95, 1.45);
+  addHedgeLine(-262, 382, -210, 358, 5.8, 1.8, 0.95, 1.45);
+  addHedgeLine(-210, 356, -212, 248, 5.8, 1.8, 0.95, 1.45);
+
+  // 6. Large Oak Woodlot Copse strictly outside the eastern indentation of the tobacco field (exact IGN WOOD at 58, 268!)
+  for (let i = 0; i < 64; i++) {
+    const a = i * 2.399;
+    const rad = Math.sqrt(i / 64) * 38;
+    const tx = 58 + Math.cos(a) * rad * 1.08;
+    const tz = 268 + Math.sin(a) * rad * 1.04;
+    if (isClearOfField(tx, tz, 4.2)) {
+      treeCoords.push([tx, tz, 1.1 + (i % 4) * 0.28, i % 4]);
+    }
+  }
+  // SE hedgerow running south from woodlot toward SE livestock farm
+  addHedgeLine(54, 312, 62, 378, 7.5, 2.0, 1.0, 1.45);
+  addHedgeLine(62, 380, 22, 415, 7.5, 2.0, 1.0, 1.45);
+
+  // 7. East greenhouse hedgerow (IGN WOOD at x = 209, z = -40) & Farmyard north-east / west hedges
+  addHedgeLine(208, -72, 210, -10, 5.5, 1.8, 1.0, 1.5);
+  addHedgeLine(46, -28, 74, -22, 5.5, 1.6, 0.85, 1.3);
+  addHedgeLine(-38, -28, -38, 12, 6.2, 1.4, 0.9, 1.35);
+
+  // 8. Northern & NE bocage field-division hedgerows (exact sat_extended.jpg!)
+  addHedgeLine(104, -270, 96, -110, 6.8, 2.0, 1.0, 1.5);     // N-S hedge east of north stubble
+  addHedgeLine(96, -110, 220, -108, 6.8, 2.0, 1.0, 1.5);     // E-W hedge south of NE paddock
+  addHedgeLine(-210, -270, -212, -370, 8.5, 2.0, 1.05, 1.5); // West border of far-north green field
+  addHedgeLine(-320, -210, -210, -268, 8.5, 2.0, 1.05, 1.5);
+  addHedgeLine(132, -270, 154, -440, 9.5, 2.2, 1.05, 1.55);  // East border of far-north green field
+  addHedgeLine(196, -226, 320, -228, 7.5, 2.2, 1.05, 1.55);  // Hedgerow behind La Lande Havard!
+  addHedgeLine(-340, -175, -240, -260, 11.0, 2.5, 1.0, 1.5); // Hedgerow near NW lagoons!
 
   // Photorealistic Mayenne Bocage Hedge-Tree Clusters (Asset 3 side silhouette + lush round top-down canopy cap!)
   const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=12');

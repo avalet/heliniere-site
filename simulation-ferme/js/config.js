@@ -329,30 +329,30 @@ export const LAYOUT = {
   stationF:  { x: -4.2,  z: 19.6 },   // Singulator drum + long sorting belt (W -> E)
   stationG:  { x: 7.4,   z: 19.6 },   // Inclined elevator + Y-chute + 2 boxes & 2 presses (G)
 
-  // Polytunnel Tobacco Seedling Greenhouse (East of Hangar B, exact satellite offset & angle!)
+  // Polytunnel Tobacco Seedling Greenhouse (East of Hangar B, exact IGN dimensions & angle!)
   greenhouse: {
-    x: 92,
-    z: -4,
-    length: 44,
-    width: 9.2,
-    rotY: 0.19      // Angled ENE parallel to Route de La Hélinière
+    x: 128,
+    z: -11.5,
+    length: 96,
+    width: 12.2,
+    rotY: 0.205     // Exact IGN ENE angle parallel to Route de La Hélinière
   },
 
   // Relocated Polytunnel Greenhouse (cyan rectangle north of the new 2nd Hangar in Setup 4!)
   greenhouseRelocated: {
-    x: 94,
-    z: -26,
-    rotY: 0.04
+    x: 122,
+    z: -40,
+    rotY: 0.06
   },
 
   // Second Large Hangar (blue rectangle east of Hangar B along Route de La Hélinière in Setup 4!)
   secondHangar: {
-    centerX: 96,
-    centerZ: 2,
-    width: 84,
+    centerX: 112,
+    centerZ: -6,
+    width: 88,
     depth: 22,
     height: 6.8,
-    rotY: 0.04
+    rotY: 0.06
   },
 
   // Courtyard empty container storage rows (shifted north & clear of JCB western lanes!)
@@ -364,48 +364,61 @@ export const LAYOUT = {
   ]
 };
 
+// Exact IGN SSOT Pond Polygon (west of La Hélinière L-shaped stone longère, ~42 m × 21 m)
+export const POND_POLYGON = [
+  [-172.7, 118.1], [-168.5, 113.4], [-162.3, 111.9], [-158.6, 110.3], [-153.9, 108.2],
+  [-150.3, 107.7], [-145.6, 107.7], [-140.9, 108.8], [-132.6, 111.4], [-131.0, 112.9],
+  [-135.2, 118.7], [-140.9, 122.8], [-145.1, 124.9], [-149.8, 127.5], [-152.9, 129.1],
+  [-157.1, 130.1], [-161.7, 130.6], [-168.0, 129.6], [-171.1, 125.4], [-172.7, 121.8]
+];
+
 // True-scale ~10-hectare tobacco field polygon south of Route de La Hélinière
-// Faithfully traced from satellite photo: diagonal north edge along road, eastern hedgerow & woodlot notch, SW boot
+// Calibrated to exact IGN road edge, La Mizière western enclave, and eastern oak woodlot copse (58, 268)!
 export const FIELD_POLYGON = [
-  [-155, 138], // Far NW corner along Route de La Hélinière
-  [-92, 102],  // North edge below Gîte de la Hélinière
-  [-32, 76],   // North edge approaching field gate
-  [-6, 65],    // NE field exit gate right onto Route de La Hélinière!
-  [18, 92],    // East hedgerow running SSE (matching thick dark-green tree belt in satellite photo!)
-  [40, 146],   // East shoulder bulge
-  [28, 174],   // Indentation north of woodlot copse
-  [8, 196],    // Woodlot west edge
-  [26, 246],   // SE stretch
-  [48, 306],   // Far SE edge
-  [36, 352],   // South-east corner
-  [-44, 376],  // South edge
-  [-136, 354], // SW boot south edge
-  [-174, 290], // SW boot west edge
-  [-128, 254], // Inner notch above SW boot
-  [-164, 184]  // West boundary curving up to NW
+  [-198, 192], // Far NW edge south of Route de La Hélinière (east of La Mizière!)
+  [-162, 156], // Below pond & roadside hedge
+  [-107, 130], // Below La Hélinière manor & L-wing
+  [-43, 97],   // Below roadside slate cottage
+  [-6, 76],    // NE field exit gate right onto Route de La Hélinière!
+  [18, 102],   // East hedgerow running SSE (exact IGN wood belt!)
+  [42, 156],   // East shoulder bulge
+  [28, 206],   // Indentation north of oak woodlot copse
+  [14, 246],   // Woodlot west edge
+  [34, 310],   // SE stretch south of woodlot
+  [48, 368],   // Far SE edge
+  [26, 404],   // South-east corner
+  [-52, 412],  // South edge
+  [-150, 386], // SW boot south edge
+  [-192, 318], // SW edge east of La Mizière enclave
+  [-170, 252]  // Inner edge curving north along La Mizière hedge
 ];
 
-// Route de La Hélinière (exact blue line from user's satellite comparison!)
-// Notice the real bend just southeast of Hangar B's east end!
+// Route de La Hélinière (exact IGN centerline from 09_plan_ign_actuel_z18.pdf!)
 export const ROAD_POINTS = [
-  [-210, 168],
-  [-130, 120],
-  [-62, 86],
-  [-8, 60],     // Passes field gate & curved farm lane junction
-  [32, 40],     // Passes south of Hangar B
-  [60, 26],     // Subtle bend east of Hangar B (exact bend in blue line!)
-  [115, 14],    // Runs ENE south of greenhouse
-  [220, -6]
+  [-420, 250],
+  [-340, 232],
+  [-268, 232],  // Curves WNW right north of La Mizière!
+  [-218, 198],
+  [-166, 150],  // Passes just south of the Pond!
+  [-107, 124],  // Passes south of La Hélinière L-wing & manor
+  [-43, 91],    // Passes roadside slate cottage
+  [-12, 72],    // Passes field gate & curved farm lane junction
+  [30, 47],     // Passes south of Hangar B
+  [68, 25],     // Real subtle bend east of Hangar B
+  [118, 6],     // Curves ENE south of 96m greenhouse
+  [168, -5],
+  [255, -9],
+  [340, -5]
 ];
 
-// Yellow Haul Route (Field gate -> NE along Route de La Hélinière -> North up east side of Hangar B -> West across yard -> South into red zone!)
+// Yellow Haul Route (Field gate -> NE along exact IGN Route de La Hélinière -> East of Hangar B -> Courtyard!)
 export const HAUL_ROUTE_POINTS = [
-  [-4, 82],     // Inside NE field headland
-  [-8, 65],     // Field exit gate
-  [-6, 58],     // Turn right onto Route de La Hélinière
-  [26, 43],     // Drive ENE along road south of Hangar B
-  [54, 29],     // Approach east end of Hangar B
-  [56, 20],     // Turn left (North) east of Hangar B
+  [-6, 86],     // Inside NE field headland
+  [-6, 76],     // Field exit gate
+  [-6, 69],     // Turn right onto exact IGN Route de La Hélinière
+  [30, 47],     // Drive ENE along road south of Hangar B
+  [64, 27],     // Approach east end of Hangar B
+  [58, 18],     // Turn left (North) east of Hangar B
   [53, 2],      // Drive north past east gable of Hangar B
   [44, -8],     // Enter courtyard heading west
   [24, -8],     // Cross courtyard north of Hangar B

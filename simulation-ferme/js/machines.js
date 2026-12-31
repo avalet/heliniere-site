@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=19';
+import { LAYOUT, COLORS } from './config.js?v=20';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {

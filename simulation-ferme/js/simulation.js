@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=19';
+import { LAYOUT, COLORS } from './config.js?v=20';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=19';
+} from './machines.js?v=20';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -522,9 +522,9 @@ export class FarmSimulation {
       }
     }
 
-    // Apply field scale transform to harvester world position (anchored at NE gate -6, 65)
+    // Apply field scale transform to harvester world position (anchored at NE gate -6, 76)
     const fScale = Math.sqrt(p.fieldArea / 10);
-    const ax = -6, az = 65;
+    const ax = -6, az = 76;
     const wx = ax * (1 - fScale) + this.harvPos.x * fScale;
     const wz = az * (1 - fScale) + this.harvPos.z * fScale;
     this.harvesterObj.root.position.set(wx, 0.05, wz);
