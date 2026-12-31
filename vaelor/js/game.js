@@ -10,7 +10,7 @@ import {
   getUpgradeCost,
 } from './config.js?v=16';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=16';
+import { createWorld } from './world.js?v=17';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
@@ -3102,7 +3102,7 @@ class VaelorGame {
 async function boot() {
   let customMap = null;
   try {
-    const res = await fetch('/vaelor/data/custom-map.json?v=6');
+    const res = await fetch('/vaelor/data/custom-map.json?v=7');
     if (res.ok) {
       const parsed = await res.json();
       if (parsed && parsed.format === 'vaelor-map-v1') customMap = parsed;

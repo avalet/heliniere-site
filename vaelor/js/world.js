@@ -1046,13 +1046,15 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
         const cos = Math.cos(rot);
         const sin = Math.sin(rot);
         if (medDef.kind !== 'banner' && medDef.kind !== 'brazier' && medDef.kind !== 'prop') {
+          const medW = w || medDef.w * scale;
+          const medD = d || medDef.d * scale;
           colliders.push({
             type: medDef.kind === 'tower_prop' || medDef.kind === 'tent' ? 'circle' : 'obb',
             x,
             z,
-            r: Math.max(1.2, (w || medDef.w) * scale * 0.44),
-            hx: Math.max(0.5, (w || medDef.w) * scale * 0.46),
-            hz: Math.max(0.5, (d || medDef.d) * scale * 0.46),
+            r: Math.max(1.2, medW * 0.44),
+            hx: Math.max(0.5, medW * 0.46),
+            hz: Math.max(0.5, medD * 0.46),
             cos,
             sin,
             blocksCamera: Boolean(medDef.blocksCamera),
@@ -1323,71 +1325,75 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
   }
 
   // 8 Citadel Fortress Walls enclosing Dawn & Dusk bases (warm French limestone + corner turrets & spires)
+  // When customMap supplies its own château walls (replaceCitadelWalls), keep the colliders only to avoid Z-fighting.
+  const replaceCitadelWalls = hasCustomMap && Boolean(customMap.replaceCitadelWalls);
   MAP_CONFIG.citadelWalls.forEach((w) => {
-    const isBlue = w.team === 'blue';
-    const gy = getGroundY(w.x, w.z);
-    const stone = new THREE.MeshStandardMaterial({ color: isBlue ? 0xe3d8c3 : 0xe9d6c0, roughness: 0.78 });
-    const trim = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a8a : 0x9c3d28, roughness: 0.5, metalness: 0.25 });
-    const roof = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a5f : 0xc26d27, roughness: 0.42, metalness: isBlue ? 0.25 : 0.48 });
-    const flagMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x2563eb : 0xdc2626, side: THREE.DoubleSide, roughness: 0.72 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.28 });
+    if (!replaceCitadelWalls) {
+      const isBlue = w.team === 'blue';
+      const gy = getGroundY(w.x, w.z);
+      const stone = new THREE.MeshStandardMaterial({ color: isBlue ? 0xe3d8c3 : 0xe9d6c0, roughness: 0.78 });
+      const trim = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a8a : 0x9c3d28, roughness: 0.5, metalness: 0.25 });
+      const roof = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a5f : 0xc26d27, roughness: 0.42, metalness: isBlue ? 0.25 : 0.48 });
+      const flagMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x2563eb : 0xdc2626, side: THREE.DoubleSide, roughness: 0.72 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.28 });
 
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), stone);
-    wall.position.set(w.x, gy + w.h * 0.5, w.z);
-    wall.castShadow = currentShadowOn;
-    wall.receiveShadow = true;
-    scene.add(wall);
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), stone);
+      wall.position.set(w.x, gy + w.h * 0.5, w.z);
+      wall.castShadow = currentShadowOn;
+      wall.receiveShadow = true;
+      scene.add(wall);
 
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.6, 1.1, w.d + 0.6), trim);
-    cornice.position.set(w.x, gy + w.h + 0.25, w.z);
-    scene.add(cornice);
+      const cornice = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.6, 1.1, w.d + 0.6), trim);
+      cornice.position.set(w.x, gy + w.h + 0.25, w.z);
+      scene.add(cornice);
 
-    const alongX = w.w >= w.d;
-    const len = alongX ? w.w : w.d;
-    const count = Math.max(2, Math.floor(len / 5));
-    for (let i = 0; i < count; i++) {
-      const offset = -len * 0.5 + (i + 0.5) * (len / count);
-      const merlon = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 2.4 : w.w * 0.9, 1.4, alongX ? w.d * 0.9 : 2.4), stone);
-      merlon.position.set(alongX ? w.x + offset : w.x, gy + w.h + 1.4, alongX ? w.z : w.z + offset);
-      scene.add(merlon);
+      const alongX = w.w >= w.d;
+      const len = alongX ? w.w : w.d;
+      const count = Math.max(2, Math.floor(len / 5));
+      for (let i = 0; i < count; i++) {
+        const offset = -len * 0.5 + (i + 0.5) * (len / count);
+        const merlon = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 2.4 : w.w * 0.9, 1.4, alongX ? w.d * 0.9 : 2.4), stone);
+        merlon.position.set(alongX ? w.x + offset : w.x, gy + w.h + 1.4, alongX ? w.z : w.z + offset);
+        scene.add(merlon);
+      }
+
+      // Add scenic medieval round turrets at both ends of every wall segment (slate spires for Dawn, golden domes for Dusk)
+      [-len * 0.48, len * 0.48].forEach((endOff) => {
+        const tx = alongX ? w.x + endOff : w.x;
+        const tz = alongX ? w.z : w.z + endOff;
+        const turH = w.h + 4.2;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, turH, 9), stone);
+        cyl.position.set(tx, gy + turH * 0.5, tz);
+        cyl.castShadow = currentShadowOn;
+        cyl.receiveShadow = true;
+        scene.add(cyl);
+
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 3.4, 1.0, 9), trim);
+        band.position.set(tx, gy + turH - 0.1, tz);
+        scene.add(band);
+
+        const cap = isBlue
+          ? new THREE.Mesh(new THREE.ConeGeometry(4.1, 7.6, 9), roof)
+          : new THREE.Mesh(new THREE.SphereGeometry(3.45, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), roof);
+        cap.position.set(tx, gy + turH + (isBlue ? 3.8 : 0.3), tz);
+        scene.add(cap);
+
+        const poleTop = gy + turH + (isBlue ? 8.8 : 5.2);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 5), goldMat);
+        pole.position.set(tx, poleTop - 1.0, tz);
+        scene.add(pole);
+
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), flagMat);
+        flag.position.set(tx + 1.3, poleTop - 0.2, tz);
+        scene.add(flag);
+      });
+
+      // Hanging wall banner in center of each citadel wall
+      const b = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.2), flagMat);
+      b.position.set(alongX ? w.x : w.x + (w.x < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18), gy + w.h * 0.62, alongX ? w.z + (w.z < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18) : w.z);
+      if (!alongX) b.rotation.y = Math.PI / 2;
+      scene.add(b);
     }
-
-    // Add scenic medieval round turrets at both ends of every wall segment (slate spires for Dawn, golden domes for Dusk)
-    [-len * 0.48, len * 0.48].forEach((endOff) => {
-      const tx = alongX ? w.x + endOff : w.x;
-      const tz = alongX ? w.z : w.z + endOff;
-      const turH = w.h + 4.2;
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, turH, 9), stone);
-      cyl.position.set(tx, gy + turH * 0.5, tz);
-      cyl.castShadow = currentShadowOn;
-      cyl.receiveShadow = true;
-      scene.add(cyl);
-
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 3.4, 1.0, 9), trim);
-      band.position.set(tx, gy + turH - 0.1, tz);
-      scene.add(band);
-
-      const cap = isBlue
-        ? new THREE.Mesh(new THREE.ConeGeometry(4.1, 7.6, 9), roof)
-        : new THREE.Mesh(new THREE.SphereGeometry(3.45, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), roof);
-      cap.position.set(tx, gy + turH + (isBlue ? 3.8 : 0.3), tz);
-      scene.add(cap);
-
-      const poleTop = gy + turH + (isBlue ? 8.8 : 5.2);
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 5), goldMat);
-      pole.position.set(tx, poleTop - 1.0, tz);
-      scene.add(pole);
-
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), flagMat);
-      flag.position.set(tx + 1.3, poleTop - 0.2, tz);
-      scene.add(flag);
-    });
-
-    // Hanging wall banner in center of each citadel wall
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.2), flagMat);
-    b.position.set(alongX ? w.x : w.x + (w.x < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18), gy + w.h * 0.62, alongX ? w.z + (w.z < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18) : w.z);
-    if (!alongX) b.rotation.y = Math.PI / 2;
-    scene.add(b);
 
     colliders.push({
       type: 'box',
