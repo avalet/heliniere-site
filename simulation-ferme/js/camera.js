@@ -13,16 +13,18 @@ export class CameraController {
     this.spherical = new THREE.Spherical(128, 0.92, 0.52);
     this.desiredSpherical = this.spherical.clone();
 
-    this.minRadius = 9;
-    this.maxRadius = 290;
+    this.minRadius = 8;
+    this.maxRadius = 310;
     this.minPhi = 0.14;
     this.maxPhi = Math.PI * 0.47;
 
-    this.dragging = false;
-    this.dragMode = 'orbit'; // 'orbit' | 'pan'
-    this.prevX = 0;
-    this.prevY = 0;
-    this.touchDist = 0;
+    // Multi-pointer tracking (seamless 1-finger orbit + 2-finger pinch-zoom & pan!)
+    this.pointers = new Map();
+    this.prevCenter = null;
+    this.prevPinchDist = 0;
+    this.mouseButton = 0;
+    this.shiftPan = false;
+    this.lastTapTime = 0;
 
     this.followGetter = null;
     this.keys = new Set();
@@ -40,6 +42,11 @@ export class CameraController {
     const offset = pos.clone().sub(tgt);
     const sph = new THREE.Spherical().setFromVector3(offset);
 
+    // Slightly pull back on narrow portrait phones so the full scene frames cleanly
+    if (window.innerWidth < window.innerHeight && window.innerWidth < 768) {
+      sph.radius = Math.min(this.maxRadius, sph.radius * 1.24);
+    }
+
     this.desiredTarget.copy(tgt);
     this.desiredSpherical.copy(sph);
 
@@ -52,7 +59,8 @@ export class CameraController {
 
   setFollow(getter, radius = 24, phi = 1.02) {
     this.followGetter = getter;
-    this.desiredSpherical.radius = radius;
+    const portraitBoost = (window.innerWidth < window.innerHeight && window.innerWidth < 768) ? 1.2 : 1.0;
+    this.desiredSpherical.radius = radius * portraitBoost;
     this.desiredSpherical.phi = phi;
   }
 
@@ -60,43 +68,109 @@ export class CameraController {
     this.followGetter = null;
   }
 
+  _getTwoPointerMetrics() {
+    const pts = Array.from(this.pointers.values());
+    const cx = (pts[0].x + pts[1].x) * 0.5;
+    const cy = (pts[0].y + pts[1].y) * 0.5;
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    return { cx, cy, dist };
+  }
+
   _bindEvents() {
+    this.dom.style.touchAction = 'none';
     this.dom.addEventListener('contextmenu', e => e.preventDefault());
 
     this.dom.addEventListener('pointerdown', e => {
-      if (e.button === 0 && !e.shiftKey) {
-        this.dragMode = 'orbit';
-      } else {
-        this.dragMode = 'pan';
-      }
-      this.dragging = true;
-      this.prevX = e.clientX;
-      this.prevY = e.clientY;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
       this.dom.setPointerCapture?.(e.pointerId);
+
+      if (this.pointers.size === 1) {
+        this.mouseButton = e.button;
+        this.shiftPan = e.shiftKey;
+        this.prevCenter = { x: e.clientX, y: e.clientY };
+
+        // Double-tap on touch gently zooms in
+        if (e.pointerType === 'touch') {
+          const now = performance.now();
+          if (now - this.lastTapTime < 280) {
+            this.desiredSpherical.radius = Math.max(this.minRadius, this.desiredSpherical.radius * 0.72);
+            this.lastTapTime = 0;
+          } else {
+            this.lastTapTime = now;
+          }
+        }
+      } else if (this.pointers.size === 2) {
+        const m = this._getTwoPointerMetrics();
+        this.prevCenter = { x: m.cx, y: m.cy };
+        this.prevPinchDist = m.dist;
+      }
     });
 
     window.addEventListener('pointermove', e => {
-      if (!this.dragging) return;
-      const dx = e.clientX - this.prevX;
-      const dy = e.clientY - this.prevY;
-      this.prevX = e.clientX;
-      this.prevY = e.clientY;
+      if (!this.pointers.has(e.pointerId)) return;
+      this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
-      if (this.dragMode === 'orbit') {
-        this.desiredSpherical.theta -= dx * 0.0062;
-        this.desiredSpherical.phi = Math.max(
-          this.minPhi,
-          Math.min(this.maxPhi, this.desiredSpherical.phi - dy * 0.0055)
-        );
-      } else {
-        this.followGetter = null;
-        this._pan(dx, dy);
+      if (this.pointers.size === 1 && this.prevCenter) {
+        const dx = e.clientX - this.prevCenter.x;
+        const dy = e.clientY - this.prevCenter.y;
+        this.prevCenter = { x: e.clientX, y: e.clientY };
+
+        const isPan = e.pointerType === 'mouse' && (this.mouseButton !== 0 || this.shiftPan);
+        if (isPan) {
+          this.followGetter = null;
+          this._pan(dx, dy);
+        } else {
+          // Smooth 1-finger or left-click orbit
+          const sens = e.pointerType === 'touch' ? 0.0072 : 0.0062;
+          this.desiredSpherical.theta -= dx * sens;
+          this.desiredSpherical.phi = Math.max(
+            this.minPhi,
+            Math.min(this.maxPhi, this.desiredSpherical.phi - dy * sens * 0.9)
+          );
+        }
+      } else if (this.pointers.size === 2) {
+        // Simultaneous 2-finger pinch-to-zoom AND 2-finger pan!
+        const m = this._getTwoPointerMetrics();
+        if (this.prevPinchDist > 8 && m.dist > 8) {
+          const factor = this.prevPinchDist / m.dist;
+          this.desiredSpherical.radius = Math.max(
+            this.minRadius,
+            Math.min(this.maxRadius, this.desiredSpherical.radius * factor)
+          );
+        }
+        if (this.prevCenter) {
+          const dx = m.cx - this.prevCenter.x;
+          const dy = m.cy - this.prevCenter.y;
+          if (Math.hypot(dx, dy) > 0.5) {
+            this.followGetter = null;
+            this._pan(dx * 1.15, dy * 1.15);
+          }
+        }
+        this.prevCenter = { x: m.cx, y: m.cy };
+        this.prevPinchDist = m.dist;
       }
     });
 
-    window.addEventListener('pointerup', () => {
-      this.dragging = false;
-    });
+    const onPointerEnd = e => {
+      if (!this.pointers.has(e.pointerId)) return;
+      this.pointers.delete(e.pointerId);
+      // Seamlessly reset anchor so lifting 1 finger from a 2-finger pinch never jumps!
+      if (this.pointers.size === 1) {
+        const remaining = Array.from(this.pointers.values())[0];
+        this.prevCenter = { x: remaining.x, y: remaining.y };
+        this.prevPinchDist = 0;
+      } else if (this.pointers.size === 2) {
+        const m = this._getTwoPointerMetrics();
+        this.prevCenter = { x: m.cx, y: m.cy };
+        this.prevPinchDist = m.dist;
+      } else {
+        this.prevCenter = null;
+        this.prevPinchDist = 0;
+      }
+    };
+
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
 
     this.dom.addEventListener('wheel', e => {
       e.preventDefault();
@@ -106,33 +180,6 @@ export class CameraController {
         Math.min(this.maxRadius, this.desiredSpherical.radius * factor)
       );
     }, { passive: false });
-
-    // Pinch zoom for mobile/tablet
-    this.dom.addEventListener('touchstart', e => {
-      if (e.touches.length === 2) {
-        this.touchDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-      }
-    }, { passive: true });
-
-    this.dom.addEventListener('touchmove', e => {
-      if (e.touches.length === 2) {
-        const d = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        if (this.touchDist > 0) {
-          const factor = this.touchDist / Math.max(10, d);
-          this.desiredSpherical.radius = Math.max(
-            this.minRadius,
-            Math.min(this.maxRadius, this.desiredSpherical.radius * factor)
-          );
-        }
-        this.touchDist = d;
-      }
-    }, { passive: true });
 
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -157,7 +204,6 @@ export class CameraController {
   }
 
   update(dt) {
-    // Keyboard WASD / Arrow panning
     let kx = 0, kz = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) kz += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) kz -= 1;
@@ -182,12 +228,11 @@ export class CameraController {
       }
     }
 
-    const alpha = 1 - Math.exp(-7.5 * dt);
+    const alpha = 1 - Math.exp(-8.0 * dt);
     this.target.lerp(this.desiredTarget, alpha);
     this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * alpha;
     this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * alpha;
 
-    // Shortest-angle lerp for theta
     let dTheta = this.desiredSpherical.theta - this.spherical.theta;
     while (dTheta > Math.PI) dTheta -= Math.PI * 2;
     while (dTheta < -Math.PI) dTheta += Math.PI * 2;

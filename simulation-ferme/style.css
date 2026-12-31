@@ -24,12 +24,16 @@
 html, body {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg-dark);
   color: var(--text-main);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   font-size: 13px;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -37,6 +41,8 @@ html, body {
   display: block;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
+  touch-action: none;
   cursor: grab;
 }
 #sim-canvas:active { cursor: grabbing; }
@@ -566,7 +572,11 @@ html, body {
   width: 100%;
   accent-color: var(--gold);
   cursor: pointer;
-  height: 5px;
+  height: 6px;
+}
+.ctrl input[type="range"]::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
 }
 
 .hint-text {
@@ -727,12 +737,187 @@ html, body {
 
 .hidden { display: none !important; }
 
-@media (max-width: 960px) {
-  .panel { width: 255px; top: 112px; }
-  .panel-right { width: 260px; }
-  .guide-fab { left: 12px; bottom: 12px; }
+/* Mobile & Tablet Bottom Dock + Backdrop (hidden on desktop) */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 28;
+  background: rgba(6, 10, 8, 0.48);
+  backdrop-filter: blur(2px);
 }
-@media (max-width: 680px) {
-  .panel { top: auto; bottom: 10px; max-height: 46vh; width: calc(50vw - 14px); }
+
+.mobile-dock {
+  display: none;
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  z-index: 26;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.mob-dock-btn {
+  pointer-events: auto;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--panel-border);
+  background: rgba(16, 24, 19, 0.92);
+  color: #fff6dc;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.14s, border-color 0.15s, background 0.15s;
+}
+.mob-dock-btn:active { transform: scale(0.96); }
+.mob-dock-btn.active {
+  border-color: var(--gold);
+  background: rgba(45, 38, 16, 0.95);
+}
+.mob-dock-btn.icon-only {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+  font-size: 15px;
+}
+.mob-kpi-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(234, 179, 56, 0.2);
+  color: var(--gold);
+}
+
+/* ==================== TABLET & PHONE RESPONSIVE MODE (<= 1024px) ==================== */
+@media (max-width: 1024px) {
+  .topbar {
+    top: max(8px, env(safe-area-inset-top));
+    left: 8px;
+    right: 8px;
+    padding: 7px 9px;
+    gap: 6px;
+  }
   .brand-text p { display: none; }
+  .brand-badge { width: 30px; height: 30px; font-size: 16px; }
+  .brand-text h1 { font-size: 13px; }
+
+  .camera-bar {
+    order: 3;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 1px;
+  }
+  .camera-bar::-webkit-scrollbar { display: none; }
+  .cam-btn {
+    flex: 0 0 auto;
+    padding: 7px 11px;
+    font-size: 12px;
+    min-height: 34px;
+  }
+
+  .guide-fab { display: none; }
+  .mobile-dock { display: flex; }
+
+  /* Panels become slide-over drawers (tablet) or bottom sheets (phone), hidden until opened! */
+  .panel {
+    position: fixed;
+    z-index: 32;
+    top: calc(max(8px, env(safe-area-inset-top)) + 102px);
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+    width: min(360px, calc(100vw - 20px));
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+  }
+  .panel-left {
+    left: 10px;
+    transform: translateX(-115%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .panel-right {
+    right: 10px;
+    width: min(360px, calc(100vw - 20px));
+    transform: translateX(115%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .panel.mobile-open {
+    transform: translate(0, 0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Bigger touch targets inside drawers */
+  .ctrl input[type="range"] { height: 26px; }
+  .ctrl label { font-size: 12.5px; }
+  .toggle-row { padding: 10px 11px; font-size: 13px; }
+  .toggle-row input { width: 20px; height: 20px; }
+  .tab-btn { padding: 10px 6px; font-size: 12.5px; }
+  .preset-btn { padding: 8px 6px; font-size: 11.5px; }
+  .collapse-btn { width: 32px; height: 32px; font-size: 13px; }
+
+  .follow-pill {
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+    font-size: 11.5px;
+    padding: 6px 10px;
+  }
+}
+
+/* ==================== PHONE PORTRAIT & SMALL SCREENS (<= 680px) ==================== */
+@media (max-width: 680px) {
+  .brand-text h1 { font-size: 12px; }
+  .brand-badge { width: 26px; height: 26px; font-size: 14px; border-radius: 7px; }
+  .icon-btn { width: 32px; height: 32px; font-size: 13px; }
+  .spd-btn { padding: 5px 6px; font-size: 10.5px; }
+  .speed-group .spd-btn[data-speed="0.5"] { display: none; }
+
+  /* Full-width sleek bottom sheets on phones so the 3D farm stays visible in the top half! */
+  .panel, .panel-left, .panel-right {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px);
+    width: auto;
+    max-height: 58dvh;
+    border-radius: 16px;
+    transform: translateY(115%);
+  }
+  .panel.mobile-open {
+    transform: translateY(0);
+  }
+
+  .panel-header {
+    padding: 11px 14px;
+  }
+  .panel-body {
+    padding: 10px 14px 16px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .label-3d {
+    font-size: 9.5px;
+    padding: 2px 6px;
+  }
+  .label-3d .badge {
+    width: 14px;
+    height: 14px;
+    font-size: 9px;
+  }
+
+  .mob-dock-btn {
+    height: 42px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+  .mob-kpi-pill { display: none; }
 }

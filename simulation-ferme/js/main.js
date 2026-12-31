@@ -38,13 +38,16 @@ const labelEls = LABEL_DEFS.map(def => {
 
 const tmpVec = new THREE.Vector3();
 function updateLabels() {
-  if (!params.showLabels) {
+  const drawerOpenOnPhone = window.innerWidth <= 680 && !drawerBackdrop.classList.contains('hidden');
+  if (!params.showLabels || drawerOpenOnPhone) {
     labelsLayer.style.display = 'none';
     return;
   }
   labelsLayer.style.display = 'block';
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const topPad = isCompactViewport() ? 104 : 58;
+  const botPad = isCompactViewport() ? 64 : 20;
   for (const { def, el } of labelEls) {
     tmpVec.copy(def.getPos());
     tmpVec.project(env.camera);
@@ -54,7 +57,7 @@ function updateLabels() {
     }
     const sx = (tmpVec.x * 0.5 + 0.5) * w;
     const sy = (-tmpVec.y * 0.5 + 0.5) * h;
-    const visible = sx > 20 && sx < w - 20 && sy > 58 && sy < h - 20;
+    const visible = sx > 18 && sx < w - 18 && sy > topPad && sy < h - botPad;
     el.style.opacity = visible ? '1' : '0';
     el.style.left = `${sx}px`;
     el.style.top = `${sy}px`;
@@ -91,7 +94,10 @@ camButtons.forEach(btn => {
   btn.addEventListener('click', () => focusCamera(btn.dataset.cam));
 });
 document.querySelectorAll('.stage-card').forEach(card => {
-  card.addEventListener('click', () => focusCamera(card.dataset.focus));
+  card.addEventListener('click', () => {
+    focusCamera(card.dataset.focus);
+    if (isCompactViewport()) closeMobileDrawers();
+  });
 });
 
 document.getElementById('btn-next-follow').addEventListener('click', () => focusCamera('follow'));
@@ -134,9 +140,60 @@ window.addEventListener('keydown', e => {
   else if (e.key === '6') focusCamera('follow');
 });
 
+// ==================== MOBILE & TABLET DRAWER NAVIGATION ====================
+const leftPanel = document.getElementById('left-panel');
+const rightPanel = document.getElementById('right-panel');
+const drawerBackdrop = document.getElementById('drawer-backdrop');
+const mobBtnFlux = document.getElementById('mob-btn-flux');
+const mobBtnConfig = document.getElementById('mob-btn-config');
+const mobBtnGuide = document.getElementById('mob-btn-guide');
+const mobKpiPill = document.getElementById('mob-kpi-pill');
+
+function isCompactViewport() {
+  return window.innerWidth <= 1024;
+}
+
+function closeMobileDrawers() {
+  leftPanel.classList.remove('mobile-open');
+  rightPanel.classList.remove('mobile-open');
+  drawerBackdrop.classList.add('hidden');
+  mobBtnFlux?.classList.remove('active');
+  mobBtnConfig?.classList.remove('active');
+}
+
+function toggleMobileDrawer(which) {
+  const target = which === 'flux' ? leftPanel : rightPanel;
+  const other = which === 'flux' ? rightPanel : leftPanel;
+  const btn = which === 'flux' ? mobBtnFlux : mobBtnConfig;
+  const otherBtn = which === 'flux' ? mobBtnConfig : mobBtnFlux;
+
+  const willOpen = !target.classList.contains('mobile-open');
+  other.classList.remove('mobile-open');
+  otherBtn?.classList.remove('active');
+
+  if (willOpen) {
+    target.classList.remove('collapsed');
+    target.classList.add('mobile-open');
+    btn?.classList.add('active');
+    drawerBackdrop.classList.remove('hidden');
+  } else {
+    target.classList.remove('mobile-open');
+    btn?.classList.remove('active');
+    drawerBackdrop.classList.add('hidden');
+  }
+}
+
+mobBtnFlux?.addEventListener('click', () => toggleMobileDrawer('flux'));
+mobBtnConfig?.addEventListener('click', () => toggleMobileDrawer('config'));
+drawerBackdrop?.addEventListener('click', closeMobileDrawers);
+
 // Collapsible Side Panels & Tabs
 document.querySelectorAll('.collapse-btn').forEach(btn => {
   btn.addEventListener('click', () => {
+    if (isCompactViewport()) {
+      closeMobileDrawers();
+      return;
+    }
     const target = document.getElementById(btn.dataset.target);
     const collapsed = target.classList.toggle('collapsed');
     if (btn.dataset.target === 'left-panel') btn.textContent = collapsed ? '▶' : '◀';
@@ -154,6 +211,7 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 // Guide Modal
 const guideModal = document.getElementById('guide-modal');
 document.getElementById('btn-guide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+mobBtnGuide?.addEventListener('click', () => { closeMobileDrawers(); guideModal.classList.remove('hidden'); });
 document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.classList.add('hidden'));
 guideModal.addEventListener('click', e => { if (e.target === guideModal) guideModal.classList.add('hidden'); });
 
@@ -361,14 +419,25 @@ function updateHUD() {
   hudEls.lot2.textContent = `${s.lot2Kg} kg`;
   hudEls.trash.textContent = `${s.trashKg} kg`;
   hudEls.greenTot.textContent = `${s.totalGreenTons} t`;
+  if (mobKpiPill) {
+    mobKpiPill.textContent = `${s.haHarvested.toFixed(1)} ha · ${s.lot1Bales}📦`;
+  }
 }
 
-// ==================== RESIZE & RENDER LOOP ====================
-window.addEventListener('resize', () => {
-  env.camera.aspect = window.innerWidth / window.innerHeight;
+// ==================== RESIZE & ORIENTATION CHANGE ====================
+function handleResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  env.camera.aspect = w / h;
+  env.camera.fov = w <= 960 ? (w < h ? 55 : 48) : 46;
   env.camera.updateProjectionMatrix();
-  env.renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  env.renderer.setSize(w, h);
+  if (!isCompactViewport()) {
+    closeMobileDrawers();
+  }
+}
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
 
 syncSlidersToUI();
 updateHUD();

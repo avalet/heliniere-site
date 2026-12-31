@@ -2,7 +2,11 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f1612" />
   <title>La Hélinière — Simulation 3D Ferme de Tabac Virginie</title>
   <meta name="description" content="Simulation 3D interactive et paramétrable du cycle complet de récolte, remplissage de conteneurs, séchage en fours et triage du tabac blond Virginie à La Hélinière (53170 Villiers-Charlemagne)." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
@@ -336,14 +340,28 @@
 
         <div class="info-note">
           <strong>Contrôles 3D :</strong><br />
-          • Clic gauche : orbiter<br />
-          • Clic droit / Shift+clic : déplacer<br />
-          • Molette : zoomer<br />
-          • Touches 1–6 : caméras · Espace : pause
+          • Tactile : 1 doigt orbiter · 2 doigts zoom &amp; déplacer · double-tap zoom<br />
+          • Souris : clic gauche orbiter · clic droit déplacer · molette zoom<br />
+          • Clavier : touches 1–6 caméras · Espace pause
         </div>
       </div>
     </div>
   </aside>
+
+  <!-- Backdrop for Mobile/Tablet Drawers -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- Mobile & Tablet Bottom Floating Dock -->
+  <div id="mobile-dock" class="mobile-dock" aria-label="Menu mobile">
+    <button id="mob-btn-flux" class="mob-dock-btn" type="button">
+      <span>📊 Flux</span>
+      <span id="mob-kpi-pill" class="mob-kpi-pill">0.4 ha · 5📦</span>
+    </button>
+    <button id="mob-btn-config" class="mob-dock-btn" type="button">
+      <span>⚙ Config &amp; Plan</span>
+    </button>
+    <button id="mob-btn-guide" class="mob-dock-btn icon-only" type="button" aria-label="Guide du cycle">?</button>
+  </div>
 
   <!-- Floating Bottom Machine Inspector Toast -->
   <div id="follow-pill" class="follow-pill hidden">

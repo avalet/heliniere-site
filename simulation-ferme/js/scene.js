@@ -99,8 +99,9 @@ function createArrowHead(pos, dir, color, scale = 1.8) {
 }
 
 export function createEnvironment(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const isCompactDevice = window.innerWidth <= 960 || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isCompactDevice || window.devicePixelRatio < 2, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isCompactDevice ? 1.5 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -111,7 +112,7 @@ export function createEnvironment(canvas) {
   scene.background = new THREE.Color(0x9bc4df);
   scene.fog = new THREE.FogExp2(0xbfd5e4, 0.0022);
 
-  const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.4, 900);
+  const camera = new THREE.PerspectiveCamera(isCompactDevice ? 52 : 46, window.innerWidth / window.innerHeight, 0.4, 900);
 
   // Lights
   const hemi = new THREE.HemisphereLight(0xd9ecff, 0x5c6848, 0.72);
@@ -120,7 +121,8 @@ export function createEnvironment(canvas) {
   const sun = new THREE.DirectionalLight(0xfff4d8, 1.95);
   sun.position.set(75, 105, 62);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowRes = isCompactDevice ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowRes, shadowRes);
   sun.shadow.camera.left = -120;
   sun.shadow.camera.right = 120;
   sun.shadow.camera.top = 140;
