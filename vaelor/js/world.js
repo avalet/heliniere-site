@@ -404,14 +404,26 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   const teamColor = isBlue ? 0x38bdf8 : 0xf87171;
   const accentColor = isBlue ? 0x0284c7 : 0xdc2626;
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: isBlue ? 0xdbeafe : 0xfee2e2,
-    roughness: 0.72,
-    metalness: 0.1,
+    color: isBlue ? 0xe5dac6 : 0xe8d5be,
+    roughness: 0.78,
+    metalness: 0.05,
   });
   const trimMat = new THREE.MeshStandardMaterial({
-    color: isBlue ? 0x1d4ed8 : 0xb91c1c,
-    roughness: 0.45,
-    metalness: 0.35,
+    color: isBlue ? 0x1e3a8a : 0x9c3d28,
+    roughness: 0.48,
+    metalness: 0.25,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: isBlue ? 0x1e3a5f : 0xb45309,
+    roughness: 0.42,
+    metalness: isBlue ? 0.25 : 0.48,
+  });
+  const goldTrimMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.22,
+    metalness: 0.72,
+    roughness: 0.24,
   });
   const crystalMat = new THREE.MeshStandardMaterial({
     color: teamColor,
@@ -433,6 +445,17 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     base2.castShadow = shadowOn;
     group.add(base2);
 
+    // 4 subtle carved golden flying ribs framing the Heart-Crystal
+    for (let r = 0; r < 4; r++) {
+      const a = (r * Math.PI) / 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 6.2, 6), stoneMat);
+      col.position.set(Math.cos(a) * 3.8, 5.2, Math.sin(a) * 3.8);
+      group.add(col);
+      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.2, 6), goldTrimMat);
+      finial.position.set(Math.cos(a) * 3.8, 8.8, Math.sin(a) * 3.8);
+      group.add(finial);
+    }
+
     const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(3.2, 0), crystalMat);
     crystal.position.y = 7.6;
     crystal.castShadow = shadowOn;
@@ -440,7 +463,7 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
 
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(4.6, 0.28, 8, 28),
-      new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.7, roughness: 0.25 })
+      goldTrimMat
     );
     ring.position.y = 7.6;
     ring.rotation.x = Math.PI * 0.42;
@@ -497,10 +520,31 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   shaft.receiveShadow = true;
   group.add(shaft);
 
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 1.95, 1.4, 8), trimMat);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.05, 1.45, 8), trimMat);
   crown.position.y = 9.4;
   crown.castShadow = shadowOn;
   group.add(crown);
+
+  // Medieval pointed spire (Dawn slate) vs gilded dome (Dusk) hovering above watch crystal
+  const capRoof = isBlue
+    ? new THREE.Mesh(new THREE.ConeGeometry(2.9, 3.6, 8), roofMat)
+    : new THREE.Mesh(new THREE.SphereGeometry(2.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
+  capRoof.position.y = isBlue ? 15.1 : 13.5;
+  group.add(capRoof);
+  const spireTip = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 5), goldTrimMat);
+  spireTip.position.y = isBlue ? 17.5 : 16.0;
+  group.add(spireTip);
+
+  // Hanging heraldic banner on tower shaft
+  const banner = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.3, 3.2),
+    new THREE.MeshStandardMaterial({ color: isBlue ? 0x2563eb : 0xb91c1c, roughness: 0.75, side: THREE.DoubleSide })
+  );
+  banner.position.set(0, 6.4, 2.28);
+  group.add(banner);
+  const bannerBack = banner.clone();
+  bannerBack.position.z = -2.28;
+  group.add(bannerBack);
 
   const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(1.45, 0), crystalMat);
   crystal.position.y = 11.8;
@@ -1278,12 +1322,15 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     minimapBg = bakeCustomMinimap(terrain, customMap);
   }
 
-  // 8 Citadel Fortress Walls enclosing Dawn & Dusk bases
+  // 8 Citadel Fortress Walls enclosing Dawn & Dusk bases (warm French limestone + corner turrets & spires)
   MAP_CONFIG.citadelWalls.forEach((w) => {
     const isBlue = w.team === 'blue';
     const gy = getGroundY(w.x, w.z);
-    const stone = new THREE.MeshStandardMaterial({ color: isBlue ? 0xcad8ea : 0xe8d0d0, roughness: 0.72 });
-    const trim = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1d4ed8 : 0x991b1b, roughness: 0.48, metalness: 0.3 });
+    const stone = new THREE.MeshStandardMaterial({ color: isBlue ? 0xe3d8c3 : 0xe9d6c0, roughness: 0.78 });
+    const trim = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a8a : 0x9c3d28, roughness: 0.5, metalness: 0.25 });
+    const roof = new THREE.MeshStandardMaterial({ color: isBlue ? 0x1e3a5f : 0xc26d27, roughness: 0.42, metalness: isBlue ? 0.25 : 0.48 });
+    const flagMat = new THREE.MeshStandardMaterial({ color: isBlue ? 0x2563eb : 0xdc2626, side: THREE.DoubleSide, roughness: 0.72 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.28 });
 
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), stone);
     wall.position.set(w.x, gy + w.h * 0.5, w.z);
@@ -1304,6 +1351,43 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       merlon.position.set(alongX ? w.x + offset : w.x, gy + w.h + 1.4, alongX ? w.z : w.z + offset);
       scene.add(merlon);
     }
+
+    // Add scenic medieval round turrets at both ends of every wall segment (slate spires for Dawn, golden domes for Dusk)
+    [-len * 0.48, len * 0.48].forEach((endOff) => {
+      const tx = alongX ? w.x + endOff : w.x;
+      const tz = alongX ? w.z : w.z + endOff;
+      const turH = w.h + 4.2;
+      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, turH, 9), stone);
+      cyl.position.set(tx, gy + turH * 0.5, tz);
+      cyl.castShadow = currentShadowOn;
+      cyl.receiveShadow = true;
+      scene.add(cyl);
+
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(3.65, 3.4, 1.0, 9), trim);
+      band.position.set(tx, gy + turH - 0.1, tz);
+      scene.add(band);
+
+      const cap = isBlue
+        ? new THREE.Mesh(new THREE.ConeGeometry(4.1, 7.6, 9), roof)
+        : new THREE.Mesh(new THREE.SphereGeometry(3.45, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), roof);
+      cap.position.set(tx, gy + turH + (isBlue ? 3.8 : 0.3), tz);
+      scene.add(cap);
+
+      const poleTop = gy + turH + (isBlue ? 8.8 : 5.2);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.8, 5), goldMat);
+      pole.position.set(tx, poleTop - 1.0, tz);
+      scene.add(pole);
+
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.1), flagMat);
+      flag.position.set(tx + 1.3, poleTop - 0.2, tz);
+      scene.add(flag);
+    });
+
+    // Hanging wall banner in center of each citadel wall
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.2), flagMat);
+    b.position.set(alongX ? w.x : w.x + (w.x < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18), gy + w.h * 0.62, alongX ? w.z + (w.z < 0 ? w.d * 0.5 + 0.18 : -w.d * 0.5 - 0.18) : w.z);
+    if (!alongX) b.rotation.y = Math.PI / 2;
+    scene.add(b);
 
     colliders.push({
       type: 'box',
@@ -1413,9 +1497,15 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     const isBlue = a.team === 'blue';
     const isRed = a.team === 'red';
     const archStone = new THREE.MeshStandardMaterial({
-      color: isBlue ? 0xc8d9ee : isRed ? 0xe7cccc : 0xc0b49c,
-      roughness: 0.72,
+      color: isBlue ? 0xe3d8c3 : isRed ? 0xe8d4be : 0xd0c2a8,
+      roughness: 0.78,
     });
+    const spireRoofMat = new THREE.MeshStandardMaterial({
+      color: isBlue ? 0x1e3a5f : isRed ? 0xb45309 : 0x475569,
+      roughness: 0.48,
+      metalness: isRed ? 0.35 : 0.2,
+    });
+    const lanternMat = new THREE.MeshBasicMaterial({ color: 0xfde68a });
     const bannerMat = new THREE.MeshStandardMaterial({
       color: isBlue ? 0x2563eb : isRed ? 0xb91c1c : 0xd97706,
       emissive: isBlue ? 0x1e3a8a : isRed ? 0x7f1d1d : 0x78350f,
@@ -1438,6 +1528,18 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       const cap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 1.2, 4.6), rockMat);
       cap.position.set(lx, h + 0.4, 0);
       g.add(cap);
+
+      // Flanking miniature turret spires atop bridge/gate pillars
+      const spire = isRed
+        ? new THREE.Mesh(new THREE.SphereGeometry(2.1, 8, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), spireRoofMat)
+        : new THREE.Mesh(new THREE.ConeGeometry(2.4, 4.8, 8), spireRoofMat);
+      spire.position.set(lx, h + (isRed ? 1.1 : 3.4), 0);
+      g.add(spire);
+
+      // Warm iron road lantern glowing on each pillar side facing the road
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 7, 7), lanternMat);
+      lamp.position.set(lx + (lx < 0 ? 1.9 : -1.9), 4.6, 0);
+      g.add(lamp);
 
       const wx = a.x + lx * Math.cos(a.rotY);
       const wz = a.z - lx * Math.sin(a.rotY);
@@ -1491,29 +1593,151 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     cullables.push({ obj: g, x: b.x, z: b.z, maxDist: 115 });
   });
 
-  // Glowing healing fountains at Dawn & Dusk bases
-  const makeFountain = (pos, color) => {
+  // Open-Air Holy Sanctuary ("Great Sept") healing temples at Dawn & Dusk bases
+  const makeFountain = (pos, color, isBlueTeam) => {
     const g = new THREE.Group();
-    g.position.set(pos.x, getGroundY(pos.x, pos.z) + 0.14, pos.z);
+    const gy = getGroundY(pos.x, pos.z);
+    g.position.set(pos.x, gy, pos.z);
+
+    const marbleMat = new THREE.MeshStandardMaterial({ color: 0xf4eee0, roughness: 0.42, metalness: 0.08 });
+    const marbleDark = new THREE.MeshStandardMaterial({ color: 0xd6ccb8, roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b84c, emissive: 0x926512, emissiveIntensity: 0.22, metalness: 0.78, roughness: 0.22 });
+    const glassColor = isBlueTeam ? 0x60a5fa : 0xfb7185;
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: glassColor,
+      emissive: glassColor,
+      emissiveIntensity: 0.45,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.15,
+      side: THREE.DoubleSide,
+    });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+    const septR = MAP_CONFIG.fountainRadius * 0.88; // ~13.2m wide open sanctuary
+
+    // Raised marble octagonal dais (walkable thin lip)
+    const floor = new THREE.Mesh(new THREE.CylinderGeometry(septR, septR + 0.9, 0.22, 14), marbleMat);
+    floor.position.y = 0.06;
+    floor.receiveShadow = true;
+    g.add(floor);
+
+    // Glowing holy healing pool & 7-pointed star floor inlay
     const disc = new THREE.Mesh(
-      new THREE.CircleGeometry(MAP_CONFIG.fountainRadius * 0.72, 32),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.24, depthWrite: false })
+      new THREE.CircleGeometry(MAP_CONFIG.fountainRadius * 0.68, 32),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.26, depthWrite: false })
     );
     disc.rotation.x = -Math.PI / 2;
+    disc.position.y = 0.2;
     g.add(disc);
+
+    const star = new THREE.Mesh(
+      new THREE.RingGeometry(2.6, 3.05, 7),
+      new THREE.MeshBasicMaterial({ color: 0xfde68a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    );
+    star.rotation.x = -Math.PI / 2;
+    star.position.y = 0.21;
+    g.add(star);
+
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(MAP_CONFIG.fountainRadius * 0.72, 0.28, 8, 40),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.76 })
+      new THREE.TorusGeometry(MAP_CONFIG.fountainRadius * 0.68, 0.24, 8, 42),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 })
     );
     ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.24;
     g.add(ring);
+
+    // 7 Soaring Fluted Marble Columns, Gothic Stained-Glass Clerestory & Sanctuary Braziers (open wide entrances!)
+    const colH = 12.0;
+    const domeBaseY = colH + 1.0;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const cx = Math.cos(a) * septR;
+      const cz = Math.sin(a) * septR;
+
+      const colPlinth = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.35, 1.1, 8), marbleDark);
+      colPlinth.position.set(cx, 0.55, cz);
+      g.add(colPlinth);
+
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.86, colH, 10), marbleMat);
+      pillar.position.set(cx, 1.1 + colH * 0.5, cz);
+      pillar.castShadow = currentShadowOn;
+      g.add(pillar);
+
+      const capital = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 0.78, 0.85, 8), goldMat);
+      capital.position.set(cx, domeBaseY, cz);
+      g.add(capital);
+
+      // Curved golden dome rib sweeping up to the central oculus lantern
+      const rib = new THREE.Mesh(new THREE.TorusGeometry(septR, 0.26, 6, 20, Math.PI * 0.42), goldMat);
+      rib.position.y = domeBaseY;
+      rib.rotation.y = -a;
+      rib.rotation.z = Math.PI * 0.08;
+      g.add(rib);
+
+      // Soft warm candle brazier tucked slightly beside each column
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.5, 6), goldMat);
+      stand.position.set(Math.cos(a) * (septR - 1.9), 0.75, Math.sin(a) * (septR - 1.9));
+      g.add(stand);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.65, 6), flameMat);
+      flame.position.set(Math.cos(a) * (septR - 1.9), 1.8, Math.sin(a) * (septR - 1.9));
+      g.add(flame);
+
+      // Floating high stained-glass arch ribbon between columns (well above camera sightlines!)
+      const nextA = ((i + 1) / 7) * Math.PI * 2;
+      const midA = (a + nextA) * 0.5;
+      const chord = 2 * septR * Math.sin(Math.PI / 7);
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(chord, 1.35, 0.9), marbleMat);
+      lintel.position.set(Math.cos(midA) * septR * Math.cos(Math.PI / 7), domeBaseY + 0.1, Math.sin(midA) * septR * Math.cos(Math.PI / 7));
+      lintel.rotation.y = -midA + Math.PI / 2;
+      g.add(lintel);
+
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(chord * 0.72, 2.2, 0.18), glassMat);
+      pane.position.set(Math.cos(midA) * septR * Math.cos(Math.PI / 7), domeBaseY + 1.85, Math.sin(midA) * septR * Math.cos(Math.PI / 7));
+      pane.rotation.y = -midA + Math.PI / 2;
+      g.add(pane);
+    }
+
+    // Open upper circular cornice ring & gilded Great-Sept lantern crown floating over the center
+    const drumRing = new THREE.Mesh(new THREE.TorusGeometry(septR, 0.55, 8, 28), marbleMat);
+    drumRing.rotation.x = Math.PI / 2;
+    drumRing.position.y = domeBaseY + 0.1;
+    g.add(drumRing);
+
+    const oculus = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.42, 8, 21), goldMat);
+    oculus.rotation.x = Math.PI / 2;
+    oculus.position.y = domeBaseY + septR * 0.94;
+    g.add(oculus);
+
+    const lantern = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 4.2, 7), goldMat);
+    lantern.position.y = domeBaseY + septR * 0.94 + 2.4;
+    g.add(lantern);
+
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.5, 5.2, 7), marbleMat);
+    spire.position.y = domeBaseY + septR * 0.94 + 7.1;
+    g.add(spire);
+
+    // Subtle sunlit halo chandelier hanging softly above the healing pool
+    const chandelier = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.14, 6, 21), goldMat);
+    chandelier.rotation.x = Math.PI / 2;
+    chandelier.position.y = 8.4;
+    g.add(chandelier);
+
+    // Soft vertical shaft of warm holy light (additive-feel translucent cylinder, zero depth write)
+    const beam = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 5.2, domeBaseY + 10, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: isBlueTeam ? 0xbae6fd : 0xfde68a, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })
+    );
+    beam.position.y = (domeBaseY + 10) * 0.5;
+    g.add(beam);
+
     scene.add(g);
     return { x: pos.x, z: pos.z, radius: MAP_CONFIG.fountainRadius, ring };
   };
 
   const fountains = {
-    blue: makeFountain(MAP_CONFIG.blueFountain, 0x38bdf8),
-    red: makeFountain(MAP_CONFIG.redFountain, 0xf87171),
+    blue: makeFountain(MAP_CONFIG.blueFountain, 0x38bdf8, true),
+    red: makeFountain(MAP_CONFIG.redFountain, 0xf87171, false),
   };
 
   // 14 Towers + 2 Nexuses
@@ -1639,16 +1863,27 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     pad.windRing.visible = active;
   };
 
-  // 4 Jungle Healing Fruit Groves
+  // 4 Gothic Wayside Healing Shrines (glowing roadside stone alcoves matching the Valley painting)
   const healingShrines = MAP_CONFIG.healingShrines.map((def) => {
     const g = new THREE.Group();
     g.position.set(def.x, getGroundY(def.x, def.z), def.z);
-    const basin = new THREE.Mesh(
-      new THREE.CylinderGeometry(2.2, 2.7, 0.7, 10),
-      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8 })
-    );
+    const stone = new THREE.MeshStandardMaterial({ color: 0xd9cfbc, roughness: 0.8 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x8a7d68, roughness: 0.85 });
+
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.7, 0.7, 8), stone);
     basin.position.y = 0.35;
     g.add(basin);
+
+    // Carved Gothic wayside alcove framing the healing relics
+    [-1.45, 1.45].forEach((ox) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.6, 0.9), stone);
+      post.position.set(ox, 2.1, 0);
+      g.add(post);
+    });
+    const gable = new THREE.Mesh(new THREE.ConeGeometry(2.35, 2.2, 4), trim);
+    gable.rotation.y = Math.PI / 4;
+    gable.position.y = 4.7;
+    g.add(gable);
 
     const aura = new THREE.Mesh(
       new THREE.RingGeometry(2.6, 3.4, 24),
@@ -1659,16 +1894,46 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     g.add(aura);
 
     const fruitGroup = new THREE.Group();
-    const fruitMat = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.8 });
+    const fruitMat = new THREE.MeshStandardMaterial({ color: 0xfde68a, emissive: 0x10b981, emissiveIntensity: 0.95 });
     [0, 2.1, 4.2].forEach((a) => {
       const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), fruitMat);
-      orb.position.set(Math.cos(a) * 1.1, 1.85, Math.sin(a) * 1.1);
+      orb.position.set(Math.cos(a) * 0.9, 2.05, Math.sin(a) * 0.9);
       fruitGroup.add(orb);
     });
     g.add(fruitGroup);
     scene.add(g);
     cullables.push({ obj: g, x: def.x, z: def.z, maxDist: 115 });
     return { ...def, group: g, fruitGroup, aura, timer: 0, active: true };
+  });
+
+  // 2 Scenic Distant Gothic Abbey Ruins (purely visual props well off lanes & spawn paths)
+  [
+    { x: -162, z: -62, rotY: 0.65 },
+    { x: 162, z: 62, rotY: -2.49 },
+  ].forEach((r) => {
+    const ag = new THREE.Group();
+    ag.position.set(r.x, getGroundY(r.x, r.z), r.z);
+    ag.rotation.y = r.rotY;
+    const oldStone = new THREE.MeshStandardMaterial({ color: 0xd0c6b2, roughness: 0.9 });
+    // Broken bell tower
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(5.8, 17, 5.8), oldStone);
+    tower.position.set(-6, 8.5, 0);
+    ag.add(tower);
+    // Jagged nave walls with open archways
+    [-4, 4].forEach((zOff) => {
+      const wallA = new THREE.Mesh(new THREE.BoxGeometry(10, 9.5, 1.4), oldStone);
+      wallA.position.set(3, 4.75, zOff);
+      ag.add(wallA);
+      const wallB = new THREE.Mesh(new THREE.BoxGeometry(4.5, 6.0, 1.4), oldStone);
+      wallB.position.set(10.5, 3.0, zOff);
+      ag.add(wallB);
+    });
+    // Broken gable arch spanning nave
+    const archTop = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.8, 9.4), oldStone);
+    archTop.position.set(1, 9.6, 0);
+    ag.add(archTop);
+    scene.add(ag);
+    cullables.push({ obj: ag, x: r.x, z: r.z, maxDist: 210 });
   });
 
   // 4 Jungle Wind-Boost Speed Pads
