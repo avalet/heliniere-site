@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA_PRESETS } from './config.js?v=9';
+import { CAMERA_PRESETS } from './config.js?v=10';
 
 export class CameraController {
   constructor(camera, domElement) {
@@ -28,6 +28,7 @@ export class CameraController {
 
     this.followGetter = null;
     this.keys = new Set();
+    this.zoomBlurIntensity = 0;
 
     this.setPreset('overview', true);
     this._bindEvents();
@@ -229,9 +230,16 @@ export class CameraController {
     }
 
     const alpha = 1 - Math.exp(-8.0 * dt);
+    const prevRad = this.spherical.radius;
+    const prevTgtDist = this.target.distanceTo(this.desiredTarget);
     this.target.lerp(this.desiredTarget, alpha);
     this.spherical.radius += (this.desiredSpherical.radius - this.spherical.radius) * alpha;
     this.spherical.phi += (this.desiredSpherical.phi - this.spherical.phi) * alpha;
+
+    // Track live zoom / camera-fly velocity for smooth optical zoom blur!
+    const radDelta = Math.abs(this.spherical.radius - prevRad) / Math.max(0.008, dt);
+    const zoomFactor = Math.min(1, (radDelta / 65) + (prevTgtDist > 8 ? Math.min(0.65, prevTgtDist / 120) : 0));
+    this.zoomBlurIntensity += (zoomFactor - this.zoomBlurIntensity) * Math.min(1, dt * 7);
 
     let dTheta = this.desiredSpherical.theta - this.spherical.theta;
     while (dTheta > Math.PI) dTheta -= Math.PI * 2;

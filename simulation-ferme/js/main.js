@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=9';
-import { createEnvironment } from './scene.js?v=9';
-import { CameraController } from './camera.js?v=9';
-import { FarmSimulation } from './simulation.js?v=9';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=10';
+import { createEnvironment } from './scene.js?v=10';
+import { CameraController } from './camera.js?v=10';
+import { FarmSimulation } from './simulation.js?v=10';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -439,7 +439,8 @@ const TOGGLE_MAP = [
   ['chk-labels', 'showLabels'],
   ['chk-cutaway', 'cutawayRoofs'],
   ['chk-arrows', 'showArrows'],
-  ['chk-route', 'showRoute']
+  ['chk-route', 'showRoute'],
+  ['chk-cinematic', 'cinematicFx']
 ];
 for (const [elId, key] of TOGGLE_MAP) {
   const chk = document.getElementById(elId);
@@ -576,6 +577,9 @@ window.addEventListener('orientationchange', () => setTimeout(handleResize, 120)
 syncSlidersToUI();
 updateHUD();
 
+const cinematicFxEl = document.getElementById('cinematic-fx');
+const zoomBlurFxEl = document.getElementById('zoom-blur-fx');
+
 let lastTime = performance.now();
 let hudAccum = 0;
 
@@ -585,7 +589,6 @@ function animate(now) {
   lastTime = now;
 
   if (playing) {
-    // Substep when running at high speed multipliers (8x / 20x) for rock-solid path accuracy
     const totalSimDt = rawDt * speed;
     const steps = Math.max(1, Math.ceil(totalSimDt / 0.05));
     const subDt = totalSimDt / steps;
@@ -594,7 +597,18 @@ function animate(now) {
     }
   }
 
+  // Always animate drifting clouds, flapping birds, & hangar dust motes smoothly!
+  env.updateAtmosphere(rawDt);
+
   camCtrl.update(rawDt);
+  if (cinematicFxEl && zoomBlurFxEl) {
+    const fxOn = params.cinematicFx !== false;
+    cinematicFxEl.style.opacity = fxOn ? '1' : '0';
+    // Combine dynamic zoom-speed blur with subtle peripheral close-up depth blur!
+    const closeDof = Math.max(0, (32 - camCtrl.spherical.radius) / 32) * 0.38;
+    zoomBlurFxEl.style.opacity = fxOn ? String(Math.min(0.9, camCtrl.zoomBlurIntensity * 0.85 + closeDof)) : '0';
+  }
+
   env.renderer.render(env.scene, env.camera);
   updateLabels();
 

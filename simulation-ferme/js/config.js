@@ -41,6 +41,7 @@ export const DEFAULT_PARAMS = {
   cutawayRoofs: true,
   showArrows: false,    // Toggleable satellite flow arrows
   showRoute: false,     // Unchecked by default for clean realistic view
+  cinematicFx: true,    // Sun flare, drifting clouds, flapping birds, zoom blur & optical glow!
   sunHour: 11.0
 };
 

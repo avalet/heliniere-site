@@ -1,11 +1,52 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=9';
+import { LAYOUT, COLORS } from './config.js?v=10';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
   const t = texLoader.load(url);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
+}
+
+function makeSpriteGlow(stops, size = 128) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [o, col] of stops) g.addColorStop(o, col);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const GLOW_TEX = {
+  amber: makeSpriteGlow([[0, 'rgba(255,215,90,0.95)'], [0.35, 'rgba(255,155,20,0.45)'], [1, 'rgba(255,120,0,0)']]),
+  headlight: makeSpriteGlow([[0, 'rgba(255,252,235,0.95)'], [0.4, 'rgba(255,240,190,0.35)'], [1, 'rgba(255,220,150,0)']]),
+  shadow: makeSpriteGlow([[0, 'rgba(10,12,8,0.62)'], [0.55, 'rgba(10,12,8,0.28)'], [1, 'rgba(10,12,8,0)']])
+};
+
+function addVehicleGroundShadow(parent, w, d, zOffset = 0) {
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, d),
+    new THREE.MeshBasicMaterial({ map: GLOW_TEX.shadow, transparent: true, depthWrite: false })
+  );
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(0, 0.04, zOffset);
+  parent.add(m);
+}
+
+function makeGlowHalo(tex, scale) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: tex,
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false
+  }));
+  sp.scale.set(scale, scale, 1);
+  return sp;
 }
 
 // ==================== PROCEDURAL + EXTRACTED REAL STUDIO TEXTURES ====================
@@ -224,8 +265,8 @@ function makeMetalPanelTexture(baseHex, seamHex, spacing = 24) {
 const TEX = {
   greenLeaves: makeTobaccoLeafTexture('#457a2e', '#5d963a', '#2c541d', '#8db33c'),
   yellowLeaves: makeTobaccoLeafTexture('#d9ab38', '#f0ca56', '#9e701f', '#f8df7c'),
-  leafGreenCutout: loadCutoutTex('./assets/leaf_green.png?v=9'),
-  leafGoldCutout: loadCutoutTex('./assets/leaf_gold.png?v=9'),
+  leafGreenCutout: loadCutoutTex('./assets/leaf_green.png?v=10'),
+  leafGoldCutout: loadCutoutTex('./assets/leaf_gold.png?v=10'),
   wireMesh: makeWireMeshTexture(),
   perfDrum: makePerforatedDrumTexture(),
   exhaustPerf: makeExhaustPerfTexture(),
@@ -255,9 +296,9 @@ function tagInspectable(obj, id) {
 
 const MATS = {
   steelDark: new THREE.MeshStandardMaterial({ color: 0x292f36, roughness: 0.46, metalness: 0.64 }),
-  steelGalv: new THREE.MeshStandardMaterial({ color: 0xb7c0c8, roughness: 0.34, metalness: 0.78 }),
-  steelContWall: new THREE.MeshStandardMaterial({ map: TEX.contWall, roughness: 0.36, metalness: 0.75 }),
-  steelLight: new THREE.MeshStandardMaterial({ color: 0xd8dfe6, roughness: 0.26, metalness: 0.78 }),
+  steelGalv: new THREE.MeshStandardMaterial({ color: 0xbac3cc, roughness: 0.28, metalness: 0.82 }),
+  steelContWall: new THREE.MeshStandardMaterial({ map: TEX.contWall, roughness: 0.3, metalness: 0.78 }),
+  steelLight: new THREE.MeshStandardMaterial({ color: 0xdfe6ed, roughness: 0.2, metalness: 0.84 }),
   steelBlueFrame: new THREE.MeshStandardMaterial({ color: 0x3b6796, roughness: 0.44, metalness: 0.42 }),
   pressGrey: new THREE.MeshStandardMaterial({ color: 0x5c6873, roughness: 0.48, metalness: 0.52 }),
   grappleGrey: new THREE.MeshStandardMaterial({ color: 0x8999a8, roughness: 0.48, metalness: 0.44 }),
@@ -271,24 +312,24 @@ const MATS = {
   cardboardDark: new THREE.MeshStandardMaterial({ color: 0x6b4d2e, roughness: 0.94 }),
   cardboardLabeled: new THREE.MeshStandardMaterial({ map: TEX.cardboardLabel, roughness: 0.86 }),
   strapWhite: new THREE.MeshStandardMaterial({ color: 0xf4f7fa, roughness: 0.45 }),
-  jcbYellow: new THREE.MeshStandardMaterial({ color: 0xf0b412, roughness: 0.3, metalness: 0.28 }),
-  yellowShaft: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.36, metalness: 0.32 }),
-  harvRed: new THREE.MeshStandardMaterial({ color: 0xcb221f, roughness: 0.34, metalness: 0.28 }),
-  caseRed: new THREE.MeshStandardMaterial({ color: 0xb81e21, roughness: 0.3, metalness: 0.32 }),
-  caseSilver: new THREE.MeshStandardMaterial({ color: 0xd0d6dc, roughness: 0.28, metalness: 0.68 }),
-  exhaustChrome: new THREE.MeshStandardMaterial({ map: TEX.exhaustPerf, roughness: 0.2, metalness: 0.88 }),
-  godiotBlue: new THREE.MeshStandardMaterial({ color: 0x15779c, roughness: 0.38, metalness: 0.28 }),
-  godiotRed: new THREE.MeshStandardMaterial({ color: 0xcb3922, roughness: 0.4, metalness: 0.24 }),
-  blueMach: new THREE.MeshStandardMaterial({ color: 0x25589c, roughness: 0.42, metalness: 0.36 }),
-  ovenRoof: new THREE.MeshStandardMaterial({ map: TEX.ovenRoofTex, bumpMap: TEX.ovenRoofTex, bumpScale: 0.08, roughness: 0.56, metalness: 0.34 }),
-  ovenWall: new THREE.MeshStandardMaterial({ map: TEX.ovenPanel, roughness: 0.44, metalness: 0.52 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x7ab4e8, roughness: 0.08, metalness: 0.48, transparent: true, opacity: 0.46 }),
-  whiteTank: new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.24, metalness: 0.26 }),
-  beaconAmber: new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.6, roughness: 0.24 }),
+  jcbYellow: new THREE.MeshStandardMaterial({ color: 0xf2b714, roughness: 0.22, metalness: 0.34 }),
+  yellowShaft: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.36 }),
+  harvRed: new THREE.MeshStandardMaterial({ color: 0xcf2420, roughness: 0.26, metalness: 0.32 }),
+  caseRed: new THREE.MeshStandardMaterial({ color: 0xbd2023, roughness: 0.22, metalness: 0.36 }),
+  caseSilver: new THREE.MeshStandardMaterial({ color: 0xd6dce2, roughness: 0.22, metalness: 0.74 }),
+  exhaustChrome: new THREE.MeshStandardMaterial({ map: TEX.exhaustPerf, roughness: 0.14, metalness: 0.92 }),
+  godiotBlue: new THREE.MeshStandardMaterial({ color: 0x15779c, roughness: 0.32, metalness: 0.32 }),
+  godiotRed: new THREE.MeshStandardMaterial({ color: 0xcb3922, roughness: 0.34, metalness: 0.28 }),
+  blueMach: new THREE.MeshStandardMaterial({ color: 0x25589c, roughness: 0.36, metalness: 0.4 }),
+  ovenRoof: new THREE.MeshStandardMaterial({ map: TEX.ovenRoofTex, bumpMap: TEX.ovenRoofTex, bumpScale: 0.08, roughness: 0.5, metalness: 0.36 }),
+  ovenWall: new THREE.MeshStandardMaterial({ map: TEX.ovenPanel, roughness: 0.38, metalness: 0.56 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x8cc4f4, roughness: 0.04, metalness: 0.55, transparent: true, opacity: 0.44 }),
+  whiteTank: new THREE.MeshStandardMaterial({ color: 0xf6f8fa, roughness: 0.2, metalness: 0.28 }),
+  beaconAmber: new THREE.MeshStandardMaterial({ color: 0xffa61a, emissive: 0xff8c00, emissiveIntensity: 1.4, roughness: 0.18 }),
   greenLeaf: new THREE.MeshStandardMaterial({ map: TEX.greenLeaves, bumpMap: TEX.greenLeaves, bumpScale: 0.16, roughness: 0.86 }),
   goldLeaf: new THREE.MeshStandardMaterial({ map: TEX.yellowLeaves, bumpMap: TEX.yellowLeaves, bumpScale: 0.16, roughness: 0.84 }),
-  leafCardGreen: new THREE.MeshStandardMaterial({ map: TEX.leafGreenCutout, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.84 }),
-  leafCardGold: new THREE.MeshStandardMaterial({ map: TEX.leafGoldCutout, alphaTest: 0.38, side: THREE.DoubleSide, roughness: 0.82 }),
+  leafCardGreen: new THREE.MeshStandardMaterial({ map: TEX.leafGreenCutout, alphaTest: 0.55, side: THREE.DoubleSide, roughness: 0.84 }),
+  leafCardGold: new THREE.MeshStandardMaterial({ map: TEX.leafGoldCutout, alphaTest: 0.55, side: THREE.DoubleSide, roughness: 0.82 }),
   amberLeaf: new THREE.MeshStandardMaterial({ color: COLORS.tobaccoAmber, roughness: 0.85 }),
   trashLeaf: new THREE.MeshStandardMaterial({ color: COLORS.tobaccoTrash, roughness: 0.92 }),
   wireMesh: new THREE.MeshStandardMaterial({ map: TEX.wireMesh, transparent: true, side: THREE.DoubleSide, alphaTest: 0.15, roughness: 0.46, metalness: 0.65 }),
@@ -1710,7 +1751,10 @@ export function createItalianHarvester() {
   steerWheel.rotation.x = Math.PI / 2.4;
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.24, 10), MATS.beaconAmber);
   beacon.position.set(-1.95, 1.9, -2.65);
-  root.add(nose, steerCol, steerWheel, beacon);
+  const harvBeaconGlow = makeGlowHalo(GLOW_TEX.amber, 1.35);
+  harvBeaconGlow.position.set(-1.95, 1.98, -2.65);
+  addVehicleGroundShadow(root, 6.2, 8.2, 0.2);
+  root.add(nose, steerCol, steerWheel, beacon, harvBeaconGlow);
 
   // Front red engine cowling with black radiator grille + round black air cleaner + vertical silver exhaust!
   const engineHood = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.96, 1.55), MATS.harvRed);
@@ -1860,6 +1904,7 @@ export function createItalianHarvester() {
   function updateVisuals(dt, movingSpeed, fillRatio, dumpAngle) {
     wheels.forEach(w => { w.rotation.x -= dt * movingSpeed * 1.4; });
     const t = performance.now() * 0.005;
+    harvBeaconGlow.material.opacity = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(t * 2.4), 2);
     pickers.forEach((p, i) => {
       if (!p.visible) return;
       const u = p.userData.worker.userData;
@@ -1936,7 +1981,14 @@ export function createTractorBenne(modelCode = '7230') {
   cabRoof.castShadow = true;
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.22, 8), MATS.beaconAmber);
   beacon.position.set(-0.85, 3.45, -1.62);
-  tractor.add(cabGlass, cabRoof, beacon);
+  const trBeaconGlow = makeGlowHalo(GLOW_TEX.amber, 1.15);
+  trBeaconGlow.position.set(-0.85, 3.52, -1.62);
+  const hlL = makeGlowHalo(GLOW_TEX.headlight, 0.85);
+  hlL.position.set(-0.48, 1.94, 2.62);
+  const hlR = makeGlowHalo(GLOW_TEX.headlight, 0.85);
+  hlR.position.set(0.48, 1.94, 2.62);
+  addVehicleGroundShadow(tractor, 3.4, 5.2, 0.4);
+  tractor.add(cabGlass, cabRoof, beacon, trBeaconGlow, hlL, hlR);
 
   for (const [cx, cz] of [[-0.81, -1.6], [0.81, -1.6], [-0.81, 0.04], [0.81, 0.04]]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.52, 0.09), MATS.steelDark);
@@ -1995,6 +2047,7 @@ export function createTractorBenne(modelCode = '7230') {
 
   const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.3, 5.2), MATS.godiotRed);
   chassis.position.y = 0.88;
+  addVehicleGroundShadow(trailer, 3.5, 6.4, 0);
   trailer.add(chassis);
 
   for (const tz of [-1.25, 0.35]) {
@@ -2059,6 +2112,7 @@ export function createTractorBenne(modelCode = '7230') {
 
   function updateVisuals(dt, speed, fillRatio, tipAmount) {
     wheels.forEach(w => { w.rotation.x += dt * speed * 1.4; });
+    trBeaconGlow.material.opacity = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(performance.now() * 0.011), 2);
     const r = Math.max(0.02, Math.min(1.12, fillRatio));
     loadMesh.visible = fillRatio > 0.01;
     loadMesh.scale.y = r;
@@ -2112,12 +2166,15 @@ export function createManitou() {
   cabTop.position.set(-0.56, 2.82, 0.08);
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 8), MATS.beaconAmber);
   beacon.position.set(-0.56, 2.98, -0.65);
+  const jcbBeaconGlow = makeGlowHalo(GLOW_TEX.amber, 1.15);
+  jcbBeaconGlow.position.set(-0.56, 3.04, -0.65);
+  addVehicleGroundShadow(root, 3.4, 5.4, 0);
   for (const [px, pz] of [[-1.08, -0.86], [-0.04, -0.86], [-1.08, 1.0], [-0.04, 1.0]]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.38, 0.08), MATS.steelDark);
     post.position.set(px, 2.1, pz);
     root.add(post);
   }
-  root.add(cab, cabTop, beacon);
+  root.add(cab, cabTop, beacon, jcbBeaconGlow);
 
   // Twin Front Yellow Stabilizer Outrigger Legs with Black Hydraulic Rams & Footpads (Asset 6!)
   for (const sx of [-0.86, 0.86]) {
@@ -2198,6 +2255,7 @@ export function createManitou() {
 
   function updateVisuals(dt, speed, boomPitch, boomReach, forkTilt, carryState) {
     wheels.forEach(w => { w.rotation.x += dt * speed * 1.6; });
+    jcbBeaconGlow.material.opacity = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(performance.now() * 0.013), 2);
     boomPivot.rotation.x = -boomPitch;
     boomInner.position.z = 3.1 + boomReach * 1.4;
     forkPivot.rotation.x = boomPitch + forkTilt;

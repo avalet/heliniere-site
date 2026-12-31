@@ -1,11 +1,46 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=9';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=10';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
   const t = sceneTexLoader.load(url);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
+}
+
+function makeRadialGlowTexture(stops, size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [offset, color] of stops) g.addColorStop(offset, color);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCloudPuffTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+  const lobes = [
+    [128, 128, 84], [82, 136, 62], [174, 138, 60], [108, 100, 56], [152, 106, 52]
+  ];
+  lobes.forEach(([x, y, r]) => {
+    const g = ctx.createRadialGradient(x, y - r * 0.18, r * 0.08, x, y, r);
+    g.addColorStop(0.0, 'rgba(255, 252, 246, 0.88)');
+    g.addColorStop(0.55, 'rgba(242, 245, 250, 0.55)');
+    g.addColorStop(1.0, 'rgba(220, 230, 242, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  });
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export function pointInPolygon(x, z, poly) {
@@ -533,13 +568,46 @@ export function createEnvironment(canvas) {
   const sky = createSkyDome();
   scene.add(sky.mesh);
   scene.environment = buildOutdoorEnvMap(renderer, sky.tex);
-  scene.environmentIntensity = 0.72;
+  scene.environmentIntensity = 0.92;
+
+  // Glowing Volumetric Sun Disc + Warm Multi-Layer Lens Flare Halo!
+  const sunGlowTex = makeRadialGlowTexture([
+    [0.0, 'rgba(255, 255, 245, 1.0)'],
+    [0.14, 'rgba(255, 242, 200, 0.92)'],
+    [0.36, 'rgba(255, 208, 120, 0.36)'],
+    [0.72, 'rgba(255, 180, 90, 0.08)'],
+    [1.0, 'rgba(255, 160, 60, 0.0)']
+  ]);
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: sunGlowTex,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false
+  }));
+  sunSprite.scale.set(135, 135, 1);
+  scene.add(sunSprite);
+
+  const sunFlareRingTex = makeRadialGlowTexture([
+    [0.0, 'rgba(255, 240, 195, 0.0)'],
+    [0.62, 'rgba(255, 224, 150, 0.14)'],
+    [0.76, 'rgba(255, 210, 130, 0.24)'],
+    [0.88, 'rgba(255, 180, 110, 0.06)'],
+    [1.0, 'rgba(255, 160, 80, 0.0)']
+  ]);
+  const sunHaloSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: sunFlareRingTex,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false
+  }));
+  sunHaloSprite.scale.set(220, 220, 1);
+  scene.add(sunHaloSprite);
 
   // Warm Golden-Hour / Late-Morning Natural Lighting (calibrated to Scene 1 & Scene 7!)
   const hemi = new THREE.HemisphereLight(0xd9ecff, 0x6f744c, 0.68);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff0cf, 2.35);
+  const sun = new THREE.DirectionalLight(0xfff0cf, 2.45);
   sun.position.set(110, 96, 78);
   sun.castShadow = true;
   const shadowRes = isCompactDevice ? 1024 : 2048;
@@ -554,7 +622,7 @@ export function createEnvironment(canvas) {
   sun.shadow.normalBias = 0.04;
   scene.add(sun);
 
-  const fillLight = new THREE.DirectionalLight(0xaacdf5, 0.35);
+  const fillLight = new THREE.DirectionalLight(0xaacdf5, 0.38);
   fillLight.position.set(-80, 46, -65);
   scene.add(fillLight);
 
@@ -563,13 +631,231 @@ export function createEnvironment(canvas) {
     const elev = Math.sin(Math.max(0.08, Math.min(0.92, t)) * Math.PI);
     const azim = (t - 0.5) * Math.PI * 1.15;
     const dist = 175;
-    sun.position.set(Math.sin(azim) * dist, Math.max(20, elev * dist * 0.85), Math.cos(azim) * dist * 0.76);
+    const sx = Math.sin(azim) * dist;
+    const sy = Math.max(20, elev * dist * 0.85);
+    const sz = Math.cos(azim) * dist * 0.76;
+    sun.position.set(sx, sy, sz);
+    // Position visible glowing sun & flare halo far out in the sky along the exact sun vector!
+    const skyVec = new THREE.Vector3(sx, sy, sz).normalize().multiplyScalar(510);
+    sunSprite.position.copy(skyVec);
+    sunHaloSprite.position.copy(skyVec);
+
     const warm = 1 - elev;
     const fogCol = new THREE.Color().setHSL(0.14 + elev * 0.38, 0.22 + warm * 0.22, 0.82 - warm * 0.16);
     scene.fog.color.copy(fogCol);
     sun.color.setHSL(0.10 - warm * 0.04, 0.52 + warm * 0.4, 0.95 - warm * 0.1);
-    sun.intensity = 1.65 + elev * 0.85;
-    hemi.intensity = 0.5 + elev * 0.25;
+    sun.intensity = 1.7 + elev * 0.9;
+    hemi.intensity = 0.52 + elev * 0.26;
+    sunSprite.material.color.setHSL(0.10 - warm * 0.04, 0.65, 0.96);
+  }
+
+  // ==================== DRIFTING VOLUMETRIC CLOUDS + GROUND CLOUD SHADOWS ====================
+  const atmosphereGroup = new THREE.Group();
+  scene.add(atmosphereGroup);
+
+  const cloudTex = makeCloudPuffTexture();
+  const clouds = [];
+  for (let i = 0; i < 20; i++) {
+    const cg = new THREE.Group();
+    const cx = -340 + (i * 73) % 680;
+    const cy = 135 + (i % 5) * 14;
+    const cz = -320 + ((i * 119) % 640);
+    cg.position.set(cx, cy, cz);
+    const puffs = 3 + (i % 3);
+    for (let p = 0; p < puffs; p++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: cloudTex,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        fog: true
+      }));
+      const s = 38 + ((i + p) % 4) * 14;
+      sp.scale.set(s * 1.45, s * 0.72, 1);
+      sp.position.set((p - 1) * 18, (p % 2) * 5, (p % 3 - 1) * 10);
+      cg.add(sp);
+    }
+    atmosphereGroup.add(cg);
+    clouds.push({ group: cg, speed: 2.2 + (i % 4) * 0.75 });
+  }
+
+  // Subtle drifting cloud shadow blotches gliding gently over the field & hills!
+  const cloudShadowTex = makeRadialGlowTexture([
+    [0.0, 'rgba(18, 28, 16, 0.20)'],
+    [0.55, 'rgba(18, 28, 16, 0.09)'],
+    [1.0, 'rgba(18, 28, 16, 0.0)']
+  ]);
+  const cloudShadows = [];
+  for (let i = 0; i < 6; i++) {
+    const sm = new THREE.Mesh(
+      new THREE.PlaneGeometry(115 + (i % 3) * 35, 85 + (i % 2) * 30),
+      new THREE.MeshBasicMaterial({ map: cloudShadowTex, transparent: true, depthWrite: false })
+    );
+    sm.rotation.x = -Math.PI / 2;
+    sm.position.set(-220 + i * 95, 0.22, -60 + (i % 3) * 110);
+    atmosphereGroup.add(sm);
+    cloudShadows.push({ mesh: sm, speed: 3.1 + (i % 3) * 0.6 });
+  }
+
+  // ==================== ANIMATED FLOCKS OF FLAPPING COUNTRYSIDE BIRDS ====================
+  const birds = [];
+  const birdMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.85, side: THREE.DoubleSide });
+  const wingGeo = new THREE.BufferGeometry();
+  wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+    0, 0, 0.16,  0, 0, -0.18,  0.72, 0.06, -0.04
+  ], 3));
+  wingGeo.computeVertexNormals();
+
+  for (let i = 0; i < 16; i++) {
+    const bGroup = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.45, 5), birdMat);
+    body.rotation.x = Math.PI / 2;
+    const wingL = new THREE.Mesh(wingGeo, birdMat);
+    wingL.scale.x = -1;
+    const wingR = new THREE.Mesh(wingGeo, birdMat);
+    bGroup.add(body, wingL, wingR);
+    const scale = 0.85 + (i % 3) * 0.28;
+    bGroup.scale.setScalar(scale);
+    atmosphereGroup.add(bGroup);
+
+    const flock = i < 9 ? 0 : 1;
+    birds.push({
+      group: bGroup,
+      wingL,
+      wingR,
+      centerX: flock === 0 ? -25 : 22,
+      centerZ: flock === 0 ? 115 : -8,
+      radiusX: 38 + (i % 5) * 14,
+      radiusZ: 28 + (i % 4) * 12,
+      height: 19 + (i % 6) * 5.2,
+      angle: (i / 16) * Math.PI * 2,
+      angSpeed: (0.14 + (i % 4) * 0.035) * (flock === 0 ? 1 : -1),
+      flapPhase: i * 1.3,
+      flapSpeed: 6.5 + (i % 3) * 1.4
+    });
+  }
+
+  // ==================== WARM HANGAR SUNBEAMS, AIRBORNE DUST MOTES & FARM IMPERFECTIONS ====================
+  const sunbeamTex = makeRadialGlowTexture([
+    [0.0, 'rgba(255, 240, 190, 0.14)'],
+    [0.5, 'rgba(255, 232, 170, 0.06)'],
+    [1.0, 'rgba(255, 220, 150, 0.0)']
+  ]);
+  const beamMat = new THREE.MeshBasicMaterial({
+    map: sunbeamTex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+  });
+  for (let b = 0; b < 3; b++) {
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 11.5), beamMat);
+    beam.position.set(-12 + b * 9.5, 3.8, 7.2);
+    beam.rotation.set(0.55, 0.25, -0.35);
+    atmosphereGroup.add(beam);
+  }
+
+  // Sunlit floating airborne golden dust motes inside Hangar B!
+  const moteGeo = new THREE.BufferGeometry();
+  const moteCount = 90;
+  const motePos = new Float32Array(moteCount * 3);
+  for (let i = 0; i < moteCount; i++) {
+    motePos[i * 3]     = -17 + Math.random() * 26;
+    motePos[i * 3 + 1] = 0.6 + Math.random() * 4.8;
+    motePos[i * 3 + 2] = 5 + Math.random() * 18;
+  }
+  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+  const moteMat = new THREE.PointsMaterial({
+    color: 0xffe8a6, size: 0.11, transparent: true, opacity: 0.52, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const dustPoints = new THREE.Points(moteGeo, moteMat);
+  atmosphereGroup.add(dustPoints);
+
+  // Farm Imperfections: oil stains, mud scuffs, contact AO decals under buildings, & rustic wooden roadside fence posts!
+  const aoTex = makeRadialGlowTexture([
+    [0.0, 'rgba(10, 12, 8, 0.55)'],
+    [0.58, 'rgba(10, 12, 8, 0.28)'],
+    [1.0, 'rgba(10, 12, 8, 0.0)']
+  ]);
+  const addContactShadow = (x, z, w, d, opacity = 0.65) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, d),
+      new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, opacity, depthWrite: false })
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, 0.09, z);
+    scene.add(m);
+  };
+  addContactShadow(LAYOUT.ovens.baseX, LAYOUT.ovens.centerZ, 18, 33, 0.52);
+  addContactShadow(LAYOUT.hangar.centerX, LAYOUT.hangar.centerZ, 69, 25, 0.48);
+  addContactShadow(LAYOUT.greenhouse.x, LAYOUT.greenhouse.z, 48, 13, 0.35);
+
+  // Weathered concrete oil/dirt scuff blotches inside Hangar B & gravel yard
+  const stainTex = makeRadialGlowTexture([
+    [0.0, 'rgba(42, 34, 24, 0.36)'],
+    [0.5, 'rgba(65, 52, 36, 0.16)'],
+    [1.0, 'rgba(65, 52, 36, 0.0)']
+  ]);
+  const stainMat = new THREE.MeshBasicMaterial({ map: stainTex, transparent: true, depthWrite: false });
+  [
+    [5.8, 11.2, 4.2], [-6.2, 13.8, 3.8], [-14.2, 15.8, 4.4], [6.6, 6.4, 5.2],
+    [-11.5, -4.5, 5.8], [16, -6, 6.5], [-4.5, 19.6, 5.0], [7.2, 19.4, 4.2]
+  ].forEach(([sx, sz, sr]) => {
+    const st = new THREE.Mesh(new THREE.PlaneGeometry(sr, sr * 0.8), stainMat);
+    st.rotation.x = -Math.PI / 2;
+    st.rotation.z = sx * 0.4;
+    st.position.set(sx, 0.16, sz);
+    scene.add(st);
+  });
+
+  // Rustic wooden pasture fence posts along Route de La Hélinière verge
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x6b533b, roughness: 0.94 });
+  const fenceGeo = new THREE.CylinderGeometry(0.08, 0.1, 1.25, 6);
+  const fencePts = [
+    [10, 44], [18, 40], [26, 36], [34, 32], [42, 28], [72, 18], [84, 15], [96, 12], [108, 10]
+  ];
+  const fenceInst = new THREE.InstancedMesh(fenceGeo, postMat, fencePts.length);
+  const fDum = new THREE.Object3D();
+  fencePts.forEach(([fx, fz], i) => {
+    fDum.position.set(fx, 0.62, fz);
+    fDum.rotation.set((i % 3 - 1) * 0.04, i, (i % 2 ? 0.03 : -0.03));
+    fDum.updateMatrix();
+    fenceInst.setMatrixAt(i, fDum.matrix);
+  });
+  fenceInst.castShadow = true;
+  scene.add(fenceInst);
+
+  function updateAtmosphere(dt) {
+    // Drift clouds & subtle cloud shadows across Mayenne
+    for (const c of clouds) {
+      c.group.position.x += dt * c.speed;
+      if (c.group.position.x > 360) c.group.position.x = -360;
+    }
+    for (const s of cloudShadows) {
+      s.mesh.position.x += dt * s.speed;
+      if (s.mesh.position.x > 300) s.mesh.position.x = -300;
+    }
+    // Circle & flap countryside birds!
+    for (const b of birds) {
+      b.angle += dt * b.angSpeed;
+      b.flapPhase += dt * b.flapSpeed;
+      const nx = b.centerX + Math.cos(b.angle) * b.radiusX;
+      const nz = b.centerZ + Math.sin(b.angle) * b.radiusZ;
+      const ny = b.height + Math.sin(b.angle * 2.0) * 1.8;
+      const dx = -Math.sin(b.angle) * b.radiusX * b.angSpeed;
+      const dz =  Math.cos(b.angle) * b.radiusZ * b.angSpeed;
+      b.group.position.set(nx, ny, nz);
+      b.group.rotation.y = Math.atan2(dx, dz);
+      // Natural intermittent flapping & soaring glide!
+      const glide = Math.sin(b.angle * 3.0) > -0.25;
+      const flap = glide ? Math.sin(b.flapPhase) * 0.58 : 0.12;
+      b.wingL.rotation.z = -flap;
+      b.wingR.rotation.z =  flap;
+    }
+    // Gently float sunlit hangar dust motes
+    const arr = moteGeo.attributes.position.array;
+    for (let i = 0; i < moteCount; i++) {
+      arr[i * 3]     += Math.sin(performance.now() * 0.0005 + i) * dt * 0.14;
+      arr[i * 3 + 1] += dt * 0.06;
+      if (arr[i * 3 + 1] > 5.4) arr[i * 3 + 1] = 0.6;
+    }
+    moteGeo.attributes.position.needsUpdate = true;
   }
 
   // ==================== REAL-SATELLITE TERRAIN, ROLLING HILLS & PARCELS ====================
@@ -779,21 +1065,21 @@ export function createEnvironment(canvas) {
   // Dual InstancedMesh using REAL photorealistic extracted PNG textures (Asset 2!):
   // 1) unprimedInst: full lush flowering Virginia tobacco plant from ground to pink blossoms
   // 2) primedInst:   exact same tall plant with ONLY the bottom leaves stripped (bare lower green stalk, upper canopy & blossoms intact!)
-  const unprimedTex = loadSceneCutout('./assets/tobacco_plant.png?v=9');
-  const primedTex = loadSceneCutout('./assets/tobacco_plant_primed.png?v=9');
+  const unprimedTex = loadSceneCutout('./assets/tobacco_plant.png?v=10');
+  const primedTex = loadSceneCutout('./assets/tobacco_plant_primed.png?v=10');
 
   const plantGeo = createCrossedBotanicalGeo(2.45, 2.35, false);
   plantGeo.translate(0, 1.15, 0);
 
   const unprimedMat = new THREE.MeshStandardMaterial({
     map: unprimedTex,
-    alphaTest: 0.36,
+    alphaTest: 0.55,
     side: THREE.DoubleSide,
     roughness: 0.84
   });
   const primedMat = new THREE.MeshStandardMaterial({
     map: primedTex,
-    alphaTest: 0.36,
+    alphaTest: 0.55,
     side: THREE.DoubleSide,
     roughness: 0.84
   });
@@ -1015,12 +1301,12 @@ export function createEnvironment(canvas) {
   addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
 
   // Photorealistic Mayenne Bocage Hedge-Tree Clusters using extracted Asset 3 PNG!
-  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=9');
+  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=10');
   const foliageGeo = createCrossedBotanicalGeo(8.2, 7.2, false);
   foliageGeo.translate(0, 3.55, 0);
   const foliageMat = new THREE.MeshStandardMaterial({
     map: hedgeTreeTex,
-    alphaTest: 0.36,
+    alphaTest: 0.55,
     side: THREE.DoubleSide,
     roughness: 0.88
   });
@@ -1158,6 +1444,10 @@ export function createEnvironment(canvas) {
     fieldTint.visible = params.showOverlay;
     arrowsGroup.visible = params.showArrows;
     routeGroup.visible = params.showRoute;
+    const fxOn = params.cinematicFx !== false;
+    atmosphereGroup.visible = fxOn;
+    sunSprite.visible = fxOn;
+    sunHaloSprite.visible = fxOn;
   }
 
   setSunHour(11.0);
@@ -1170,6 +1460,7 @@ export function createEnvironment(canvas) {
     updateFieldHarvest,
     updateFieldScale,
     updateFlowBeads,
+    updateAtmosphere,
     updateOverlayLayout,
     setVisibilityFlags,
     haulCurve: yellowRoute.curve,
