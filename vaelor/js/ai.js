@@ -106,8 +106,12 @@ export function updateMinions(game, dt) {
       );
     }
     if (!target) {
-      const structs = [...game.world.towers, game.world.nexuses[opp]].filter((s) => s.team === opp && s.alive);
+      const structs = game.world.towers.filter((s) => s.team === opp && s.alive);
       target = findClosestInRange(m.x, m.z, structs, 15.0);
+    }
+    if (!target && game.world.nexuses[opp].alive) {
+      const nx = game.world.nexuses[opp];
+      if (Math.hypot(nx.x - m.x, nx.z - m.z) <= 32.0) target = nx;
     }
 
     if (target) {
@@ -143,11 +147,16 @@ export function updateMinions(game, dt) {
       }
       m.visual.root.rotation.y = Math.atan2(-dx, -dz);
     } else {
-      const wp = m.waypoints[Math.min(m.wpIndex, m.waypoints.length - 1)];
+      const lastIdx = m.waypoints.length - 1;
+      const onFinalWp = m.wpIndex >= lastIdx;
+      const nx = game.world.nexuses[opp];
+      const wp = onFinalWp && nx.alive && Math.hypot(m.waypoints[lastIdx].x - m.x, m.waypoints[lastIdx].z - m.z) < 18.0
+        ? { x: nx.x, z: nx.z }
+        : m.waypoints[Math.min(m.wpIndex, lastIdx)];
       const dx = wp.x - m.x;
       const dz = wp.z - m.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 10.0 && m.wpIndex < m.waypoints.length - 1) {
+      if (dist < 10.0 && m.wpIndex < lastIdx) {
         m.wpIndex++;
       } else if (dist > 0.2) {
         m.x += (dx / dist) * m.speed * dt;
@@ -206,12 +215,13 @@ export function updateAiHero(game, hero, dt) {
     // 2) Seek nearby combat target
     const enemies = getAllEnemiesFor(game, hero.team).filter((e) => {
       if (e.kind === 'hero' && e.inBrush) return false;
-      // Don't dive enemy tower alone unless friendly minions are inside tower range
+      // Don't dive enemy castle/King alone unless friendly minions are close enough to tank
       if (e.isNexus || e.turretOrigin) {
+        const tankRadius = e.isNexus ? e.range + 4.0 : e.range - 1.5;
         const allyMinionsNear = game.minions.some(
-          (m) => m.alive && m.team === hero.team && Math.hypot(m.x - e.x, m.z - e.z) < e.range - 1.5
+          (m) => m.alive && m.team === hero.team && Math.hypot(m.x - e.x, m.z - e.z) < tankRadius
         );
-        return allyMinionsNear || e.hp < e.maxHp * 0.25;
+        return allyMinionsNear || e.hp < e.maxHp * (e.isNexus ? 0.4 : 0.25);
       }
       return true;
     });
@@ -247,12 +257,19 @@ export function updateAiHero(game, hero, dt) {
         moveTz = hero.z;
       }
     } else {
-      // Advance safely along assigned lane
-      const wp = lanePts[Math.min(hero.wpIndex, lanePts.length - 1)];
-      moveTx = wp.x;
-      moveTz = wp.z;
-      if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 12 && hero.wpIndex < lanePts.length - 1) {
-        hero.wpIndex++;
+      // Advance safely along assigned lane, then push into the enemy King once past the final waypoint
+      const lastIdx = lanePts.length - 1;
+      const wp = lanePts[Math.min(hero.wpIndex, lastIdx)];
+      const enemyNx = game.world.nexuses[opp];
+      if (hero.wpIndex >= lastIdx && Math.hypot(wp.x - hero.x, wp.z - hero.z) < 16 && enemyNx.alive) {
+        moveTx = enemyNx.x;
+        moveTz = enemyNx.z;
+      } else {
+        moveTx = wp.x;
+        moveTz = wp.z;
+        if (Math.hypot(wp.x - hero.x, wp.z - hero.z) < 12 && hero.wpIndex < lastIdx) {
+          hero.wpIndex++;
+        }
       }
       // If far behind front, sprint
       run = Math.hypot(moveTx - hero.x, moveTz - hero.z) > 26;
@@ -268,10 +285,10 @@ export function updateAiHero(game, hero, dt) {
   let detoured = false;
 
   if (dRaw > 0.7 && !hero.chargeState && !hero.cloudRide) {
-    // 1) Keep routing smoothly around both Nexuses (spawn/fountain sit behind them on the diagonal!)
+    // 1) Keep routing smoothly around Nexuses when passing by (don't detour away from an enemy King we're sieging!)
     const allNexuses = [game.world.nexuses.blue, game.world.nexuses.red];
     for (const nxObj of allNexuses) {
-      if (!nxObj || !nxObj.alive) continue;
+      if (!nxObj || !nxObj.alive || nxObj === attackTarget) continue;
       const clearR = 6.4 + (hero.radius || 0.9) + 2.6;
       const vx = nxObj.x - hero.x;
       const vz = nxObj.z - hero.z;
