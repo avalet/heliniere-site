@@ -30,10 +30,15 @@ class VaelorGame {
     this.selectedHero = 'sword';
     this.cloudsAnnounced = false;
     this.mode = '3v3';
-    this.quality = 'high';
+    this.quality = 'medium';
     this.aimAssist = true;
     this.focusLock = false;
     this.showMinimap = true;
+    this._projGeo = new THREE.SphereGeometry(1, 6, 6);
+    this._projMats = new Map();
+    this._floatVec = new THREE.Vector3();
+    this._hudCache = {};
+    this._mmTimer = 0;
 
     this.state = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
     this.time = 0;
@@ -70,10 +75,10 @@ class VaelorGame {
   }
 
   _initRenderer() {
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality === 'high', powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(this._getPixelRatioForQuality(this.quality));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.enabled = this.quality === 'high';
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
@@ -86,6 +91,13 @@ class VaelorGame {
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
     });
+  }
+
+  _getPixelRatioForQuality(q) {
+    const dpr = window.devicePixelRatio || 1;
+    if (q === 'low') return Math.min(dpr, 1.0);
+    if (q === 'high') return Math.min(dpr, 1.5);
+    return Math.min(dpr, 1.25);
   }
 
   _initScene() {
@@ -138,7 +150,7 @@ class VaelorGame {
       level: document.getElementById('hud-level'),
       gold: document.getElementById('hud-gold'),
       kda: document.getElementById('hud-kda'),
-      lockPill: document.getElementById('hud-lock-pill'),
+      btnBDot: document.getElementById('btn-b-dot'),
       hpFill: document.getElementById('hud-hp-fill'),
       hpText: document.getElementById('hud-hp-text'),
       mpFill: document.getElementById('hud-mp-fill'),
@@ -175,8 +187,6 @@ class VaelorGame {
       btnFCdFill: document.getElementById('btn-f-cd-fill'),
       btnFCdText: document.getElementById('btn-f-cd-text'),
       btnF: document.getElementById('btn-f'),
-      btnECdFill: document.getElementById('btn-e-cd-fill'),
-      btnECdText: document.getElementById('btn-e-cd-text'),
       skillCdStrip: document.getElementById('skill-cd-strip'),
       goKicker: document.getElementById('go-kicker'),
       goTitle: document.getElementById('go-title'),
@@ -206,13 +216,9 @@ class VaelorGame {
       onWheelCenter: (wheelId) => {
         if (!this.player || !this.player.alive || this.state !== 'playing') return;
         if (wheelId === 'F') this.castCenterSkill(this.player);
-        else if (wheelId === 'E') this._executeWheelAction('E', 'right');
-        else if (wheelId === 'G') this._executeWheelAction('G', 'left');
       },
       onWheelQuickTap: (wheelId) => {
         if (wheelId === 'F') this.castCenterSkill(this.player);
-        else if (wheelId === 'E') this._executeWheelAction('E', 'right');
-        else if (wheelId === 'G') this._executeWheelAction('G', 'left');
       },
       onWheelPreview: (wheelId, slot) => {
         this.previewWheel = wheelId && slot ? { wheelId, slot } : null;
@@ -396,7 +402,7 @@ class VaelorGame {
       this.renderer.shadowMap.enabled = high;
       if (this.sunLight) this.sunLight.castShadow = high;
       if (this.world?.setQuality) this.world.setQuality(this.quality);
-      this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+      this.renderer.setPixelRatio(this._getPixelRatioForQuality(this.quality));
     });
   }
 
@@ -637,74 +643,47 @@ class VaelorGame {
 
   _getWheelItems(wheelId) {
     const p = this.player;
-    if (!p) return {};
-    if (wheelId === 'F') {
-      const out = {};
-      ['up', 'right', 'down', 'left'].forEach((slot) => {
-        const s = p.cls.skills[slot];
-        const cd = p.skillCooldowns[slot];
-        const maxCd = Math.max(0.1, s.cd * (1 - p.cdr));
-        out[slot] = {
-          icon: s.icon,
-          short: s.short,
-          desc: s.desc,
-          meta: cd > 0 ? `${cd.toFixed(1)}s` : `${s.mana} MP`,
-          cdPct: cd > 0 ? Math.min(1, cd / maxCd) : 0,
-          cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
-          disabled: cd > 0 || p.mana < s.mana || !p.alive,
-        };
-      });
-      const cs = p.cls.centerSkill;
-      const cCd = p.centerCooldown;
-      const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
-      out.center = {
-        icon: cs.icon,
-        short: cs.short,
-        desc: cActive ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : cs.desc,
-        cdPct: cCd > 0 ? Math.min(1, cCd / cs.cd) : 0,
-        cdText: cCd > 0 ? `${cCd.toFixed(1)}s` : '',
-        active: cActive,
-      };
-      return out;
-    }
-    if (wheelId === 'E') {
-      const out = {};
-      ['up', 'right', 'down', 'left'].forEach((slot) => {
-        const sp = WHEEL_E_SPELLS[slot];
-        const cd = p.spellCooldowns[slot];
-        out[slot] = {
-          icon: sp.icon,
-          short: sp.short,
-          desc: sp.desc,
-          meta: cd > 0 ? `${cd.toFixed(1)}s` : 'READY',
-          cdPct: cd > 0 ? Math.min(1, cd / sp.cd) : 0,
-          cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
-          disabled: cd > 0 || !p.alive,
-        };
-      });
-      return out;
-    }
-    // G: Quick Upgrades & Focus Lock
+    if (!p || wheelId !== 'F') return {};
     const out = {};
-    ['up', 'right', 'down'].forEach((slot) => {
-      const a = WHEEL_G_ACTIONS[slot];
-      const tier = p.upgrades[a.id];
-      const cost = getUpgradeCost(a.id, tier);
-      const maxed = tier >= a.maxTier;
+    ['up', 'left'].forEach((slot) => {
+      const s = p.cls.skills[slot];
+      if (!s) return;
+      const cd = p.skillCooldowns[slot];
+      const maxCd = Math.max(0.1, s.cd * (1 - p.cdr));
       out[slot] = {
-        icon: a.icon,
-        short: `${a.short} T${tier}`,
-        desc: a.desc,
-        meta: maxed ? 'MAX' : `${cost}g`,
-        disabled: maxed || p.gold < cost,
+        icon: s.icon,
+        short: s.short,
+        desc: s.desc,
+        meta: cd > 0 ? `${cd.toFixed(1)}s` : `${s.mana} MP`,
+        cdPct: cd > 0 ? Math.min(1, cd / maxCd) : 0,
+        cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
+        disabled: cd > 0 || p.mana < s.mana || !p.alive,
       };
     });
-    out.left = {
-      icon: WHEEL_G_ACTIONS.left.icon,
-      short: this.focusLock ? 'Lock ON' : 'Lock OFF',
-      desc: 'Toggle hero focus lock',
-      meta: this.focusLock ? 'ACTIVE' : 'TAP',
-      disabled: false,
+    ['right', 'down'].forEach((slot) => {
+      const sp = WHEEL_E_SPELLS[slot];
+      if (!sp) return;
+      const cd = p.spellCooldowns[slot];
+      out[slot] = {
+        icon: sp.icon,
+        short: sp.short,
+        desc: sp.desc,
+        meta: cd > 0 ? `${cd.toFixed(1)}s` : 'READY',
+        cdPct: cd > 0 ? Math.min(1, cd / sp.cd) : 0,
+        cdText: cd > 0 ? `${cd.toFixed(1)}s` : '',
+        disabled: cd > 0 || !p.alive,
+      };
+    });
+    const cs = p.cls.centerSkill;
+    const cCd = p.centerCooldown;
+    const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
+    out.center = {
+      icon: cs.icon,
+      short: cs.short,
+      desc: cActive ? `ACTIVE (${(cs.id === 'scope' ? p.scopeTimer : p.fireballTimer).toFixed(1)}s)` : cs.desc,
+      cdPct: cCd > 0 ? Math.min(1, cCd / cs.cd) : 0,
+      cdText: cCd > 0 ? `${cCd.toFixed(1)}s` : '',
+      active: cActive,
     };
     return out;
   }
@@ -712,18 +691,10 @@ class VaelorGame {
   _executeWheelAction(wheelId, slot) {
     if (!this.player || this.state !== 'playing') return;
     if (wheelId === 'F') {
-      this.castSkill(this.player, slot, this.currentAimTarget);
-    } else if (wheelId === 'E') {
-      this.castSpell(this.player, slot);
-    } else if (wheelId === 'G') {
-      if (slot === 'left') {
-        this.focusLock = !this.focusLock;
-        this.dom.lockPill.classList.toggle('hidden', !this.focusLock);
-        this.audio.playUiClick();
-        this._spawnFloat(this.player.x, 3.2, this.player.z, this.focusLock ? 'FOCUS LOCK ON' : 'FOCUS LOCK OFF', 'info');
-      } else {
-        const key = WHEEL_G_ACTIONS[slot].id;
-        this.buyUpgrade(this.player, key, false);
+      if (slot === 'up' || slot === 'left') {
+        this.castSkill(this.player, slot, this.currentAimTarget);
+      } else if (slot === 'right' || slot === 'down') {
+        this.castSpell(this.player, slot);
       }
     }
   }
@@ -789,12 +760,17 @@ class VaelorGame {
   _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false) {
     const sy = this.world.getGroundY(hero.x, hero.z);
     const start = new THREE.Vector3(hero.x, sy + 1.55, hero.z);
+    const cover = this.world.raycastCover
+      ? this.world.raycastCover(hero.x, hero.z, hero.x + dirX * maxRange, hero.z + dirZ * maxRange)
+      : { hit: false, t: 1.0, kind: null };
+    const coverDist = cover.hit ? cover.t * maxRange : maxRange;
+
     const hits = [];
     for (const c of this._getCombatTargets(hero.team)) {
       const rx = c.x - hero.x;
       const rz = c.z - hero.z;
       const proj = rx * dirX + rz * dirZ;
-      if (proj < 0 || proj > maxRange) continue;
+      if (proj < 0 || proj > maxRange || proj > coverDist) continue;
       const perp = Math.abs(rx * -dirZ + rz * dirX);
       if (perp <= hitRadius + (c.radius || 0.85)) {
         hits.push({ t: c, dist: proj });
@@ -802,21 +778,40 @@ class VaelorGame {
     }
     hits.sort((a, b) => a.dist - b.dist);
 
-    let beamLen = maxRange;
+    let beamLen = coverDist;
+    let didHit = false;
     if (pierce) {
       for (const h of hits) {
+        didHit = true;
         this.vfx.spawnHitSparks(h.t.x, this.world.getGroundY(h.t.x, h.t.z) + 1.5, h.t.z, colorHex, 6);
         this.applyDamage(h.t, damage, hero, isSkill);
       }
     } else if (hits.length > 0) {
+      didHit = true;
       const first = hits[0];
       beamLen = first.dist;
+      const isClose = hero.cls.closeRangeDist && first.dist < hero.cls.closeRangeDist;
       const isLongshot = hero.cls.longshotDist && first.dist >= hero.cls.longshotDist;
-      const finalDmg = isLongshot ? damage * hero.cls.longshotMult : damage;
+      let finalDmg = damage;
+      if (isClose) finalDmg *= hero.cls.closeRangeMult;
+      else if (isLongshot) finalDmg *= hero.cls.longshotMult;
+      // Reduce out-of-range scoped sniping damage against towers/nexuses
+      if (first.t.turretOrigin && first.dist > hero.attackRange + 0.5) {
+        finalDmg *= 0.65;
+      }
       this.vfx.spawnHitSparks(first.t.x, this.world.getGroundY(first.t.x, first.t.z) + 1.5, first.t.z, colorHex, isLongshot ? 10 : 6);
       this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
       if (hero.isPlayer && isLongshot) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
+      } else if (hero.isPlayer && isClose) {
+        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'CLOSE -20%', 'info');
+      }
+    } else if (cover.hit) {
+      const cx = hero.x + dirX * coverDist;
+      const cz = hero.z + dirZ * coverDist;
+      this.vfx.spawnHitSparks(cx, this.world.getGroundY(cx, cz) + 1.45, cz, 0xcbd5e1, 4);
+      if (hero.isPlayer && cover.kind) {
+        this._spawnFloat(cx, 2.2, cz, 'BLOCKED', 'info');
       }
     }
 
@@ -824,10 +819,11 @@ class VaelorGame {
     const ez = hero.z + dirZ * beamLen;
     const ey = this.world.getGroundY(ex, ez);
     const end = new THREE.Vector3(ex, ey + 1.45, ez);
-    this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.34 : 0.24, isSkill ? 0.26 : 0.16);
+    this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.34 : 0.24, isSkill ? 0.24 : 0.14);
     const mx = hero.x + dirX * 1.9;
     const mz = hero.z + dirZ * 1.9;
     this.vfx.spawnMuzzleFlash(mx, this.world.getGroundY(mx, mz) + 1.55, mz, 0xf5d0fe);
+    return didHit;
   }
 
   tryBasicAttack(hero, target = null) {
@@ -905,11 +901,11 @@ class VaelorGame {
       return true;
     }
 
-    // 2) SNIPER: instant high-velocity precision rail beam with +20% Longshot bonus
+    // 2) SNIPER: instant precision rail beam with cover blocking, close falloff & +15% Longshot bonus
     if (style === 'sniper') {
       if (hero.isPlayer) this.audio.playAttack('sniper');
-      this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 1.45 : 1.15, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
-      if (hero.stats) hero.stats.basicHit += 1;
+      const hit = this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 0.78 : 0.62, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
+      if (hit && hero.stats) hero.stats.basicHit += 1;
       return true;
     }
 
@@ -971,7 +967,7 @@ class VaelorGame {
     hero.cloudRide = null;
     hero.recallTimer = 0;
 
-    // Sniper Lens Scope toggles cleanly
+    // Sniper Lens Scope toggles cleanly (now costs mana and slows movement)
     if (cs.id === 'scope') {
       if (hero.scopeTimer > 0) {
         hero.scopeTimer = 0;
@@ -979,7 +975,8 @@ class VaelorGame {
         if (hero.isPlayer) this.audio.playScope();
         return true;
       }
-      if (hero.centerCooldown > 0) return false;
+      if (hero.centerCooldown > 0 || hero.mana < (cs.mana || 0)) return false;
+      hero.mana -= cs.mana || 0;
       hero.scopeTimer = cs.duration;
       if (hero.stats) hero.stats.centerUses += 1;
       if (hero.isPlayer) {
@@ -1240,40 +1237,20 @@ class VaelorGame {
     if (!sp || hero.spellCooldowns[slot] > 0) return false;
     hero.spellCooldowns[slot] = sp.cd;
 
-    if (slot === 'up') {
-      // Recall
+    if (sp.id === 'recall') {
       hero.recallTimer = 3.5;
       if (hero.isPlayer) this.audio.playRecall();
       this.vfx.spawnRingBurst(hero.x, hero.z, 2.8, 0x38bdf8, 0.7);
-    } else if (slot === 'right') {
-      // Regen Surge
+    } else if (sp.id === 'regen') {
       const heal = hero.maxHp * 0.35;
       hero.hp = Math.min(hero.maxHp, hero.hp + heal);
       hero.mana = Math.min(hero.maxMana, hero.mana + hero.maxMana * 0.3);
+      if (hero.stats) hero.stats.healingDone += heal;
       if (hero.isPlayer) {
         this.audio.playHeal();
         this._spawnFloat(hero.x, 3.2, hero.z, `+${Math.round(heal)}`, 'heal');
       }
       this.vfx.spawnRingBurst(hero.x, hero.z, 3.4, 0x34d399, 0.55);
-    } else if (slot === 'down') {
-      // Aegis Shield
-      hero.shield = 220 + hero.level * 25;
-      hero.shieldTimer = 4.0;
-      if (hero.isPlayer) {
-        this.audio.playShield();
-        this._spawnFloat(hero.x, 3.2, hero.z, 'AEGIS SHIELD', 'info');
-      }
-      this.vfx.spawnRingBurst(hero.x, hero.z, 2.8, 0x7dd3fc, 0.45);
-    } else if (slot === 'left') {
-      // Flicker blink
-      const fwd = hero.isPlayer ? this._getForwardVector(this.camYaw) : this._getForwardVector(hero.yaw);
-      this.vfx.spawnRingBurst(hero.x, hero.z, 2.2, 0xfde047, 0.35);
-      const pos = { x: hero.x + fwd.x * 11, z: hero.z + fwd.z * 11 };
-      this.world.resolveCollision(pos, hero.radius);
-      hero.x = pos.x;
-      hero.z = pos.z;
-      if (hero.isPlayer) this.audio.playBlink();
-      this.vfx.spawnRingBurst(hero.x, hero.z, 2.6, 0xfde047, 0.4);
     }
     this._refreshHeroBar(hero);
     return true;
@@ -1303,10 +1280,13 @@ class VaelorGame {
     const dy = cfg.ty - cfg.y;
     const dz = cfg.tz - cfg.z;
     const len = Math.max(0.001, Math.hypot(dx, dy, dz));
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(cfg.radius, 8, 8),
-      new THREE.MeshBasicMaterial({ color: cfg.color })
-    );
+    let mat = this._projMats.get(cfg.color);
+    if (!mat) {
+      mat = new THREE.MeshBasicMaterial({ color: cfg.color });
+      this._projMats.set(cfg.color, mat);
+    }
+    const mesh = new THREE.Mesh(this._projGeo, mat);
+    mesh.scale.setScalar(cfg.radius);
     mesh.position.set(cfg.x, cfg.y, cfg.z);
     this.scene.add(mesh);
 
@@ -1370,8 +1350,6 @@ class VaelorGame {
           }
         }
         this.scene.remove(p.mesh);
-        p.mesh.material.dispose();
-        p.mesh.geometry.dispose();
         this.projectiles.splice(i, 1);
       }
     }
@@ -1735,7 +1713,8 @@ class VaelorGame {
         const baseSpeed = isRun ? p.runSpeed : p.walkSpeed;
         const scale = isRun ? 1.0 : Math.min(1, this.controls.moveMagnitude / 0.56) * 0.85 + 0.15;
         const fbMult = p.fireballTimer > 0 ? p.cls.centerSkill.speedMult : 1;
-        const spd = baseSpeed * scale * fbMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
+        const scopeMult = (p.classId === 'sniper' && p.scopeTimer > 0) ? (p.cls.centerSkill.moveMult || 0.72) : 1;
+        const spd = baseSpeed * scale * fbMult * scopeMult * (p.homeguardTimer > 0 ? 1.24 : 1) * (p.hasteTimer > 0 ? 1.25 : 1) * (p.slowTimer > 0 ? 0.65 : 1);
 
         p.x += (dirX / dLen) * spd * dt;
         p.z += (dirZ / dLen) * spd * dt;
@@ -2076,7 +2055,7 @@ class VaelorGame {
   _updateFloatingTexts(dt) {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const v = new THREE.Vector3();
+    const v = this._floatVec;
     for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
       const f = this.floatingTexts[i];
       f.age += dt;
@@ -2104,60 +2083,101 @@ class VaelorGame {
     this.announcerTimer = 2.6;
   }
 
-  _updateHud() {
+  _setHudText(key, el, val) {
+    if (!el || this._hudCache[key] === val) return;
+    this._hudCache[key] = val;
+    el.textContent = val;
+  }
+
+  _setHudWidth(key, el, val) {
+    if (!el || this._hudCache[key] === val) return;
+    this._hudCache[key] = val;
+    el.style.width = val;
+  }
+
+  _setHudHeight(key, el, val) {
+    if (!el || this._hudCache[key] === val) return;
+    this._hudCache[key] = val;
+    el.style.height = val;
+  }
+
+  _updateHud(dt = 0.016) {
     const p = this.player;
     if (!p) return;
 
-    this.dom.scoreBlue.textContent = this.kills.blue;
-    this.dom.scoreRed.textContent = this.kills.red;
+    this._setHudText('sb', this.dom.scoreBlue, String(this.kills.blue));
+    this._setHudText('sr', this.dom.scoreRed, String(this.kills.red));
     const mins = String(Math.floor(this.matchTime / 60)).padStart(2, '0');
     const secs = String(Math.floor(this.matchTime % 60)).padStart(2, '0');
-    this.dom.timer.textContent = `${mins}:${secs}`;
+    this._setHudText('tm', this.dom.timer, `${mins}:${secs}`);
 
-    this.dom.level.textContent = `Lv ${p.level}`;
-    this.dom.gold.textContent = `${Math.floor(p.gold)}g`;
-    this.dom.kda.textContent = `${p.kills}/${p.deaths}/${p.assists}`;
-    this.dom.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
-    this.dom.hpText.textContent = `${Math.round(p.hp)}/${Math.round(p.maxHp)}`;
-    this.dom.mpFill.style.width = `${(p.mana / p.maxMana) * 100}%`;
-    this.dom.mpText.textContent = `${Math.round(p.mana)}/${Math.round(p.maxMana)}`;
-    this.dom.xpFill.style.width = `${(p.xp / p.xpNext) * 100}%`;
+    this._setHudText('lv', this.dom.level, `Lv ${p.level}`);
+    this._setHudText('gd', this.dom.gold, `${Math.floor(p.gold)}g`);
+    this._setHudText('kda', this.dom.kda, `${p.kills}/${p.deaths}/${p.assists}`);
+    this._setHudWidth('hpf', this.dom.hpFill, `${((p.hp / p.maxHp) * 100).toFixed(1)}%`);
+    this._setHudText('hpt', this.dom.hpText, `${Math.round(p.hp)}/${Math.round(p.maxHp)}`);
+    this._setHudWidth('mpf', this.dom.mpFill, `${((p.mana / p.maxMana) * 100).toFixed(1)}%`);
+    this._setHudText('mpt', this.dom.mpText, `${Math.round(p.mana)}/${Math.round(p.maxMana)}`);
+    this._setHudWidth('xpf', this.dom.xpFill, `${((p.xp / p.xpNext) * 100).toFixed(1)}%`);
+
+    // Pulse Armory gold dot on B button whenever an upgrade is affordable
+    const canAfford = ['blade', 'boots', 'armor'].some((k) => p.gold >= getUpgradeCost(k, p.upgrades[k]));
+    if (this._hudCache.bdot !== canAfford) {
+      this._hudCache.bdot = canAfford;
+      this.dom.btnBDot?.classList.toggle('hidden', !canAfford);
+    }
 
     // Crosshair, Sniper Scope overlay & hit/damage feedback
     const isScoped = p.classId === 'sniper' && p.scopeTimer > 0;
-    this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
-    this.dom.crosshair.classList.toggle('locked', Boolean(this.currentAimTarget));
-    this.dom.crosshair.classList.toggle('hit', this.hitFlash > 0);
-    this.dom.damageVignette.classList.toggle('active', this.damageFlash > 0);
+    if (this._hudCache.scoped !== isScoped) {
+      this._hudCache.scoped = isScoped;
+      this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
+    }
+    const locked = Boolean(this.currentAimTarget);
+    if (this._hudCache.chLock !== locked) {
+      this._hudCache.chLock = locked;
+      this.dom.crosshair.classList.toggle('locked', locked);
+    }
+    const hit = this.hitFlash > 0;
+    if (this._hudCache.chHit !== hit) {
+      this._hudCache.chHit = hit;
+      this.dom.crosshair.classList.toggle('hit', hit);
+    }
+    const dmgV = this.damageFlash > 0;
+    if (this._hudCache.dmgV !== dmgV) {
+      this._hudCache.dmgV = dmgV;
+      this.dom.damageVignette.classList.toggle('active', dmgV);
+    }
 
     // Center Signature Skill button (F) icon, label & live cooldown timer
     const cs = p.cls.centerSkill;
     const cCd = p.centerCooldown;
     const cActive = (cs.id === 'scope' && p.scopeTimer > 0) || (cs.id === 'fireball' && p.fireballTimer > 0);
-    this.dom.btnFIcon.textContent = cs.icon;
-    this.dom.btnFName.textContent = cs.short;
-    this.dom.btnF.classList.toggle('is-active-glow', cActive);
-    this.dom.btnFCdFill.style.height = cCd > 0 ? `${Math.min(100, (cCd / cs.cd) * 100).toFixed(0)}%` : '0%';
-    this.dom.btnFCdText.textContent = cCd > 0 ? `${cCd.toFixed(1)}s` : '';
-    this.dom.btnFCdText.classList.toggle('hidden', cCd <= 0);
+    this._setHudText('fi', this.dom.btnFIcon, cs.icon);
+    this._setHudText('fn', this.dom.btnFName, cs.short);
+    if (this._hudCache.fAct !== cActive) {
+      this._hudCache.fAct = cActive;
+      this.dom.btnF.classList.toggle('is-active-glow', cActive);
+    }
+    this._setHudHeight('fcf', this.dom.btnFCdFill, cCd > 0 ? `${Math.min(100, (cCd / cs.cd) * 100).toFixed(0)}%` : '0%');
+    const cCdStr = cCd > 0 ? `${cCd.toFixed(1)}s` : '';
+    this._setHudText('fct', this.dom.btnFCdText, cCdStr);
+    if (this._hudCache.fch !== (cCd <= 0)) {
+      this._hudCache.fch = cCd <= 0;
+      this.dom.btnFCdText.classList.toggle('hidden', cCd <= 0);
+    }
 
-    // Spells button (E) shortest active cooldown indicator
-    const eCds = ['up', 'right', 'down', 'left'].map((k) => p.spellCooldowns[k]).filter((v) => v > 0);
-    const minECd = eCds.length > 0 ? Math.min(...eCds) : 0;
-    this.dom.btnECdFill.style.height = minECd > 0 ? `${Math.min(100, (minECd / 26) * 100).toFixed(0)}%` : '0%';
-    this.dom.btnECdText.textContent = minECd > 0 ? `${Math.ceil(minECd)}s` : '';
-    this.dom.btnECdText.classList.toggle('hidden', minECd <= 0);
-
-    // Always-visible 4-skill cooldown strip
-    ['up', 'right', 'down', 'left'].forEach((slot) => {
+    // Always-visible 2-skill cooldown strip (up = Primary, left = Ultimate)
+    ['up', 'left'].forEach((slot) => {
       const pill = this.dom.skillCdStrip.querySelector(`[data-cd="${slot}"]`);
       if (!pill) return;
       const s = p.cls.skills[slot];
+      if (!s) return;
       const cd = p.skillCooldowns[slot];
       const maxCd = Math.max(0.1, s.cd * (1 - p.cdr));
-      pill.querySelector('.scd-ico').textContent = s.icon;
-      pill.querySelector('.scd-txt').textContent = cd > 0 ? `${cd.toFixed(1)}s` : 'RDY';
-      pill.querySelector('.scd-fill').style.height = cd > 0 ? `${Math.min(100, (cd / maxCd) * 100).toFixed(0)}%` : '0%';
+      this._setHudText(`si-${slot}`, pill.querySelector('.scd-ico'), s.icon);
+      this._setHudText(`st-${slot}`, pill.querySelector('.scd-txt'), cd > 0 ? `${cd.toFixed(1)}s` : 'RDY');
+      this._setHudHeight(`sf-${slot}`, pill.querySelector('.scd-fill'), cd > 0 ? `${Math.min(100, (cd / maxCd) * 100).toFixed(0)}%` : '0%');
       pill.classList.toggle('on-cd', cd > 0);
       pill.classList.toggle('no-mana', cd <= 0 && p.mana < s.mana);
     });
@@ -2167,23 +2187,41 @@ class VaelorGame {
     // Target bar
     const tgt = this.currentAimTarget;
     if (tgt && tgt.alive) {
-      this.dom.targetBar.classList.remove('hidden');
-      this.dom.targetName.textContent = tgt.name || tgt.label || (tgt.kind === 'minion' ? 'Enemy Minion' : 'Objective');
-      this.dom.targetHpFill.style.width = `${Math.max(0, (tgt.hp / tgt.maxHp) * 100)}%`;
-    } else {
+      if (this._hudCache.tgtVis !== true) {
+        this._hudCache.tgtVis = true;
+        this.dom.targetBar.classList.remove('hidden');
+      }
+      this._setHudText('tn', this.dom.targetName, tgt.name || tgt.label || (tgt.kind === 'minion' ? 'Enemy Minion' : 'Objective'));
+      this._setHudWidth('thp', this.dom.targetHpFill, `${Math.max(0, (tgt.hp / tgt.maxHp) * 100).toFixed(1)}%`);
+    } else if (this._hudCache.tgtVis !== false) {
+      this._hudCache.tgtVis = false;
       this.dom.targetBar.classList.add('hidden');
     }
 
     // Respawn / Recall UI
-    this.dom.respawnOverlay.classList.toggle('hidden', p.alive);
-    if (!p.alive) this.dom.respawnSec.textContent = Math.max(1, Math.ceil(p.respawnTimer));
+    if (this._hudCache.dead !== !p.alive) {
+      this._hudCache.dead = !p.alive;
+      this.dom.respawnOverlay.classList.toggle('hidden', p.alive);
+    }
+    if (!p.alive) this._setHudText('rs', this.dom.respawnSec, String(Math.max(1, Math.ceil(p.respawnTimer))));
 
-    this.dom.recallBanner.classList.toggle('hidden', p.recallTimer <= 0);
-    if (p.recallTimer > 0) {
-      this.dom.recallFill.style.width = `${((3.5 - p.recallTimer) / 3.5) * 100}%`;
+    const recalling = p.recallTimer > 0;
+    if (this._hudCache.rec !== recalling) {
+      this._hudCache.rec = recalling;
+      this.dom.recallBanner.classList.toggle('hidden', !recalling);
+    }
+    if (recalling) {
+      this._setHudWidth('rcf', this.dom.recallFill, `${(((3.5 - p.recallTimer) / 3.5) * 100).toFixed(0)}%`);
     }
 
-    if (this.showMinimap) this._renderMinimap();
+    // Throttle minimap canvas redraw to 10 Hz
+    if (this.showMinimap) {
+      this._mmTimer -= dt;
+      if (this._mmTimer <= 0) {
+        this._mmTimer = 0.1;
+        this._renderMinimap();
+      }
+    }
   }
 
   _renderMinimap() {
@@ -2457,7 +2495,7 @@ class VaelorGame {
       this._updateAimTarget();
       this.vfx.update(dt);
       this._updateFloatingTexts(dt);
-      this._updateHud();
+      this._updateHud(dt);
     }
 
     this._updateCamera(dt);

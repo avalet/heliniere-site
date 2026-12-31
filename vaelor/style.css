@@ -158,7 +158,7 @@ html, body {
   position: absolute;
   pointer-events: auto;
   border: 2px solid rgba(255, 255, 255, 0.45);
-  background: rgba(9, 17, 30, 0.72);
+  background: rgba(9, 17, 30, 0.84);
   color: var(--ink);
   display: flex;
   flex-direction: column;
@@ -167,8 +167,6 @@ html, body {
   gap: 2px;
   padding: 0;
   cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
   transition: transform 0.1s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
   touch-action: none;
@@ -207,25 +205,44 @@ body.show-labels .ring-label {
   opacity: 1;
 }
 
-/* A: Top-Left Main Menu */
+/* A: Top-Left Main Menu (finger-relative fixed px) */
 .hud-a {
   top: calc(12px + var(--safe-t));
   left: calc(12px + var(--safe-l));
-  width: 48px;
-  height: 48px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   border-color: rgba(248, 250, 252, 0.6);
 }
 
-/* B: Top-Right Extras (bold ring as drawn in sketch) */
+/* B: Top-Right Extras / Shop (finger-relative fixed px) */
 .hud-b {
   top: calc(12px + var(--safe-t));
   right: calc(12px + var(--safe-r));
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
-  border: 5px solid rgba(248, 250, 252, 0.82);
-  background: rgba(11, 20, 36, 0.8);
+  border: 4px solid rgba(248, 250, 252, 0.85);
+  background: rgba(11, 20, 36, 0.86);
+}
+
+.shop-dot {
+  position: absolute;
+  left: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fbbf24;
+  border: 2px solid #0b1322;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.9);
+  pointer-events: none;
+  animation: shopPulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes shopPulse {
+  from { transform: scale(0.88); opacity: 0.85; }
+  to { transform: scale(1.16); opacity: 1; }
 }
 
 /* Top-Center Strip: Scoreboard, Vitals, Minimap */
@@ -246,11 +263,10 @@ body.show-labels .ring-label {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(9, 17, 30, 0.78);
+  background: rgba(9, 17, 30, 0.86);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
   padding: 3px 12px;
-  backdrop-filter: blur(8px);
 }
 
 .score-team {
@@ -283,11 +299,10 @@ body.show-labels .ring-label {
   flex: 1;
   min-width: 128px;
   max-width: 175px;
-  background: rgba(9, 17, 30, 0.76);
+  background: rgba(9, 17, 30, 0.84);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 10px;
   padding: 4px 6px;
-  backdrop-filter: blur(6px);
 }
 
 .vitals-top {
@@ -540,46 +555,46 @@ body.show-labels .ring-label {
   color: #e2e8f0;
 }
 
-/* ==================== H: DUAL VERTICAL OVAL FIRE BUTTONS ==================== */
+/* ==================== H: DUAL VERTICAL OVAL FIRE BUTTONS (fixed finger px) ==================== */
 .hud-h {
-  width: 56px;
-  height: 92px;
+  width: 68px;
+  height: 104px;
   border-radius: 999px;
   border: 3px solid #60a5fa;
-  background: radial-gradient(circle at 50% 30%, rgba(30, 64, 175, 0.62), rgba(10, 22, 54, 0.78));
+  background: radial-gradient(circle at 50% 30%, rgba(30, 64, 175, 0.78), rgba(10, 22, 54, 0.88));
   color: #e0f2fe;
   box-shadow: 0 0 18px rgba(59, 130, 246, 0.35), inset 0 1px 10px rgba(147, 197, 253, 0.28);
 }
 
 .hud-h-left {
   left: calc(14px + var(--safe-l));
-  bottom: calc(210px + var(--safe-b));
+  bottom: calc(204px + var(--safe-b));
 }
 
 .hud-h-right {
   right: calc(14px + var(--safe-r));
-  bottom: calc(210px + var(--safe-b));
+  bottom: calc(156px + var(--safe-b));
 }
 
 .hud-h.is-active {
-  background: radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.78), rgba(180, 83, 9, 0.85));
+  background: radial-gradient(circle at 50% 35%, rgba(245, 158, 11, 0.86), rgba(180, 83, 9, 0.92));
   border-color: #fde68a;
   box-shadow: 0 0 24px rgba(251, 191, 36, 0.65);
 }
 
 .btn-sub {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.1em;
 }
 
-/* ==================== C & D: CONCENTRIC MOVEMENT JOYSTICK ==================== */
+/* ==================== C & D: CONCENTRIC MOVEMENT JOYSTICK (fixed finger px) ==================== */
 .move-pad {
   position: absolute;
-  left: calc(12px + var(--safe-l));
-  bottom: calc(48px + var(--safe-b));
-  width: clamp(118px, 34vw, 144px);
-  height: clamp(118px, 34vw, 144px);
+  left: calc(14px + var(--safe-l));
+  bottom: calc(34px + var(--safe-b));
+  width: 144px;
+  height: 144px;
   border-radius: 50%;
   pointer-events: auto;
   touch-action: none;
@@ -623,8 +638,8 @@ body.show-labels .ring-label {
 
 .move-knob {
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 48px;
+  height: 48px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #334155, #090d16);
   border: 2.5px solid rgba(255, 255, 255, 0.72);
@@ -688,66 +703,49 @@ body.show-labels .ring-label {
   border-color: #fbbf24;
 }
 
-/* ==================== E, F, G: WHEEL JOYSTICK TRIGGERS ==================== */
+/* ==================== F: UNIFIED WHEEL JOYSTICK TRIGGER (fixed finger px) ==================== */
 .hud-wheel {
-  width: 60px;
-  height: 60px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.78);
-  background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.85), rgba(9, 15, 28, 0.88));
+  border: 3.5px solid rgba(255, 179, 71, 0.92);
+  background: radial-gradient(circle at 35% 30%, rgba(30, 41, 59, 0.9), rgba(9, 15, 28, 0.92));
 }
 
 .hud-wheel.is-active {
   border-color: var(--orange-bright);
-  background: radial-gradient(circle at 35% 30%, rgba(255, 140, 26, 0.78), rgba(154, 52, 18, 0.88));
+  background: radial-gradient(circle at 35% 30%, rgba(255, 140, 26, 0.84), rgba(154, 52, 18, 0.92));
   box-shadow: 0 0 24px var(--orange-glow);
 }
 
 .wheel-glyph {
-  font-size: 20px;
+  font-size: 26px;
   line-height: 1;
 }
 
 .wheel-name {
-  font-size: 8px;
+  font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.08em;
   color: #e2e8f0;
 }
 
-/* E: Bottom-center (right of C/D, matching sketch) */
-.hud-e {
-  left: 55%;
-  transform: translateX(-50%);
-  bottom: calc(26px + var(--safe-b));
-}
-
-.hud-e:active, .hud-e.is-active {
-  transform: translateX(-50%) scale(0.93);
-}
-
-/* F: Lower-right (below Right-H, above G) */
+/* F: Bottom-right unified Signature + Skills/Spells Wheel */
 .hud-f {
-  right: calc(18px + var(--safe-r));
-  bottom: calc(126px + var(--safe-b));
-  width: 64px;
-  height: 64px;
-  border-color: rgba(255, 179, 71, 0.9);
+  right: calc(14px + var(--safe-r));
+  bottom: calc(44px + var(--safe-b));
+  width: 84px;
+  height: 84px;
+  border-color: rgba(255, 179, 71, 0.92);
 }
 
-/* G: Bottom-right corner */
-.hud-g {
-  right: calc(18px + var(--safe-r));
-  bottom: calc(34px + var(--safe-b));
-}
-
-/* ==================== CENTRAL ORANGE CROSS RADIAL WHEEL ==================== */
+/* ==================== CENTRAL ORANGE CROSS RADIAL WHEEL (fixed finger px) ==================== */
 .orange-wheel {
   position: fixed;
   left: 50%;
-  top: 63%;
-  width: min(236px, 66vw);
-  height: min(236px, 66vw);
+  top: 56%;
+  width: 252px;
+  height: 252px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 30;
@@ -772,10 +770,10 @@ body.show-labels .ring-label {
   transition: background 0.08s ease, box-shadow 0.08s ease, transform 0.08s ease;
 }
 
-.ow-arm-up    { left: 50%; top: 52px; width: 6px; height: 70px; transform: translateX(-50%); }
-.ow-arm-down  { left: 50%; bottom: 52px; width: 6px; height: 70px; transform: translateX(-50%); }
-.ow-arm-left  { top: 50%; left: 52px; height: 6px; width: 70px; transform: translateY(-50%); }
-.ow-arm-right { top: 50%; right: 52px; height: 6px; width: 70px; transform: translateY(-50%); }
+.ow-arm-up    { left: 50%; top: 56px; width: 6px; height: 68px; transform: translateX(-50%); }
+.ow-arm-down  { left: 50%; bottom: 56px; width: 6px; height: 68px; transform: translateX(-50%); }
+.ow-arm-left  { top: 50%; left: 56px; height: 6px; width: 68px; transform: translateY(-50%); }
+.ow-arm-right { top: 50%; right: 56px; height: 6px; width: 68px; transform: translateY(-50%); }
 
 .ow-arm.active {
   background: #fde047;
@@ -786,8 +784,8 @@ body.show-labels .ring-label {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 78px;
-  height: 78px;
+  width: 84px;
+  height: 84px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
   background: rgba(20, 12, 6, 0.92);
@@ -819,8 +817,8 @@ body.show-labels .ring-label {
 
 .ow-node {
   position: absolute;
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
   background: rgba(24, 14, 6, 0.9);
   border: 3.5px solid var(--orange);
@@ -857,12 +855,12 @@ body.show-labels .ring-label {
 }
 
 .ow-icon {
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1;
 }
 
 .ow-label {
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 900;
   color: #fff;
   margin-top: 2px;
@@ -1269,64 +1267,56 @@ body.show-labels .ring-label {
 .go-stat span { display: block; font-size: 11px; color: var(--ink-muted); }
 .go-stat strong { font-size: 19px; color: #f8fafc; }
 
-/* ==================== RESPONSIVE: LANDSCAPE PHONES ==================== */
-@media (max-height: 480px) and (orientation: landscape) {
+/* ==================== RESPONSIVE: ULTRA-SHORT LANDSCAPE PHONES ==================== */
+@media (max-height: 430px) and (orientation: landscape) {
   .move-pad {
-    width: 118px;
-    height: 118px;
-    bottom: calc(28px + var(--safe-b));
+    width: 130px;
+    height: 130px;
+    bottom: calc(20px + var(--safe-b));
   }
   .hud-h {
-    width: 48px;
-    height: 70px;
-    bottom: calc(160px + var(--safe-b));
+    width: 64px;
+    height: 88px;
   }
-  .hud-f { bottom: calc(92px + var(--safe-b)); width: 54px; height: 54px; }
-  .hud-g { bottom: calc(18px + var(--safe-b)); width: 52px; height: 52px; }
-  .hud-e { bottom: calc(14px + var(--safe-b)); width: 52px; height: 52px; }
+  .hud-h-left {
+    bottom: calc(164px + var(--safe-b));
+  }
+  .hud-h-right {
+    bottom: calc(122px + var(--safe-b));
+  }
+  .hud-f {
+    bottom: calc(24px + var(--safe-b));
+    width: 78px;
+    height: 78px;
+  }
   .orange-wheel {
     top: 52%;
-    transform: translate(-50%, -50%) scale(0.84);
+    transform: translate(-50%, -50%) scale(0.86);
   }
   .minimap-wrap { width: 54px; height: 54px; }
   .top-strip { width: min(300px, calc(100vw - 140px)); }
 }
 
-/* ==================== RESPONSIVE: DESKTOP ==================== */
+/* ==================== RESPONSIVE: DESKTOP (edge spacing only; buttons stay finger-sized) ==================== */
 @media (min-width: 900px) and (min-height: 600px) {
   .move-pad {
-    width: 158px;
-    height: 158px;
-    left: calc(28px + var(--safe-l));
-    bottom: calc(46px + var(--safe-b));
+    left: calc(26px + var(--safe-l));
+    bottom: calc(40px + var(--safe-b));
   }
   .hud-h-left {
-    left: calc(28px + var(--safe-l));
-    bottom: calc(236px + var(--safe-b));
+    left: calc(26px + var(--safe-l));
+    bottom: calc(210px + var(--safe-b));
   }
   .hud-h-right {
-    right: calc(28px + var(--safe-r));
-    bottom: calc(236px + var(--safe-b));
+    right: calc(26px + var(--safe-r));
+    bottom: calc(162px + var(--safe-b));
   }
   .hud-f {
-    right: calc(28px + var(--safe-r));
-    bottom: calc(134px + var(--safe-b));
-    width: 68px;
-    height: 68px;
-  }
-  .hud-g {
-    right: calc(28px + var(--safe-r));
-    bottom: calc(38px + var(--safe-b));
-    width: 64px;
-    height: 64px;
-  }
-  .hud-e {
-    bottom: calc(26px + var(--safe-b));
-    width: 64px;
-    height: 64px;
+    right: calc(26px + var(--safe-r));
+    bottom: calc(44px + var(--safe-b));
   }
   .orange-wheel {
-    top: 58%;
+    top: 56%;
   }
   .top-strip {
     width: 320px;
@@ -1346,9 +1336,8 @@ body.show-labels .ring-label {
   height: 24px;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(8, 16, 30, 0.82);
+  background: rgba(8, 16, 30, 0.86);
   border: 1px solid rgba(148, 197, 255, 0.34);
-  backdrop-filter: blur(6px);
 }
 
 .boussole-dial {
@@ -1442,8 +1431,8 @@ body.show-labels .ring-label {
 .scd-pill {
   position: relative;
   flex: 1;
-  max-width: 56px;
-  height: 22px;
+  max-width: 78px;
+  height: 24px;
   border-radius: 6px;
   background: rgba(9, 17, 30, 0.82);
   border: 1px solid rgba(255, 179, 71, 0.45);

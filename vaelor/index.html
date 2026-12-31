@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#0d1726" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/vaelor/style.css?v=6" />
+  <link rel="stylesheet" href="/vaelor/style.css?v=7" />
   <script type="importmap">
   {
     "imports": {
@@ -30,7 +30,7 @@
     <div class="scope-ring">
       <span class="scope-cross-h"></span>
       <span class="scope-cross-v"></span>
-      <span class="scope-tag">OPTIC ×2 · +25% DMG</span>
+      <span class="scope-tag">OPTIC ×2 · +18% DMG</span>
     </div>
   </div>
   <div id="recall-banner" class="recall-banner hidden" aria-live="polite">
@@ -58,6 +58,7 @@
         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </svg>
       <span class="sketch-tag">B</span>
+      <span class="shop-dot hidden" id="btn-b-dot" aria-hidden="true"></span>
     </button>
 
     <!-- Compact Top-Center Scoreboard + Hero Vitals + Minimap -->
@@ -98,11 +99,9 @@
           <canvas id="minimap" width="160" height="160"></canvas>
         </div>
       </div>
-      <!-- Always-visible live 4-skill cooldown strip -->
+      <!-- Always-visible live 2-skill cooldown strip -->
       <div class="skill-cd-strip" id="skill-cd-strip" aria-label="Skill Cooldowns">
         <div class="scd-pill" data-cd="up"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
-        <div class="scd-pill" data-cd="right"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
-        <div class="scd-pill" data-cd="down"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
         <div class="scd-pill" data-cd="left"><span class="scd-fill"></span><span class="scd-ico"></span><span class="scd-txt"></span></div>
       </div>
       <div class="target-bar hidden" id="target-bar">
@@ -171,29 +170,13 @@
       <div id="move-state-pill" class="move-state-pill">IDLE</div>
     </div>
 
-    <!-- E: Bottom-Center Battle Spells Joystick Wheel -->
-    <button id="btn-e" class="hud-btn hud-wheel hud-e" type="button" aria-label="Battle Spells Wheel (E)">
-      <span class="btn-cd-fill" id="btn-e-cd-fill"></span>
-      <span class="wheel-glyph">✦</span>
-      <span class="wheel-name">SPELLS</span>
-      <span class="btn-cd-text hidden" id="btn-e-cd-text"></span>
-      <span class="sketch-tag">E</span>
-    </button>
-
-    <!-- F: Lower-Right Center Signature Skill + Hero Skills Joystick Wheel -->
-    <button id="btn-f" class="hud-btn hud-wheel hud-f" type="button" aria-label="Center Signature Skill and Hero Skills Wheel (F)">
+    <!-- F: Lower-Right Unified Skills & Spells Joystick Wheel (Tap = Signature, Drag = Primary / Ult / Heal / Recall) -->
+    <button id="btn-f" class="hud-btn hud-wheel hud-f" type="button" aria-label="Skills and Spells Wheel (F)">
       <span class="btn-cd-fill" id="btn-f-cd-fill"></span>
       <span class="wheel-glyph" id="btn-f-icon">⚡</span>
       <span class="wheel-name" id="btn-f-name">CHARGE</span>
       <span class="btn-cd-text hidden" id="btn-f-cd-text"></span>
       <span class="sketch-tag">F</span>
-    </button>
-
-    <!-- G: Bottom-Right Upgrades & Lock Joystick Wheel -->
-    <button id="btn-g" class="hud-btn hud-wheel hud-g" type="button" aria-label="Quick Upgrades and Lock Wheel (G)">
-      <span class="wheel-glyph">▲</span>
-      <span class="wheel-name">GEAR</span>
-      <span class="sketch-tag">G</span>
     </button>
 
     <!-- Central Orange Cross Radial Selection Wheel (shown while holding E, F, or G) -->
@@ -246,9 +229,9 @@
   <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.5 · Custom Map</span>
+        <span class="brand-badge">3D MOBILE MOBA · v0.6 · Custom Map</span>
         <h1 id="game-title">VAELOR</h1>
-        <p class="brand-sub">480×480 Arena · Signature Skills, Clouds &amp; Balance Telemetry</p>
+        <p class="brand-sub">480×480 Arena · Rebalanced Heroes, Smooth FPS &amp; Bigger Touch Controls</p>
       </div>
 
       <div class="selector-section">
@@ -293,9 +276,9 @@
 
       <div class="controls-preview">
         <span><b>A</b> Menu</span>
-        <span><b>B</b> Extras/Shop</span>
+        <span><b>B</b> Shop / Extras</span>
         <span><b>D/C</b> Walk / Run</span>
-        <span><b>E/F/G</b> Hold → Orange Cross</span>
+        <span><b>F</b> Tap Signature · Hold Cross</span>
         <span><b>H</b> or 2×Tap Fire</span>
         <span><b>Screen</b> Camera</span>
       </div>
@@ -344,12 +327,11 @@
         </div>
         <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Open Map Editor (Domaine 3D)</a>
         <div class="legend-box">
-          <strong>Touch Layout (A–H)</strong>
+          <strong>Touch Layout (A / B / C-D / H / F)</strong>
           <ul>
-            <li><b>A</b> Main Menu · <b>B</b> Shop, Scoreboard &amp; Settings</li>
+            <li><b>A</b> Main Menu · <b>B</b> Shop, Scores, Balance &amp; Settings</li>
             <li><b>D (inner)</b> Walk · <b>C (outer)</b> Run/Sprint</li>
-            <li><b>E</b> Battle Spells · <b>F</b> Hero Skills · <b>G</b> Gear/Lock</li>
-            <li>Hold <b>E/F/G</b> → Drag across the central <b>Orange Cross</b></li>
+            <li><b>F</b> Tap = Signature Skill · Hold → Drag across <b>Orange Cross</b> (Primary / Ult / Heal / Recall)</li>
             <li><b>H (Left/Right)</b> or <b>Double-tap screen</b> → Attack</li>
             <li><b>Drag screen</b> → Rotate 3D camera</li>
           </ul>
@@ -406,7 +388,7 @@
           <input type="checkbox" id="opt-aim" checked />
         </div>
         <div class="setting-row">
-          <label for="opt-labels">Show A–H Sketch Labels</label>
+          <label for="opt-labels">Show Control Labels</label>
           <input type="checkbox" id="opt-labels" checked />
         </div>
         <div class="setting-row">
@@ -416,13 +398,14 @@
         <div class="setting-row">
           <label for="opt-quality">Graphics Quality</label>
           <select id="opt-quality">
-            <option value="high" selected>High (Shadows)</option>
-            <option value="low">Performance (No Shadows)</option>
+            <option value="low">Ultra-Fast (Low)</option>
+            <option value="medium" selected>Balanced (Medium)</option>
+            <option value="high">High (Shadows)</option>
           </select>
         </div>
         <div class="legend-box">
           <strong>Desktop Keyboard Fallback</strong>
-          <p><code>WASD</code> Walk · <code>Shift+WASD</code> Run · <code>Space</code> / 2×Click Fire · <code>Mouse Drag</code> Camera · <code>Q/W/E/R</code> Skills · <code>1/2/3/4</code> Spells · <code>Z/X/C/V</code> Gear/Lock · <code>Esc</code> Menu · <code>Tab</code> Extras</p>
+          <p><code>WASD</code> Walk · <code>Shift+WASD</code> Run · <code>Space</code> / 2×Click Fire · <code>Mouse Drag</code> Camera · <code>Q</code> Primary · <code>R</code> Ult · <code>E/2</code> Heal · <code>B/1</code> Recall · <code>F/T</code> Signature · <code>Esc</code> Menu · <code>Tab</code> Shop/Extras</p>
         </div>
       </div>
     </div>
@@ -439,6 +422,6 @@
     </div>
   </div>
 
-  <script type="module" src="/vaelor/js/game.js?v=6"></script>
+  <script type="module" src="/vaelor/js/game.js?v=7"></script>
 </body>
 </html>

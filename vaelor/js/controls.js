@@ -1,7 +1,5 @@
 const WHEEL_TITLES = {
-  E: 'SPELLS',
   F: 'SKILLS',
-  G: 'GEAR',
 };
 
 const SLOTS = ['up', 'right', 'down', 'left'];
@@ -34,9 +32,7 @@ export class ControlsManager {
     this.owTitle = document.getElementById('ow-wheel-title');
     this.owHint = document.getElementById('ow-wheel-hint');
     this.wheelBtns = {
-      E: document.getElementById('btn-e'),
       F: document.getElementById('btn-f'),
-      G: document.getElementById('btn-g'),
     };
     this.owNodes = {};
     this.owArms = {};
@@ -213,9 +209,10 @@ export class ControlsManager {
     bindFireBtn(this.btnHLeft, 'L');
     bindFireBtn(this.btnHRight, 'R');
 
-    // --- E, F, G Joystick Wheels -> Central Orange Cross ---
-    ['E', 'F', 'G'].forEach((id) => {
+    // --- F Unified Joystick Wheel -> Central Orange Cross ---
+    ['F'].forEach((id) => {
       const btn = this.wheelBtns[id];
+      if (!btn) return;
       btn.addEventListener('pointerdown', (e) => {
         if (!this.enabled) return;
         this.onFirstGesture?.();
@@ -327,19 +324,13 @@ export class ControlsManager {
       }
       const keyMap = {
         KeyQ: ['F', 'up'],
-        KeyE: ['F', 'right'],
         KeyR: ['F', 'left'],
-        KeyF: ['F', 'down'],
-        Digit1: ['E', 'up'],
-        Digit2: ['E', 'right'],
-        Digit3: ['E', 'down'],
-        Digit4: ['E', 'left'],
-        KeyZ: ['G', 'up'],
-        KeyX: ['G', 'right'],
-        KeyC: ['G', 'down'],
-        KeyV: ['G', 'left'],
+        KeyE: ['F', 'right'],
+        Digit2: ['F', 'right'],
+        KeyB: ['F', 'down'],
+        Digit1: ['F', 'down'],
+        KeyF: ['F', 'center'],
         KeyT: ['F', 'center'],
-        Digit5: ['F', 'center'],
       };
       if (keyMap[e.code]) {
         const [wheelId, slot] = keyMap[e.code];
@@ -418,6 +409,7 @@ export class ControlsManager {
   }
 
   _openWheel(id, pointerId, x, y) {
+    if (!this.wheelBtns[id]) return;
     this.activeWheel = { id, pointerId, startX: x, startY: y, startTime: performance.now(), slot: null, hasDraggedOut: false };
     this.wheelBtns[id].classList.add('is-active');
     this.owTitle.textContent = WHEEL_TITLES[id] || id;
@@ -479,7 +471,7 @@ export class ControlsManager {
     const dist = Math.hypot(dx, dy);
 
     let slot = null;
-    if (dist >= 13) {
+    if (dist >= 18) {
       this.activeWheel.hasDraggedOut = true;
       const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
       if (deg >= -135 && deg < -45) slot = 'up';

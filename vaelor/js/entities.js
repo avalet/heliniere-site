@@ -12,7 +12,16 @@ function createOverheadBar(width = 2.6, height = 0.48, isHero = false) {
   sprite.scale.set(width, height, 1);
   sprite.renderOrder = 11;
 
+  let lastKey = '';
   const update = (hpRatio, color, shieldRatio = 0, label = '') => {
+    const pct = Math.max(0, Math.min(1, hpRatio));
+    const spct = Math.max(0, Math.min(1, shieldRatio));
+    const hpW = Math.round((isHero ? 142 : 146) * pct);
+    const shW = isHero ? Math.round(142 * spct) : 0;
+    const key = `${hpW}|${shW}|${color}|${label}`;
+    if (key === lastKey) return;
+    lastKey = key;
+
     ctx.clearRect(0, 0, c.width, c.height);
     if (isHero) {
       if (label) {
@@ -23,11 +32,9 @@ function createOverheadBar(width = 2.6, height = 0.48, isHero = false) {
       }
       ctx.fillStyle = 'rgba(6, 12, 22, 0.88)';
       ctx.fillRect(6, 16, 148, 15);
-      const hpW = Math.round(142 * Math.max(0, Math.min(1, hpRatio)));
       ctx.fillStyle = color;
       ctx.fillRect(9, 19, hpW, 9);
-      if (shieldRatio > 0) {
-        const shW = Math.round(142 * Math.min(1, shieldRatio));
+      if (shW > 0) {
         ctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
         ctx.fillRect(9, 19, shW, 4);
       }
@@ -38,7 +45,7 @@ function createOverheadBar(width = 2.6, height = 0.48, isHero = false) {
       ctx.fillStyle = 'rgba(6, 12, 22, 0.82)';
       ctx.fillRect(4, 3, 152, 14);
       ctx.fillStyle = color;
-      ctx.fillRect(7, 6, Math.round(146 * Math.max(0, Math.min(1, hpRatio))), 8);
+      ctx.fillRect(7, 6, hpW, 8);
     }
     tex.needsUpdate = true;
   };
@@ -540,6 +547,15 @@ export class VfxManager {
     this.getGroundY = getGroundY;
     this.effects = [];
 
+    // Pre-allocated shared geometries & scratch vectors to cut GC and GPU buffer churn
+    this._sphereGeo = new THREE.SphereGeometry(1, 6, 6);
+    this._sparkGeo = new THREE.SphereGeometry(0.18, 5, 5);
+    this._ringGeo = new THREE.RingGeometry(0.65, 1.0, 28);
+    this._cylGeo = new THREE.CylinderGeometry(1, 1, 1, 6);
+    this._pillarGeo = new THREE.CylinderGeometry(0.8, 1.15, 22, 14, 1, true);
+    this._tmpDir = new THREE.Vector3();
+    this._upVec = new THREE.Vector3(0, 1, 0);
+
     // Ground preview ring used when holding the F skill wheel
     this.aimRing = new THREE.Mesh(
       new THREE.RingGeometry(0.82, 1.0, 36),
@@ -621,55 +637,57 @@ export class VfxManager {
 
   spawnMuzzleFlash(x, y, z, colorHex = 0x22d3ee) {
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.42, 6, 6),
+      this._sphereGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 })
     );
+    mesh.scale.setScalar(0.42);
     mesh.position.set(x, y, z);
     this.scene.add(mesh);
-    this.effects.push({ mesh, age: 0, duration: 0.08, type: 'fade' });
+    this.effects.push({ mesh, age: 0, duration: 0.08, type: 'fade', sharedGeo: true });
   }
 
   spawnRingBurst(x, z, maxRadius, colorHex = 0xfbbf24, duration = 0.45) {
     const mesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.65, 1.0, 32),
+      this._ringGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
     );
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(x, this.getGroundY(x, z) + 0.24, z);
     mesh.scale.setScalar(0.5);
     this.scene.add(mesh);
-    this.effects.push({ mesh, age: 0, duration, type: 'ring', maxRadius });
+    this.effects.push({ mesh, age: 0, duration, type: 'ring', maxRadius, sharedGeo: true });
   }
 
   spawnBeam(from, to, colorHex = 0xf87171, duration = 0.22, radius = 0.16) {
-    const dir = new THREE.Vector3().subVectors(to, from);
+    const dir = this._tmpDir.subVectors(to, from);
     const len = dir.length();
     if (len < 0.05) return;
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius, radius, len, 6),
+      this._cylGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.9 })
     );
+    mesh.scale.set(radius, len, radius);
     mesh.position.copy(from).addScaledVector(dir, 0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    mesh.quaternion.setFromUnitVectors(this._upVec, dir.normalize());
     this.scene.add(mesh);
-    this.effects.push({ mesh, age: 0, duration, type: 'fade' });
+    this.effects.push({ mesh, age: 0, duration, type: 'fade', sharedGeo: true });
   }
 
   spawnPillar(x, z, radius = 2.0, colorHex = 0xfde047, duration = 0.7) {
     const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.8, radius * 1.15, 22, 16, 1, true),
+      this._pillarGeo,
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
     );
     mesh.position.set(x, this.getGroundY(x, z) + 11, z);
+    mesh.scale.set(radius, 1, radius);
     this.scene.add(mesh);
-    this.effects.push({ mesh, age: 0, duration, type: 'pillar' });
+    this.effects.push({ mesh, age: 0, duration, type: 'pillar', baseRadius: radius, sharedGeo: true });
   }
 
   spawnHitSparks(x, y, z, colorHex = 0xfde047, count = 6) {
-    const geo = new THREE.SphereGeometry(0.18, 5, 5);
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = new THREE.Mesh(this._sparkGeo, mat);
       mesh.position.set(x, y, z);
       const ang = (i / count) * Math.PI * 2 + Math.random() * 0.5;
       const spd = 4 + Math.random() * 5;
@@ -679,6 +697,7 @@ export class VfxManager {
         age: 0,
         duration: 0.28 + Math.random() * 0.14,
         type: 'spark',
+        sharedGeo: true,
         vx: Math.cos(ang) * spd,
         vy: 3 + Math.random() * 4,
         vz: Math.sin(ang) * spd,
@@ -704,7 +723,7 @@ export class VfxManager {
           this._disposeObject(fx.mesh);
         } else {
           if (fx.mesh.material) fx.mesh.material.dispose();
-          if (fx.type !== 'spark' && fx.mesh.geometry) fx.mesh.geometry.dispose();
+          if (!fx.sharedGeo && fx.mesh.geometry) fx.mesh.geometry.dispose();
         }
         this.effects.splice(i, 1);
         continue;
@@ -726,7 +745,8 @@ export class VfxManager {
       } else if (fx.type === 'fade') {
         fx.mesh.material.opacity = (1 - t) * 0.9;
       } else if (fx.type === 'pillar') {
-        fx.mesh.scale.set(1 + t * 0.35, 1, 1 + t * 0.35);
+        const r = (fx.baseRadius || 1) * (1 + t * 0.35);
+        fx.mesh.scale.set(r, 1, r);
         fx.mesh.material.opacity = (1 - t) * 0.55;
       } else if (fx.type === 'spark') {
         fx.vy -= 14 * dt;
@@ -742,7 +762,10 @@ export class VfxManager {
     for (const fx of this.effects) {
       this.scene.remove(fx.mesh);
       if (fx.type === 'slashField') this._disposeObject(fx.mesh);
-      else if (fx.mesh.material) fx.mesh.material.dispose();
+      else {
+        if (fx.mesh.material) fx.mesh.material.dispose();
+        if (!fx.sharedGeo && fx.mesh.geometry) fx.mesh.geometry.dispose();
+      }
     }
     this.effects = [];
     this.hideAimPreview();

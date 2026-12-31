@@ -198,11 +198,9 @@ export function updateAiHero(game, hero, dt) {
     moveTx = fountain.x;
     moveTz = fountain.z;
     run = true;
-    // Use heal or shield spell if available
+    // Use heal spell if available
     if (hero.hp / hero.maxHp < 0.38 && hero.spellCooldowns.right <= 0) {
       game.castSpell(hero, 'right');
-    } else if (dangerousTower && hero.spellCooldowns.down <= 0) {
-      game.castSpell(hero, 'down');
     }
   } else {
     // 2) Seek nearby combat target
@@ -223,8 +221,8 @@ export function updateAiHero(game, hero, dt) {
       const dist = Math.hypot(attackTarget.x - hero.x, attackTarget.z - hero.z);
       const isSword = hero.classId === 'sword';
       const isSniper = hero.classId === 'sniper';
-      const desiredRange = isSword ? 4.2 : isSniper ? 31.0 : hero.attackRange * 0.82;
-      const kiteDist = isSniper ? 16.0 : isSword ? 0 : hero.attackRange * 0.42;
+      const desiredRange = isSword ? 4.2 : isSniper ? 26.5 : hero.attackRange * 0.82;
+      const kiteDist = isSniper ? 13.5 : isSword ? 0 : hero.attackRange * 0.42;
 
       if (dist > desiredRange) {
         moveTx = attackTarget.x;
@@ -236,10 +234,6 @@ export function updateAiHero(game, hero, dt) {
         const d = Math.max(0.01, Math.hypot(dx, dz));
         moveTx = hero.x + (dx / d) * 6;
         moveTz = hero.z + (dz / d) * 6;
-        if (isSniper && dist < 10 && hero.skillCooldowns.right <= 0) {
-          hero.yaw = Math.atan2(-(dx / d), -(dz / d));
-          game.castSkill(hero, 'right');
-        }
       } else {
         moveTx = hero.x;
         moveTz = hero.z;
@@ -263,7 +257,8 @@ export function updateAiHero(game, hero, dt) {
   const d = Math.hypot(dx, dz);
   if (d > 0.7 && !hero.chargeState && !hero.cloudRide) {
     const fbMult = hero.fireballTimer > 0 ? hero.cls.centerSkill.speedMult : 1;
-    const spd = (run ? hero.runSpeed : hero.walkSpeed) * fbMult * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
+    const scopeMult = (hero.classId === 'sniper' && hero.scopeTimer > 0) ? (hero.cls.centerSkill.moveMult || 0.72) : 1;
+    const spd = (run ? hero.runSpeed : hero.walkSpeed) * fbMult * scopeMult * (hero.homeguardTimer > 0 ? 1.24 : 1) * (hero.hasteTimer > 0 ? 1.22 : 1) * (hero.slowTimer > 0 ? 0.65 : 1);
     const nx = dx / d;
     const nz = dz / d;
     hero.x += nx * spd * dt;
@@ -285,7 +280,6 @@ export function updateAiHero(game, hero, dt) {
 
     if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
       if (hero.centerCooldown <= 0) game.castCenterSkill(hero);
-      else if (hero.skillCooldowns.right <= 0) game.castSkill(hero, 'right', attackTarget);
     }
     if (hero.classId === 'auto' && attackTarget.kind === 'hero' && dist < 12.0 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
@@ -293,7 +287,7 @@ export function updateAiHero(game, hero, dt) {
     if (hero.classId === 'pyro' && attackTarget.kind === 'hero' && dist < 10.5 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
-    if (hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 20.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
+    if (hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 18.0 && dist < 38.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
 
@@ -304,8 +298,6 @@ export function updateAiHero(game, hero, dt) {
           game.castSkill(hero, 'left', attackTarget);
         } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45) {
           game.castSkill(hero, 'up', attackTarget);
-        } else if (dist < 8.8 && hero.skillCooldowns.down <= 0 && hero.mana >= 55) {
-          game.castSkill(hero, 'down', attackTarget);
         }
       }
     }

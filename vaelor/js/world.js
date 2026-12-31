@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MAP_CONFIG } from './config.js';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
@@ -366,13 +367,19 @@ function makeWorldBarSprite(width = 3.8, height = 0.56) {
   sprite.scale.set(width, height, 1);
   sprite.renderOrder = 10;
 
+  let lastKey = '';
   const update = (ratio, color, label = '') => {
+    const pct = Math.max(0, Math.min(1, ratio));
+    const fillW = Math.round(150 * pct);
+    const key = `${fillW}|${color}|${label}`;
+    if (key === lastKey) return;
+    lastKey = key;
+
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.fillStyle = 'rgba(5, 10, 20, 0.85)';
     ctx.fillRect(2, 4, 156, 16);
-    const pct = Math.max(0, Math.min(1, ratio));
     ctx.fillStyle = color;
-    ctx.fillRect(5, 7, Math.round(150 * pct), 10);
+    ctx.fillRect(5, 7, fillW, 10);
     ctx.strokeStyle = 'rgba(255,255,255,0.65)';
     ctx.lineWidth = 2;
     ctx.strokeRect(2, 4, 156, 16);
@@ -626,11 +633,174 @@ function segmentIntersectsOBB(ax, az, bx, bz, col) {
   });
 }
 
-export function createWorld(scene, renderer, quality = 'high', customMap = null) {
-  let currentShadowOn = quality === 'high';
+function mergeStaticGroup(root, castShadow = false) {
+  if (!root || typeof mergeGeometries !== 'function') return;
+  root.updateMatrixWorld(true);
+  const invRoot = root.matrixWorld.clone().invert();
+  const buckets = new Map();
+  const toRemove = [];
+  const tmpMat = new THREE.Matrix4();
+
+  root.traverse((c) => {
+    if (!c.isMesh || c.isInstancedMesh || !c.visible) return;
+    if (c.userData?.isSnowOnly || c.userData?.isAutumnOnly || c.userData?.noMerge) return;
+    if (Array.isArray(c.material) || !c.geometry) return;
+    let b = buckets.get(c.material);
+    if (!b) {
+      b = { mat: c.material, geos: [], receiveShadow: Boolean(c.receiveShadow) };
+      buckets.set(c.material, b);
+    }
+    const g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone();
+    if (!g.attributes.position) {
+      g.dispose();
+      return;
+    }
+    tmpMat.multiplyMatrices(invRoot, c.matrixWorld);
+    g.applyMatrix4(tmpMat);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    b.geos.push(g);
+    if (c.receiveShadow) b.receiveShadow = true;
+    toRemove.push(c);
+  });
+
+  if (toRemove.length <= 1) {
+    buckets.forEach((b) => b.geos.forEach((g) => g.dispose()));
+    return;
+  }
+
+  const mergedMeshes = [];
+  let ok = true;
+  for (const b of buckets.values()) {
+    if (b.geos.length === 0) continue;
+    const anyUv = b.geos.some((g) => Boolean(g.attributes.uv));
+    for (const g of b.geos) {
+      for (const attr of Object.keys(g.attributes)) {
+        if (attr !== 'position' && attr !== 'normal' && !(anyUv && attr === 'uv')) {
+          g.deleteAttribute(attr);
+        }
+      }
+      if (anyUv && !g.attributes.uv) {
+        const count = g.attributes.position.count;
+        g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+      }
+    }
+    let merged = null;
+    try {
+      merged = mergeGeometries(b.geos, false);
+    } catch {
+      merged = null;
+    }
+    b.geos.forEach((g) => g.dispose());
+    if (!merged) {
+      ok = false;
+      break;
+    }
+    const m = new THREE.Mesh(merged, b.mat);
+    m.castShadow = castShadow;
+    m.receiveShadow = b.receiveShadow;
+    m.userData._mergedStatic = true;
+    mergedMeshes.push(m);
+  }
+
+  if (!ok) {
+    mergedMeshes.forEach((m) => m.geometry.dispose());
+    return;
+  }
+
+  toRemove.forEach((c) => {
+    if (c.parent) c.parent.remove(c);
+  });
+  mergedMeshes.forEach((m) => root.add(m));
+}
+
+function classifyTreeVisual(id = '', name = '') {
+  const s = `${id} ${name}`.toLowerCase();
+  if (s.includes('saule') || s.includes('willow') || s.includes('tree_grand_22')) {
+    return { bucket: 'willow', color: 0x5c8a48 };
+  }
+  if (s.includes('cèdre bleu') || s.includes('tree_26') || s.includes('tree_grand_26')) {
+    return { bucket: 'conifer', color: 0x3b6e68 };
+  }
+  if (s.includes('cyprès') || s.includes('séquoia') || s.includes('sapin') || s.includes('if commun') || s.includes('tree_27') || s.includes('tree_33') || s.includes('tree_grand_24') || s.includes('tree_grand_31')) {
+    return { bucket: 'conifer', color: 0x264f33 };
+  }
+  if (s.includes('cèdre') || s.includes('albizia') || s.includes('tree_25') || s.includes('tree_41') || s.includes('tree_grand_25') || s.includes('tree_grand_41')) {
+    return { bucket: 'umbrella', color: s.includes('albizia') ? 0x5b8c48 : 0x2d5836 };
+  }
+  if (s.includes('prunus') || s.includes('tree_grand_45')) {
+    return { bucket: 'blossom', color: 0x7c3048 };
+  }
+  if (s.includes('cerisier') || s.includes('tree_44')) {
+    return { bucket: 'blossom', color: 0xf4a8c0 };
+  }
+  if (s.includes('mimosa') || s.includes('tree_43')) {
+    return { bucket: 'blossom', color: 0xe6c84a };
+  }
+  if (s.includes('érable japonais') || s.includes('tree_grand_17')) {
+    return { bucket: 'round', color: 0xb6422c };
+  }
+  if (s.includes('bouleau') || s.includes('tree_19') || s.includes('tree_20')) {
+    return { bucket: 'round', color: 0x72a346 };
+  }
+  if (s.includes('magnolia') || s.includes('paulownia') || s.includes('catalpa')) {
+    return { bucket: 'round', color: 0x427545 };
+  }
+  return { bucket: 'round', color: 0x3a6b35 };
+}
+
+function createLightweightWildlife(kind) {
+  const g = new THREE.Group();
+  if (kind === 'swan') {
+    const body = new THREE.Mesh(
+      new THREE.SphereGeometry(0.42, 7, 6),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
+    );
+    body.scale.set(0.85, 0.7, 1.35);
+    body.position.y = 0.25;
+    g.add(body);
+    const neck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.11, 0.65, 5),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
+    );
+    neck.position.set(0, 0.62, -0.45);
+    neck.rotation.x = 0.25;
+    g.add(neck);
+    return g;
+  }
+  if (kind === 'deer') {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x9c6b43, roughness: 0.85 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 1.35), mat);
+    body.position.y = 1.05;
+    g.add(body);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.65, 0.34), mat);
+    head.position.set(0, 1.62, -0.62);
+    head.rotation.x = 0.18;
+    g.add(head);
+    return g;
+  }
+  // sheep default
+  const wool = new THREE.MeshStandardMaterial({ color: 0xeef2f6, roughness: 0.95 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.48, 0), wool);
+  body.scale.set(0.95, 0.85, 1.25);
+  body.position.y = 0.62;
+  g.add(body);
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 6, 5),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+  );
+  head.position.set(0, 0.78, -0.58);
+  g.add(head);
+  return g;
+}
+
+export function createWorld(scene, renderer, quality = 'medium', customMap = null) {
+  let currentQuality = quality === 'high' ? 'high' : quality === 'low' ? 'low' : 'medium';
+  let currentShadowOn = currentQuality === 'high';
   const colliders = [];
   const bridgeZones = [];
   const animatedWildlife = [];
+  const cullables = [];
+  let envMapTexture = null;
   let terrain = null;
   let env = null;
   let sunDir = null;
@@ -638,6 +808,7 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
   let placedRoot = null;
   let mergeConnectorsGroup = null;
   let minimapBg = null;
+  let cullTimer = 0;
 
   const hasCustomMap = Boolean(customMap && customMap.format === 'vaelor-map-v1');
 
@@ -655,6 +826,21 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     terrain.setLiteMode(!currentShadowOn);
     applyCustomTerrain(terrain, customMap.terrain);
 
+    // Swap expensive MeshPhysicalMaterial water plane for lightweight MeshStandardMaterial
+    if (terrain.waterPlane && terrain.waterPlane.material) {
+      const oldW = terrain.waterPlane.material;
+      const fastWater = new THREE.MeshStandardMaterial({
+        color: oldW.color ? oldW.color.clone() : 0x155e75,
+        roughness: 0.24,
+        metalness: 0.22,
+        transparent: true,
+        opacity: 0.84,
+      });
+      terrain.waterPlane.material = fastWater;
+      terrain.waterPlane.receiveShadow = false;
+      oldW.dispose();
+    }
+
     // 2. Domaine Golden Hour Sky Dome, Clouds, PMREM & Lighting
     env = new DomaineEnvironment(scene, renderer, terrain);
     env.setTerrain(terrain);
@@ -663,23 +849,35 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
       customMap.environment || { season: 'spring', weather: 'none', lighting: 'goldenHour' },
       null
     );
+    envMapTexture = scene.environment || null;
+    if (currentQuality !== 'high') {
+      scene.environment = null;
+    }
+    if (terrain.backdropGroup) terrain.backdropGroup.visible = currentQuality === 'high';
+    if (terrain.grassGroup) terrain.grassGroup.visible = currentQuality !== 'low';
+
     scene.add(env.sun.target);
     sunDir = env.sun.position.clone().normalize();
-    env.sun.shadow.mapSize.set(1024, 1024);
-    env.sun.shadow.camera.left = -110;
-    env.sun.shadow.camera.right = 110;
-    env.sun.shadow.camera.top = 110;
-    env.sun.shadow.camera.bottom = -110;
+    env.sun.shadow.mapSize.set(512, 512);
+    env.sun.shadow.camera.left = -85;
+    env.sun.shadow.camera.right = 85;
+    env.sun.shadow.camera.top = 85;
+    env.sun.shadow.camera.bottom = -85;
     env.sun.shadow.camera.near = 10;
-    env.sun.shadow.camera.far = 360;
+    env.sun.shadow.camera.far = 320;
     env.sun.shadow.camera.updateProjectionMatrix();
     env.sun.castShadow = currentShadowOn;
 
     // Preserve MOBA sightline fog while keeping GLSL sky dome & clouds crisp (fog: false)
-    scene.fog = new THREE.Fog(scene.background.clone(), 54, 172);
+    scene.fog = new THREE.Fog(
+      scene.background.clone(),
+      currentQuality === 'low' ? 42 : 52,
+      currentQuality === 'low' ? 142 : 168
+    );
 
     setBlenderPostUpgradeHook((g) => {
       env.applyToObjects(g);
+      mergeStaticGroup(g, currentShadowOn);
       g.traverse((c) => {
         if (c.isMesh && !c.userData.isSnowOnly) c.castShadow = currentShadowOn;
       });
@@ -766,7 +964,7 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     return y;
   };
 
-  // 3. Place Custom Domaine Objects (auto-merged buildings, walkable bridges, wildlife, trees, props)
+  // 3. Place Custom Domaine Objects (instanced trees/plants, lightweight wildlife, auto-merged landmarks)
   if (hasCustomMap && Array.isArray(customMap.objects)) {
     placedRoot = new THREE.Group();
     placedRoot.name = 'vaelor-custom-objects';
@@ -776,26 +974,167 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     mergeConnectorsGroup.name = 'vaelor-merge-connectors';
     scene.add(mergeConnectorsGroup);
 
-    const entries = [];
+    const landmarkEntries = [];
+    const treeBuckets = { trunk: [], round: [], willow: [], conifer: [], umbrella: [], blossom: [] };
+    const plantBuckets = { tuft: [], cone: [], hedge: [] };
+
     customMap.objects.forEach((o, idx) => {
       const def = getCatalogById(o.id);
       if (!def) return;
-      entries.push({
+      const x = Number(o.x) || 0;
+      const z = Number(o.z) || 0;
+      const rot = Number(o.rot) || 0;
+      const scale = Number(o.scale) || 1;
+      const w = Number(o.w) || 0;
+      const d = Number(o.d) || 0;
+      const baseY = terrain.getHeight(x, z);
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+
+      if (def.kind === 'tree') {
+        const cls = classifyTreeVisual(o.id, o.name || def.name);
+        const effW = w || 4.0;
+        const hScale = Math.max(0.75, Math.min(2.1, effW / 3.8));
+        treeBuckets.trunk.push({ x, y: baseY, z, rot, sx: Math.max(0.65, hScale * 0.9), sy: hScale, sz: Math.max(0.65, hScale * 0.9), color: 0x5c3d28 });
+        treeBuckets[cls.bucket].push({ x, y: baseY, z, rot, sx: Math.max(0.7, effW / 3.8), sy: hScale, sz: Math.max(0.7, effW / 3.8), color: cls.color });
+        colliders.push({
+          type: 'circle',
+          x,
+          z,
+          r: Math.max(0.55, Math.min(1.45, Math.min(w || 4, d || 4) * 0.19)),
+          blocksCamera: false,
+        });
+        return;
+      }
+
+      if (def.kind === 'plant') {
+        const isHedge = /^plant_6_/.test(o.id) || def.params?.ptype === 'hedge';
+        const isCone = /^plant_1_/.test(o.id) || def.params?.ptype === 'box_cone';
+        if (isHedge) {
+          plantBuckets.hedge.push({ x, y: baseY, z, rot, sx: (w || 4) / 4, sy: Math.max(0.8, scale), sz: (d || 1.2) / 1.2, color: 0x305d34 });
+          colliders.push({
+            type: 'obb',
+            x,
+            z,
+            hx: Math.max(0.4, (w || 4) * 0.42),
+            hz: Math.max(0.35, (d || 1.2) * 0.38),
+            cos,
+            sin,
+            blocksCamera: false,
+          });
+        } else if (isCone) {
+          plantBuckets.cone.push({ x, y: baseY, z, rot, sx: scale, sy: scale, sz: scale, color: 0x2e6036 });
+        } else {
+          const isStipa = /^plant_27_/.test(o.id);
+          const ps = Math.max(0.7, (w || 2) / 2.2);
+          plantBuckets.tuft.push({ x, y: baseY, z, rot, sx: ps, sy: ps * 0.72, sz: ps, color: isStipa ? 0xc2b26e : 0x3d733e });
+        }
+        return;
+      }
+
+      if (WILDLIFE_KINDS.has(def.kind)) {
+        const obj = createLightweightWildlife(def.kind);
+        obj.position.set(x, baseY, z);
+        obj.rotation.y = rot;
+        obj.scale.setScalar(scale);
+        placedRoot.add(obj);
+        const wlIdx = animatedWildlife.length;
+        animatedWildlife.push({
+          obj,
+          baseY,
+          baseRot: rot,
+          kind: def.kind,
+          phase: idx * 1.7,
+          culled: false,
+        });
+        cullables.push({ obj, x, z, maxDist: 115, wlIndex: wlIdx });
+        return;
+      }
+
+      landmarkEntries.push({
         uid: `cm-${idx}`,
         id: o.id,
-        x: Number(o.x) || 0,
-        z: Number(o.z) || 0,
-        rot: Number(o.rot) || 0,
-        scale: Number(o.scale) || 1,
-        w: Number(o.w) || 0,
-        d: Number(o.d) || 0,
+        x,
+        z,
+        rot,
+        scale,
+        w,
+        d,
         def,
       });
     });
 
-    const { flagsMap, connectors } = computeAllBuildingMerges(entries, getCatalogById, true);
+    // Build 6 opaque InstancedMeshes for all trees
+    const buildInst = (list, geo, mat, name) => {
+      if (!list.length) return null;
+      const im = new THREE.InstancedMesh(geo, mat, list.length);
+      im.name = name;
+      im.castShadow = false;
+      im.receiveShadow = false;
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.rotation.set(0, it.rot, 0);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.updateMatrix();
+        im.setMatrixAt(i, dummy.matrix);
+        col.setHex(it.color);
+        im.setColorAt(i, col);
+      }
+      im.instanceMatrix.needsUpdate = true;
+      if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      im.computeBoundingSphere();
+      placedRoot.add(im);
+      return im;
+    };
 
-    entries.forEach((entry, idx) => {
+    const treeMat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.0 });
+    const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.6, 5);
+    trunkGeo.translate(0, 1.8, 0);
+    buildInst(treeBuckets.trunk, trunkGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96 }), 'inst-tree-trunks');
+
+    const roundGeo = new THREE.IcosahedronGeometry(2.1, 0);
+    roundGeo.scale(1.05, 0.88, 1.05);
+    roundGeo.translate(0, 4.4, 0);
+    buildInst(treeBuckets.round, roundGeo, treeMat, 'inst-tree-round');
+
+    const willowGeo = new THREE.DodecahedronGeometry(2.6, 0);
+    willowGeo.scale(1.12, 1.15, 1.12);
+    willowGeo.translate(0, 3.7, 0);
+    buildInst(treeBuckets.willow, willowGeo, treeMat, 'inst-tree-willow');
+
+    const coniferGeo = new THREE.ConeGeometry(1.75, 6.4, 6);
+    coniferGeo.translate(0, 4.6, 0);
+    buildInst(treeBuckets.conifer, coniferGeo, treeMat, 'inst-tree-conifer');
+
+    const umbrellaGeo = new THREE.CylinderGeometry(2.7, 1.85, 2.2, 7);
+    umbrellaGeo.translate(0, 4.8, 0);
+    buildInst(treeBuckets.umbrella, umbrellaGeo, treeMat, 'inst-tree-umbrella');
+
+    const blossomGeo = new THREE.DodecahedronGeometry(1.95, 0);
+    blossomGeo.scale(1.08, 0.82, 1.08);
+    blossomGeo.translate(0, 4.1, 0);
+    buildInst(treeBuckets.blossom, blossomGeo, treeMat, 'inst-tree-blossom');
+
+    // Build 3 opaque InstancedMeshes for all plants
+    const tuftGeo = new THREE.DodecahedronGeometry(1.0, 0);
+    tuftGeo.scale(1.15, 0.55, 1.15);
+    tuftGeo.translate(0, 0.42, 0);
+    buildInst(plantBuckets.tuft, tuftGeo, treeMat, 'inst-plant-tuft');
+
+    const coneGeo = new THREE.ConeGeometry(0.75, 2.1, 6);
+    coneGeo.translate(0, 1.05, 0);
+    buildInst(plantBuckets.cone, coneGeo, treeMat, 'inst-plant-cone');
+
+    const hedgeGeo = new THREE.BoxGeometry(4.0, 1.65, 1.2);
+    hedgeGeo.translate(0, 0.82, 0);
+    buildInst(plantBuckets.hedge, hedgeGeo, treeMat, 'inst-plant-hedge');
+
+    const { flagsMap, connectors } = computeAllBuildingMerges(landmarkEntries, getCatalogById, true);
+
+    landmarkEntries.forEach((entry) => {
       const def = entry.def;
       const fp = getItemFootprint(def) || { w: 4, d: 4 };
       const wEff = entry.w || fp.w * entry.scale;
@@ -807,14 +1146,16 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
       obj.position.set(entry.x, baseY, entry.z);
       obj.rotation.y = entry.rot;
       obj.scale.setScalar(entry.scale);
+      placedRoot.add(obj);
+      env.applyToObjects(obj);
+      mergeStaticGroup(obj, currentShadowOn);
       obj.traverse((c) => {
         if (c.isMesh && !c.userData.isSnowOnly) {
           c.castShadow = currentShadowOn;
           c.receiveShadow = true;
         }
       });
-      placedRoot.add(obj);
-      env.applyToObjects(obj);
+      cullables.push({ obj, x: entry.x, z: entry.z, maxDist: 180 });
 
       const cos = Math.cos(entry.rot);
       const sin = Math.sin(entry.rot);
@@ -867,36 +1208,6 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
           z: entry.z,
           r: 1.25,
           blocksCamera: false,
-        });
-      } else if (def.kind === 'tree') {
-        colliders.push({
-          type: 'circle',
-          x: entry.x,
-          z: entry.z,
-          r: Math.max(0.55, Math.min(1.45, Math.min(entry.w || 4, entry.d || 4) * 0.19)),
-          blocksCamera: false,
-        });
-      } else if (def.kind === 'plant') {
-        const isHedge = /^plant_6_/.test(entry.id) || def.params?.ptype === 'hedge';
-        if (isHedge) {
-          colliders.push({
-            type: 'obb',
-            x: entry.x,
-            z: entry.z,
-            hx: Math.max(0.4, (entry.w || 4) * 0.42),
-            hz: Math.max(0.35, (entry.d || 1.2) * 0.38),
-            cos,
-            sin,
-            blocksCamera: false,
-          });
-        }
-      } else if (WILDLIFE_KINDS.has(def.kind)) {
-        animatedWildlife.push({
-          obj,
-          baseY,
-          baseRot: entry.rot,
-          kind: def.kind,
-          phase: idx * 1.7,
         });
       }
     });
@@ -1121,6 +1432,7 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     }
     scene.add(g);
     bushGroups.push(g);
+    cullables.push({ obj: g, x: b.x, z: b.z, maxDist: 115 });
   });
 
   // Glowing healing fountains at Dawn & Dusk bases
@@ -1299,6 +1611,7 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     });
     g.add(fruitGroup);
     scene.add(g);
+    cullables.push({ obj: g, x: def.x, z: def.z, maxDist: 115 });
     return { ...def, group: g, fruitGroup, aura, timer: 0, active: true };
   });
 
@@ -1332,14 +1645,16 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     });
 
     scene.add(g);
+    cullables.push({ obj: g, x: def.x, z: def.z, maxDist: 115 });
     return { ...def, group: g, ring, disc, timer: 0, active: true };
   });
 
-  // Ambient Jungle Mushrooms
+  // Ambient Jungle Mushrooms (grouped per brush for cheap distance culling)
   const mushCapA = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 });
   const mushCapB = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.65 });
   const stemMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.9 });
   MAP_CONFIG.brushes.forEach((b, idx) => {
+    const mg = new THREE.Group();
     for (let k = 0; k < 2; k++) {
       const ang = idx * 1.3 + k * 2.8;
       const mx = b.x + Math.cos(ang) * (b.r + 1.8);
@@ -1347,11 +1662,13 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
       const my = getGroundY(mx, mz);
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.9, 5), stemMat);
       stem.position.set(mx, my + 0.45, mz);
-      scene.add(stem);
+      mg.add(stem);
       const cap = new THREE.Mesh(new THREE.ConeGeometry(0.65, 0.55, 6), (idx + k) % 2 === 0 ? mushCapA : mushCapB);
       cap.position.set(mx, my + 1.0, mz);
-      scene.add(cap);
+      mg.add(cap);
     }
+    scene.add(mg);
+    cullables.push({ obj: mg, x: b.x, z: b.z, maxDist: 115 });
   });
 
   // 4 generic river stepping-stone fords (skipped when customMap provides real Granite Arch Bridges)
@@ -1385,7 +1702,116 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     ffGeo,
     new THREE.PointsMaterial({ color: 0xfde68a, size: 0.9, transparent: true, opacity: 0.82 })
   );
+  ffPoints.visible = currentQuality !== 'low';
   scene.add(ffPoints);
+
+  // 16m 2D Spatial Hash Grid for fast collision lookups
+  const HASH_CELL = 16;
+  const colHash = new Map();
+  let visitStamp = 0;
+  const addHashCell = (cx, cz, col) => {
+    const key = ((cx + 512) << 12) | (cz + 512);
+    let bucket = colHash.get(key);
+    if (!bucket) {
+      bucket = [];
+      colHash.set(key, bucket);
+    }
+    bucket.push(col);
+  };
+  for (let i = 0; i < colliders.length; i++) {
+    const col = colliders[i];
+    col._visitId = 0;
+    let minX; let maxX; let minZ; let maxZ;
+    if (col.type === 'circle') {
+      minX = col.x - col.r; maxX = col.x + col.r;
+      minZ = col.z - col.r; maxZ = col.z + col.r;
+    } else if (col.type === 'obb') {
+      const ext = Math.hypot(col.hx, col.hz);
+      minX = col.x - ext; maxX = col.x + ext;
+      minZ = col.z - ext; maxZ = col.z + ext;
+    } else {
+      minX = col.minX; maxX = col.maxX;
+      minZ = col.minZ; maxZ = col.maxZ;
+    }
+    const cx0 = Math.floor(minX / HASH_CELL);
+    const cx1 = Math.floor(maxX / HASH_CELL);
+    const cz0 = Math.floor(minZ / HASH_CELL);
+    const cz1 = Math.floor(maxZ / HASH_CELL);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        addHashCell(cx, cz, col);
+      }
+    }
+  }
+
+  const resolveSingleCollider = (pos, radius, col) => {
+    if (col.type === 'circle') {
+      const dx = pos.x - col.x;
+      const dz = pos.z - col.z;
+      const dist = Math.hypot(dx, dz);
+      const minD = col.r + radius;
+      if (dist < minD && dist > 0.0001) {
+        const push = minD - dist;
+        pos.x += (dx / dist) * push;
+        pos.z += (dz / dist) * push;
+      }
+    } else if (col.type === 'obb') {
+      const dx = pos.x - col.x;
+      const dz = pos.z - col.z;
+      const lx = dx * col.cos - dz * col.sin;
+      const lz = dx * col.sin + dz * col.cos;
+      const clx = Math.max(-col.hx, Math.min(col.hx, lx));
+      const clz = Math.max(-col.hz, Math.min(col.hz, lz));
+      const dlx = lx - clx;
+      const dlz = lz - clz;
+      const distSq = dlx * dlx + dlz * dlz;
+      if (distSq < radius * radius) {
+        let plx = 0;
+        let plz = 0;
+        if (distSq > 0.00001) {
+          const dist = Math.sqrt(distSq);
+          const push = radius - dist;
+          plx = (dlx / dist) * push;
+          plz = (dlz / dist) * push;
+        } else {
+          const dL = lx + col.hx;
+          const dR = col.hx - lx;
+          const dT = lz + col.hz;
+          const dB = col.hz - lz;
+          const m = Math.min(dL, dR, dT, dB);
+          if (m === dL) plx = -dL - radius;
+          else if (m === dR) plx = dR + radius;
+          else if (m === dT) plz = -dT - radius;
+          else plz = dB + radius;
+        }
+        pos.x += plx * col.cos + plz * col.sin;
+        pos.z += -plx * col.sin + plz * col.cos;
+      }
+    } else {
+      const cx = Math.max(col.minX, Math.min(col.maxX, pos.x));
+      const cz = Math.max(col.minZ, Math.min(col.maxZ, pos.z));
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const distSq = dx * dx + dz * dz;
+      if (distSq < radius * radius) {
+        if (distSq > 0.00001) {
+          const dist = Math.sqrt(distSq);
+          pos.x = cx + (dx / dist) * radius;
+          pos.z = cz + (dz / dist) * radius;
+        } else {
+          const dL = pos.x - col.minX;
+          const dR = col.maxX - pos.x;
+          const dT = pos.z - col.minZ;
+          const dB = col.maxZ - pos.z;
+          const m = Math.min(dL, dR, dT, dB);
+          if (m === dL) pos.x = col.minX - radius;
+          else if (m === dR) pos.x = col.maxX + radius;
+          else if (m === dT) pos.z = col.minZ - radius;
+          else pos.z = col.maxZ + radius;
+        }
+      }
+    }
+  };
 
   const resolveCollision = (pos, radius = 0.85) => {
     const limit = MAP_CONFIG.half - 2.2 - radius;
@@ -1394,72 +1820,20 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     if (pos.z < -limit) pos.z = -limit;
     if (pos.z > limit) pos.z = limit;
 
-    for (let i = 0; i < colliders.length; i++) {
-      const col = colliders[i];
-      if (col.type === 'circle') {
-        const dx = pos.x - col.x;
-        const dz = pos.z - col.z;
-        const dist = Math.hypot(dx, dz);
-        const minD = col.r + radius;
-        if (dist < minD && dist > 0.0001) {
-          const push = minD - dist;
-          pos.x += (dx / dist) * push;
-          pos.z += (dz / dist) * push;
-        }
-      } else if (col.type === 'obb') {
-        const dx = pos.x - col.x;
-        const dz = pos.z - col.z;
-        const lx = dx * col.cos - dz * col.sin;
-        const lz = dx * col.sin + dz * col.cos;
-        const clx = Math.max(-col.hx, Math.min(col.hx, lx));
-        const clz = Math.max(-col.hz, Math.min(col.hz, lz));
-        const dlx = lx - clx;
-        const dlz = lz - clz;
-        const distSq = dlx * dlx + dlz * dlz;
-        if (distSq < radius * radius) {
-          let plx = 0;
-          let plz = 0;
-          if (distSq > 0.00001) {
-            const dist = Math.sqrt(distSq);
-            const push = radius - dist;
-            plx = (dlx / dist) * push;
-            plz = (dlz / dist) * push;
-          } else {
-            const dL = lx + col.hx;
-            const dR = col.hx - lx;
-            const dT = lz + col.hz;
-            const dB = col.hz - lz;
-            const m = Math.min(dL, dR, dT, dB);
-            if (m === dL) plx = -dL - radius;
-            else if (m === dR) plx = dR + radius;
-            else if (m === dT) plz = -dT - radius;
-            else plz = dB + radius;
-          }
-          pos.x += plx * col.cos + plz * col.sin;
-          pos.z += -plx * col.sin + plz * col.cos;
-        }
-      } else {
-        const cx = Math.max(col.minX, Math.min(col.maxX, pos.x));
-        const cz = Math.max(col.minZ, Math.min(col.maxZ, pos.z));
-        const dx = pos.x - cx;
-        const dz = pos.z - cz;
-        const distSq = dx * dx + dz * dz;
-        if (distSq < radius * radius) {
-          if (distSq > 0.00001) {
-            const dist = Math.sqrt(distSq);
-            pos.x = cx + (dx / dist) * radius;
-            pos.z = cz + (dz / dist) * radius;
-          } else {
-            const dL = pos.x - col.minX;
-            const dR = col.maxX - pos.x;
-            const dT = pos.z - col.minZ;
-            const dB = col.maxZ - pos.z;
-            const m = Math.min(dL, dR, dT, dB);
-            if (m === dL) pos.x = col.minX - radius;
-            else if (m === dR) pos.x = col.maxX + radius;
-            else if (m === dT) pos.z = col.minZ - radius;
-            else pos.z = col.maxZ + radius;
-          }
+    visitStamp += 1;
+    const cx0 = Math.floor((pos.x - radius) / HASH_CELL);
+    const cx1 = Math.floor((pos.x + radius) / HASH_CELL);
+    const cz0 = Math.floor((pos.z - radius) / HASH_CELL);
+    const cz1 = Math.floor((pos.z + radius) / HASH_CELL);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cz = cz0; cz <= cz1; cz++) {
+        const bucket = colHash.get(((cx + 512) << 12) | (cz + 512));
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const col = bucket[i];
+          if (col._visitId === visitStamp) continue;
+          col._visitId = visitStamp;
+          resolveSingleCollider(pos, radius, col);
         }
       }
     }
@@ -1478,6 +1852,40 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
         pos.z -= (gz / gLen) * 0.9;
       }
     }
+  };
+
+  // Line-of-sight cover raycast for Sniper shots against walls, buildings, and steep ridges
+  const raycastCover = (ax, az, bx, bz) => {
+    let minT = 1.0;
+    let kind = null;
+    for (let i = 0; i < colliders.length; i++) {
+      const col = colliders[i];
+      if (!col.blocksCamera) continue;
+      let t = null;
+      if (col.type === 'box') t = segmentIntersectsAABB(ax, az, bx, bz, col);
+      else if (col.type === 'obb') t = segmentIntersectsOBB(ax, az, bx, bz, col);
+      else t = segmentIntersectsCircle(ax, az, bx, bz, col);
+      if (t !== null && t > 0.02 && t < minT) {
+        minT = t;
+        kind = 'wall';
+      }
+    }
+    if (terrain) {
+      const ay = terrain.getHeight(ax, az) + 1.5;
+      const by = terrain.getHeight(bx, bz) + 1.5;
+      for (let s = 1; s <= 8; s++) {
+        const t = (s / 9) * minT;
+        const sx = ax + (bx - ax) * t;
+        const sz = az + (bz - az) * t;
+        const rayY = ay + (by - ay) * t;
+        if (terrain.getHeight(sx, sz) > rayY + 2.6) {
+          minT = t;
+          kind = 'ridge';
+          break;
+        }
+      }
+    }
+    return { hit: kind !== null, t: minT, kind };
   };
 
   const clampCameraPosition = (origin, target) => {
@@ -1527,8 +1935,25 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
       }
     }
 
+    // 10 Hz fog-radius distance culling
+    cullTimer -= dt;
+    if (cullTimer <= 0) {
+      cullTimer = 0.1;
+      const fx = focusPos ? focusPos.x : 0;
+      const fz = focusPos ? focusPos.z : 0;
+      for (let i = 0; i < cullables.length; i++) {
+        const c = cullables[i];
+        const dx = c.x - fx;
+        const dz = c.z - fz;
+        const vis = (dx * dx + dz * dz) <= c.maxDist * c.maxDist;
+        c.obj.visible = vis;
+        if (c.wlIndex !== undefined) animatedWildlife[c.wlIndex].culled = !vis;
+      }
+    }
+
     for (let i = 0; i < animatedWildlife.length; i++) {
       const w = animatedWildlife[i];
+      if (w.culled) continue;
       if (w.kind === 'swan') {
         w.obj.position.y = Math.max(w.baseY, WATER_SURFACE_Y - 0.1) + Math.sin(time * 1.8 + w.phase) * 0.06;
         w.obj.rotation.y = w.baseRot + Math.sin(time * 0.7 + w.phase) * 0.25;
@@ -1574,20 +1999,37 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
       sp.disc.material.opacity = sp.active ? 0.24 + Math.sin(time * 4 + idx) * 0.08 : 0.06;
     });
 
-    const pArr = ffGeo.attributes.position.array;
-    for (let i = 0; i < ffCount; i++) {
-      pArr[i * 3 + 1] = ffBaseY[i] + Math.sin(time * 1.4 + i) * 0.85;
+    if (ffPoints.visible) {
+      const pArr = ffGeo.attributes.position.array;
+      for (let i = 0; i < ffCount; i++) {
+        pArr[i * 3 + 1] = ffBaseY[i] + Math.sin(time * 1.4 + i) * 0.85;
+      }
+      ffGeo.attributes.position.needsUpdate = true;
     }
-    ffGeo.attributes.position.needsUpdate = true;
   };
 
   const setQuality = (q) => {
-    currentShadowOn = q === 'high';
-    if (terrain) terrain.setLiteMode(!currentShadowOn);
+    currentQuality = q === 'high' ? 'high' : q === 'low' ? 'low' : 'medium';
+    currentShadowOn = currentQuality === 'high';
+    if (terrain) {
+      terrain.setLiteMode(!currentShadowOn);
+      if (terrain.backdropGroup) terrain.backdropGroup.visible = currentShadowOn;
+      if (terrain.grassGroup) terrain.grassGroup.visible = currentQuality !== 'low';
+    }
+    ffPoints.visible = currentQuality !== 'low';
     if (env?.sun) env.sun.castShadow = currentShadowOn;
+    if (hasCustomMap) {
+      scene.environment = currentShadowOn ? envMapTexture : null;
+      if (scene.fog) {
+        scene.fog.near = currentQuality === 'low' ? 42 : 52;
+        scene.fog.far = currentQuality === 'low' ? 142 : 168;
+      }
+    }
     if (placedRoot) {
       placedRoot.traverse((c) => {
-        if (c.isMesh && !c.userData.isSnowOnly) c.castShadow = currentShadowOn;
+        if (c.isMesh && !c.isInstancedMesh && !c.userData.isSnowOnly) {
+          c.castShadow = currentShadowOn;
+        }
       });
     }
   };
@@ -1626,6 +2068,7 @@ export function createWorld(scene, renderer, quality = 'high', customMap = null)
     updateCloudPadLabel,
     updateWorld,
     resolveCollision,
+    raycastCover,
     clampCameraPosition,
     isInBrush,
     resetStructures,
