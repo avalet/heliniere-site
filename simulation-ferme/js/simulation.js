@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=18';
+import { LAYOUT, COLORS } from './config.js?v=19';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=18';
+} from './machines.js?v=19';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -109,15 +109,20 @@ export class FarmSimulation {
     this.harvDumpTimer = 0;
     this.totalGreenHarvestedKg = 1850;
 
-    // Tractor + Benne ("Godiot") fleet state
+    // Tractor + Benne ("Godiot") fleet state (with real articulated trailerYaw!)
+    const initPt = this.env.haulCurve.getPoint(0.42);
+    const initTan = this.env.haulCurve.getTangent(0.42);
+    const initYaw = Math.atan2(initTan.x, initTan.z);
     this.tractors = [
       {
         idx: 0,
         active: true,
         state: 'haul_to_farm', // Start #1 actively driving along the yellow route with a full load!
         routeT: 0.42,
-        pos: new THREE.Vector3(),
-        yaw: 0,
+        pos: new THREE.Vector3(initPt.x, 0, initPt.z),
+        yaw: initYaw,
+        trailerYaw: initYaw,
+        hitchAngle: 0,
         loadKg: 2100,
         dumpTimer: 0
       },
@@ -128,6 +133,8 @@ export class FarmSimulation {
         routeT: 0.0,
         pos: new THREE.Vector3(2, 0, 86),
         yaw: Math.PI,
+        trailerYaw: Math.PI,
+        hitchAngle: 0,
         loadKg: 0,
         dumpTimer: 0
       }
@@ -541,10 +548,12 @@ export class FarmSimulation {
       if (idx >= tAlloc) {
         obj.root.position.set(tr.pos.x, 0.06, tr.pos.z);
         obj.root.rotation.y = tr.yaw;
-        obj.updateVisuals(dt, 0, tr.loadKg / p.benneCap, 0);
+        obj.updateVisuals(dt, 0, tr.loadKg / p.benneCap, 0, tr.hitchAngle || 0);
         return;
       }
 
+      const prevX = tr.pos.x;
+      const prevZ = tr.pos.z;
       let speed = 0;
       let tip = 0;
 
@@ -658,9 +667,37 @@ export class FarmSimulation {
         }
       }
 
+      // Real towed-trailer drawbar articulation kinematics (L = 3.82 m hitch-to-tandem-axle)!
+      const moveX = tr.pos.x - prevX;
+      const moveZ = tr.pos.z - prevZ;
+      const forwardDs = moveX * Math.sin(tr.yaw) + moveZ * Math.cos(tr.yaw);
+      const L = 3.82;
+
+      if (tr.state === 'backing_to_dump') {
+        // Driver counter-steers smoothly while reversing so the Benne Godiot aligns straight into the hangar bay!
+        const err = Math.atan2(Math.sin(Math.PI - tr.trailerYaw), Math.cos(Math.PI - tr.trailerYaw));
+        tr.trailerYaw += err * Math.min(1, dt * 3.2);
+      } else if (tr.state === 'align_reverse') {
+        // Trailer lags behind the swinging hitch pin as tractor turns nose-north in courtyard
+        const lag = Math.atan2(Math.sin(tr.yaw - tr.trailerYaw), Math.cos(tr.yaw - tr.trailerYaw));
+        tr.trailerYaw += lag * Math.min(1, dt * 1.45);
+      } else if (forwardDs > 0.0005) {
+        // Exact non-holonomic towed-trailer kinematics: d(theta_trailer) = (ds / L) * sin(theta_tractor - theta_trailer)
+        const dTheta = (forwardDs / L) * Math.sin(tr.yaw - tr.trailerYaw);
+        tr.trailerYaw += dTheta;
+      }
+
+      let relAngle = Math.atan2(Math.sin(tr.trailerYaw - tr.yaw), Math.cos(tr.trailerYaw - tr.yaw));
+      const maxLock = 0.92; // ±53° mechanical drawbar stop (prevents rear fender clipping)
+      if (relAngle > maxLock || relAngle < -maxLock) {
+        relAngle = Math.max(-maxLock, Math.min(maxLock, relAngle));
+        tr.trailerYaw = tr.yaw + relAngle;
+      }
+      tr.hitchAngle = relAngle;
+
       obj.root.position.set(tr.pos.x, 0.06, tr.pos.z);
       obj.root.rotation.y = tr.yaw;
-      obj.updateVisuals(dt, speed, tr.loadKg / p.benneCap, tip);
+      obj.updateVisuals(dt, speed, tr.loadKg / p.benneCap, tip, tr.hitchAngle);
     });
   }
 

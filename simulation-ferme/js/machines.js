@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=18';
+import { LAYOUT, COLORS } from './config.js?v=19';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -2301,14 +2301,32 @@ export function createTractorBenne(modelCode = '7230') {
   addW(0.68, 0.44, -1.04, 0.68,  1.68, tractor, MATS.caseSilver, MATS.steelDark);
   addW(0.68, 0.44,  1.04, 0.68,  1.68, tractor, MATS.caseSilver, MATS.steelDark);
 
-  const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 2.0), MATS.godiotRed);
-  hitch.position.set(0, 0.78, 0.72);
-  root.add(hitch);
+  // Articulated Drawbar Clevis & Vertical Steel Hitch Pin behind rear axle (z = +1.35)
+  const clevis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.36), MATS.steelDark);
+  clevis.position.set(0, 0.78, 1.48);
+  root.add(clevis);
 
-  // --- BENNE GODIOT (EXACT ASSET 4 DETAILS!) ---
+  const hitchPivot = new THREE.Group();
+  hitchPivot.position.set(0, 0, 1.35);
+  root.add(hitchPivot);
+
+  const hitchPin = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10), MATS.steelLight);
+  hitchPin.position.set(0, 0.82, 0);
+  const hitchRing = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 6, 12), MATS.godiotRed);
+  hitchRing.rotation.x = Math.PI / 2;
+  hitchRing.position.set(0, 0.78, -0.02);
+  const hitch = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 2.05), MATS.godiotRed);
+  hitch.position.set(0, 0.78, -0.98);
+  // Hydraulic brake/tipping hose loop over the articulated hitch
+  const hoseLoop = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.025, 6, 12, Math.PI), MATS.steelDark);
+  hoseLoop.rotation.y = Math.PI / 2;
+  hoseLoop.position.set(0.14, 0.92, -0.35);
+  hitchPivot.add(hitchPin, hitchRing, hitch, hoseLoop);
+
+  // --- BENNE GODIOT (EXACT ASSET 4 DETAILS — articulated around hitchPivot!) ---
   const trailer = new THREE.Group();
-  trailer.position.set(0, 0, -2.75);
-  root.add(trailer);
+  trailer.position.set(0, 0, -4.1); // 1.35 - 4.10 = -2.75 in root space when straight!
+  hitchPivot.add(trailer);
 
   const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.3, 5.2), MATS.godiotRed);
   chassis.position.y = 0.88;
@@ -2375,7 +2393,7 @@ export function createTractorBenne(modelCode = '7230') {
   loadMesh.position.set(0, 1.05, bedL / 2);
   bedPivot.add(loadMesh);
 
-  function updateVisuals(dt, speed, fillRatio, tipAmount) {
+  function updateVisuals(dt, speed, fillRatio, tipAmount, hitchAngle = 0) {
     wheels.forEach(w => { w.rotation.x += dt * speed * 1.4; });
     trBeaconGlow.material.opacity = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(performance.now() * 0.011), 2);
     const r = Math.max(0.02, Math.min(1.12, fillRatio));
@@ -2383,6 +2401,7 @@ export function createTractorBenne(modelCode = '7230') {
     loadMesh.scale.y = r;
     loadMesh.position.y = 0.14 + r * 0.95;
     bedPivot.rotation.x = -tipAmount * 0.76;
+    hitchPivot.rotation.y = hitchAngle;
   }
 
   function setDriverVisible(v) {
