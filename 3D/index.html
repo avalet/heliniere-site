@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0f1612" />
+  <title>La Hélinière 3D — Couche 1 : Carte &amp; Bâtiments IGN (1 km)</title>
+  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Étape 1 : relief RGE ALTI, routes, étangs et bâtiments IGN BD TOPO V3." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./style.css?v=3d2" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "../Dublin3D/vendor/three/build/three.module.min.js",
+      "three/addons/": "../Dublin3D/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="sim-canvas" aria-label="Carte 3D La Hélinière (rayon 1 km)"></canvas>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite">
+    <div class="loading-card">
+      <div class="loading-badge">🗺️</div>
+      <h2>La Hélinière 3D</h2>
+      <p id="loading-text">Initialisation de la scène…</p>
+      <div class="loading-track"><div id="loading-bar" class="loading-fill" style="width: 10%"></div></div>
+    </div>
+  </div>
+
+  <!-- Subtle optical vignette (disabled/light in Layer 1) -->
+  <div id="cinematic-fx" class="cinematic-fx" aria-hidden="true" style="opacity: 0.35"></div>
+  <div id="horizon-blur-fx" class="horizon-blur-fx" aria-hidden="true" style="opacity: 0"></div>
+  <div id="zoom-blur-fx" class="zoom-blur-fx" aria-hidden="true" style="opacity: 0"></div>
+
+  <!-- 3D Projected World Hamlet / Lieu-dit Labels -->
+  <div id="world-labels-layer" class="world-labels-layer" aria-hidden="true"></div>
+
+  <!-- 3D Projected Farm Station Labels (shown only when Farm Sim enabled) -->
+  <div id="labels-layer" class="labels-layer" aria-hidden="true"></div>
+
+  <!-- Clean Layer-First Top Header Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">🗺️</div>
+      <div class="brand-text">
+        <h1>La Hélinière 3D</h1>
+        <p>Rayon 1 km · Couche 1 : Carte &amp; Bâtiments IGN</p>
+      </div>
+    </div>
+
+    <nav class="camera-bar world-cam-bar" aria-label="Vues 1 km">
+      <button class="world-cam-btn active" data-wcam="worldOverview" title="Vue globale 1 km">Vue 1 km</button>
+      <button class="world-cam-btn" data-wcam="laHeliniere" title="Domaine de La Hélinière">La Hélinière</button>
+      <button class="world-cam-btn" data-wcam="topDown" title="Vue dessus 2D (comparer IGN / Satellite)">Vue Dessus (2D)</button>
+      <button class="world-cam-btn" data-wcam="laMiziere" title="Hameau de La Mizière">La Mizière</button>
+      <button class="world-cam-btn" data-wcam="laLandeHavard" title="La Lande Havard">Lande Havard</button>
+    </nav>
+
+    <div class="header-actions">
+      <button id="btn-layers" class="hdr-action-btn primary" type="button" aria-expanded="false" aria-controls="layers-panel">
+        <span>📚</span> Couches
+      </button>
+      <button id="btn-advanced" class="hdr-action-btn" type="button" aria-expanded="false" aria-controls="advanced-panel">
+        <span>⚙</span> Avancé
+      </button>
+    </div>
+  </header>
+
+  <!-- Floating Farm Toolbar (HIDDEN by default inside Advanced Settings!) -->
+  <div id="farm-toolbar" class="farm-toolbar farm-hidden" aria-label="Outils Simulation Ferme">
+    <nav class="camera-bar" aria-label="Vues caméra ferme">
+      <button class="cam-btn" data-cam="overview" title="Touche 1">Vue Ferme</button>
+      <button class="cam-btn" data-cam="field" title="Touche 2"><span class="dot dot-purple"></span>1. Champ</button>
+      <button class="cam-btn" data-cam="filling" title="Touche 3"><span class="dot dot-cyan"></span>2. Remplissage</button>
+      <button class="cam-btn" data-cam="ovens" title="Touche 4"><span class="dot dot-violet"></span>3. Fours (A)</button>
+      <button class="cam-btn" data-cam="sorting" title="Touche 5"><span class="dot dot-pink"></span>4. Triage (F-G)</button>
+      <button class="cam-btn" data-cam="follow" title="Touche 6" id="btn-follow">🎯 Suivre</button>
+    </nav>
+    <div class="time-controls">
+      <button id="btn-play" class="icon-btn primary" title="Lecture / Pause (Espace)">⏸</button>
+      <div class="speed-group" role="group" aria-label="Vitesse simulation">
+        <button class="spd-btn" data-speed="0.5">0.5×</button>
+        <button class="spd-btn active" data-speed="1">1×</button>
+        <button class="spd-btn" data-speed="3">3×</button>
+        <button class="spd-btn" data-speed="8">8×</button>
+        <button class="spd-btn" data-speed="20">20×</button>
+      </div>
+      <button id="btn-reset" class="icon-btn" title="Réinitialiser le cycle">↺</button>
+      <button id="btn-toggle-flux" class="icon-btn" title="Afficher / masquer Flux en Direct">📊</button>
+      <button id="btn-toggle-farm-cfg" class="icon-btn" title="Afficher / masquer Configuration Ferme">⚙</button>
+    </div>
+  </div>
+
+  <!-- LAYERS PANEL (Primary Step-by-Step Control Drawer) -->
+  <aside id="layers-panel" class="floating-drawer hidden" aria-label="Sélecteur de couches">
+    <div class="panel-header">
+      <h2>📚 Couches 3D &amp; Cartes</h2>
+      <button id="btn-close-layers" class="collapse-btn" title="Fermer">✕</button>
+    </div>
+    <div class="panel-body">
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Cartes de référence (Superposition)</div>
+
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>🗺️ Carte IGN (Plan Actuel)</strong>
+              <span class="layer-sub">Source Drive · Calage vérifié</span>
+            </div>
+            <input type="checkbox" id="chk-layer-ign" />
+          </label>
+          <div id="ign-opacity-row" class="opacity-row hidden">
+            <label>Opacité IGN <span id="val-ign-opacity">90%</span></label>
+            <input type="range" id="inp-ign-opacity" min="10" max="100" step="5" value="90" />
+          </div>
+        </div>
+
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>🛰️ Vue Satellite (Actuelle)</strong>
+              <span class="layer-sub">IGN Orthophotos · Référence uniquement</span>
+            </div>
+            <input type="checkbox" id="chk-layer-sat" />
+          </label>
+          <div id="sat-opacity-row" class="opacity-row hidden">
+            <label>Opacité Satellite <span id="val-sat-opacity">90%</span></label>
+            <input type="range" id="inp-sat-opacity" min="10" max="100" step="5" value="90" />
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Couches 3D (Construction par étapes)</div>
+
+        <div class="layer-card active-step">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 1 · Carte &amp; Bâtiments simples</strong>
+              <span class="layer-sub">Relief IGN, routes, eau, formes exactes</span>
+            </div>
+            <input type="checkbox" id="chk-layer-1" checked />
+          </label>
+          <div class="sublayer-chips">
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-terrain" checked /><span>Terrain</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-roads" checked /><span>Routes</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-water" checked /><span>Eau</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-buildings" checked /><span>Bâtiments</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-labels" checked /><span>Lieux-dits</span></label>
+          </div>
+        </div>
+
+        <div class="layer-card roadmap">
+          <div class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 2 · Arbres, buissons, rochers &amp; plantes</strong>
+              <span class="layer-sub">Détection multi-satellite + haies IGN</span>
+            </div>
+            <span class="step-badge">Étape 2</span>
+          </div>
+        </div>
+
+        <div class="layer-card roadmap">
+          <div class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 3 · Bâtiments détaillés</strong>
+              <span class="layer-sub">Toitures, façades, fenêtres &amp; textures générées</span>
+            </div>
+            <span class="step-badge">Étape 3</span>
+          </div>
+        </div>
+
+        <div class="layer-card roadmap">
+          <div class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 9 · PNJ &amp; Animaux</strong>
+              <span class="layer-sub">Personnages, bétail, faune locale</span>
+            </div>
+            <span class="step-badge">Étape 9</span>
+          </div>
+        </div>
+
+        <div class="layer-card roadmap">
+          <div class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 10 · Photoréalisme &amp; Atmosphère</strong>
+              <span class="layer-sub">Éclairage avancé, reflets, eau, nuages, mat/brillant</span>
+            </div>
+            <span class="step-badge">Étape 10</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Mode hérité</div>
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>🚜 Simulation Ferme Tabac</strong>
+              <span class="layer-sub">Engins, hangars &amp; gestion (copie originale)</span>
+            </div>
+            <input type="checkbox" id="chk-layer-farmsim" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ADVANCED SETTINGS PANEL (Hosts all Farm Management controls neatly out of the way!) -->
+  <aside id="advanced-panel" class="floating-drawer hidden" aria-label="Paramètres avancés">
+    <div class="panel-header">
+      <h2>⚙ Paramètres Avancés</h2>
+      <button id="btn-close-advanced" class="collapse-btn" title="Fermer">✕</button>
+    </div>
+    <div class="panel-body">
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Gestion de la Ferme (Simulation Tabac)</div>
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Afficher Simulation &amp; Boutons Ferme</strong>
+              <span class="layer-sub">Débloque Flux en Direct, Config &amp; Contrôles</span>
+            </div>
+            <input type="checkbox" id="chk-adv-farmsim" />
+          </label>
+        </div>
+        <div id="adv-farm-shortcuts" class="adv-btn-grid hidden">
+          <button id="adv-btn-flux" class="action-btn" type="button">📊 Flux en Direct</button>
+          <button id="adv-btn-config" class="action-btn" type="button">⚙ Config Ferme</button>
+          <button id="adv-btn-follow" class="action-btn" type="button">🎯 Suivre Engin</button>
+          <button id="adv-btn-guide" class="action-btn" type="button">? Guide Cycle</button>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Scène 3D &amp; Terrain</div>
+        <div class="ctrl">
+          <label>Heure du soleil <span id="val-adv-sun">11h00</span></label>
+          <input type="range" id="inp-adv-sun" min="7" max="19" step="0.5" value="11" />
+        </div>
+        <div class="toggle-list" style="margin-top: 8px;">
+          <label class="toggle-row">
+            <span>Relief IGN RGE ALTI</span>
+            <input type="checkbox" id="chk-adv-relief" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Anneau limite 1 km (N/S/E/O)</span>
+            <input type="checkbox" id="chk-adv-boundary" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Afficher les lieux-dits</span>
+            <input type="checkbox" id="chk-adv-labels" checked />
+          </label>
+        </div>
+      </div>
+
+      <div class="drawer-section">
+        <div class="drawer-sec-title">Données SSOT (Rayon 1 km)</div>
+        <div id="ssot-stats-box" class="layout-metrics">
+          <div><span>Bâtiments IGN :</span> <strong id="stat-blds">—</strong></div>
+          <div><span>Tronçons routes :</span> <strong id="stat-roads">—</strong></div>
+          <div><span>Plans d'eau :</span> <strong id="stat-water">—</strong></div>
+          <div><span>Altitude IGN :</span> <strong id="stat-elev">—</strong></div>
+        </div>
+        <p class="hint-text" style="margin-bottom:0">
+          Textures 3D générées procéduralement (aucune image satellite collée sur les surfaces 3D). Sources : IGN BD TOPO V3, RGE ALTI, Cadastre Etalab &amp; dossier Drive.
+        </p>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom-Left Clean Status & Building Inspector Pill -->
+  <div id="world-status-pill" class="world-status-pill">
+    <span class="status-dot"></span>
+    <span id="world-status-text">Layer 1 actif · Rayon 1 km</span>
+  </div>
+
+  <div id="building-inspector" class="building-inspector hidden" role="dialog" aria-label="Détail bâtiment IGN">
+    <div class="bi-head">
+      <strong id="bi-title">Bâtiment IGN</strong>
+      <button id="bi-close" type="button">✕</button>
+    </div>
+    <div class="bi-body">
+      <div><span>Catégorie :</span> <b id="bi-cat">—</b></div>
+      <div><span>Usage IGN :</span> <b id="bi-usage">—</b></div>
+      <div><span>Surface :</span> <b id="bi-area">—</b></div>
+      <div><span>Hauteur :</span> <b id="bi-height">—</b></div>
+    </div>
+  </div>
+
+  <!-- Left Live KPI & Pipeline Status Panel (HIDDEN by default inside Advanced Settings!) -->
+  <aside id="left-panel" class="panel panel-left farm-hidden">
+    <div class="panel-header">
+      <h2>📊 Flux en Direct</h2>
+      <button class="collapse-btn" data-target="left-panel" title="Réduire">◀</button>
+    </div>
+    <div class="panel-body">
+      <div id="bottleneck-banner" class="bottleneck-box ok">
+        <span class="bn-icon">●</span>
+        <span id="bn-text">Flux équilibré — Saison de récolte active</span>
+      </div>
+
+      <div class="sim-clock-row">
+        <div>
+          <span class="lbl">Jour de campagne</span>
+          <strong id="kpi-day">Jour 1 · 08:00</strong>
+        </div>
+        <div class="text-right">
+          <span class="lbl">Champ récolté</span>
+          <strong id="kpi-ha">0.00 / 10.0 ha</strong>
+        </div>
+      </div>
+      <div class="progress-bar"><div id="bar-field" class="progress-fill green" style="width: 0%"></div></div>
+      <div class="crew-hud-row">
+        <span class="lbl">👷 Effectif</span>
+        <strong id="kpi-crew">12/12 actifs</strong>
+      </div>
+
+      <div class="pipeline-cards">
+        <div class="stage-card" data-focus="field">
+          <div class="stage-head">
+            <span class="stage-tag tag-harvest">1. RÉCOLTE</span>
+            <span class="stage-state" id="st-harvest">En rang</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Récolteuse (3 tapis / cage) : <b id="kpi-harv-bin">0%</b></span>
+            <span>Case IH 7230 + Godiot : <b id="kpi-benne-state">En attente</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="filling">
+          <div class="stage-head">
+            <span class="stage-tag tag-fill">2. CONTENEUR (C-D-E)</span>
+            <span class="stage-state" id="st-fill">Remplissage</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Tas vert sol : <b id="kpi-green-pile">0 kg</b></span>
+            <span>Conteneur E : <b id="kpi-cont-fill">0%</b> · Fourches : <b id="kpi-fourches">0/6</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="ovens">
+          <div class="stage-head">
+            <span class="stage-tag tag-dry">3. SÉCHAGE (A)</span>
+            <span class="stage-state" id="st-dry">Fours actifs</span>
+          </div>
+          <div class="oven-mini-grid" id="oven-mini-grid"></div>
+          <div class="stage-metrics">
+            <span>JCB 540 : <b id="kpi-manitou">En attente</b></span>
+            <span>Conteneurs séchés : <b id="kpi-dried-count">0</b></span>
+          </div>
+        </div>
+
+        <div class="stage-card" data-focus="sorting">
+          <div class="stage-head">
+            <span class="stage-tag tag-sort">4. TRIAGE &amp; PRESSES (F-G)</span>
+            <span class="stage-state" id="st-sort">Triage actif</span>
+          </div>
+          <div class="stage-metrics">
+            <span>Tas doré sol : <b id="kpi-dry-pile">0 kg</b></span>
+            <span>Box G1 / G2 : <b id="kpi-g-boxes">0% / 0%</b></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="totals-grid">
+        <div class="tot-cell">
+          <span class="tot-val gold" id="kpi-lot1">0</span>
+          <span class="tot-lbl">Balles Lot 1 (cerclées)</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val amber" id="kpi-lot2">0 kg</span>
+          <span class="tot-lbl">Lot 2 (caisses)</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val muted" id="kpi-trash">0 kg</span>
+          <span class="tot-lbl">Déchets triés</span>
+        </div>
+        <div class="tot-cell">
+          <span class="tot-val green" id="kpi-green-total">0.0 t</span>
+          <span class="tot-lbl">Tabac vert récolté</span>
+        </div>
+      </div>
+
+      <div class="legend-box">
+        <div class="legend-title">Code couleur plan satellite</div>
+        <div class="legend-items">
+          <span><i class="sw sw-a"></i><b>A</b> Fours (×8)</span>
+          <span><i class="sw sw-b"></i><b>B</b> Hangar</span>
+          <span><i class="sw sw-c"></i><b>C</b> Grappin fixe</span>
+          <span><i class="sw sw-d"></i><b>D</b> Trémie &amp; tapis</span>
+          <span><i class="sw sw-e"></i><b>E</b> Conteneur + pompe</span>
+          <span><i class="sw sw-f"></i><b>F</b> Démêleur &amp; triage</span>
+          <span><i class="sw sw-g"></i><b>G</b> 2 Box + presses</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Right Adjustable Setup & Layout Panel (HIDDEN by default inside Advanced Settings!) -->
+  <aside id="right-panel" class="panel panel-right farm-hidden">
+    <div class="panel-header">
+      <h2>⚙ Configuration Ferme</h2>
+      <button class="collapse-btn" data-target="right-panel" title="Réduire">▶</button>
+    </div>
+
+    <div class="panel-tabs">
+      <button class="tab-btn active" data-tab="params">Paramètres</button>
+      <button class="tab-btn" data-tab="setups">Autres Setups</button>
+      <button class="tab-btn" data-tab="layout">Plan</button>
+      <button class="tab-btn" data-tab="view">Affichage</button>
+    </div>
+
+    <div class="panel-body">
+      <div class="tab-pane active" id="tab-params">
+        <div class="preset-row">
+          <button class="preset-btn active" data-preset="real">La Hélinière (Réel)</button>
+          <button class="preset-btn" data-preset="fast">Cadence Haute</button>
+          <button class="preset-btn" data-preset="small">Équipe Réduite</button>
+        </div>
+
+        <details open class="param-group">
+          <summary>👷 Équipe &amp; Main-d'œuvre</summary>
+          <div class="ctrl">
+            <label>Nombre de travailleurs <span id="val-totalWorkers">12 pers.</span></label>
+            <input type="range" id="inp-totalWorkers" min="1" max="20" step="1" value="12" />
+          </div>
+          <div id="crew-status-line" class="crew-status-line">12 actifs / 12 requis · flux nominal</div>
+        </details>
+
+        <details open class="param-group">
+          <summary>🌾 1. Champ &amp; Récolteuse Italienne</summary>
+          <div class="ctrl">
+            <label>Surface du champ <span id="val-fieldArea">10 ha</span></label>
+            <input type="range" id="inp-fieldArea" min="3" max="24" step="1" value="10" />
+          </div>
+          <div class="ctrl">
+            <label>Cueilleurs sur la machine <span id="val-harvesters">5 hommes</span></label>
+            <input type="range" id="inp-harvesters" min="3" max="7" step="1" value="5" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse récolteuse <span id="val-harvSpeed">1.0×</span></label>
+            <input type="range" id="inp-harvSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Case IH 7230 + Godiots <span id="val-tractorCount">1</span></label>
+            <input type="range" id="inp-tractorCount" min="1" max="2" step="1" value="1" />
+          </div>
+          <div class="ctrl">
+            <label>Capacité benne <span id="val-benneCap">2 400 kg</span></label>
+            <input type="range" id="inp-benneCap" min="1500" max="4000" step="100" value="2400" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>🏗️ 2. Remplissage Conteneur (C-D-E)</summary>
+          <div class="ctrl">
+            <label>Cadence grappin (C) <span id="val-grappleSpeed">1.0×</span></label>
+            <input type="range" id="inp-grappleSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse tapis va-et-vient (D) <span id="val-beltSpeed">1.0×</span></label>
+            <input type="range" id="inp-beltSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Capacité conteneur (E) <span id="val-contCap">650 kg</span></label>
+            <input type="range" id="inp-contCap" min="400" max="900" step="50" value="650" />
+          </div>
+          <div class="ctrl">
+            <label>Nombre de fourches / peignes <span id="val-fourches">4</span></label>
+            <input type="range" id="inp-fourches" min="4" max="10" step="1" value="4" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>🔥 3. Fours de Séchage (A) &amp; Manitou</summary>
+          <div class="ctrl">
+            <label>Fours actifs <span id="val-ovenCount">8 fours</span></label>
+            <input type="range" id="inp-ovenCount" min="4" max="10" step="1" value="8" />
+          </div>
+          <div class="ctrl">
+            <label>Conteneurs par four (lot) <span id="val-containersPerOven">8</span></label>
+            <input type="range" id="inp-containersPerOven" min="2" max="8" step="1" value="8" />
+          </div>
+          <div class="ctrl">
+            <label>Durée séchage (flue-cured) <span id="val-dryDays">6 jours</span></label>
+            <input type="range" id="inp-dryDays" min="4" max="8" step="0.5" value="6" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse JCB 540 <span id="val-manitouSpeed">1.0×</span></label>
+            <input type="range" id="inp-manitouSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+        </details>
+
+        <details open class="param-group">
+          <summary>📦 4. Triage (F) &amp; Double Presse (G)</summary>
+          <div class="ctrl">
+            <label>Trieurs sur tapis (F) <span id="val-sorters">3 hommes</span></label>
+            <input type="range" id="inp-sorters" min="2" max="5" step="1" value="3" />
+          </div>
+          <div class="ctrl">
+            <label>Vitesse tapis triage <span id="val-sortSpeed">1.0×</span></label>
+            <input type="range" id="inp-sortSpeed" min="0.5" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="ctrl">
+            <label>Part Lot 1 (1er choix) <span id="val-lot1Pct">72%</span></label>
+            <input type="range" id="inp-lot1Pct" min="45" max="88" step="1" value="72" />
+          </div>
+          <div class="ctrl">
+            <label>Part Lot 2 (2e choix) <span id="val-lot2Pct">20%</span></label>
+            <input type="range" id="inp-lot2Pct" min="5" max="40" step="1" value="20" />
+          </div>
+          <div class="ctrl">
+            <label>Poids balle pressée (G) <span id="val-baleWeight">50 kg</span></label>
+            <input type="range" id="inp-baleWeight" min="30" max="80" step="5" value="50" />
+          </div>
+        </details>
+      </div>
+
+      <div class="tab-pane" id="tab-setups">
+        <p class="hint-text">Choisissez l'une des 15 propositions puis cliquez sur <strong>OK — Appliquer</strong>.</p>
+        <div id="setups-list" class="setups-list"></div>
+        <div class="setups-footer">
+          <button id="btn-apply-setup" class="action-btn primary-apply" type="button">OK — Appliquer ce setup</button>
+          <div id="setup-applied-msg" class="setup-applied-msg hidden">✓ Configuration appliquée</div>
+        </div>
+      </div>
+
+      <div class="tab-pane" id="tab-layout">
+        <p class="hint-text">Ajustez l'implantation des postes dans le hangar B et l'orientation des fours A en direct.</p>
+        <div class="ctrl">
+          <label>Décalage Grappin C (Est-Ouest) <span id="val-posC">0.0 m</span></label>
+          <input type="range" id="inp-posC" min="-4" max="4" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Décalage Ligne Remplissage D+E <span id="val-posDE">0.0 m</span></label>
+          <input type="range" id="inp-posDE" min="-5" max="5" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Décalage Ligne Triage F+G (Nord-Sud) <span id="val-posFG">0.0 m</span></label>
+          <input type="range" id="inp-posFG" min="-3" max="2.5" step="0.5" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Distance Batterie de Fours A <span id="val-posA">0.0 m</span></label>
+          <input type="range" id="inp-posA" min="-8" max="8" step="1" value="0" />
+        </div>
+        <div class="ctrl">
+          <label>Largeur Hangar B <span id="val-hangarScale">100%</span></label>
+          <input type="range" id="inp-hangarScale" min="85" max="125" step="5" value="100" />
+        </div>
+
+        <div class="layout-metrics">
+          <div><span>Trajet Manitou E → A :</span> <strong id="dist-ea">31 m</strong></div>
+          <div><span>Trajet Manitou A → F :</span> <strong id="dist-af">29 m</strong></div>
+          <div><span>Trajet Champ → Hangar :</span> <strong id="dist-field">245 m</strong></div>
+        </div>
+        <button id="btn-reset-layout" class="action-btn">Réinitialiser le plan réel</button>
+      </div>
+
+      <div class="tab-pane" id="tab-view">
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span>Plan couleur satellite (A–G)</span>
+            <input type="checkbox" id="chk-overlay" />
+          </label>
+          <label class="toggle-row">
+            <span>Afficher toutes les étiquettes ferme</span>
+            <input type="checkbox" id="chk-labels" />
+          </label>
+          <label class="toggle-row">
+            <span>Toits translucides (voir l'intérieur)</span>
+            <input type="checkbox" id="chk-cutaway" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Flèches de flux animées</span>
+            <input type="checkbox" id="chk-arrows" />
+          </label>
+          <label class="toggle-row">
+            <span>Trajet jaune champ → ferme</span>
+            <input type="checkbox" id="chk-route" />
+          </label>
+          <label class="toggle-row">
+            <span>Effets cinéma (nuages, oiseaux)</span>
+            <input type="checkbox" id="chk-cinematic" checked />
+          </label>
+        </div>
+
+        <div class="ctrl" style="margin-top: 12px;">
+          <label>Éclairage / Heure du jour <span id="val-sun">11h00</span></label>
+          <input type="range" id="inp-sun" min="7" max="19" step="0.5" value="11" />
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Backdrop for Mobile/Tablet Drawers -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+
+  <!-- Mobile & Tablet Bottom Floating Dock (Farm buttons hidden unless Farm Sim active!) -->
+  <div id="mobile-dock" class="mobile-dock farm-hidden" aria-label="Menu mobile ferme">
+    <button id="mob-btn-flux" class="mob-dock-btn" type="button">
+      <span>📊 Flux</span>
+      <span id="mob-kpi-pill" class="mob-kpi-pill">0.4 ha · 5📦</span>
+    </button>
+    <button id="mob-btn-config" class="mob-dock-btn" type="button">
+      <span>⚙ Config</span>
+    </button>
+    <button id="mob-btn-guide" class="mob-dock-btn icon-only" type="button" aria-label="Guide du cycle">?</button>
+  </div>
+
+  <!-- Floating Bottom Machine Inspector Toast -->
+  <div id="follow-pill" class="follow-pill hidden">
+    <span>Suivi : <strong id="follow-name">Récolteuse Italienne</strong></span>
+    <button id="btn-next-follow" type="button">Suivant ↻</button>
+    <button id="btn-stop-follow" type="button">✕</button>
+  </div>
+
+  <!-- Info Modal / Cycle Guide Button (HIDDEN by default inside Advanced Settings!) -->
+  <button id="btn-guide" class="guide-fab farm-hidden" title="Comprendre le cycle du tabac Virginie">? Cycle</button>
+  <div id="guide-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Cycle du Tabac Blond Virginie — La Hélinière</h3>
+        <button id="btn-close-guide" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p><strong>Variété :</strong> Tabac blond <em>Virginie (Virginia Flue-Cured)</em>, séché à l'air chaud indirect pour obtenir sa couleur jaune d'or caractéristique.</p>
+        <ol>
+          <li><strong>Récolte au champ (10 ha) :</strong> Une récolteuse automotrice manuelle italienne avance sur les rangs. 5 hommes cueillent les feuilles à la main.</li>
+          <li><strong>Remplissage de conteneur (Hangar B — C, D, E) :</strong> Le godiot vide au sol, le grappin alimente la trémie/tapis vers le conteneur couché.</li>
+          <li><strong>Séchage (Fours A — 8 cellules) :</strong> Le JCB / Manitou transporte le conteneur dans un des 8 fours de séchage.</li>
+          <li><strong>Triage &amp; Pressage (F &amp; G) :</strong> Démêleur rotatif, 3 trieurs, double presse en cartons de 50 kg.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=3d2"></script>
+</body>
+</html>

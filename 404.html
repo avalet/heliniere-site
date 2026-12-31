@@ -17,6 +17,10 @@
         var vTarget = p.replace(/^\/(aetherlane|vaelor)/i, '/vaelor');
         if (vTarget === '/vaelor') vTarget = '/vaelor/';
         window.location.replace(vTarget + window.location.search + window.location.hash);
+      } else if (/^\/3d(\/|$)/i.test(p) && !/^\/3D(\/|$)/.test(p)) {
+        var dTarget = p.replace(/^\/3d/i, '/3D');
+        if (dTarget === '/3D') dTarget = '/3D/';
+        window.location.replace(dTarget + window.location.search + window.location.hash);
       }
     })();
   </script>

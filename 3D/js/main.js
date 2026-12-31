@@ -1,0 +1,713 @@
+import * as THREE from 'three';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1';
+import { createEnvironment } from './scene.js?v=3d1';
+import { CameraController } from './camera.js?v=3d1';
+import { FarmSimulation } from './simulation.js?v=3d1';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d2';
+
+const params = { ...DEFAULT_PARAMS };
+const canvas = document.getElementById('sim-canvas');
+const env = createEnvironment(canvas);
+const camCtrl = new CameraController(env.camera, canvas);
+const sim = new FarmSimulation(env, params);
+
+// Layer & UI state (Step 1 default: clean Layer 1, farm controls hidden!)
+let farmSimActive = false;
+let showWorldLabels = true;
+let layer1 = null;
+let playing = true;
+let speed = 1;
+let followIdx = -1;
+
+// DOM refs
+const loadingOverlay = document.getElementById('loading-overlay');
+const loadingText = document.getElementById('loading-text');
+const loadingBar = document.getElementById('loading-bar');
+const btnLayers = document.getElementById('btn-layers');
+const btnAdvanced = document.getElementById('btn-advanced');
+const layersPanel = document.getElementById('layers-panel');
+const advancedPanel = document.getElementById('advanced-panel');
+const farmToolbar = document.getElementById('farm-toolbar');
+const leftPanel = document.getElementById('left-panel');
+const rightPanel = document.getElementById('right-panel');
+const mobileDock = document.getElementById('mobile-dock');
+const guideFab = document.getElementById('btn-guide');
+const drawerBackdrop = document.getElementById('drawer-backdrop');
+const advFarmShortcuts = document.getElementById('adv-farm-shortcuts');
+const worldStatusText = document.getElementById('world-status-text');
+const buildingInspector = document.getElementById('building-inspector');
+const worldLabelsLayer = document.getElementById('world-labels-layer');
+
+function setProgress(msg, pct) {
+  if (loadingText) loadingText.textContent = msg;
+  if (loadingBar) loadingBar.style.width = `${pct}%`;
+}
+
+// ==================== LOAD LAYER 1 (1 KM RADIUS AROUND LA HÉLINIÈRE) ====================
+let worldLabelEls = [];
+loadAndBuildLayer1(env.scene, setProgress)
+  .then((l1) => {
+    layer1 = l1;
+    camCtrl.setHeightProvider((x, z) => l1.getTerrainHeight(x, z));
+
+    // Align Farm Simulation exactly to IGN Hangar B
+    const a = l1.farmSimAnchor;
+    env.placeFarmSimAt(a.x, a.y, a.z, a.scale);
+    camCtrl.setFarmTransformFn((localVec) => env.farmSimGroup.localToWorld(localVec.clone()));
+
+    // Populate SSOT stats inside Advanced Settings
+    const m = l1.meta;
+    const c = m.counts || {};
+    document.getElementById('stat-blds').textContent = `${c.buildings ?? '—'} (+${c.buildings_cadastre_extra ?? 0} cad.)`;
+    document.getElementById('stat-roads').textContent = `${c.roads ?? '—'}`;
+    document.getElementById('stat-water').textContent = `${c.water_surfaces ?? '—'}`;
+    document.getElementById('stat-elev').textContent = `${m.elev_min_m?.toFixed(0)}–${m.elev_max_m?.toFixed(0)} m`;
+
+    // Build projected lieu-dit / hamlet labels
+    worldLabelsLayer.innerHTML = '';
+    worldLabelEls = (l1.labels || []).map((lbl) => {
+      const el = document.createElement('div');
+      el.className = `world-lbl ${lbl.kind || 'hamlet'}`;
+      el.textContent = lbl.name;
+      worldLabelsLayer.appendChild(el);
+      return { lbl, el };
+    });
+
+    // Apply initial camera preset with real elevation target
+    camCtrl.setWorldPreset('worldOverview', true);
+    updateStatusPill();
+
+    setTimeout(() => {
+      loadingOverlay?.classList.add('fade-out');
+      setTimeout(() => loadingOverlay?.remove(), 500);
+    }, 180);
+  })
+  .catch((err) => {
+    console.error('Layer 1 load error:', err);
+    setProgress(`Erreur de chargement : ${err.message}`, 100);
+  });
+
+function updateStatusPill() {
+  if (!worldStatusText) return;
+  const parts = [];
+  if (document.getElementById('chk-layer-1')?.checked) parts.push('Layer 1');
+  if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
+  if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
+  if (farmSimActive) parts.push('Simulation Ferme');
+  worldStatusText.textContent = `${parts.length ? parts.join(' + ') : 'Aucune couche'} · Rayon 1 km`;
+}
+
+// ==================== DRAWERS: LAYERS & ADVANCED SETTINGS ====================
+function setDrawerState(which, open) {
+  if (which === 'layers') {
+    layersPanel.classList.toggle('hidden', !open);
+    btnLayers.classList.toggle('active', open);
+    btnLayers.setAttribute('aria-expanded', String(open));
+    if (open) {
+      advancedPanel.classList.add('hidden');
+      btnAdvanced.classList.remove('active');
+      btnAdvanced.setAttribute('aria-expanded', 'false');
+    }
+  } else {
+    advancedPanel.classList.toggle('hidden', !open);
+    btnAdvanced.classList.toggle('active', open);
+    btnAdvanced.setAttribute('aria-expanded', String(open));
+    if (open) {
+      layersPanel.classList.add('hidden');
+      btnLayers.classList.remove('active');
+      btnLayers.setAttribute('aria-expanded', 'false');
+    }
+  }
+}
+
+btnLayers.addEventListener('click', () => setDrawerState('layers', layersPanel.classList.contains('hidden')));
+document.getElementById('btn-close-layers').addEventListener('click', () => setDrawerState('layers', false));
+btnAdvanced.addEventListener('click', () => setDrawerState('advanced', advancedPanel.classList.contains('hidden')));
+document.getElementById('btn-close-advanced').addEventListener('click', () => setDrawerState('advanced', false));
+
+// World Camera Bar
+const worldCamBtns = document.querySelectorAll('.world-cam-btn');
+worldCamBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    worldCamBtns.forEach(b => b.classList.toggle('active', b === btn));
+    camCtrl.setWorldPreset(btn.dataset.wcam);
+  });
+});
+
+// ==================== LAYER CONTROLS ====================
+const chkIgn = document.getElementById('chk-layer-ign');
+const chkSat = document.getElementById('chk-layer-sat');
+const ignOpacityRow = document.getElementById('ign-opacity-row');
+const satOpacityRow = document.getElementById('sat-opacity-row');
+const inpIgnOpacity = document.getElementById('inp-ign-opacity');
+const inpSatOpacity = document.getElementById('inp-sat-opacity');
+
+chkIgn.addEventListener('change', () => {
+  layer1?.setReferenceVisible('ign', chkIgn.checked);
+  ignOpacityRow.classList.toggle('hidden', !chkIgn.checked);
+  updateStatusPill();
+});
+inpIgnOpacity.addEventListener('input', () => {
+  const v = parseInt(inpIgnOpacity.value, 10);
+  document.getElementById('val-ign-opacity').textContent = `${v}%`;
+  layer1?.setReferenceOpacity('ign', v / 100);
+});
+
+chkSat.addEventListener('change', () => {
+  layer1?.setReferenceVisible('sat', chkSat.checked);
+  satOpacityRow.classList.toggle('hidden', !chkSat.checked);
+  updateStatusPill();
+});
+inpSatOpacity.addEventListener('input', () => {
+  const v = parseInt(inpSatOpacity.value, 10);
+  document.getElementById('val-sat-opacity').textContent = `${v}%`;
+  layer1?.setReferenceOpacity('sat', v / 100);
+});
+
+document.getElementById('chk-layer-1').addEventListener('change', (e) => {
+  layer1?.setSubLayerVisibility('layer1', e.target.checked);
+  updateStatusPill();
+});
+['terrain', 'roads', 'water', 'buildings'].forEach((sub) => {
+  document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
+    layer1?.setSubLayerVisibility(sub, e.target.checked);
+  });
+});
+
+const chkSubLabels = document.getElementById('chk-sub-labels');
+const chkAdvLabels = document.getElementById('chk-adv-labels');
+function setWorldLabelsVisible(v) {
+  showWorldLabels = v;
+  chkSubLabels.checked = v;
+  chkAdvLabels.checked = v;
+}
+chkSubLabels.addEventListener('change', () => setWorldLabelsVisible(chkSubLabels.checked));
+chkAdvLabels.addEventListener('change', () => setWorldLabelsVisible(chkAdvLabels.checked));
+
+// ==================== FARM SIMULATION TOGGLE (HIDDEN IN ADVANCED BY DEFAULT) ====================
+const chkLayerFarmSim = document.getElementById('chk-layer-farmsim');
+const chkAdvFarmSim = document.getElementById('chk-adv-farmsim');
+
+function setFarmSimEnabled(enabled) {
+  farmSimActive = enabled;
+  chkLayerFarmSim.checked = enabled;
+  chkAdvFarmSim.checked = enabled;
+
+  env.setFarmSimVisible(enabled);
+  layer1?.setFarmSimActive(enabled);
+
+  farmToolbar.classList.toggle('farm-hidden', !enabled);
+  guideFab.classList.toggle('farm-hidden', !enabled);
+  mobileDock.classList.toggle('farm-hidden', !enabled);
+  advFarmShortcuts.classList.toggle('hidden', !enabled);
+
+  if (!enabled) {
+    leftPanel.classList.add('farm-hidden');
+    rightPanel.classList.add('farm-hidden');
+    followPill.classList.add('hidden');
+    camCtrl.stopFollow();
+    followIdx = -1;
+  } else {
+    sim.applyParams();
+    camCtrl.setPreset('overview');
+  }
+  updateStatusPill();
+}
+
+chkLayerFarmSim.addEventListener('change', () => setFarmSimEnabled(chkLayerFarmSim.checked));
+chkAdvFarmSim.addEventListener('change', () => setFarmSimEnabled(chkAdvFarmSim.checked));
+
+document.getElementById('btn-toggle-flux').addEventListener('click', () => leftPanel.classList.toggle('farm-hidden'));
+document.getElementById('btn-toggle-farm-cfg').addEventListener('click', () => rightPanel.classList.toggle('farm-hidden'));
+document.getElementById('adv-btn-flux').addEventListener('click', () => {
+  leftPanel.classList.remove('farm-hidden');
+  setDrawerState('advanced', false);
+});
+document.getElementById('adv-btn-config').addEventListener('click', () => {
+  rightPanel.classList.remove('farm-hidden');
+  setDrawerState('advanced', false);
+});
+document.getElementById('adv-btn-follow').addEventListener('click', () => {
+  focusCamera('follow');
+  setDrawerState('advanced', false);
+});
+document.getElementById('adv-btn-guide').addEventListener('click', () => {
+  guideModal.classList.remove('hidden');
+  setDrawerState('advanced', false);
+});
+
+// Advanced 3D Settings
+const inpAdvSun = document.getElementById('inp-adv-sun');
+const valAdvSun = document.getElementById('val-adv-sun');
+const fmtSun = (v) => {
+  const h = Math.floor(v);
+  const m = Math.round((v % 1) * 60);
+  return `${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}`;
+};
+inpAdvSun.addEventListener('input', () => {
+  const v = parseFloat(inpAdvSun.value);
+  params.sunHour = v;
+  valAdvSun.textContent = fmtSun(v);
+  env.setSunHour(v);
+});
+
+document.getElementById('chk-adv-relief').addEventListener('change', (e) => {
+  layer1?.setFlatMode(!e.target.checked);
+});
+document.getElementById('chk-adv-boundary').addEventListener('change', (e) => {
+  layer1?.setSubLayerVisibility('boundary', e.target.checked);
+});
+
+// ==================== 3D PROJECTED WORLD LABELS ====================
+const tmpVec = new THREE.Vector3();
+function updateWorldLabels() {
+  if (!showWorldLabels || !layer1 || !worldLabelEls.length) {
+    worldLabelsLayer.style.display = 'none';
+    return;
+  }
+  worldLabelsLayer.style.display = 'block';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (const { lbl, el } of worldLabelEls) {
+    const y = layer1.getTerrainHeight(lbl.x, lbl.z) + (lbl.kind === 'estate' ? 18 : 14);
+    tmpVec.set(lbl.x, y, lbl.z).project(env.camera);
+    if (tmpVec.z > 1 || tmpVec.z < -1) {
+      el.style.opacity = '0';
+      continue;
+    }
+    const sx = (tmpVec.x * 0.5 + 0.5) * w;
+    const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+    const visible = sx > 24 && sx < w - 24 && sy > 66 && sy < h - 38;
+    el.style.opacity = visible ? '1' : '0';
+    el.style.left = `${sx}px`;
+    el.style.top = `${sy}px`;
+  }
+}
+
+// ==================== 3D CLICK INSPECTOR (IGN BUILDINGS & FARM STATIONS) ====================
+const labelsLayer = document.getElementById('labels-layer');
+let selectedInspectId = null;
+let latestSnapshot = sim.getSnapshot();
+
+const LABEL_DEFS = [
+  { id: 'A', badge: 'A', bg: '#a855f7', text: 'Fours de séchage (×8)', getPos: () => new THREE.Vector3(LAYOUT.ovens.baseX + params.posA, 5.8, LAYOUT.ovens.centerZ), getSub: s => `${s.ovens.slice(0, s.ovenCount).filter(o => o.state !== 'empty').length}/${s.ovenCount} actifs · ${s.containersDried} séchés` },
+  { id: 'B', badge: 'B', bg: '#ef4444', text: 'Hangar (zone tabac)', getPos: () => new THREE.Vector3(LAYOUT.tobaccoZone.centerX, 7.2, LAYOUT.tobaccoZone.centerZ - 10), getSub: () => 'Zone ouest 28 m dédiée au tabac' },
+  { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 3.8, LAYOUT.stationC.z), getSub: s => `Tas vert : ${s.greenPileKg.toLocaleString('fr-FR')} kg` },
+  { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.4, LAYOUT.stationD.z), getSub: s => s.fillLabel },
+  { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.2, LAYOUT.stationE.z), getSub: s => `${s.contFillPct}%` },
+  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(0, 3.3, 0)), getSub: s => s.sortState },
+  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(11.6, 4.3, 0)), getSub: s => `${s.lot1Bales} balles` },
+];
+
+const labelEls = LABEL_DEFS.map(def => {
+  const el = document.createElement('div');
+  el.className = 'label-3d';
+  el.innerHTML = `<span class="badge" style="background:${def.bg}">${def.badge}</span><div class="lbl-content"><span class="lbl-title">${def.text}</span><span class="lbl-sub"></span></div>`;
+  labelsLayer.appendChild(el);
+  return { def, el, subEl: el.querySelector('.lbl-sub') };
+});
+
+document.getElementById('bi-close').addEventListener('click', () => {
+  buildingInspector.classList.add('hidden');
+  layer1?.clearHighlight();
+});
+
+const raycaster = new THREE.Raycaster();
+const tapNdc = new THREE.Vector2();
+let tapStart = null;
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button === 0 || e.pointerType === 'touch') {
+    tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!tapStart) return;
+  const dist = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+  const dt = performance.now() - tapStart.t;
+  tapStart = null;
+  if (dist > 8 || dt > 340) return;
+
+  const rect = canvas.getBoundingClientRect();
+  tapNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  tapNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(tapNdc, env.camera);
+
+  // If Farm Sim active, check farm stations first
+  if (farmSimActive) {
+    const hits = raycaster.intersectObjects(env.farmSimGroup.children, true);
+    let foundId = null;
+    for (const h of hits) {
+      let cur = h.object;
+      while (cur) {
+        if (cur.userData?.inspectId) { foundId = cur.userData.inspectId; break; }
+        cur = cur.parent;
+      }
+      if (foundId) break;
+    }
+    if (foundId) {
+      selectedInspectId = foundId === selectedInspectId ? null : foundId;
+      return;
+    }
+  }
+
+  // Otherwise inspect any IGN building in the 1 km radius!
+  if (layer1) {
+    const b = layer1.pickBuildingAtRay(raycaster);
+    if (b) {
+      layer1.highlightBuilding(b);
+      document.getElementById('bi-title').textContent = b.nature || 'Bâtiment IGN';
+      document.getElementById('bi-cat').textContent = b.catLabel || b.cat;
+      document.getElementById('bi-usage').textContent = b.usage || '—';
+      document.getElementById('bi-area').textContent = `${Math.round(b.area)} m²`;
+      document.getElementById('bi-height').textContent = `${Number(b.h).toFixed(1)} m`;
+      buildingInspector.classList.remove('hidden');
+    } else {
+      layer1.clearHighlight();
+      buildingInspector.classList.add('hidden');
+    }
+  }
+});
+
+function updateLabels() {
+  if (!farmSimActive || (!params.showLabels && !selectedInspectId)) {
+    labelsLayer.style.display = 'none';
+    return;
+  }
+  labelsLayer.style.display = 'block';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  for (const { def, el, subEl } of labelEls) {
+    const isSelected = def.id === selectedInspectId;
+    if (!isSelected && !params.showLabels) {
+      el.style.display = 'none';
+      continue;
+    }
+    el.style.display = 'flex';
+    el.classList.toggle('selected', isSelected);
+    subEl.textContent = isSelected && def.getSub ? def.getSub(latestSnapshot) : '';
+    subEl.style.display = isSelected ? 'block' : 'none';
+
+    const worldPos = env.farmSimGroup.localToWorld(def.getPos());
+    tmpVec.copy(worldPos).project(env.camera);
+    if (tmpVec.z > 1 || tmpVec.z < -1) { el.style.opacity = '0'; continue; }
+    const sx = (tmpVec.x * 0.5 + 0.5) * w;
+    const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+    el.style.opacity = (sx > 18 && sx < w - 18 && sy > 70 && sy < h - 30) ? '1' : '0';
+    el.style.left = `${sx}px`;
+    el.style.top = `${sy}px`;
+  }
+}
+
+// ==================== ORIGINAL FARM SIMULATION UI WIRING ====================
+const camButtons = document.querySelectorAll('.cam-btn');
+const followPill = document.getElementById('follow-pill');
+const followNameEl = document.getElementById('follow-name');
+
+function setActiveCamBtn(key) {
+  camButtons.forEach(b => b.classList.toggle('active', b.dataset.cam === key));
+}
+
+function focusCamera(key) {
+  if (key === 'follow') {
+    const targets = sim.getFollowTargets();
+    followIdx = (followIdx + 1) % targets.length;
+    const t = targets[followIdx];
+    camCtrl.setFollow(() => env.farmSimGroup.localToWorld(t.getter().clone()), t.radius);
+    followNameEl.textContent = t.name;
+    followPill.classList.remove('hidden');
+    setActiveCamBtn('follow');
+  } else {
+    followIdx = -1;
+    followPill.classList.add('hidden');
+    camCtrl.setPreset(key);
+    setActiveCamBtn(key);
+  }
+}
+
+camButtons.forEach(btn => btn.addEventListener('click', () => focusCamera(btn.dataset.cam)));
+document.querySelectorAll('.stage-card').forEach(card => card.addEventListener('click', () => focusCamera(card.dataset.focus)));
+document.getElementById('btn-next-follow').addEventListener('click', () => focusCamera('follow'));
+document.getElementById('btn-stop-follow').addEventListener('click', () => {
+  followIdx = -1;
+  camCtrl.stopFollow();
+  followPill.classList.add('hidden');
+  setActiveCamBtn('');
+});
+
+const btnPlay = document.getElementById('btn-play');
+function setPlaying(v) { playing = v; btnPlay.textContent = playing ? '⏸' : '▶'; }
+btnPlay.addEventListener('click', () => setPlaying(!playing));
+
+document.querySelectorAll('.spd-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    speed = parseFloat(btn.dataset.speed);
+    document.querySelectorAll('.spd-btn').forEach(b => b.classList.toggle('active', b === btn));
+  });
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => { sim.reset(); sim.applyParams(); });
+
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (!farmSimActive) return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (e.key === '1') focusCamera('overview');
+  else if (e.key === '2') focusCamera('field');
+  else if (e.key === '3') focusCamera('filling');
+  else if (e.key === '4') focusCamera('ovens');
+  else if (e.key === '5') focusCamera('sorting');
+  else if (e.key === '6') focusCamera('follow');
+});
+
+const mobBtnFlux = document.getElementById('mob-btn-flux');
+const mobBtnConfig = document.getElementById('mob-btn-config');
+const mobBtnGuide = document.getElementById('mob-btn-guide');
+const mobKpiPill = document.getElementById('mob-kpi-pill');
+
+function isCompactViewport() { return window.innerWidth <= 1024; }
+function closeMobileDrawers() {
+  leftPanel.classList.remove('mobile-open');
+  rightPanel.classList.remove('mobile-open');
+  drawerBackdrop.classList.add('hidden');
+  mobBtnFlux?.classList.remove('active');
+  mobBtnConfig?.classList.remove('active');
+}
+function toggleMobileDrawer(which) {
+  const target = which === 'flux' ? leftPanel : rightPanel;
+  const other = which === 'flux' ? rightPanel : leftPanel;
+  const btn = which === 'flux' ? mobBtnFlux : mobBtnConfig;
+  const otherBtn = which === 'flux' ? mobBtnConfig : mobBtnFlux;
+  target.classList.remove('farm-hidden');
+  const willOpen = !target.classList.contains('mobile-open');
+  other.classList.remove('mobile-open');
+  otherBtn?.classList.remove('active');
+  if (willOpen) {
+    target.classList.remove('collapsed');
+    target.classList.add('mobile-open');
+    btn?.classList.add('active');
+    drawerBackdrop.classList.remove('hidden');
+  } else {
+    target.classList.remove('mobile-open');
+    btn?.classList.remove('active');
+    drawerBackdrop.classList.add('hidden');
+  }
+}
+mobBtnFlux?.addEventListener('click', () => toggleMobileDrawer('flux'));
+mobBtnConfig?.addEventListener('click', () => toggleMobileDrawer('config'));
+drawerBackdrop?.addEventListener('click', closeMobileDrawers);
+
+document.querySelectorAll('#left-panel .collapse-btn, #right-panel .collapse-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (isCompactViewport()) { closeMobileDrawers(); return; }
+    const target = document.getElementById(btn.dataset.target);
+    target.classList.add('farm-hidden');
+  });
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === `tab-${btn.dataset.tab}`));
+  });
+});
+
+const guideModal = document.getElementById('guide-modal');
+document.getElementById('btn-guide').addEventListener('click', () => guideModal.classList.remove('hidden'));
+mobBtnGuide?.addEventListener('click', () => { closeMobileDrawers(); guideModal.classList.remove('hidden'); });
+document.getElementById('btn-close-guide').addEventListener('click', () => guideModal.classList.add('hidden'));
+guideModal.addEventListener('click', e => { if (e.target === guideModal) guideModal.classList.add('hidden'); });
+
+const SLIDER_SPECS = [
+  ['totalWorkers', v => `${v} pers.`], ['fieldArea', v => `${v} ha`], ['harvesters', v => `${v} hommes`],
+  ['harvSpeed', v => `${Number(v).toFixed(1)}×`], ['tractorCount', v => `${v}`],
+  ['benneCap', v => `${Number(v).toLocaleString('fr-FR')} kg`],
+  ['grappleSpeed', v => `${Number(v).toFixed(1)}×`], ['beltSpeed', v => `${Number(v).toFixed(1)}×`],
+  ['contCap', v => `${v} kg`], ['fourches', v => `${v}`], ['ovenCount', v => `${v} fours`],
+  ['containersPerOven', v => `${v} cont.`], ['dryDays', v => `${v} jours`],
+  ['manitouSpeed', v => `${Number(v).toFixed(1)}×`], ['sorters', v => `${v} hommes`],
+  ['sortSpeed', v => `${Number(v).toFixed(1)}×`], ['lot1Pct', v => `${v}%`], ['lot2Pct', v => `${v}%`],
+  ['baleWeight', v => `${v} kg`], ['posC', v => `${Number(v).toFixed(1)} m`],
+  ['posDE', v => `${Number(v).toFixed(1)} m`], ['posFG', v => `${Number(v).toFixed(1)} m`],
+  ['posA', v => `${Number(v).toFixed(1)} m`], ['hangarScale', v => `${v}%`],
+  ['sunHour', fmtSun]
+];
+
+function updateLayoutMetricsUI() {
+  const d = sim.getLayoutDistances();
+  document.getElementById('dist-ea').textContent = `${d.dEA} m`;
+  document.getElementById('dist-af').textContent = `${d.dAF} m`;
+  document.getElementById('dist-field').textContent = `${d.dField} m`;
+}
+
+function syncSlidersToUI() {
+  for (const [key, fmt] of SLIDER_SPECS) {
+    const inp = document.getElementById(`inp-${key}`);
+    const val = document.getElementById(`val-${key}`);
+    if (inp) inp.value = params[key];
+    if (val) val.textContent = fmt(params[key]);
+  }
+  updateLayoutMetricsUI();
+}
+
+for (const [key, fmt] of SLIDER_SPECS) {
+  const inp = document.getElementById(`inp-${key}`);
+  const val = document.getElementById(`val-${key}`);
+  if (!inp) continue;
+  inp.addEventListener('input', () => {
+    params[key] = parseFloat(inp.value);
+    if (val) val.textContent = fmt(params[key]);
+    sim.applyParams();
+    updateLayoutMetricsUI();
+  });
+}
+
+const setupsListEl = document.getElementById('setups-list');
+const btnApplySetup = document.getElementById('btn-apply-setup');
+const setupAppliedMsg = document.getElementById('setup-applied-msg');
+let selectedSetupId = OTHER_SETUPS[0].id;
+let activeSetupId = OTHER_SETUPS[0].id;
+
+function renderOtherSetups() {
+  if (!setupsListEl) return;
+  setupsListEl.innerHTML = '';
+  for (const s of OTHER_SETUPS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'setup-card' + (s.id === selectedSetupId ? ' selected' : '');
+    card.innerHTML = `
+      <div class="setup-card-head"><span class="setup-card-title">${s.name}</span>${s.id === activeSetupId ? '<span class="setup-active-badge">Actif</span>' : ''}</div>
+      <div class="setup-card-desc">${s.desc}</div>
+      <div class="setup-tags">${s.tags.map(t => `<span class="setup-tag">${t}</span>`).join('')}</div>`;
+    card.addEventListener('click', () => { selectedSetupId = s.id; renderOtherSetups(); });
+    setupsListEl.appendChild(card);
+  }
+}
+btnApplySetup?.addEventListener('click', () => {
+  const chosen = OTHER_SETUPS.find(s => s.id === selectedSetupId);
+  if (!chosen) return;
+  Object.assign(params, chosen.params);
+  activeSetupId = chosen.id;
+  syncSlidersToUI();
+  sim.applyParams();
+  renderOtherSetups();
+  if (setupAppliedMsg) {
+    setupAppliedMsg.textContent = `✓ Appliqué : ${chosen.name}`;
+    setupAppliedMsg.classList.remove('hidden');
+  }
+});
+renderOtherSetups();
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const preset = PRESETS[btn.dataset.preset];
+    if (!preset) return;
+    Object.assign(params, preset);
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.toggle('active', b === btn));
+    syncSlidersToUI();
+    sim.applyParams();
+  });
+});
+
+document.getElementById('btn-reset-layout').addEventListener('click', () => {
+  params.posC = 0; params.posDE = 0; params.posFG = 0; params.posA = 0; params.hangarScale = 100;
+  syncSlidersToUI(); sim.applyParams();
+});
+
+[['chk-overlay', 'showOverlay'], ['chk-labels', 'showLabels'], ['chk-cutaway', 'cutawayRoofs'],
+ ['chk-arrows', 'showArrows'], ['chk-route', 'showRoute'], ['chk-cinematic', 'cinematicFx']].forEach(([elId, key]) => {
+  const chk = document.getElementById(elId);
+  if (!chk) return;
+  chk.checked = params[key];
+  chk.addEventListener('change', () => { params[key] = chk.checked; sim.applyParams(); });
+});
+
+const ovenMiniGrid = document.getElementById('oven-mini-grid');
+const ovenCells = [];
+for (let i = 0; i < LAYOUT.ovens.maxBays; i++) {
+  const cell = document.createElement('div');
+  cell.className = 'oven-cell';
+  cell.innerHTML = `<div class="ov-bar"></div><span>${i + 1}</span>`;
+  ovenMiniGrid.appendChild(cell);
+  ovenCells.push(cell);
+}
+
+function updateHUD() {
+  if (!farmSimActive) return;
+  const s = sim.getSnapshot();
+  latestSnapshot = s;
+  document.getElementById('bottleneck-banner').className = `bottleneck-box ${s.bottleneck.level}`;
+  document.getElementById('bn-text').textContent = s.bottleneck.text;
+  document.getElementById('kpi-day').textContent = s.dayStr;
+  document.getElementById('kpi-ha').textContent = `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha`;
+  document.getElementById('bar-field').style.width = `${Math.min(100, (s.haHarvested / Math.max(1, s.fieldArea)) * 100).toFixed(1)}%`;
+  document.getElementById('st-harvest').textContent = s.harvLabel;
+  document.getElementById('kpi-harv-bin').textContent = `${s.harvBinPct}%`;
+  document.getElementById('kpi-benne-state').textContent = s.benneLabel;
+  document.getElementById('st-fill').textContent = s.fillLabel;
+  document.getElementById('kpi-green-pile').textContent = `${s.greenPileKg.toLocaleString('fr-FR')} kg`;
+  document.getElementById('kpi-cont-fill').textContent = `${s.contFillPct}%`;
+  document.getElementById('kpi-fourches').textContent = `${s.fourchesInserted}/${s.fourchesMax}`;
+  document.getElementById('kpi-manitou').textContent = s.manitouLabel;
+  document.getElementById('kpi-dried-count').textContent = `${s.containersDried}`;
+  document.getElementById('st-sort').textContent = s.sortState;
+  document.getElementById('kpi-dry-pile').textContent = `${s.dryPileKg} kg`;
+  document.getElementById('kpi-g-boxes').textContent = `${s.gBox0Pct}% / ${s.gBox1Pct}%`;
+  document.getElementById('kpi-lot1').textContent = `${s.lot1Bales}`;
+  document.getElementById('kpi-lot2').textContent = `${s.lot2Kg} kg`;
+  document.getElementById('kpi-trash').textContent = `${s.trashKg} kg`;
+  document.getElementById('kpi-green-total').textContent = `${s.totalGreenTons} t`;
+  if (mobKpiPill) mobKpiPill.textContent = `${s.haHarvested.toFixed(1)} ha · ${s.lot1Bales}📦`;
+  ovenCells.forEach((cell, i) => {
+    cell.style.display = i < s.ovenCount ? 'flex' : 'none';
+    const ov = s.ovens[i];
+    const bar = cell.querySelector('.ov-bar');
+    bar.style.height = ov.state === 'empty' ? '0%' : `${Math.round((ov.state === 'curing' ? ov.progress : ov.count / Math.max(1, s.containersPerOven)) * 100)}%`;
+    bar.style.background = ov.state === 'loading' ? '#3b82f6' : (ov.state === 'unloading' ? '#facc15' : '#f97316');
+  });
+}
+
+function handleResize() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  env.camera.aspect = w / h;
+  env.camera.fov = w <= 960 ? (w < h ? 55 : 48) : 45;
+  env.camera.updateProjectionMatrix();
+  env.renderer.setSize(w, h);
+  if (!isCompactViewport()) closeMobileDrawers();
+}
+window.addEventListener('resize', handleResize);
+window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+
+syncSlidersToUI();
+
+let lastTime = performance.now();
+let hudAccum = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+
+  if (farmSimActive && playing) {
+    const totalSimDt = rawDt * speed;
+    const steps = Math.max(1, Math.ceil(totalSimDt / 0.05));
+    const subDt = totalSimDt / steps;
+    for (let i = 0; i < steps; i++) sim.step(subDt);
+  }
+  if (farmSimActive) env.updateAtmosphere(rawDt);
+
+  camCtrl.update(rawDt);
+  env.renderer.render(env.scene, env.camera);
+  updateWorldLabels();
+  updateLabels();
+
+  hudAccum += rawDt;
+  if (hudAccum >= 0.16) {
+    hudAccum = 0;
+    updateHUD();
+  }
+}
+
+requestAnimationFrame(animate);
