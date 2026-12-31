@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=25';
-import { createEnvironment } from './scene.js?v=25';
-import { CameraController } from './camera.js?v=25';
-import { FarmSimulation } from './simulation.js?v=25';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=26';
+import { createEnvironment } from './scene.js?v=26';
+import { CameraController } from './camera.js?v=26';
+import { FarmSimulation } from './simulation.js?v=26';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
