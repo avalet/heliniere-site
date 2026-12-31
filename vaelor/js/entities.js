@@ -413,7 +413,21 @@ export function animateHeroMesh(hero, dt, time) {
   m.buffRing.visible = hero.buffTimer > 0;
   m.fireballAura.visible = hero.fireballTimer > 0;
   m.cloudMount.visible = Boolean(hero.cloudRide);
-  if (m.meleeGuide) m.meleeGuide.group.visible = !hero.cloudRide;
+  if (m.meleeGuide) {
+    m.meleeGuide.group.visible = !hero.cloudRide;
+    m.meleeGuide.group.rotation.y = wrapAngle((hero.aimYaw ?? hero.yaw) - hero.yaw);
+    const guideColor = hero.comboStep === 2 ? 0xf97316 : 0xfbbf24;
+    const fillOp = hero.swordHasTarget ? 0.16 : 0.08;
+    const rimOp = hero.swordHasTarget ? 0.65 : 0.34;
+    m.meleeGuide.fillMat.color.setHex(guideColor);
+    m.meleeGuide.fillMat.opacity = fillOp;
+    m.meleeGuide.rimMat.color.setHex(guideColor);
+    m.meleeGuide.rimMat.opacity = rimOp;
+    for (let i = 0; i < m.meleeGuide.edgeMats.length; i++) {
+      m.meleeGuide.edgeMats[i].color.setHex(guideColor);
+      m.meleeGuide.edgeMats[i].opacity = rimOp * 0.9;
+    }
+  }
 
   if (hero.fireballTimer > 0) {
     m.fireballAura.rotation.y += dt * 4.5;

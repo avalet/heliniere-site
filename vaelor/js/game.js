@@ -1864,6 +1864,14 @@ class VaelorGame {
     }
   }
 
+  _getSwordAimYaw(hero) {
+    const t = this.currentAimTarget;
+    if (t && t.alive && Math.hypot(t.x - hero.x, t.z - hero.z) <= hero.attackRange + (t.radius || 0.9) + 1.8) {
+      return { yaw: Math.atan2(-(t.x - hero.x), -(t.z - hero.z)), hasTarget: true };
+    }
+    return { yaw: this.camYaw, hasTarget: false };
+  }
+
   _updateAimTarget() {
     const p = this.player;
     if (!p || !p.alive) {
@@ -1902,6 +1910,20 @@ class VaelorGame {
       }
     }
     this.currentAimTarget = best;
+
+    // Keep Dawnblade's floor indicator locked onto the exact sword hit direction (zero 1-frame lag)
+    if (p.classId === 'sword') {
+      const sw = this._getSwordAimYaw(p);
+      p.aimYaw = sw.yaw;
+      p.swordHasTarget = sw.hasTarget;
+      const mg = p.visual?.meleeGuide;
+      if (mg) {
+        let diff = p.aimYaw - p.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        mg.group.rotation.y = diff;
+      }
+    }
 
     // Show 3D aiming ring when dragging F wheel
     if (this.previewWheel && this.previewWheel.wheelId === 'F') {
@@ -1965,7 +1987,12 @@ class VaelorGame {
     }
 
     // Track whether the player's current aim is blocked (shooting backwards while running)
-    if (p.classId === 'auto' || p.classId === 'sniper') {
+    if (p.classId === 'sword') {
+      const sw = this._getSwordAimYaw(p);
+      p.aimYaw = sw.yaw;
+      p.swordHasTarget = sw.hasTarget;
+      this.aimBlocked = false;
+    } else if (p.classId === 'auto' || p.classId === 'sniper') {
       const effRange = p.attackRange + (p.classId === 'sniper' && p.scopeTimer > 0 ? p.cls.centerSkill.rangeBonus : 0);
       let afx = fwd.x;
       let afz = fwd.z;
