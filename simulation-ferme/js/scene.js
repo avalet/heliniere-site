@@ -1106,13 +1106,15 @@ export function createEnvironment(canvas) {
     map: unprimedTex,
     alphaTest: 0.55,
     side: THREE.DoubleSide,
-    roughness: 0.84
+    roughness: 0.94,
+    envMapIntensity: 0.14
   });
   const primedMat = new THREE.MeshStandardMaterial({
     map: primedTex,
     alphaTest: 0.55,
     side: THREE.DoubleSide,
-    roughness: 0.84
+    roughness: 0.94,
+    envMapIntensity: 0.14
   });
 
   const unprimedInst = new THREE.InstancedMesh(plantGeo, unprimedMat, orderedPlants.length);
@@ -1334,14 +1336,15 @@ export function createEnvironment(canvas) {
   addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
 
   // Photorealistic Mayenne Bocage Hedge-Tree Clusters using extracted Asset 3 PNG!
-  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=10');
+  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=12');
   const foliageGeo = createCrossedBotanicalGeo(8.2, 7.2, false);
   foliageGeo.translate(0, 3.55, 0);
   const foliageMat = new THREE.MeshStandardMaterial({
     map: hedgeTreeTex,
     alphaTest: 0.55,
     side: THREE.DoubleSide,
-    roughness: 0.88
+    roughness: 0.96,
+    envMapIntensity: 0.12
   });
 
   const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length);
