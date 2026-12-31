@@ -10,7 +10,7 @@ import {
   getUpgradeCost,
 } from './config.js';
 import { AudioEngine } from './audio.js';
-import { createWorld } from './world.js';
+import { createWorld } from './world.js?v=12';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';

@@ -22,7 +22,7 @@ PLOT_SIZES.vaelor = {
 };
 
 const WATER_SURFACE_Y = -0.35; // matches DomaineTerrain WATER_Y
-const MOUNTAIN_BLOCK_Y = 5.5;
+const HIGH_GROUND_Y = 5.5; // minimap relief threshold for climbable mountain peaks
 const BUILDING_KINDS = new Set(['house', 'chapel', 'preau', 'grange', 'chateau_wing']);
 const ROUND_TOWER_KINDS = new Set(['turret', 'pigeonnier']);
 const VEHICLE_KINDS = new Set(['truck', 'car_vintage', 'car_sedan', 'tractor']);
@@ -280,8 +280,8 @@ function bakeCustomMinimap(terrain, customMap) {
       let b = 48;
       if (y < WATER_SURFACE_Y) {
         r = 14; g = 116; b = 144; // #0e7490 river & lakes
-      } else if (y > MOUNTAIN_BLOCK_Y) {
-        r = 30; g = 41; b = 59;   // #1e293b impassable ridges
+      } else if (y > HIGH_GROUND_Y) {
+        r = 92; g = 108; b = 96;   // climbable mountain plateaus & peaks
       } else if (y > 2.2) {
         r = 63; g = 94; b = 66;   // #3f5e42 mid elevation hills
       }
@@ -1835,21 +1835,6 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
           col._visitId = visitStamp;
           resolveSingleCollider(pos, radius, col);
         }
-      }
-    }
-
-    // Impassable sculpted mountain ridges (y > 5.5m) push entities gently downhill
-    if (terrain) {
-      for (let step = 0; step < 4; step++) {
-        const h = terrain.getHeight(pos.x, pos.z);
-        if (h <= MOUNTAIN_BLOCK_Y) break;
-        const d = 1.5;
-        const gx = (terrain.getHeight(pos.x + d, pos.z) - terrain.getHeight(pos.x - d, pos.z)) / (2 * d);
-        const gz = (terrain.getHeight(pos.x, pos.z + d) - terrain.getHeight(pos.x, pos.z - d)) / (2 * d);
-        const gLen = Math.hypot(gx, gz);
-        if (gLen < 0.001) break;
-        pos.x -= (gx / gLen) * 0.9;
-        pos.z -= (gz / gLen) * 0.9;
       }
     }
   };
