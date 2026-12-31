@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=22';
+import { LAYOUT, COLORS } from './config.js?v=23';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=22';
+} from './machines.js?v=23';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -102,6 +102,9 @@ export class FarmSimulation {
     this.haHarvested = 0.25;
     const initPose = this.env.getHarvesterPoseAtFraction(this.haHarvested / Math.max(1, this.params.fieldArea));
     this.harvPos = new THREE.Vector3(initPose.x, 0, initPose.z);
+    this.harvResumePos = this.harvPos.clone();
+    this.harvTargetRowEnd = new THREE.Vector3(initPose.rowEndX, 0, initPose.rowEndZ);
+    this.harvRowHeadlandT = initPose.headlandT;
     this.harvYaw = initPose.yaw;
     this.harvBinKg = 420;
     this.harvBinCap = 1200;
@@ -109,16 +112,18 @@ export class FarmSimulation {
     this.harvDumpTimer = 0;
     this.totalGreenHarvestedKg = 1850;
 
-    // Tractor + Benne ("Godiot") fleet state (with real articulated trailerYaw!)
+    // Tractor + Benne ("Godiot") fleet state (drives STRICTLY on the perimeter dirt headland in the field — ZERO plant crossing!)
     const initPt = this.env.haulCurve.getPoint(0.42);
     const initTan = this.env.haulCurve.getTangent(0.42);
     const initYaw = Math.atan2(initTan.x, initTan.z);
+    const initHl = this.env.getHeadlandPose(initPose.headlandT, this.params.fieldArea);
     this.tractors = [
       {
         idx: 0,
         active: true,
         state: 'haul_to_farm', // Start #1 actively driving along the yellow route with a full load!
         routeT: 0.42,
+        headlandT: 0.0,
         pos: new THREE.Vector3(initPt.x, 0, initPt.z),
         yaw: initYaw,
         trailerYaw: initYaw,
@@ -129,11 +134,12 @@ export class FarmSimulation {
       {
         idx: 1,
         active: this.params.tractorCount >= 2,
-        state: 'wait_field',
+        state: 'wait_at_row_end',
         routeT: 0.0,
-        pos: new THREE.Vector3(2, 0, 86),
-        yaw: Math.PI,
-        trailerYaw: Math.PI,
+        headlandT: initPose.headlandT,
+        pos: new THREE.Vector3(initHl.x, 0, initHl.z),
+        yaw: Math.atan2(initHl.tx, initHl.tz),
+        trailerYaw: Math.atan2(initHl.tx, initHl.tz),
         hitchAngle: 0,
         loadKg: 0,
         dumpTimer: 0
@@ -341,13 +347,13 @@ export class FarmSimulation {
     const tr0 = this.tractors[0];
 
     const stationNeedsWork = {
-      tractor: tr0.loadKg > 50 || this.harvState === 'waiting_benne' || tr0.state === 'align_reverse' || tr0.state === 'backing_to_dump' || tr0.state === 'dumping_farm' || tr0.state === 'pulling_out' || tr0.state === 'loading_from_harvester' || tr0.state === 'to_harvester' || tr0.state === 'to_gate' || tr0.state === 'haul_to_farm',
+      tractor: tr0.loadKg > 50 || this.harvState === 'waiting_benne' || tr0.state === 'align_reverse' || tr0.state === 'backing_to_dump' || tr0.state === 'dumping_farm' || tr0.state === 'pulling_out' || tr0.state === 'to_row_end' || tr0.state === 'to_gate' || tr0.state === 'haul_to_farm',
       grapple: need.grapple > 0 && this.greenPileKg > 60 && this.hopperKg < 420,
       filling: (this.hopperKg > 15 && this.contState === 'filling') || this.contState === 'standing_up' || (this.contState === 'reloading_empty' && this.railEmptyCount > 0),
       transport: this.manitou.task !== 'idle' || this.railEmptyCount === 0 || (this.contState === 'waiting_manitou' && hasOvenSpace) || (hasReadyOven && this.dryPileKg < 500),
       sort: this.dryPileKg > 20,
       tractorReturn: tr0.state === 'return_to_field',
-      harvest: this.harvState === 'harvesting'
+      harvest: this.harvState === 'harvesting' || this.harvState === 'to_row_end' || this.harvState === 'returning_to_row'
     };
 
     if (W === 1) {
@@ -360,7 +366,7 @@ export class FarmSimulation {
         (cur === 'filling' && stationNeedsWork.filling) ||
         (cur === 'transport' && stationNeedsWork.transport) ||
         (cur === 'sort' && stationNeedsWork.sort) ||
-        (cur === 'harvest' && this.harvState === 'harvesting' && this.harvBinKg < this.harvBinCap * 0.96);
+        (cur === 'harvest' && (this.harvState === 'harvesting' || this.harvState === 'to_row_end' || this.harvState === 'returning_to_row') && this.harvBinKg < this.harvBinCap * 0.99);
 
       if (!curStillBusy || (this.soloHoldTimer <= 0 && cur === 'harvest' && (stationNeedsWork.tractor || stationNeedsWork.transport || stationNeedsWork.filling))) {
         if (stationNeedsWork.tractor) this.soloStation = 'tractor';
@@ -489,16 +495,31 @@ export class FarmSimulation {
       const pose = this.env.getHarvesterPoseAtFraction(frac);
       this.harvPos.set(pose.x, 0, pose.z);
       this.harvYaw = pose.yaw;
+      this.harvTargetRowEnd.set(pose.rowEndX, 0, pose.rowEndZ);
+      this.harvRowHeadlandT = pose.headlandT;
       this.env.updateFieldHarvest(frac);
 
-      if (this.harvBinKg >= this.harvBinCap * 0.99) {
+      // When cage fills (or reaches end of row with meaningful load), drive straight down the row to the perimeter headland to meet the waiting tractor!
+      if (this.harvBinKg >= this.harvBinCap * 0.96 || (pose.distToRowEnd < 4.5 && this.harvBinKg >= 420)) {
+        this.harvResumePos.copy(this.harvPos);
+        this.harvState = 'to_row_end';
+      }
+    } else if (this.harvState === 'to_row_end') {
+      // Drive cleanly straight down the current row out to the perimeter dirt headland (never cutting across plants!)
+      const res = moveTowards(this.harvPos, this.harvTargetRowEnd, dt * 6.5 * p.harvSpeed);
+      if (res.dist > 0.1) this.harvYaw = res.yaw;
+      movingSpeed = 3.2 * p.harvSpeed;
+      if (res.arrived) {
         this.harvState = 'waiting_benne';
       }
     } else if (this.harvState === 'waiting_benne') {
-      // Wait for an empty/partially-filled tractor+benne to pull alongside
-      const waitingTractor = this.tractors.find(
-        t => t.active && t.state === 'loading_from_harvester'
-      );
+      // Wait on the dirt headland at the end of the row for the tractor + Benne Godiot to arrive along the perimeter track!
+      const waitingTractor = this.tractors.find(t => {
+        if (!t.active || t.state !== 'wait_at_row_end') return false;
+        let d = Math.abs(t.headlandT - this.harvRowHeadlandT);
+        if (d > 0.5) d = 1 - d;
+        return d < 0.03;
+      });
       if (waitingTractor) {
         this.harvState = 'dumping_to_benne';
         this.harvDumpTimer = 0;
@@ -507,7 +528,12 @@ export class FarmSimulation {
       this.harvDumpTimer += dt;
       dumpAngle = Math.sin(Math.min(1, this.harvDumpTimer / 2.6) * Math.PI) * 0.72;
       const transfer = Math.min(this.harvBinKg, 520 * dt);
-      const tr = this.tractors.find(t => t.active && t.state === 'loading_from_harvester');
+      const tr = this.tractors.find(t => {
+        if (!t.active || t.state !== 'wait_at_row_end') return false;
+        let d = Math.abs(t.headlandT - this.harvRowHeadlandT);
+        if (d > 0.5) d = 1 - d;
+        return d < 0.035;
+      });
       if (tr) {
         tr.loadKg = Math.min(p.benneCap, tr.loadKg + transfer);
       }
@@ -515,10 +541,18 @@ export class FarmSimulation {
 
       if (this.harvBinKg <= 5 || this.harvDumpTimer > 3.0) {
         this.harvBinKg = 0;
-        this.harvState = 'harvesting';
-        if (tr) {
-          tr.state = tr.loadKg >= p.benneCap * 0.75 ? 'to_gate' : 'wait_field';
+        if (tr && tr.loadKg >= p.benneCap * 0.72) {
+          tr.state = 'to_gate';
         }
+        // If we stopped mid-row, drive straight back down the same row to resume priming; otherwise continue cleanly!
+        this.harvState = this.harvPos.distanceTo(this.harvResumePos) > 5.0 ? 'returning_to_row' : 'harvesting';
+      }
+    } else if (this.harvState === 'returning_to_row') {
+      const res = moveTowards(this.harvPos, this.harvResumePos, dt * 7.2 * p.harvSpeed);
+      if (res.dist > 0.1) this.harvYaw = res.yaw;
+      movingSpeed = 3.5 * p.harvSpeed;
+      if (res.arrived) {
+        this.harvState = 'harvesting';
       }
     }
 
@@ -557,44 +591,53 @@ export class FarmSimulation {
       let speed = 0;
       let tip = 0;
 
-      // World position of harvester for field rendezvous
-      const harvWorld = this.harvesterObj.root.position;
-      const meetPos = new THREE.Vector3(harvWorld.x + 5.2, 0, harvWorld.z - 2.0);
-      const gatePos = curve.getPoint(0);
+      const fScale = Math.sqrt(p.fieldArea / 10);
+      const hlLen = Math.max(50, this.env.headlandLength * fScale);
+      const stepCyclicT = (curT, tgtT, maxDelta) => {
+        let diff = tgtT - curT;
+        if (diff > 0.5) diff -= 1;
+        if (diff < -0.5) diff += 1;
+        const dir = diff >= 0 ? 1 : -1;
+        if (Math.abs(diff) <= maxDelta) return { t: ((tgtT % 1) + 1) % 1, arrived: true, dir };
+        return { t: (((curT + dir * maxDelta) % 1) + 1) % 1, arrived: false, dir };
+      };
+      const cyclicDist = (a, b) => {
+        let d = Math.abs(a - b);
+        return d > 0.5 ? 1 - d : d;
+      };
+      // Offset 2nd tractor slightly along headland if both wait at field
+      const targetRowT = (((this.harvRowHeadlandT + (idx === 1 ? 0.025 : 0)) % 1) + 1) % 1;
 
-      if (tr.state === 'wait_field') {
-        const parkPos = idx === 0 ? new THREE.Vector3(-4, 0, 86) : new THREE.Vector3(4, 0, 90);
-        const res = moveTowards(tr.pos, parkPos, dt * 8.5);
-        if (!res.arrived) {
-          tr.yaw = res.yaw;
-          speed = 4;
-        }
-        // If harvester needs emptying and no other tractor is already serving it
-        const someoneServing = this.tractors.some(
-          o => o !== tr && o.active && (o.state === 'to_harvester' || o.state === 'loading_from_harvester')
-        );
-        if ((this.harvState === 'waiting_benne' || this.harvBinKg > this.harvBinCap * 0.85) && !someoneServing) {
-          tr.state = 'to_harvester';
-        } else if (tr.loadKg >= p.benneCap * 0.75) {
+      if (tr.state === 'wait_at_row_end' || tr.state === 'wait_field') {
+        tr.state = 'wait_at_row_end';
+        const hl = this.env.getHeadlandPose(tr.headlandT, p.fieldArea);
+        tr.pos.set(hl.x, 0, hl.z);
+        // If full (and harvester isn't currently dumping into us), head back along the perimeter track to NE gate!
+        if (tr.loadKg >= p.benneCap * 0.72 && this.harvState !== 'dumping_to_benne') {
           tr.state = 'to_gate';
+        } else if (cyclicDist(tr.headlandT, targetRowT) > 0.015 && this.harvState !== 'dumping_to_benne') {
+          // Harvester moved to a new row -> drive along perimeter dirt track to the end of the new row!
+          tr.state = 'to_row_end';
         }
-      } else if (tr.state === 'to_harvester') {
-        const res = moveTowards(tr.pos, meetPos, dt * 10.5);
-        tr.yaw = res.yaw;
-        speed = 5;
+      } else if (tr.state === 'to_row_end') {
+        // Drive STRICTLY along the perimeter dirt track (tournière) to wait at the end of the active row!
+        const res = stepCyclicT(tr.headlandT, targetRowT, (dt * 11.0) / hlLen);
+        tr.headlandT = res.t;
+        const hl = this.env.getHeadlandPose(tr.headlandT, p.fieldArea);
+        tr.pos.set(hl.x, 0, hl.z);
+        tr.yaw = Math.atan2(res.dir * hl.tx, res.dir * hl.tz);
+        speed = 6.2;
         if (res.arrived) {
-          tr.state = 'loading_from_harvester';
-        }
-      } else if (tr.state === 'loading_from_harvester') {
-        tr.pos.lerp(meetPos, Math.min(1, dt * 3));
-        tr.yaw = this.harvYaw;
-        if (this.harvState === 'harvesting' && tr.loadKg >= p.benneCap * 0.5) {
-          tr.state = 'to_gate';
+          tr.state = 'wait_at_row_end';
         }
       } else if (tr.state === 'to_gate') {
-        const res = moveTowards(tr.pos, gatePos, dt * 10.5);
-        tr.yaw = res.yaw;
-        speed = 5.5;
+        // Drive STRICTLY along the perimeter dirt track back to the NE gate (headlandT = 0) — ZERO plant crossing!
+        const res = stepCyclicT(tr.headlandT, 0.0, (dt * 11.5) / hlLen);
+        tr.headlandT = res.t;
+        const hl = this.env.getHeadlandPose(tr.headlandT, p.fieldArea);
+        tr.pos.set(hl.x, 0, hl.z);
+        tr.yaw = Math.atan2(res.dir * hl.tx, res.dir * hl.tz);
+        speed = 6.5;
         if (res.arrived) {
           tr.state = 'haul_to_farm';
           tr.routeT = 0;
@@ -663,7 +706,8 @@ export class FarmSimulation {
         tr.yaw = Math.atan2(-tan.x, -tan.z);
         speed = 8;
         if (tr.routeT <= 0) {
-          tr.state = 'wait_field';
+          tr.headlandT = 0.0;
+          tr.state = 'to_row_end';
         }
       }
 
@@ -1329,7 +1373,9 @@ export class FarmSimulation {
 
     const harvLabel =
       this.harvState === 'harvesting' ? `Récolte (${p.harvesters} h.)` :
-      this.harvState === 'waiting_benne' ? 'Pleine · Attente godiot' : 'Vidage → godiot';
+      this.harvState === 'to_row_end' ? 'Sortie en bout de rang' :
+      this.harvState === 'returning_to_row' ? 'Reprise du rang' :
+      this.harvState === 'waiting_benne' ? 'Bout de rang · Attente godiot' : 'Vidage → godiot';
 
     const tr0 = this.tractors[0];
     const benneLabel =
@@ -1339,7 +1385,9 @@ export class FarmSimulation {
       tr0.state === 'dumping_farm' ? 'Vidage flèche noire' :
       tr0.state === 'pulling_out' ? 'Sortie du hangar' :
       tr0.state === 'return_to_field' ? 'Retour au champ' :
-      tr0.state === 'loading_from_harvester' ? 'Chargement champ' : 'Prêt au champ';
+      tr0.state === 'to_row_end' ? 'Tour du champ → bout de rang' :
+      tr0.state === 'to_gate' ? 'Tour du champ → sortie' :
+      tr0.state === 'wait_at_row_end' ? 'Attend en bout de rang' : 'Prêt au champ';
 
     const fillLabel =
       this.contState === 'filling' ? 'Tapis va-et-vient' :

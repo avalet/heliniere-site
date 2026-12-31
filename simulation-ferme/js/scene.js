@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=22';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=23';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -1096,7 +1096,97 @@ export function createEnvironment(canvas) {
   soilMesh.userData.inspectId = 'FIELD';
   fieldGroup.add(soilMesh);
 
-  // Botanical Crossed-Plane Virginia Tobacco Plants (broad drooping leaves + pink blossoms!)
+  // Perimeter Dirt Headland Track ("tournière") surrounding the entire tobacco field (starts at NE gate [-6, 76]!)
+  function distToPolyEdge(px, pz, poly) {
+    let minD = Infinity;
+    for (let i = 0; i < poly.length; i++) {
+      const [ax, az] = poly[i];
+      const [bx, bz] = poly[(i + 1) % poly.length];
+      const dx = bx - ax, dz = bz - az;
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / len2));
+      const d = Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+      if (d < minD) minD = d;
+    }
+    return minD;
+  }
+
+  // Reorder FIELD_POLYGON to start at NE gate index 4 ([-6, 76]) & inset 3.1 m inward for continuous dirt perimeter road!
+  const gateIdx = 4;
+  const polyFromGate = [];
+  for (let i = 0; i < FIELD_POLYGON.length; i++) {
+    polyFromGate.push(FIELD_POLYGON[(gateIdx + i) % FIELD_POLYGON.length]);
+  }
+  const fCentroid = polyFromGate.reduce((acc, [x, z]) => [acc[0] + x / polyFromGate.length, acc[1] + z / polyFromGate.length], [0, 0]);
+  const headlandVerts = polyFromGate.map(([x, z], idx) => {
+    const prev = polyFromGate[(idx - 1 + polyFromGate.length) % polyFromGate.length];
+    const next = polyFromGate[(idx + 1) % polyFromGate.length];
+    const e1x = x - prev[0], e1z = z - prev[1];
+    const e2x = next[0] - x, e2z = next[1] - z;
+    const l1 = Math.hypot(e1x, e1z) || 1, l2 = Math.hypot(e2x, e2z) || 1;
+    // Candidate inward normal average (verify direction using centroid / pointInPolygon)
+    let nx = -(e1z / l1 + e2z / l2);
+    let nz = (e1x / l1 + e2x / l2);
+    const nl = Math.hypot(nx, nz) || 1;
+    nx /= nl; nz /= nl;
+    if (!pointInPolygon(x + nx * 2.5, z + nz * 2.5, FIELD_POLYGON)) {
+      nx = -nx; nz = -nz;
+    }
+    if (!pointInPolygon(x + nx * 2.5, z + nz * 2.5, FIELD_POLYGON)) {
+      const dx = fCentroid[0] - x, dz = fCentroid[1] - z;
+      const dl = Math.hypot(dx, dz) || 1;
+      nx = dx / dl; nz = dz / dl;
+    }
+    return new THREE.Vector3(x + nx * 3.1, 0, z + nz * 3.1);
+  });
+
+  const headlandCurve = new THREE.CatmullRomCurve3(headlandVerts, true, 'catmullrom', 0.25);
+  const headlandLength = headlandCurve.getLength();
+  const headlandSamples = [];
+  const HL_SAMPLES = 240;
+  for (let i = 0; i < HL_SAMPLES; i++) {
+    const t = i / HL_SAMPLES;
+    const pt = headlandCurve.getPointAt(t);
+    headlandSamples.push({ t, x: pt.x, z: pt.z });
+  }
+
+  function findNearestHeadlandT(x, z) {
+    let bestT = 0, bestD2 = Infinity;
+    for (const s of headlandSamples) {
+      const d2 = (s.x - x) * (s.x - x) + (s.z - z) * (s.z - z);
+      if (d2 < bestD2) { bestD2 = d2; bestT = s.t; }
+    }
+    return bestT;
+  }
+
+  function getHeadlandPose(t, fieldArea = 10) {
+    const u = ((t % 1) + 1) % 1;
+    const pt = headlandCurve.getPointAt(u);
+    const tan = headlandCurve.getTangentAt(u);
+    const f = Math.sqrt(fieldArea / 10);
+    const ax = -6, az = 76;
+    return {
+      x: ax * (1 - f) + pt.x * f,
+      z: az * (1 - f) + pt.z * f,
+      tx: tan.x,
+      tz: tan.z,
+      localX: pt.x,
+      localZ: pt.z
+    };
+  }
+
+  // Visible 5.2 m wide dusty farm-earth perimeter headland track surrounding the tobacco plants!
+  const hlPtsForRibbon = [];
+  for (let i = 0; i <= 180; i++) {
+    const pt = headlandCurve.getPointAt((i % 180) / 180);
+    hlPtsForRibbon.push([pt.x, pt.z]);
+  }
+  const headlandDirtTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 2, 0.5);
+  const headlandRibbon = createRibbon(hlPtsForRibbon, 5.2, 0.068, 0x9b8362, 1.0, headlandDirtTex);
+  headlandRibbon.mesh.receiveShadow = true;
+  fieldGroup.add(headlandRibbon.mesh);
+
+  // Botanical Crossed-Plane Virginia Tobacco Plants (inset >= 6.4 m from border so perimeter dirt track is 100% plant-free!)
   const rowAngle = -0.19;
   const cosA = Math.cos(rowAngle);
   const sinA = Math.sin(rowAngle);
@@ -1109,8 +1199,8 @@ export function createEnvironment(canvas) {
     for (let v = 55; v <= 425; v += plantSpacing) {
       const wx = u * cosA - v * sinA;
       const wz = u * sinA + v * cosA;
-      if (pointInPolygon(wx, wz, FIELD_POLYGON)) {
-        if (Math.hypot(wx + 6, wz - 78) < 8) continue;
+      if (pointInPolygon(wx, wz, FIELD_POLYGON) && distToPolyEdge(wx, wz, FIELD_POLYGON) >= 6.4) {
+        if (Math.hypot(wx + 6, wz - 78) < 9.5) continue;
         plantPositions.push({ x: wx, z: wz, u, v });
       }
     }
@@ -1185,7 +1275,25 @@ export function createEnvironment(canvas) {
     const tx = -dv * sinA;
     const tz = dv * cosA;
     const yaw = Math.atan2(tx, tz);
-    return { x: wx, z: wz, yaw };
+    // Exact end of this row on the perimeter dirt headland where the tractor waits!
+    const endV = seg.endV + dv * 3.4;
+    const endX = seg.avgU * cosA - endV * sinA;
+    const endZ = seg.avgU * sinA + endV * cosA;
+    const headlandT = findNearestHeadlandT(endX, endZ);
+    const hlPt = headlandCurve.getPointAt(headlandT);
+    const distToRowEnd = Math.abs(seg.endV - v);
+    return {
+      x: wx,
+      z: wz,
+      yaw,
+      rowEndX: endX,
+      rowEndZ: endZ,
+      headlandX: hlPt.x,
+      headlandZ: hlPt.z,
+      headlandT,
+      distToRowEnd,
+      dir: dv
+    };
   }
 
   // Dual InstancedMesh using REAL photorealistic extracted PNG textures (Asset 2!):
@@ -1904,6 +2012,8 @@ export function createEnvironment(canvas) {
     setGreenhouseRelocated,
     haulCurve: yellowRoute.curve,
     getHarvesterPoseAtFraction,
+    getHeadlandPose,
+    headlandLength,
     fieldGroup
   };
 }

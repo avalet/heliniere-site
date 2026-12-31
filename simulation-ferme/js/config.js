@@ -413,8 +413,8 @@ export const ROAD_POINTS = [
 
 // Yellow Haul Route (Field gate -> NE along exact IGN Route de La Hélinière -> East of Hangar B -> Courtyard!)
 export const HAUL_ROUTE_POINTS = [
-  [-6, 86],     // Inside NE field headland
-  [-6, 76],     // Field exit gate
+  [-6, 79],     // NE field perimeter headland exit gate (matches headland t = 0!)
+  [-6, 74],     // Field exit gate
   [-6, 69],     // Turn right onto exact IGN Route de La Hélinière
   [30, 47],     // Drive ENE along road south of Hangar B
   [64, 27],     // Approach east end of Hangar B
