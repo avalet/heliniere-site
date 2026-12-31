@@ -277,6 +277,12 @@
       renderSlide(idx);
       modal.classList.add('is-open');
       document.body.style.overflow = 'hidden';
+      if (typeof window.heliniereTrackConversion === 'function') {
+        window.heliniereTrackConversion('galleryExplore', {
+          page_path: window.location.pathname,
+          slide_count: activeItems.length
+        });
+      }
     }
 
     function closeLightbox() {
@@ -390,7 +396,14 @@
         const message = fd.get('message') || '';
 
         if (typeof window.heliniereTrackConversion === 'function') {
-          window.heliniereTrackConversion('formSubmit', { method: 'mailto', guests, checkin, checkout });
+          window.heliniereTrackConversion('formSubmit', {
+            method: 'mailto',
+            guests,
+            checkin,
+            checkout,
+            userEmail: email,
+            userPhone: phone
+          });
         }
 
         const subject = encodeURIComponent(`Demande de séjour — La Hélinière (${name})`);
@@ -422,7 +435,14 @@
         });
         if (res.ok) {
           if (typeof window.heliniereTrackConversion === 'function') {
-            window.heliniereTrackConversion('formSubmit', { method: 'formspree', guests, checkin, checkout });
+            window.heliniereTrackConversion('formSubmit', {
+              method: 'formspree',
+              guests,
+              checkin,
+              checkout,
+              userEmail: fd.get('email') || '',
+              userPhone: fd.get('phone') || ''
+            });
           }
           contactForm.reset();
           updateNightsBadge();
