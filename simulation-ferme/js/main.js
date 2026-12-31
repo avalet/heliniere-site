@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=13';
-import { createEnvironment } from './scene.js?v=13';
-import { CameraController } from './camera.js?v=13';
-import { FarmSimulation } from './simulation.js?v=13';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=14';
+import { createEnvironment } from './scene.js?v=14';
+import { CameraController } from './camera.js?v=14';
+import { FarmSimulation } from './simulation.js?v=14';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -25,6 +25,7 @@ const LABEL_DEFS = [
   { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 3.8, LAYOUT.stationC.z), getSub: s => `Tas vert : ${s.greenPileKg.toLocaleString('fr-FR')} kg` },
   { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.4, LAYOUT.stationD.z), getSub: s => s.fillLabel },
   { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.2, LAYOUT.stationE.z), getSub: s => `${s.contFillPct}% · Fourches ${s.fourchesInserted}/${s.fourchesMax}` },
+  { id: 'RAIL', badge: 'R', bg: '#eab308', text: 'Rail conteneurs vides', getPos: () => new THREE.Vector3(LAYOUT.stationE.x - 4.35 + params.posDE, 2.8, 5.6), getSub: s => `${s.railEmptyCount}/${s.maxRailContainers} vides en attente (rechargé par JCB)` },
   { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => new THREE.Vector3(LAYOUT.stationF.x, 3.2, LAYOUT.stationF.z + params.posFG), getSub: s => `${s.sortState} · Tas doré ${s.dryPileKg} kg` },
   { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => new THREE.Vector3(LAYOUT.stationG.x, 4.3, LAYOUT.stationG.z + params.posFG), getSub: s => `Box ${s.gBox0Pct}% / ${s.gBox1Pct}% · ${s.lot1Bales} balles` },
   { id: 'FIELD', badge: '1', bg: '#4ade80', text: 'Champ Tabac Virginie (10 ha)', getPos: () => new THREE.Vector3(-42, 4.8, 170), getSub: s => `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha récoltés` },

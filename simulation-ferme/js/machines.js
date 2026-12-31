@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=13';
+import { LAYOUT, COLORS } from './config.js?v=14';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -1222,43 +1222,55 @@ export function createFillingStation() {
   fallStream.position.set(0, -0.55, 2.25);
   shuttleBelt.add(fallStream);
 
-  // --- E: Laid-Down Container + Hydraulic Oil-Pump Tilting Cradle ("Pompe à Huile") ---
+  // --- E: Laid-Down Container + Hydraulic Oil-Pump Tilting Cradle (stands up to the WEST / LEFT along cyan axis!) ---
   const eRoot = new THREE.Group();
   eRoot.position.set(LAYOUT.stationE.x, 0.14, LAYOUT.stationE.z);
   root.add(eRoot);
 
-  const tilterBase = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.2, 3.2), MATS.blueMach);
+  const tilterBase = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.2, 2.9), MATS.blueMach);
   tilterBase.position.y = 0.1;
   eRoot.add(tilterBase);
 
+  // Hydraulic Oil Pump Unit ("Pompe à huile") on the SOUTH side so WEST side is clear for stand-up & rail transfer!
   const pumpUnit = new THREE.Group();
-  pumpUnit.position.set(-2.15, 0, 0.2);
-  const oilTank = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.72, 0.95), MATS.blueMach);
+  pumpUnit.position.set(0.1, 0, 2.05);
+  const oilTank = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.72, 0.82), MATS.blueMach);
   oilTank.position.y = 0.36;
   const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.55, 10), MATS.steelDark);
   motor.rotation.z = Math.PI / 2;
   motor.position.set(0, 0.92, 0);
   const valveBlock = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 0.4), MATS.jcbYellow);
-  valveBlock.position.set(0.32, 0.85, 0.25);
+  valveBlock.position.set(0.32, 0.85, -0.2);
   pumpUnit.add(oilTank, motor, valveBlock);
   eRoot.add(pumpUnit);
 
-  const ramCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.4, 8), MATS.steelLight);
-  ramCyl.position.set(-1.38, 0.75, -0.35);
-  ramCyl.rotation.x = 0.45;
+  // Hydraulic lifting cylinder pushing the EAST side of cradle UP so container stands up to the WEST (left)!
+  const ramCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.45, 8), MATS.steelLight);
+  ramCyl.position.set(0.85, 0.78, -1.25);
+  ramCyl.rotation.z = 0.48;
   eRoot.add(ramCyl);
 
+  // Hinge pivot on the WEST (-X) edge running North–South (exact CYAN axis from user diagram!)
+  // When tiltProgress goes 0 -> 1, tilterPivot rotates +PI/2 around Z, swinging the container UP & WEST (left)!
   const tilterPivot = new THREE.Group();
-  tilterPivot.position.set(0, 0.24, 1.25);
+  tilterPivot.position.set(-1.32, 0.24, 0);
   eRoot.add(tilterPivot);
 
-  const cradlePlate = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.14, 2.7), MATS.blueMach);
-  cradlePlate.position.set(0, 0.07, -1.25);
+  const cradlePlate = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.14, 2.65), MATS.blueMach);
+  cradlePlate.position.set(1.32, 0.07, 0);
   tilterPivot.add(cradlePlate);
 
+  // Exact basis orientation:
+  // Laid down (tilt=0): local +Y (height) points +X (East), local +Z (open face) points +Y (UP under D2!), local +X (width) points +Z (N-S)
+  // Stood up  (tilt=1, Rz=+90°): local +Y points +Y (UPRIGHT!), local +Z faces -X (West toward Ovens A!), resting on floor at WEST side!
   const activeContainer = createTobaccoContainer(COLORS.tobaccoGreen);
-  activeContainer.rotation.x = -Math.PI / 2;
-  activeContainer.position.set(0, 0.85, 0.0);
+  const laidBasis = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, 1), // container local X (width) -> +Z (North-South)
+    new THREE.Vector3(1, 0, 0), // container local Y (height) -> +X (East)
+    new THREE.Vector3(0, 1, 0)  // container local Z (open face) -> +Y (UP)
+  );
+  activeContainer.quaternion.setFromRotationMatrix(laidBasis);
+  activeContainer.position.set(0.08, 0.86, 0);
   tilterPivot.add(activeContainer);
 
   const operatorE = createWorker(0x526b5c, false, true);
@@ -1270,7 +1282,48 @@ export function createFillingStation() {
   spareFourches.position.set(2.95, 0.55, 1.2);
   eRoot.add(spareFourches);
 
-  function updateVisuals(t, beltFlowActive, shuttlePos, fillRatio, fourchesCount, tiltProgress, hasContainer) {
+  // --- YELLOW EMPTY-CONTAINER ROLLER RAIL TRACK (immediately WEST of D2 & E, extending North into courtyard!) ---
+  // Exact match to Image 2: two parallel yellow rails holding up to 9 queued empty containers!
+  const railGroup = new THREE.Group();
+  const railX = LAYOUT.stationE.x - 4.35; // world x = -10.55 (right between dry pile and Station D2/E!)
+  railGroup.position.set(railX, 0.14, 5.6);
+  root.add(railGroup);
+
+  const railLen = 20.6; // spans world z = -4.7 (courtyard) down to z = +15.9 (right beside Station E!)
+  const railMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.45 });
+  for (const rx of [-0.92, 0.92]) {
+    const railBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, railLen), railMat);
+    railBeam.position.set(rx, 0.14, 0);
+    railBeam.castShadow = true;
+    railGroup.add(railBeam);
+  }
+  // Cross sleepers & roller bars along the rail
+  for (let rz = -railLen / 2 + 0.6; rz <= railLen / 2 - 0.6; rz += 1.8) {
+    const sleeper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 0.12), MATS.steelDark);
+    sleeper.position.set(0, 0.06, rz);
+    railGroup.add(sleeper);
+  }
+
+  // Up to 9 empty galvanized containers lined up along the twin yellow rails (slot 0 = south end next to E, slot 8 = north courtyard end!)
+  const MAX_RAIL_CONTAINERS = 9;
+  const railContainers = [];
+  for (let i = 0; i < MAX_RAIL_CONTAINERS; i++) {
+    const rc = createTobaccoContainer(COLORS.tobaccoGreen);
+    rc.userData.setFill(0, 0, 0);
+    rc.scale.set(0.84, 0.84, 0.84);
+    rc.position.set(0, 0.22, 8.6 - i * 2.15); // South-to-North neat queue
+    railGroup.add(rc);
+    railContainers.push(rc);
+  }
+
+  // Sliding transfer container animated when worker pulls an empty container off the south end of the rail onto Station E!
+  const slidingContainer = createTobaccoContainer(COLORS.tobaccoGreen);
+  slidingContainer.userData.setFill(0, 0, 0);
+  slidingContainer.scale.set(0.88, 0.88, 0.88);
+  slidingContainer.visible = false;
+  root.add(slidingContainer);
+
+  function updateVisuals(t, beltFlowActive, shuttlePos, fillRatio, fourchesCount, tiltProgress, hasContainer, railCount = 6, slideProgress = -1) {
     shuttleBelt.position.z = -1.1 + shuttlePos * 2.1;
     fallStream.visible = beltFlowActive && hasContainer && tiltProgress < 0.05;
 
@@ -1294,14 +1347,36 @@ export function createFillingStation() {
     if (hasContainer) {
       activeContainer.userData.setFill(fillRatio, fourchesCount, 0);
     }
-    tilterPivot.rotation.x = tiltProgress * (Math.PI / 2);
-    ramCyl.scale.y = 0.85 + tiltProgress * 0.75;
+    // Pivot UP & LEFT (West, +PI/2 around Z — exact cyan arrows in user's image!)
+    tilterPivot.rotation.z = tiltProgress * (Math.PI / 2);
+    ramCyl.scale.y = 0.85 + tiltProgress * 0.78;
+
+    // Show exact queued empty containers sitting on the yellow rail (shifting smoothly forward during slide!)
+    const shiftBack = slideProgress >= 0 ? (1 - slideProgress) * 2.15 : 0;
+    railContainers.forEach((rc, idx) => {
+      rc.visible = idx < railCount;
+      rc.position.z = 8.6 - idx * 2.15 - shiftBack;
+    });
+
+    // Animate worker pulling/sliding the next empty container off the south end of the rail onto Station E!
+    if (slideProgress >= 0 && slideProgress <= 1) {
+      slidingContainer.visible = true;
+      const sx = railX + slideProgress * (LAYOUT.stationE.x - railX);
+      const sz = 14.2 + slideProgress * (LAYOUT.stationE.z - 14.2);
+      slidingContainer.position.set(sx, 0.36, sz);
+      // Gradually lay it down horizontally onto cradle during second half of slide
+      const layT = Math.max(0, (slideProgress - 0.45) / 0.55);
+      slidingContainer.rotation.set(0, Math.PI / 2, -layT * (Math.PI / 2));
+    } else {
+      slidingContainer.visible = false;
+    }
   }
 
   tagInspectable(d1, 'D');
   tagInspectable(d2RailGroup, 'D');
   tagInspectable(eRoot, 'E');
-  return { root, d1, d2RailGroup, eRoot, activeContainer, operatorE, updateVisuals };
+  tagInspectable(railGroup, 'RAIL');
+  return { root, d1, d2RailGroup, eRoot, railGroup, activeContainer, operatorE, updateVisuals };
 }
 
 // ==================== ASSET 16: CARTON (OPEN WITH 4 OUTWARD FLAPS vs CLOSED WITH WHITE STRAPS & LABEL!) ====================
