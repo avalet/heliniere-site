@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js';
+import { MAP_CONFIG } from './config.js?v=15';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
 import { getCatalogById, getItemFootprint } from '/domaine/js/catalog500.js?v=23';
@@ -1484,8 +1484,8 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
   };
   scene.add(nexuses.blue.group);
   scene.add(nexuses.red.group);
-  colliders.push({ type: 'circle', x: nexuses.blue.x, z: nexuses.blue.z, r: 4.8, blocksCamera: true });
-  colliders.push({ type: 'circle', x: nexuses.red.x, z: nexuses.red.z, r: 4.8, blocksCamera: true });
+  colliders.push({ type: 'circle', x: nexuses.blue.x, z: nexuses.blue.z, r: 6.4, blocksCamera: true });
+  colliders.push({ type: 'circle', x: nexuses.red.x, z: nexuses.red.z, r: 6.4, blocksCamera: true });
 
   // Mid arena runic ring
   const midSign = new THREE.Mesh(

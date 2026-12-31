@@ -1,4 +1,4 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=15';
 import { createMinionMesh } from './entities.js';
 
 export function getActiveLanes(mode) {
@@ -259,13 +259,114 @@ export function updateAiHero(game, hero, dt) {
     }
   }
 
+  // Proactive Nexus avoidance + reactive stuck recovery so AI never pins on base cores or walls
+  const dxRaw = moveTx - hero.x;
+  const dzRaw = moveTz - hero.z;
+  const dRaw = Math.hypot(dxRaw, dzRaw);
+  let moveNx = dRaw > 0.001 ? dxRaw / dRaw : 0;
+  let moveNz = dRaw > 0.001 ? dzRaw / dRaw : 0;
+  let detoured = false;
+
+  if (dRaw > 0.7 && !hero.chargeState && !hero.cloudRide) {
+    // 1) Keep routing smoothly around both Nexuses (spawn/fountain sit behind them on the diagonal!)
+    const allNexuses = [game.world.nexuses.blue, game.world.nexuses.red];
+    for (const nxObj of allNexuses) {
+      if (!nxObj || !nxObj.alive) continue;
+      const clearR = 6.4 + (hero.radius || 0.9) + 2.6;
+      const vx = nxObj.x - hero.x;
+      const vz = nxObj.z - hero.z;
+      const proj = vx * moveNx + vz * moveNz;
+      if (proj <= -clearR * 0.15 || proj >= Math.min(dRaw, 34)) continue;
+      const perp = vx * -moveNz + vz * moveNx;
+      if (Math.abs(perp) < clearR) {
+        if (hero._avoidNexusId !== nxObj.id || !hero._avoidSide) {
+          hero._avoidNexusId = nxObj.id;
+          if (Math.abs(perp) >= 0.8) {
+            hero._avoidSide = perp > 0 ? -1 : 1;
+          } else {
+            hero._avoidSide = hero.lane === 'top' ? -1 : hero.lane === 'bot' ? 1 : ((hero.seed || 0) > 3 ? 1 : -1);
+          }
+        }
+        const side = hero._avoidSide;
+        const detX = nxObj.x + (-moveNz * side) * (clearR + 1.8);
+        const detZ = nxObj.z + (moveNx * side) * (clearR + 1.8);
+        const ddx = detX - hero.x;
+        const ddz = detZ - hero.z;
+        const ddl = Math.hypot(ddx, ddz);
+        if (ddl > 0.05) {
+          moveNx = ddx / ddl;
+          moveNz = ddz / ddl;
+          detoured = true;
+        }
+        break;
+      }
+    }
+    if (!detoured) {
+      hero._avoidNexusId = null;
+    }
+
+    // 2) Reactive stuck detection (handles towers, walls, custom buildings & corner pins)
+    if (hero._unstuckTimer > 0) {
+      hero._unstuckTimer = Math.max(0, hero._unstuckTimer - dt);
+      moveNx = hero._unstuckX;
+      moveNz = hero._unstuckZ;
+    } else if (dRaw > 2.2) {
+      hero._stuckCheckTimer = (hero._stuckCheckTimer ?? 0.55) - dt;
+      if (hero._stuckCheckTimer <= 0) {
+        if (hero._stuckX !== undefined && hero._stuckZ !== undefined) {
+          const moved = Math.hypot(hero.x - hero._stuckX, hero.z - hero._stuckZ);
+          if (moved < 1.2) {
+            hero._avoidSide = -(hero._avoidSide || (Math.random() < 0.5 ? 1 : -1));
+            const s = hero._avoidSide;
+            let ex = -moveNz * s;
+            let ez = moveNx * s;
+            // Bias slightly away from the closest blocking collider if one is right next to us
+            let closestCol = null;
+            let closestD = 12;
+            const cols = game.world.colliders || [];
+            for (let i = 0; i < cols.length; i++) {
+              const c = cols[i];
+              const cx = c.x !== undefined ? c.x : (c.minX + c.maxX) * 0.5;
+              const cz = c.z !== undefined ? c.z : (c.minZ + c.maxZ) * 0.5;
+              const cd = Math.hypot(hero.x - cx, hero.z - cz);
+              if (cd < closestD) {
+                closestD = cd;
+                closestCol = { cx, cz };
+              }
+            }
+            if (closestCol && closestD > 0.05) {
+              ex += ((hero.x - closestCol.cx) / closestD) * 0.45;
+              ez += ((hero.z - closestCol.cz) / closestD) * 0.45;
+            }
+            const el = Math.max(0.01, Math.hypot(ex, ez));
+            hero._unstuckX = ex / el;
+            hero._unstuckZ = ez / el;
+            hero._unstuckTimer = 0.9;
+            moveNx = hero._unstuckX;
+            moveNz = hero._unstuckZ;
+          }
+        }
+        hero._stuckCheckTimer = 0.55;
+        hero._stuckX = hero.x;
+        hero._stuckZ = hero.z;
+      }
+    } else {
+      hero._stuckCheckTimer = 0.55;
+      hero._stuckX = hero.x;
+      hero._stuckZ = hero.z;
+    }
+  } else {
+    hero._unstuckTimer = 0;
+    hero._stuckCheckTimer = 0.55;
+    hero._stuckX = hero.x;
+    hero._stuckZ = hero.z;
+  }
+
   // Apply AI movement
-  const dx = moveTx - hero.x;
-  const dz = moveTz - hero.z;
-  const d = Math.hypot(dx, dz);
+  const d = dRaw;
   if (d > 0.7 && !hero.chargeState && !hero.cloudRide) {
-    const nx = dx / d;
-    const nz = dz / d;
+    const nx = moveNx;
+    const nz = moveNz;
     const isShooting = hero.fireAimTimer > 0;
     const aimDirX = -Math.sin(hero.aimYaw ?? hero.yaw);
     const aimDirZ = -Math.cos(hero.aimYaw ?? hero.yaw);

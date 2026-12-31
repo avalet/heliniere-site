@@ -8,12 +8,12 @@ import {
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
   getUpgradeCost,
-} from './config.js?v=14';
+} from './config.js?v=15';
 import { AudioEngine } from './audio.js?v=14';
-import { createWorld } from './world.js?v=12';
+import { createWorld } from './world.js?v=13';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=14';
 import { ControlsManager } from './controls.js';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=15';
 import { BalanceStatsTracker } from './stats.js';
 
 const AI_NAMES = {
@@ -612,6 +612,8 @@ class VaelorGame {
     this.heroes.push(this.player);
 
     for (let i = 1; i < teamSize; i++) {
+      const side = i % 2 === 1 ? -1 : 1;
+      const spread = 6.5 + Math.floor((i - 1) / 2) * 3.5;
       this.heroes.push(
         this._createHero({
           name: `${AI_NAMES.blue[i - 1]} (${HERO_CLASSES[blueRoles[i]].short})`,
@@ -619,13 +621,15 @@ class VaelorGame {
           classId: blueRoles[i],
           isPlayer: false,
           lane: laneAssign[i],
-          x: MAP_CONFIG.blueSpawn.x - 4 + i * 4.2,
-          z: MAP_CONFIG.blueSpawn.z + 4 - i * 3.6,
+          x: MAP_CONFIG.blueSpawn.x + side * spread,
+          z: MAP_CONFIG.blueSpawn.z + side * spread,
         })
       );
     }
 
     for (let i = 0; i < teamSize; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const spread = 6.5 + Math.floor(i / 2) * 3.5;
       this.heroes.push(
         this._createHero({
           name: `${AI_NAMES.red[i]} (${HERO_CLASSES[redRoles[i]].short})`,
@@ -633,8 +637,8 @@ class VaelorGame {
           classId: redRoles[i],
           isPlayer: false,
           lane: laneAssign[i],
-          x: MAP_CONFIG.redSpawn.x + 2 - i * 4.2,
-          z: MAP_CONFIG.redSpawn.z - 2 + i * 3.6,
+          x: MAP_CONFIG.redSpawn.x + side * spread,
+          z: MAP_CONFIG.redSpawn.z + side * spread,
         })
       );
     }
@@ -866,7 +870,7 @@ class VaelorGame {
       if (hero.isPlayer && isLongshot) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
       } else if (hero.isPlayer && isClose) {
-        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'CLOSE -20%', 'info');
+        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, `CLOSE -${Math.round((1 - hero.cls.closeRangeMult) * 100)}%`, 'info');
       }
     } else if (cover.hit) {
       const cx = hero.x + dirX * coverDist;
@@ -978,10 +982,10 @@ class VaelorGame {
       return true;
     }
 
-    // 2) SNIPER: instant precision rail beam with cover blocking, close falloff & +15% Longshot bonus
+    // 2) SNIPER: instant precision rail beam with cover blocking, close falloff & +20% Longshot bonus
     if (style === 'sniper') {
       if (hero.isPlayer) this.audio.playAttack('sniper');
-      const hit = this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 0.78 : 0.62, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
+      const hit = this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 0.88 : 0.72, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
       if (hit && hero.stats) hero.stats.basicHit += 1;
       return true;
     }
@@ -2300,12 +2304,17 @@ class VaelorGame {
       hero.respawnTimer -= dt;
       if (hero.respawnTimer <= 0) {
         const f = this.world.fountains[hero.team];
+        const side = (hero.seed || 0) > 3 ? 1 : -1;
         hero.alive = true;
         hero.hp = hero.maxHp;
         hero.mana = hero.maxMana;
-        hero.x = f.x + (Math.random() - 0.5) * 4;
-        hero.z = f.z + (Math.random() - 0.5) * 4;
+        hero.x = f.x + side * 6.0 + (Math.random() - 0.5) * 2.5;
+        hero.z = f.z + side * 6.0 + (Math.random() - 0.5) * 2.5;
         hero.wpIndex = 1;
+        hero._avoidNexusId = null;
+        hero._unstuckTimer = 0;
+        hero._stuckX = undefined;
+        hero._stuckZ = undefined;
         this._refreshHeroBar(hero);
       }
       animateHeroMesh(hero, dt, this.time);
