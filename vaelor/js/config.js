@@ -47,6 +47,18 @@ const NW_BRUSHES = [
   { x: sc(-74), z: sc(-125), r: 6.6 },
   { x: sc(-92), z: sc(24), r: 6.2 },
   { x: sc(-32), z: sc(-62), r: 6.6 },
+  // Extra ambush & flanking tall-grass bushes across all lanes, river & jungle
+  { x: -24, z: 42, r: 6.4 },
+  { x: -72, z: 42, r: 6.6 },
+  { x: -48, z: -26, r: 6.8 },
+  { x: -214, z: -48, r: 6.8 },
+  { x: -176, z: -84, r: 6.5 },
+  { x: -168, z: 32, r: 6.4 },
+  { x: -74, z: 174, r: 6.6 },
+  { x: -18, z: 212, r: 6.8 },
+  { x: -96, z: -56, r: 6.8 },
+  { x: -148, z: 82, r: 6.4 },
+  { x: -14, z: -138, r: 6.5 },
 ];
 
 export const MAP_CONFIG = {
@@ -164,7 +176,7 @@ export const MAP_CONFIG = {
     { x: sc(-126), z: sc(-126), rotY: -Math.PI / 4, span: 32, h: 16, team: 'neutral' },
     { x: sc(126), z: sc(126), rotY: -Math.PI / 4, span: 32, h: 16, team: 'neutral' },
   ],
-  // 14 stealth brush clusters (7 NW/Blue-side + 7 exact mirrors)
+  // 36 stealth brush clusters (18 NW/Blue-side + 18 exact mirrors)
   brushes: [
     ...NW_BRUSHES,
     ...NW_BRUSHES.map((b) => ({ x: -b.x, z: -b.z, r: b.r })),

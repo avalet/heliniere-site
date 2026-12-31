@@ -1,4 +1,4 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=16';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=17';
 import { createMinionMesh } from './entities.js?v=15';
 
 export function getActiveLanes(mode) {

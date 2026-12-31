@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js?v=16';
+import { MAP_CONFIG } from './config.js?v=17';
 import { buildMedievalPropMesh, MEDIEVAL_BY_ID } from './medievalProps.js?v=1';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
@@ -2001,7 +2001,7 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     scene.add(g);
   });
 
-  // 14 Dense Stealth Brush Patches
+  // 36 Dense Stealth Brush Patches
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.88 });
   const bushTipMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.84, transparent: true, opacity: 0.9 });
   const bushGroups = [];

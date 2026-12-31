@@ -8,13 +8,13 @@ import {
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
   getUpgradeCost,
-} from './config.js?v=16';
+} from './config.js?v=17';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=19';
+import { createWorld } from './world.js?v=20';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
-import { BalanceStatsTracker } from './stats.js?v=16';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=17';
+import { BalanceStatsTracker } from './stats.js?v=17';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
