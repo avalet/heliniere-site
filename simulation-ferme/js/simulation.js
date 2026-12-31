@@ -112,7 +112,7 @@ export class FarmSimulation {
         active: this.params.tractorCount >= 2,
         state: 'wait_field',
         routeT: 0.0,
-        pos: new THREE.Vector3(6, 0, 58),
+        pos: new THREE.Vector3(2, 0, 86),
         yaw: Math.PI,
         loadKg: 0,
         dumpTimer: 0
@@ -145,9 +145,9 @@ export class FarmSimulation {
     this.ovens[3] = { index: 3, state: 'curing', progress: 0.19, kg: 650 };
     this.containersDried = 3;
 
-    // JCB / Manitou Telehandler state
+    // JCB 540 Telehandler state
     this.manitou = {
-      pos: new THREE.Vector3(-8, 0, -2),
+      pos: new THREE.Vector3(-12, 0, -2),
       yaw: 0,
       task: 'idle', // 'idle' | 'to_E' | 'E_to_oven' | 'to_oven_ready' | 'oven_to_F' | 'dump_F' | 'return_yard'
       targetOven: -1,
@@ -322,9 +322,9 @@ export class FarmSimulation {
       }
     }
 
-    // Apply field scale transform to harvester world position
+    // Apply field scale transform to harvester world position (anchored at NE gate -6, 65)
     const fScale = Math.sqrt(p.fieldArea / 10);
-    const ax = 2, az = 48;
+    const ax = -6, az = 65;
     const wx = ax * (1 - fScale) + this.harvPos.x * fScale;
     const wz = az * (1 - fScale) + this.harvPos.z * fScale;
     this.harvesterObj.root.position.set(wx, 0.05, wz);
@@ -351,7 +351,7 @@ export class FarmSimulation {
       const gatePos = curve.getPoint(0);
 
       if (tr.state === 'wait_field') {
-        const parkPos = idx === 0 ? new THREE.Vector3(3, 0, 62) : new THREE.Vector3(10, 0, 65);
+        const parkPos = idx === 0 ? new THREE.Vector3(-4, 0, 86) : new THREE.Vector3(4, 0, 90);
         const res = moveTowards(tr.pos, parkPos, dt * 8.5);
         if (!res.arrived) {
           tr.yaw = res.yaw;
@@ -606,8 +606,8 @@ export class FarmSimulation {
     };
 
     const ePickupPos = new THREE.Vector3(LAYOUT.stationE.x + p.posDE, 0, LAYOUT.stationE.z - 5.2);
-    const fDropPos = new THREE.Vector3(LAYOUT.dryDump.x + 0.5, 0, LAYOUT.dryDump.z - 4.2 + p.posFG);
-    const yardPark = new THREE.Vector3(-10, 0, -2);
+    const fDropPos = new THREE.Vector3(LAYOUT.dryDump.x + 0.6, 0, LAYOUT.dryDump.z - 4.2 + p.posFG);
+    const yardPark = new THREE.Vector3(-12, 0, -2);
 
     const followWaypoints = () => {
       if (m.wpIdx >= m.waypoints.length) return true;
@@ -633,13 +633,13 @@ export class FarmSimulation {
       if (this.contState === 'waiting_manitou' && emptyOven) {
         m.task = 'to_E';
         m.targetOven = emptyOven.index;
-        m.waypoints = [new THREE.Vector3(-4, 0, 2), new THREE.Vector3(ePickupPos.x, 0, 3), ePickupPos];
+        m.waypoints = [new THREE.Vector3(-10, 0, 1), new THREE.Vector3(ePickupPos.x, 0, 2.5), ePickupPos];
         m.wpIdx = 0;
       } else if (readyOven && this.dryPileKg < 950) {
         m.task = 'to_oven_ready';
         m.targetOven = readyOven.index;
         const dp = ovenDoorPos(readyOven.index);
-        m.waypoints = [new THREE.Vector3(-14, 0, dp.z), dp];
+        m.waypoints = [new THREE.Vector3(-16, 0, dp.z), dp];
         m.wpIdx = 0;
       } else {
         const res = moveTowards(m.pos, yardPark, dt * driveSpeed * 0.7);
@@ -660,9 +660,9 @@ export class FarmSimulation {
           const dp = ovenDoorPos(m.targetOven);
           // Dark blue arrow path E -> A!
           m.waypoints = [
-            new THREE.Vector3(ePickupPos.x - 4, 0, 2),
-            new THREE.Vector3(-12, 0, -2),
-            new THREE.Vector3(-15, 0, dp.z),
+            new THREE.Vector3(ePickupPos.x - 3, 0, 2),
+            new THREE.Vector3(-15, 0, -2),
+            new THREE.Vector3(-17, 0, dp.z),
             dp
           ];
           m.wpIdx = 0;
@@ -701,9 +701,9 @@ export class FarmSimulation {
           m.actionTimer = 0;
           // Dark blue return arrow path A -> F (sorting floor)!
           m.waypoints = [
-            new THREE.Vector3(-13, 0, m.pos.z),
-            new THREE.Vector3(-8, 0, 1),
-            new THREE.Vector3(-10.5, 0, 8),
+            new THREE.Vector3(-16, 0, m.pos.z),
+            new THREE.Vector3(-12, 0, 1),
+            new THREE.Vector3(-14.2, 0, 7.5),
             fDropPos
           ];
           m.wpIdx = 0;

@@ -15,31 +15,77 @@ let playing = true;
 let speed = 1;
 let followIdx = -1;
 
-// ==================== 3D PROJECTED LABELS ====================
+// ==================== 3D PROJECTED LABELS (HIDDEN UNLESS CLICKED/TAPPED!) ====================
 const labelsLayer = document.getElementById('labels-layer');
+let selectedInspectId = null;
+
 const LABEL_DEFS = [
-  { id: 'A', badge: 'A', bg: '#a855f7', text: 'Fours de séchage (×8)', getPos: () => new THREE.Vector3(LAYOUT.ovens.baseX + params.posA, 6.2, LAYOUT.ovens.centerZ) },
-  { id: 'B', badge: 'B', bg: '#ef4444', text: 'Hangar traitement', getPos: () => new THREE.Vector3(LAYOUT.hangar.centerX, 7.6, LAYOUT.hangar.centerZ - 10) },
-  { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 4.4, LAYOUT.stationC.z) },
-  { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.8, LAYOUT.stationD.z) },
-  { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.4, LAYOUT.stationE.z) },
-  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => new THREE.Vector3(LAYOUT.stationF.x, 3.6, LAYOUT.stationF.z + params.posFG) },
-  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Boxes & 2 Presses (Lot 1)', getPos: () => new THREE.Vector3(LAYOUT.stationG.x, 4.7, LAYOUT.stationG.z + params.posFG) },
-  { id: 'FIELD', badge: '1', bg: '#a855f7', text: 'Champ Tabac Virginie (10 ha)', getPos: () => new THREE.Vector3(-22, 5.5, 118) }
+  { id: 'A', badge: 'A', bg: '#a855f7', text: 'Fours de séchage (×8)', getPos: () => new THREE.Vector3(LAYOUT.ovens.baseX + params.posA, 5.8, LAYOUT.ovens.centerZ), getSub: s => `${s.ovens.slice(0, s.ovenCount).filter(o => o.state !== 'empty').length}/${s.ovenCount} actifs · ${s.containersDried} séchés` },
+  { id: 'B', badge: 'B', bg: '#ef4444', text: 'Hangar (zone tabac en rouge)', getPos: () => new THREE.Vector3(LAYOUT.tobaccoZone.centerX, 7.2, LAYOUT.tobaccoZone.centerZ - 10), getSub: () => 'Zone ouest 28 m dédiée au tabac' },
+  { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 3.8, LAYOUT.stationC.z), getSub: s => `Tas vert : ${s.greenPileKg.toLocaleString('fr-FR')} kg` },
+  { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.4, LAYOUT.stationD.z), getSub: s => s.fillLabel },
+  { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.2, LAYOUT.stationE.z), getSub: s => `${s.contFillPct}% · Fourches ${s.fourchesInserted}/${s.fourchesMax}` },
+  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => new THREE.Vector3(LAYOUT.stationF.x, 3.2, LAYOUT.stationF.z + params.posFG), getSub: s => `${s.sortState} · Tas doré ${s.dryPileKg} kg` },
+  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => new THREE.Vector3(LAYOUT.stationG.x, 4.3, LAYOUT.stationG.z + params.posFG), getSub: s => `Box ${s.gBox0Pct}% / ${s.gBox1Pct}% · ${s.lot1Bales} balles` },
+  { id: 'FIELD', badge: '1', bg: '#4ade80', text: 'Champ Tabac Virginie (10 ha)', getPos: () => new THREE.Vector3(-42, 4.8, 170), getSub: s => `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha récoltés` },
+  { id: 'HARVESTER', badge: '🚜', bg: '#ef4444', text: 'Récolteuse Tabac (5 hommes)', getPos: () => sim.harvesterObj.root.position.clone().add(new THREE.Vector3(0, 4.0, 0)), getSub: s => `${s.harvLabel} · Cage ${s.harvBinPct}%` },
+  { id: 'TRACTOR', badge: '🚜', bg: '#16789c', text: 'Case IH 7230 + Benne Godiot', getPos: () => sim.tractorObjs[0].root.position.clone().add(new THREE.Vector3(0, 3.8, 0)), getSub: s => s.benneLabel },
+  { id: 'MANITOU', badge: '🏗', bg: '#eab308', text: 'JCB 540 Téléscopique', getPos: () => sim.manitouObj.root.position.clone().add(new THREE.Vector3(0, 3.6, 0)), getSub: s => s.manitouLabel }
 ];
 
 const labelEls = LABEL_DEFS.map(def => {
   const el = document.createElement('div');
   el.className = 'label-3d';
-  el.innerHTML = `<span class="badge" style="background:${def.bg}">${def.badge}</span><span>${def.text}</span>`;
+  el.innerHTML = `<span class="badge" style="background:${def.bg}">${def.badge}</span><div class="lbl-content"><span class="lbl-title">${def.text}</span><span class="lbl-sub"></span></div>`;
   labelsLayer.appendChild(el);
-  return { def, el };
+  return { def, el, subEl: el.querySelector('.lbl-sub') };
+});
+
+// Raycast click / tap on 3D elements to reveal their label on demand!
+const raycaster = new THREE.Raycaster();
+const tapNdc = new THREE.Vector2();
+let tapStart = null;
+
+canvas.addEventListener('pointerdown', e => {
+  if (e.button === 0 || e.pointerType === 'touch') {
+    tapStart = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }
+});
+
+canvas.addEventListener('pointerup', e => {
+  if (!tapStart) return;
+  const dist = Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y);
+  const dt = performance.now() - tapStart.t;
+  tapStart = null;
+  if (dist > 8 || dt > 340) return; // Ignore orbit/pan drags
+
+  const rect = canvas.getBoundingClientRect();
+  tapNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+  tapNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(tapNdc, env.camera);
+
+  const hits = raycaster.intersectObjects(env.scene.children, true);
+  let foundId = null;
+  for (const h of hits) {
+    let cur = h.object;
+    while (cur) {
+      if (cur.userData && cur.userData.inspectId) {
+        foundId = cur.userData.inspectId;
+        break;
+      }
+      cur = cur.parent;
+    }
+    if (foundId) break;
+  }
+  selectedInspectId = (foundId && foundId === selectedInspectId) ? null : foundId;
 });
 
 const tmpVec = new THREE.Vector3();
+let latestSnapshot = sim.getSnapshot();
+
 function updateLabels() {
   const drawerOpenOnPhone = window.innerWidth <= 680 && !drawerBackdrop.classList.contains('hidden');
-  if (!params.showLabels || drawerOpenOnPhone) {
+  if (drawerOpenOnPhone || (!params.showLabels && !selectedInspectId)) {
     labelsLayer.style.display = 'none';
     return;
   }
@@ -48,7 +94,24 @@ function updateLabels() {
   const h = window.innerHeight;
   const topPad = isCompactViewport() ? 104 : 58;
   const botPad = isCompactViewport() ? 64 : 20;
-  for (const { def, el } of labelEls) {
+
+  for (const { def, el, subEl } of labelEls) {
+    const isSelected = def.id === selectedInspectId;
+    const showThis = isSelected || (params.showLabels && !['HARVESTER', 'TRACTOR', 'MANITOU'].includes(def.id));
+    if (!showThis) {
+      el.style.opacity = '0';
+      el.style.display = 'none';
+      continue;
+    }
+    el.style.display = 'flex';
+    el.classList.toggle('selected', isSelected);
+    if (isSelected && def.getSub) {
+      subEl.textContent = def.getSub(latestSnapshot);
+      subEl.style.display = 'block';
+    } else {
+      subEl.style.display = 'none';
+    }
+
     tmpVec.copy(def.getPos());
     tmpVec.project(env.camera);
     if (tmpVec.z > 1 || tmpVec.z < -1) {
@@ -264,11 +327,11 @@ function updateLayoutMetricsUI() {
   // Also update field area text on 3D label
   const fieldLbl = labelEls.find(l => l.def.id === 'FIELD');
   if (fieldLbl) {
-    fieldLbl.el.querySelector('span:last-child').textContent = `Champ Tabac Virginie (${params.fieldArea} ha)`;
+    fieldLbl.el.querySelector('.lbl-title').textContent = `Champ Tabac Virginie (${params.fieldArea} ha)`;
   }
   const ovenLbl = labelEls.find(l => l.def.id === 'A');
   if (ovenLbl) {
-    ovenLbl.el.querySelector('span:last-child').textContent = `Fours de séchage (×${params.ovenCount})`;
+    ovenLbl.el.querySelector('.lbl-title').textContent = `Fours de séchage (×${params.ovenCount})`;
   }
 }
 
@@ -373,6 +436,7 @@ const hudEls = {
 
 function updateHUD() {
   const s = sim.getSnapshot();
+  latestSnapshot = s;
   hudEls.bnBox.className = `bottleneck-box ${s.bottleneck.level}`;
   hudEls.bnText.textContent = s.bottleneck.text;
 

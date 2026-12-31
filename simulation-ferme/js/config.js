@@ -1,31 +1,31 @@
-// La Hélinière (53170 Villiers-Charlemagne) — Real-world Spatial Config & Parameters
-// Coordinate convention: -Z = North, +Z = South, +X = East, -X = West, 1 unit = 1 meter
+// La Hélinière (53170 Villiers-Charlemagne — 47.910503, -0.676007)
+// True-to-satellite spatial config (1 unit = 1 real-world meter, -Z = North, +Z = South, +X = East, -X = West)
 
 export const DEFAULT_PARAMS = {
   // 1. Field & Harvesting (Virginia Flue-Cured Tobacco)
-  fieldArea: 10,        // hectares
-  harvesters: 5,        // 5 men harvesting manually on the Italian self-propelled machine
-  harvSpeed: 1.0,       // speed multiplier
-  tractorCount: 1,      // 1 or 2 tractor + benne ("godiot")
+  fieldArea: 10,        // hectares (real 10 ha polygon south of Route de La Hélinière)
+  harvesters: 5,        // 5 men harvesting manually on the Italian self-propelled harvester
+  harvSpeed: 1.0,
+  tractorCount: 1,      // 1 or 2 Case IH (7230 / 7220) + Benne Godiot
   benneCap: 2400,       // kg green tobacco per benne load
 
-  // 2. Container Filling (Hangar B: C, D, E)
-  grappleSpeed: 1.0,    // fixed hydraulic grapple speed
-  beltSpeed: 1.0,       // hopper + reciprocating perpendicular conveyor speed
-  contCap: 650,         // kg green tobacco per bulk curing container
-  fourches: 6,          // number of metal "fourches / peignes" inserted per container
+  // 2. Container Filling (Red tobacco zone on WEST side of Hangar B: C, D, E)
+  grappleSpeed: 1.0,
+  beltSpeed: 1.0,
+  contCap: 650,
+  fourches: 4,          // 4 horizontal galvanized fourches (exact Photo 6 default, adjustable 4–10)
 
-  // 3. Drying Ovens (Building A) & JCB/Manitou
-  ovenCount: 8,         // 8 curing ovens visible on satellite view
-  dryDays: 6.0,         // flue-curing days (Virginia yellowing -> drying -> stem drying)
-  manitouSpeed: 1.0,    // JCB/Manitou telehandler speed
+  // 3. Drying Ovens (Building A) & JCB 540
+  ovenCount: 8,
+  dryDays: 6.0,
+  manitouSpeed: 1.0,
 
-  // 4. Sorting & Pressing (Hangar B: F, G)
-  sorters: 3,           // 3 standing men sorting on belt F
-  sortSpeed: 1.0,       // sorting conveyor speed
-  lot1Pct: 72,          // % Lot 1 (continues to double press G)
-  lot2Pct: 20,          // % Lot 2 (boxes next to sorters); Trash = 100 - lot1 - lot2
-  baleWeight: 50,       // kg per wired cardboard/bale box in G
+  // 4. Sorting & Pressing (Red tobacco zone on WEST side of Hangar B: F, G)
+  sorters: 3,
+  sortSpeed: 1.0,
+  lot1Pct: 72,
+  lot2Pct: 20,
+  baleWeight: 50,
 
   // Adjustable spatial layout offsets (meters)
   posC: 0,
@@ -34,147 +34,171 @@ export const DEFAULT_PARAMS = {
   posA: 0,
   hangarScale: 100,
 
-  // Visual flags
-  showOverlay: true,
-  showLabels: true,
+  // Visual flags — clean photorealistic defaults (labels only on click/tap!)
+  showOverlay: false,
+  showLabels: false,    // False by default: click/tap any element to inspect its label!
   cutawayRoofs: true,
-  showArrows: true,
+  showArrows: false,    // Toggleable satellite flow arrows
   showRoute: true,
-  sunHour: 10.5
+  sunHour: 11.0
 };
 
 export const PRESETS = {
   real: {
     fieldArea: 10, harvesters: 5, harvSpeed: 1.0, tractorCount: 1, benneCap: 2400,
-    grappleSpeed: 1.0, beltSpeed: 1.0, contCap: 650, fourches: 6,
+    grappleSpeed: 1.0, beltSpeed: 1.0, contCap: 650, fourches: 4,
     ovenCount: 8, dryDays: 6.0, manitouSpeed: 1.0,
     sorters: 3, sortSpeed: 1.0, lot1Pct: 72, lot2Pct: 20, baleWeight: 50
   },
   fast: {
     fieldArea: 10, harvesters: 7, harvSpeed: 1.6, tractorCount: 2, benneCap: 3200,
-    grappleSpeed: 1.7, beltSpeed: 1.6, contCap: 750, fourches: 8,
+    grappleSpeed: 1.7, beltSpeed: 1.6, contCap: 750, fourches: 6,
     ovenCount: 10, dryDays: 5.0, manitouSpeed: 1.6,
     sorters: 5, sortSpeed: 1.6, lot1Pct: 76, lot2Pct: 18, baleWeight: 60
   },
   small: {
     fieldArea: 6, harvesters: 3, harvSpeed: 0.8, tractorCount: 1, benneCap: 1800,
-    grappleSpeed: 0.8, beltSpeed: 0.85, contCap: 550, fourches: 5,
+    grappleSpeed: 0.8, beltSpeed: 0.85, contCap: 550, fourches: 4,
     ovenCount: 6, dryDays: 6.5, manitouSpeed: 0.9,
     sorters: 2, sortSpeed: 0.8, lot1Pct: 68, lot2Pct: 22, baleWeight: 45
   }
 };
 
-// Base coordinates matching Image 1 (zoomed yard) & Image 2 (estate + 10 ha field)
+// Exact satellite-matched real-world coordinates (meters):
+// Hangar B full building: 64m long E-W (x: -18 to +46) × 20m deep N-S (z: +4 to +24).
+// RED tobacco processing zone = WESTERN ~28m of Hangar B ONLY (x: -18 to +10, z: +4 to +24)!
+// Building A (8 ovens): directly NW of Hangar B's west end (x: -35 to -21, z: -24 to +4).
 export const LAYOUT = {
-  // Building A: 8 Flue-Curing Ovens on the WEST side of courtyard (purple)
+  // Building A: 8 Flue-Curing Ovens (reddish-brown pitched roof, 14m × 28m)
   ovens: {
     baseX: -28,
-    centerZ: -11,
-    width: 12,      // East-West depth of each oven bay
-    bayDepth: 3.4,  // North-South width of each oven bay
+    centerZ: -10,
+    width: 13.5,    // East-West depth of each oven bay
+    bayDepth: 3.4,  // North-South width of each oven bay (8 × 3.4 = 27.2m)
     height: 4.3,
     maxBays: 10
   },
 
-  // Building B: Main Processing Hangar on the SOUTH-EAST of courtyard (red U-shape)
+  // Full Building B (white corrugated roof hangar: 64m E-W × 20m N-S)
   hangar: {
-    centerX: 6,
-    centerZ: 14,
-    width: 44,      // East-West (x from -16 to +28)
-    depth: 20,      // North-South (z from +4 to +24)
-    height: 6.4
+    centerX: 14,    // Spans x = -18 (West) to x = +46 (East)
+    centerZ: 14,    // Spans z = +4 (North) to z = +24 (South)
+    width: 64,
+    depth: 20,
+    height: 6.2
   },
 
-  // Inside Hangar B — exact satellite positions
-  greenDump: { x: 19.5, z: 6.5 },     // End of black arrow (NE entry of hangar B)
-  stationC:  { x: 17.5, z: 11.2 },    // Yellow fixed grapple crane
-  stationD:  { x: 8.5,  z: 8.6 },     // Cyan main hopper & E-W conveyor belt
-  stationD2: { x: 2.2,  z: 11.8 },    // Cyan perpendicular N-S reciprocating belt
-  stationE:  { x: 2.2,  z: 14.4 },    // Blue container on hydraulic oil-pump tilter
+  // RED Tobacco Processing Zone (ONLY the western ~28m portion of Hangar B!)
+  tobaccoZone: {
+    centerX: -4,    // Spans x = -18 to +10 (28m E-W)
+    centerZ: 14,    // Spans z = +4 to +24 (20m N-S)
+    width: 28,
+    depth: 20
+  },
 
-  dryDump:   { x: -11.5, z: 15.8 },   // End of dark-blue return arrow (SW inside hangar B)
-  stationF:  { x: 2.5,   z: 19.6 },   // Grey singulator + long sorting belt (W -> E)
-  stationG:  { x: 21.8,  z: 19.4 },   // Pink inclined elevator + dual boxes & presses
+  // Inside the RED Tobacco Zone (x ∈ [-18, +10], z ∈ [+4, +24]) — true-scale proportions!
+  greenDump: { x: 6.6,   z: 6.4 },    // End of black arrow (NE entry of red tobacco zone)
+  stationC:  { x: 5.8,   z: 11.0 },   // Ground-fixed hydraulic grapple (C)
+  stationD:  { x: -1.4,  z: 8.2 },    // Cyan hopper & E-W conveyor belt (D1)
+  stationD2: { x: -6.2,  z: 11.2 },   // Perpendicular N-S reciprocating belt (D2)
+  stationE:  { x: -6.2,  z: 13.8 },   // Laid-down container + oil pump tilter (E)
 
-  // Courtyard empty container storage rows (visible in satellite photo)
+  dryDump:   { x: -14.6, z: 15.6 },   // End of dark-blue return arrow (SW of red zone)
+  stationF:  { x: -4.2,  z: 19.6 },   // Singulator drum + long sorting belt (W -> E)
+  stationG:  { x: 7.4,   z: 19.6 },   // Inclined elevator + Y-chute + 2 boxes & 2 presses (G)
+
+  // Polytunnel greenhouse east of Hangar B (exact satellite offset & angle!)
+  greenhouse: {
+    x: 92,
+    z: -4,
+    length: 44,
+    width: 9.2,
+    rotY: 0.19      // Angled ENE parallel to Route de La Hélinière
+  },
+
+  // Courtyard empty container storage rows (matching Image 1 & satellite view north of red zone!)
   yardContainers: [
-    { x: -5, z: -8 }, { x: -2, z: -8 }, { x: 1, z: -8 }, { x: 4, z: -8 }, { x: 7, z: -8 },
-    { x: -5, z: -12 }, { x: -2, z: -12 }, { x: 1, z: -12 }, { x: 4, z: -12 }, { x: 7, z: -12 },
-    { x: -8, z: -22 }, { x: -4, z: -22 }, { x: 0, z: -22 }, { x: 4, z: -22 }, { x: 8, z: -22 }
+    { x: -14, z: -7 }, { x: -11, z: -7 }, { x: -8, z: -7 }, { x: -5, z: -7 }, { x: -2, z: -7 },
+    { x: -14, z: -10.5 }, { x: -11, z: -10.5 }, { x: -8, z: -10.5 }, { x: -5, z: -10.5 }, { x: -2, z: -10.5 },
+    { x: -15, z: -21 }, { x: -11.5, z: -21 }, { x: -8, z: -21 }, { x: -4.5, z: -21 }, { x: -1, z: -21 },
+    { x: 3, z: -21 }, { x: 6.5, z: -21 }, { x: 10, z: -21 }
   ]
 };
 
-// 10-hectare tobacco field polygon (South of Route de La Hélinière, matching Image 2 purple area)
-// Traced faithfully: diagonal north edge along road, eastern notch around woodlot, SW boot extension
+// True-scale ~10-hectare tobacco field polygon south of Route de La Hélinière
+// Faithfully traced from satellite photo: diagonal north edge along road, eastern hedgerow & woodlot notch, SW boot
 export const FIELD_POLYGON = [
-  [-68, 72],   // NW corner along La Hélinière road
-  [-30, 56],   // North edge along road near farmhouse
-  [2, 46],     // NE corner (field exit gate onto yellow path!)
-  [16, 62],    // East bulge north of woodlot
-  [28, 86],    // East shoulder
-  [22, 98],    // Indentation north of dark green copse
-  [8, 108],    // Woodlot west edge
-  [16, 132],   // SE stretch
-  [30, 162],   // Far SE edge
-  [24, 184],   // South-east corner
-  [-18, 196],  // South edge
-  [-64, 184],  // SW boot south edge
-  [-80, 152],  // SW boot west edge
-  [-60, 136],  // Inner notch above SW boot
-  [-74, 96]    // West boundary curving up to NW
+  [-155, 138], // Far NW corner along Route de La Hélinière
+  [-92, 102],  // North edge below Gîte de la Hélinière
+  [-32, 76],   // North edge approaching field gate
+  [-6, 65],    // NE field exit gate right onto Route de La Hélinière!
+  [18, 92],    // East hedgerow running SSE (matching thick dark-green tree belt in satellite photo!)
+  [40, 146],   // East shoulder bulge
+  [28, 174],   // Indentation north of woodlot copse
+  [8, 196],    // Woodlot west edge
+  [26, 246],   // SE stretch
+  [48, 306],   // Far SE edge
+  [36, 352],   // South-east corner
+  [-44, 376],  // South edge
+  [-136, 354], // SW boot south edge
+  [-174, 290], // SW boot west edge
+  [-128, 254], // Inner notch above SW boot
+  [-164, 184]  // West boundary curving up to NW
 ];
 
-// Yellow Haul Route (Image 2 yellow line + Image 1 black arrow into Hangar B)
-// Field exit -> NE along Route de La Hélinière -> North up east side of Hangar B -> West into courtyard -> South along black arrow to green dump
-export const HAUL_ROUTE_POINTS = [
-  [5, 58],     // Inside NE field headland
-  [1, 47],     // Field gate onto La Hélinière road
-  [-2, 42],    // Turn right onto road
-  [22, 33],    // Along Route de La Hélinière (east-northeast)
-  [37, 27],    // Approach junction east of Hangar B
-  [40, 22],    // Turn sharp left (North) east of Hangar B
-  [37, 8],     // Drive north past east gable of Hangar B
-  [32, -5],    // Enter farm courtyard from east
-  [24, -4],    // Curve west & south (start of black arrow!)
-  [20.2, 3.2], // Aim into Hangar B northeast entrance
-  [19.5, 8.2]  // Stop & tip rear benne directly onto floor pile near Grapple C
-];
-
-// Road La Hélinière polyline (SW to NE across the scene)
+// Route de La Hélinière (exact blue line from user's satellite comparison!)
+// Notice the real bend just southeast of Hangar B's east end!
 export const ROAD_POINTS = [
-  [-135, 104],
-  [-82, 74],
-  [-32, 52],
-  [16, 35],
-  [65, 22],
-  [135, 12]
+  [-210, 168],
+  [-130, 120],
+  [-62, 86],
+  [-8, 60],     // Passes field gate & curved farm lane junction
+  [32, 40],     // Passes south of Hangar B
+  [60, 26],     // Subtle bend east of Hangar B (exact bend in blue line!)
+  [115, 14],    // Runs ENE south of greenhouse
+  [220, -6]
 ];
 
-// Camera Presets
+// Yellow Haul Route (Field gate -> NE along Route de La Hélinière -> North up east side of Hangar B -> West across yard -> South into red zone!)
+export const HAUL_ROUTE_POINTS = [
+  [-4, 82],     // Inside NE field headland
+  [-8, 65],     // Field exit gate
+  [-6, 58],     // Turn right onto Route de La Hélinière
+  [26, 43],     // Drive ENE along road south of Hangar B
+  [54, 29],     // Approach east end of Hangar B
+  [56, 20],     // Turn left (North) east of Hangar B
+  [53, 2],      // Drive north past east gable of Hangar B
+  [44, -8],     // Enter courtyard heading west
+  [24, -8],     // Cross courtyard north of Hangar B
+  [10, -4],     // Curve south toward red tobacco zone (black arrow!)
+  [7.0, 2.5],   // Enter NE opening of red tobacco zone
+  [6.6, 8.0]    // Stop so rear Godiot benne tips onto floor pile at (6.6, 6.4)
+];
+
+// Camera Presets calibrated to the true-scale estate
 export const CAMERA_PRESETS = {
   overview: {
-    pos: [64, 72, 118],
-    target: [-6, 0, 32]
+    pos: [52, 118, 126],
+    target: [-4, 0, 22]
   },
   field: {
-    pos: [48, 32, 136],
-    target: [-16, 1, 108]
+    pos: [64, 48, 220],
+    target: [-42, 1, 165]
   },
   filling: {
-    pos: [14, 15, 26],
-    target: [10, 2, 11.5]
+    pos: [8, 14, 24],
+    target: [-1, 2, 11]
   },
   ovens: {
-    pos: [-4, 18, 8],
-    target: [-25, 2.5, -10]
+    pos: [-2, 18, 8],
+    target: [-26, 2.5, -10]
   },
   sorting: {
-    pos: [7, 13, 33],
-    target: [6, 2, 19.2]
+    pos: [2, 12, 32],
+    target: [-3, 2, 19.2]
   }
 };
 
-// Colors matching the user's satellite diagram
 export const COLORS = {
   zoneA: 0xa855f7,
   zoneB: 0xef4444,

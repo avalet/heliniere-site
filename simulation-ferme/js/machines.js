@@ -120,12 +120,43 @@ function makeCardboardBoxTexture() {
   return tex;
 }
 
+function makeCorrugatedRoofTexture(baseHex, ribDarkHex, skylight = false) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, 512, 512);
+  for (let x = 0; x < 512; x += 8) {
+    ctx.fillStyle = ribDarkHex;
+    ctx.globalAlpha = 0.22;
+    ctx.fillRect(x, 0, 3, 512);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(40,38,34,0.22)';
+  for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y, 512, 3);
+  for (let x = 0; x < 512; x += 64) ctx.fillRect(x, 0, 2, 512);
+  if (skylight) {
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    for (let x = 16; x < 512; x += 64) {
+      for (let y = 24; y < 512; y += 128) {
+        ctx.fillRect(x, y, 24, 72);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 const TEX = {
   greenLeaves: makeTobaccoLeafTexture('#467a31', '#5d943c', '#2e5520', '#8bb03e'),
   goldLeaves: makeTobaccoLeafTexture('#c8993c', '#dfba59', '#8f6324', '#ebd27f'),
   wireMesh: makeWireMeshTexture(),
   exhaustPerf: makeExhaustPerfTexture(),
   cardboardLabel: makeCardboardBoxTexture(),
+  hangarRoof: makeCorrugatedRoofTexture('#e4e0d3', '#9d9786', true),
+  ovenRoofTex: makeCorrugatedRoofTexture('#854f3e', '#4c281e', false),
   case7230: makeTextDecal('#18191c', '7230', '#111827', 256, 64,
     { text: 'CASE INTERNATIONAL', color: '#e5e7eb', x: 10, y: 34, font: 'bold 13px Arial, sans-serif' },
     { color: '#e2e6ea', x: 162, y: 0, w: 94, h: 64 }),
@@ -135,6 +166,13 @@ const TEX = {
   godiotLogo: makeTextDecal('#ffffff', 'GODIOT', '#c93822', 192, 56),
   jcbLogo: makeTextDecal('#18181b', 'JCB', '#facc15', 192, 64)
 };
+TEX.hangarRoof.repeat.set(6, 2);
+TEX.ovenRoofTex.repeat.set(2, 4);
+
+function tagInspectable(obj, id) {
+  obj.traverse(child => { child.userData.inspectId = id; });
+  obj.userData.inspectId = id;
+}
 
 // Shared materials calibrated directly to the 7 real machine reference photos
 const MATS = {
@@ -162,7 +200,7 @@ const MATS = {
   cyanMach: new THREE.MeshStandardMaterial({ color: 0x1ba6c4, roughness: 0.45, metalness: 0.3 }),
   blueMach: new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.45, metalness: 0.3 }),
   pinkMach: new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.45, metalness: 0.25 }),
-  ovenRoof: new THREE.MeshStandardMaterial({ color: 0x7c4a3c, roughness: 0.72, metalness: 0.2 }),
+  ovenRoof: new THREE.MeshStandardMaterial({ map: TEX.ovenRoofTex, roughness: 0.68, metalness: 0.22 }),
   ovenWall: new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.7, metalness: 0.25 }),
   glass: new THREE.MeshStandardMaterial({ color: 0x7cb6e8, roughness: 0.14, metalness: 0.35, transparent: true, opacity: 0.52 }),
   whiteTank: new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.2 }),
@@ -464,24 +502,27 @@ export function createOvensBuilding() {
     bays.forEach((b, idx) => { b.group.visible = idx < count; });
   }
 
+  tagInspectable(root, 'A');
   return { root, bays, setCutaway, setActiveCount };
 }
 
-// ==================== BUILDING B: MAIN PROCESSING HANGAR (RED-PRIMER STEEL TRUSSES) ====================
+// ==================== BUILDING B: FULL 64m WHITE CORRUGATED HANGAR (RED TOBACCO ZONE ON WEST 28m!) ====================
 export function createHangarBuilding() {
   const root = new THREE.Group();
   const { centerX, centerZ, width, depth, height } = LAYOUT.hangar;
   root.position.set(centerX, 0, centerZ);
 
+  // Full 64m × 20m concrete floor slab
   const slab = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, depth), MATS.concrete);
   slab.position.y = 0.07;
   slab.receiveShadow = true;
   root.add(slab);
 
-  // Red-brown primer steel columns & roof trusses (authentic French hangar from Photo 4 & 7!)
-  const trussMat = new THREE.MeshStandardMaterial({ color: 0x7a342c, roughness: 0.6, metalness: 0.4 });
+  // Red-primer steel portal columns & pitched roof trusses across all 64m (11 frames)
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x7a342c, roughness: 0.58, metalness: 0.42 });
   const postGeo = new THREE.BoxGeometry(0.28, height, 0.28);
-  const cols = 7;
+  const cols = 11;
+  const ridgeH = 2.1;
   for (let i = 0; i < cols; i++) {
     const x = -width / 2 + (i / (cols - 1)) * width;
     const pN = new THREE.Mesh(postGeo, trussMat);
@@ -491,34 +532,89 @@ export function createHangarBuilding() {
     pS.position.z = depth / 2 - 0.14;
     root.add(pN, pS);
 
-    const truss = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, depth), trussMat);
-    truss.position.set(x, height - 0.17, 0);
-    root.add(truss);
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, depth), trussMat);
+    tie.position.set(x, height - 0.14, 0);
+    root.add(tie);
   }
 
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd4d2c9, roughness: 0.78, transparent: true, opacity: 0.85 });
-  const southWall = new THREE.Mesh(new THREE.BoxGeometry(width, height * 0.75, 0.18), wallMat);
-  southWall.position.set(0, height * 0.375, depth / 2 - 0.1);
-  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, height * 0.75, depth * 0.72), wallMat);
-  eastWall.position.set(width / 2 - 0.1, height * 0.375, depth * 0.14);
-  const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.18, height * 0.75, depth * 0.55), wallMat);
-  westWall.position.set(-width / 2 + 0.1, height * 0.375, depth * 0.22);
-  root.add(southWall, eastWall, westWall);
+  // Corrugated metal perimeter walls (open North side on the West tobacco section, enclosed South & East/West ends)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xd8d5cb, roughness: 0.76, transparent: true, opacity: 0.85 });
+  const southWall = new THREE.Mesh(new THREE.BoxGeometry(width, height * 0.82, 0.2), wallMat);
+  southWall.position.set(0, height * 0.41, depth / 2 - 0.1);
+  southWall.castShadow = true;
+  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, height * 0.88, depth), wallMat);
+  eastWall.position.set(width / 2 - 0.1, height * 0.44, 0);
+  const westWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, height * 0.78, depth * 0.58), wallMat);
+  westWall.position.set(-width / 2 + 0.1, height * 0.39, depth * 0.2);
+  // Internal light partition separating western 28m tobacco zone from eastern 36m farm storage bays!
+  const dividerWall = new THREE.Mesh(new THREE.BoxGeometry(0.16, height * 0.72, depth * 0.7), wallMat);
+  dividerWall.position.set(-width / 2 + 28.2, height * 0.36, 2.2);
+  root.add(southWall, eastWall, westWall, dividerWall);
 
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: 0xf0eee4, roughness: 0.55, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide
+  // Authentic farm storage contents in the EASTERN 36m non-tobacco half (round hay/straw bales & timber pallets!)
+  const hayMat = new THREE.MeshStandardMaterial({ color: 0xc9ab66, roughness: 0.94 });
+  const baleGeo = new THREE.CylinderGeometry(0.82, 0.82, 1.25, 14);
+  baleGeo.rotateZ(Math.PI / 2);
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 5; col++) {
+      const bale = new THREE.Mesh(baleGeo, hayMat);
+      bale.position.set(6 + col * 2.1, 0.95, 5.5 - row * 2.2);
+      bale.castShadow = true;
+      root.add(bale);
+      if (row < 3 && col < 4) {
+        const topBale = bale.clone();
+        topBale.position.set(7 + col * 2.1, 2.45, 4.4 - row * 2.2);
+        root.add(topBale);
+      }
+    }
+  }
+  for (let p = 0; p < 5; p++) {
+    const pal = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.1, 2.2), MATS.wood);
+    pal.position.set(22 + (p % 2) * 3.4, 0.7, -4.5 + Math.floor(p / 2) * 3.8);
+    pal.castShadow = true;
+    root.add(pal);
+  }
+
+  // Pitched Corrugated White/Skylight Roof — split into WEST (tobacco zone, cutaway-able!) and EAST (solid farm roof!)
+  const slopeLen = Math.hypot(depth / 2 + 0.5, ridgeH);
+  const slopeAng = Math.atan2(ridgeH, depth / 2);
+  const westW = 28.4;
+  const eastW = width - westW + 0.8;
+
+  const westRoofMat = new THREE.MeshStandardMaterial({
+    map: TEX.hangarRoof, roughness: 0.52, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide
   });
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.8, 0.14, depth + 0.8), roofMat);
-  roof.position.y = height + 0.12;
-  root.add(roof);
+  const eastRoofMat = new THREE.MeshStandardMaterial({
+    map: TEX.hangarRoof, roughness: 0.52, side: THREE.DoubleSide
+  });
+
+  function addPitchedRoofSection(w, localX, mat, castShad) {
+    const g = new THREE.Group();
+    g.position.set(localX, height, 0);
+    const northSlope = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, slopeLen), mat);
+    northSlope.position.set(0, ridgeH / 2, -depth / 4);
+    northSlope.rotation.x = -slopeAng;
+    northSlope.castShadow = castShad;
+    const southSlope = new THREE.Mesh(new THREE.BoxGeometry(w, 0.12, slopeLen), mat);
+    southSlope.position.set(0, ridgeH / 2, depth / 4);
+    southSlope.rotation.x = slopeAng;
+    southSlope.castShadow = castShad;
+    g.add(northSlope, southSlope);
+    root.add(g);
+    return g;
+  }
+
+  addPitchedRoofSection(westW, -width / 2 + westW / 2 - 0.2, westRoofMat, false);
+  addPitchedRoofSection(eastW, -width / 2 + westW + eastW / 2 - 0.2, eastRoofMat, true);
 
   function setCutaway(cutaway) {
-    roofMat.transparent = cutaway;
-    roofMat.opacity = cutaway ? 0.14 : 0.94;
-    roofMat.depthWrite = !cutaway;
-    wallMat.opacity = cutaway ? 0.38 : 0.95;
+    westRoofMat.transparent = cutaway;
+    westRoofMat.opacity = cutaway ? 0.14 : 0.96;
+    westRoofMat.depthWrite = !cutaway;
+    wallMat.opacity = cutaway ? 0.38 : 0.96;
   }
 
+  tagInspectable(root, 'B');
   return { root, setCutaway };
 }
 
@@ -717,6 +813,8 @@ export function createGrappleStation() {
     grabBundle.visible = hasLoad;
   }
 
+  root.scale.setScalar(0.84);
+  tagInspectable(root, 'C');
   return { root, setPose, operator };
 }
 
@@ -724,41 +822,41 @@ export function createGrappleStation() {
 export function createFillingStation() {
   const root = new THREE.Group();
 
-  // --- D1: Big Hopper + East-West Conveyor Belt (matches grey-blue Horizon Sud hopper in Photo 4 background!) ---
+  // --- D1: Big Hopper + East-West Conveyor Belt (8.8m long, fits cleanly inside western 28m red zone!) ---
   const d1 = new THREE.Group();
   d1.position.set(LAYOUT.stationD.x, 0.14, LAYOUT.stationD.z);
   root.add(d1);
 
-  const hopperFrame = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.0, 2.8), MATS.cyanMach);
-  hopperFrame.position.set(3.8, 1.35, 0);
+  const hopperFrame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.85, 2.4), MATS.cyanMach);
+  hopperFrame.position.set(2.9, 1.25, 0);
   hopperFrame.castShadow = true;
   d1.add(hopperFrame);
-  const hopperFill = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.55, 2.4), MATS.greenLeaf);
-  hopperFill.position.set(3.8, 2.25, 0);
+  const hopperFill = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.5, 2.0), MATS.greenLeaf);
+  hopperFill.position.set(2.9, 2.1, 0);
   d1.add(hopperFill);
 
-  const belt1Frame = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.32, 1.65), MATS.cyanMach);
-  belt1Frame.position.set(-0.5, 1.75, 0);
+  const belt1Frame = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.28, 1.45), MATS.cyanMach);
+  belt1Frame.position.set(-0.6, 1.65, 0);
   belt1Frame.castShadow = true;
   d1.add(belt1Frame);
 
-  const belt1Surf = new THREE.Mesh(new THREE.BoxGeometry(11.4, 0.08, 1.38), MATS.belt);
-  belt1Surf.position.set(-0.5, 1.94, 0);
+  const belt1Surf = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.08, 1.22), MATS.belt);
+  belt1Surf.position.set(-0.6, 1.82, 0);
   d1.add(belt1Surf);
 
-  for (let lx = -5.5; lx <= 5.5; lx += 3.6) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.75, 1.55), MATS.steelDark);
-    leg.position.set(lx, 0.875, 0);
+  for (let lx = -4.6; lx <= 3.8; lx += 2.8) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 1.38), MATS.steelDark);
+    leg.position.set(lx, 0.825, 0);
     d1.add(leg);
   }
 
   const d1Leaves = [];
-  for (let i = 0; i < 14; i++) {
-    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), MATS.greenLeaf);
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), MATS.greenLeaf);
     m.scale.set(1.2, 0.45, 1.1);
-    m.position.set(4.5 - (i / 14) * 10.5, 2.08, (i % 3 - 1) * 0.32);
+    m.position.set(3.4 - (i / 12) * 8.2, 1.96, (i % 3 - 1) * 0.28);
     d1.add(m);
-    d1Leaves.push({ mesh: m, t: i / 14 });
+    d1Leaves.push({ mesh: m, t: i / 12 });
   }
 
   // --- D2: Perpendicular North-South Reciprocating Shuttle Conveyor ---
@@ -856,7 +954,7 @@ export function createFillingStation() {
     if (beltFlowActive) {
       d1Leaves.forEach(item => {
         item.t = (item.t + t) % 1;
-        item.mesh.position.x = 4.6 - item.t * 10.6;
+        item.mesh.position.x = 3.4 - item.t * 8.2;
         item.mesh.visible = true;
       });
       d2Leaves.forEach(item => {
@@ -877,6 +975,9 @@ export function createFillingStation() {
     ramCyl.scale.y = 0.85 + tiltProgress * 0.75;
   }
 
+  tagInspectable(d1, 'D');
+  tagInspectable(d2RailGroup, 'D');
+  tagInspectable(eRoot, 'E');
   return { root, d1, d2RailGroup, eRoot, activeContainer, operatorE, updateVisuals };
 }
 
@@ -1232,6 +1333,9 @@ export function createSortingStation() {
     });
   }
 
+  root.scale.set(0.72, 0.88, 0.84);
+  tagInspectable(root, 'F');
+  tagInspectable(gStation, 'G');
   return { root, setSorterCount, updateVisuals };
 }
 
@@ -1418,7 +1522,9 @@ export function createItalianHarvester() {
     binPivot.rotation.x = dumpAngle;
   }
 
+  root.scale.setScalar(0.76);
   setPickerCount(5);
+  tagInspectable(root, 'HARVESTER');
   return { root, setPickerCount, updateVisuals };
 }
 
@@ -1612,6 +1718,8 @@ export function createTractorBenne(modelCode = '7230') {
     bedPivot.rotation.x = -tipAmount * 0.76;
   }
 
+  root.scale.setScalar(0.84);
+  tagInspectable(root, 'TRACTOR');
   return { root, updateVisuals };
 }
 
@@ -1753,6 +1861,8 @@ export function createManitou() {
     }
   }
 
+  root.scale.setScalar(0.84);
+  tagInspectable(root, 'MANITOU');
   return { root, updateVisuals };
 }
 
