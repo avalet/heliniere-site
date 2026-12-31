@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA_PRESETS } from './config.js?v=17';
+import { CAMERA_PRESETS } from './config.js?v=18';
 
 export class CameraController {
   constructor(camera, domElement) {

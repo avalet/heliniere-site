@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=17';
+import { LAYOUT, COLORS } from './config.js?v=18';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -1897,13 +1897,14 @@ export function createSortingStation() {
       piLed1Mat.color.setHex(Math.sin(tAi * 5.0) > 0 ? 0x22c55e : 0x15803d);
       piLed2Mat.color.setHex(active ? (strobe ? 0xe0f2fe : 0x38bdf8) : 0x64748b);
       servoGates.forEach((g, idx) => {
-        if (!active) {
+        if (!active || idx === 0) {
           g.pivot.rotation.y = 0;
           return;
         }
         const wave = Math.sin(tAi * (1.25 + idx * 0.35) + g.phaseOffset);
         const openAmt = wave > 0.35 ? Math.min(1, (wave - 0.35) / 0.25) : 0;
-        g.pivot.rotation.y = g.side * openAmt * 0.85;
+        // Sweep ACROSS the belt toward +g.side chute (negative rotation.y swings +X paddle toward +Z!)
+        g.pivot.rotation.y = -g.side * openAmt * 0.85;
       });
     }
     if (active && !isAI) {
