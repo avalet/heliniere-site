@@ -8,10 +8,10 @@ import {
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
   getUpgradeCost,
-} from './config.js';
-import { AudioEngine } from './audio.js';
+} from './config.js?v=13';
+import { AudioEngine } from './audio.js?v=13';
 import { createWorld } from './world.js?v=12';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=13';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';
 import { BalanceStatsTracker } from './stats.js';
@@ -36,6 +36,14 @@ class VaelorGame {
     this.showMinimap = true;
     this._projGeo = new THREE.SphereGeometry(1, 6, 6);
     this._tracerGeo = new THREE.CylinderGeometry(0.032, 0.052, 1.0, 5);
+    this._arrowShaftGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.38, 5);
+    this._arrowHeadGeo = new THREE.ConeGeometry(0.115, 0.36, 5);
+    this._arrowHeadGeo.translate(0, 0.78, 0);
+    this._arrowFletchGeo = new THREE.PlaneGeometry(0.24, 0.34);
+    this._arrowFletchGeo.translate(0, -0.56, 0);
+    this._arrowTipMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    this._arrowTipGoldMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    this._arrowFletchMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide });
     this._projMats = new Map();
     this._velVec = new THREE.Vector3();
     this._upVec = new THREE.Vector3(0, 1, 0);
@@ -165,6 +173,8 @@ class VaelorGame {
       targetName: document.getElementById('target-name'),
       targetHpFill: document.getElementById('target-hp-fill'),
       crosshair: document.getElementById('crosshair'),
+      bowChargeWrap: document.getElementById('bow-charge-wrap'),
+      bowChargeFill: document.getElementById('bow-charge-fill'),
       announcer: document.getElementById('announcer'),
       towerWarn: document.getElementById('tower-warn'),
       respawnOverlay: document.getElementById('respawn-overlay'),
@@ -214,6 +224,10 @@ class VaelorGame {
       },
       onFirePulse: () => {
         if (this.player && this.player.alive && this.state === 'playing') {
+          if (this.player.classId === 'ranger') {
+            this.controls.autoFireTimer = Math.max(this.controls.autoFireTimer, 0.08);
+            return; // hold-to-draw, release-to-fire (instant arrow on sub-frame tap)
+          }
           this.tryBasicAttack(this.player, this.currentAimTarget);
         }
       },
@@ -520,6 +534,9 @@ class VaelorGame {
       recallTimer: 0,
       attackCooldown: 0,
       attackAnim: 0,
+      bowCharging: false,
+      bowCharge: 0,
+      bowFullNotified: false,
       skillCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       spellCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       upgrades: { blade: 0, boots: 0, armor: 0 },
@@ -875,12 +892,18 @@ class VaelorGame {
     return didHit;
   }
 
-  tryBasicAttack(hero, target = null) {
+  tryBasicAttack(hero, target = null, chargeAmount = 0) {
     if (!hero.alive || hero.attackCooldown > 0) return false;
     const style = hero.cls.attackStyle || 'projectile';
+    const isRanger = hero.classId === 'ranger';
+    const charge = isRanger ? Math.max(0, Math.min(1, chargeAmount || 0)) : 0;
+    const isFullDraw = isRanger && charge >= 0.98;
     const isOverdrive = style === 'auto' && hero.overdriveTimer > 0;
     const scoped = style === 'sniper' && hero.scopeTimer > 0;
-    const effRange = hero.attackRange + (scoped ? hero.cls.centerSkill.rangeBonus : 0);
+    const rangerRange = isRanger
+      ? hero.attackRange + ((hero.cls.chargeMaxRange || 34) - hero.attackRange) * charge
+      : hero.attackRange;
+    const effRange = rangerRange + (scoped ? hero.cls.centerSkill.rangeBonus : 0);
 
     let tx;
     let tz;
@@ -1006,7 +1029,43 @@ class VaelorGame {
       return true;
     }
 
-    // 4) PYRO (splash) & RANGER (arcane bow)
+    // 4) PYRO (splash) & RANGER (fast simple arrow with hold-to-draw charge!)
+    if (isRanger) {
+      const dmgMult = 1 + ((hero.cls.chargeMaxDmgMult || 2.35) - 1) * charge;
+      const dmg = hero.attackDamage * buffMult * dmgMult;
+      const spd = hero.cls.projectileSpeed + ((hero.cls.chargeMaxSpeed || 145) - hero.cls.projectileSpeed) * charge;
+      const hy = this.world.getGroundY(hero.x, hero.z);
+      const ex = hero.x + dirX * effRange;
+      const ez = hero.z + dirZ * effRange;
+      if (hero.isPlayer) {
+        this.audio.playAttack('ranger', charge);
+        if (charge > 0.25) {
+          this.recoilPitch = Math.min(0.036, this.recoilPitch + 0.012 * charge);
+          this.fireKickTimer = 0.09;
+        }
+      }
+      this.spawnProjectile({
+        owner: hero,
+        team: hero.team,
+        x: hero.x + dirX * 1.15,
+        y: hy + 1.5,
+        z: hero.z + dirZ * 1.15,
+        tx: target && target.alive ? tx : ex,
+        ty: this.world.getGroundY(target && target.alive ? tx : ex, target && target.alive ? tz : ez) + ty,
+        tz: target && target.alive ? tz : ez,
+        speed: spd,
+        damage: dmg,
+        color: isFullDraw ? 0xfde047 : 0x38bdf8,
+        radius: 0.24 + charge * 0.12,
+        isArrow: true,
+        arrowScale: 1.0 + charge * 0.35,
+        isFullDraw,
+        maxDist: effRange + 2.5,
+        homing: target && target.alive ? target : null,
+      });
+      return true;
+    }
+
     const dmg = hero.attackDamage * buffMult;
     if (hero.isPlayer) this.audio.playAttack(hero.classId);
     const hy = this.world.getGroundY(hero.x, hero.z);
@@ -1136,8 +1195,8 @@ class VaelorGame {
       }
       this.vfx.spawnRingBurst(hero.x, hero.z, cs.radius, 0xf97316, 0.5);
     } else if (cs.id === 'volley') {
-      // Ranger: crisp 3-arrow rapid fan volley
-      if (hero.isPlayer) this.audio.playAttack('ranger');
+      // Ranger: crisp 3-arrow rapid fan volley (real fast arrows)
+      if (hero.isPlayer) this.audio.playAttack('ranger', 0.4);
       const baseAng = Math.atan2(fwd.z, fwd.x);
       const hy = this.world.getGroundY(hero.x, hero.z);
       [-0.14, 0, 0.14].forEach((off) => {
@@ -1147,16 +1206,19 @@ class VaelorGame {
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
-          x: hero.x,
+          x: hero.x + Math.cos(a) * 1.0,
           y: hy + 1.5,
-          z: hero.z,
+          z: hero.z + Math.sin(a) * 1.0,
           tx,
           ty: this.world.getGroundY(tx, tz) + 1.25,
           tz,
-          speed: 58,
+          speed: 112,
           damage: cs.damage * dmgScale,
           color: 0x38bdf8,
-          radius: 0.34,
+          radius: 0.24,
+          isArrow: true,
+          arrowScale: 1.05,
+          maxDist: cs.range + 2.5,
         });
       });
     }
@@ -1241,6 +1303,7 @@ class VaelorGame {
         });
       } else {
         const hy = this.world.getGroundY(hero.x, hero.z);
+        const isRangerLance = hero.classId === 'ranger';
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
@@ -1250,10 +1313,13 @@ class VaelorGame {
           tx,
           ty: this.world.getGroundY(tx, tz) + 1.2,
           tz,
-          speed: 48,
+          speed: isRangerLance ? 128 : 48,
           damage: dmg,
-          color: s.id === 'fireball' ? 0xf97316 : hero.classId === 'sword' ? 0xfbbf24 : 0xfde047,
-          radius: hero.classId === 'sword' ? 1.15 : 0.72,
+          color: s.id === 'fireball' ? 0xf97316 : hero.classId === 'sword' ? 0xfbbf24 : 0x38bdf8,
+          radius: hero.classId === 'sword' ? 1.15 : isRangerLance ? 0.32 : 0.72,
+          isArrow: isRangerLance,
+          arrowScale: isRangerLance ? 1.5 : 1.0,
+          isFullDraw: isRangerLance,
           splashRadius: s.radius > 1.8 ? s.radius : 0,
         });
       }
@@ -1457,6 +1523,25 @@ class VaelorGame {
     });
   }
 
+  _buildArrowMesh(colorHex, isGold = false) {
+    let shaftMat = this._projMats.get(colorHex);
+    if (!shaftMat) {
+      shaftMat = new THREE.MeshBasicMaterial({ color: colorHex });
+      this._projMats.set(colorHex, shaftMat);
+    }
+    const g = new THREE.Group();
+    const shaft = new THREE.Mesh(this._arrowShaftGeo, shaftMat);
+    g.add(shaft);
+    const head = new THREE.Mesh(this._arrowHeadGeo, isGold ? this._arrowTipGoldMat : this._arrowTipMat);
+    g.add(head);
+    const f1 = new THREE.Mesh(this._arrowFletchGeo, isGold ? this._arrowTipGoldMat : this._arrowFletchMat);
+    g.add(f1);
+    const f2 = new THREE.Mesh(this._arrowFletchGeo, isGold ? this._arrowTipGoldMat : this._arrowFletchMat);
+    f2.rotation.y = Math.PI / 2;
+    g.add(f2);
+    return g;
+  }
+
   spawnProjectile(cfg) {
     const dx = cfg.tx - cfg.x;
     const dy = cfg.ty - cfg.y;
@@ -1471,11 +1556,18 @@ class VaelorGame {
       this._projMats.set(cfg.color, mat);
     }
     const isTracer = Boolean(cfg.isTracer);
-    const mesh = new THREE.Mesh(isTracer ? this._tracerGeo : this._projGeo, mat);
+    const isArrow = Boolean(cfg.isArrow);
+    const mesh = isArrow
+      ? this._buildArrowMesh(cfg.color, Boolean(cfg.isFullDraw))
+      : new THREE.Mesh(isTracer ? this._tracerGeo : this._projGeo, mat);
     if (isTracer) {
       this._velVec.set(vx, vy, vz).normalize();
       mesh.quaternion.setFromUnitVectors(this._upVec, this._velVec);
       mesh.scale.set(cfg.radius || 0.055, Math.min(cfg.tracerLen || 2.6, 0.7), cfg.radius || 0.055);
+    } else if (isArrow) {
+      this._velVec.set(vx, vy, vz).normalize();
+      mesh.quaternion.setFromUnitVectors(this._upVec, this._velVec);
+      mesh.scale.setScalar(cfg.arrowScale || 1.0);
     } else {
       mesh.scale.setScalar(cfg.radius);
     }
@@ -1485,6 +1577,7 @@ class VaelorGame {
     this.projectiles.push({
       ...cfg,
       isTracer,
+      isArrow,
       vx,
       vy,
       vz,
@@ -1507,7 +1600,7 @@ class VaelorGame {
         p.vx = (dx / l) * p.speed;
         p.vy = (dy / l) * p.speed;
         p.vz = (dz / l) * p.speed;
-        if (p.isTracer) {
+        if (p.isTracer || p.isArrow) {
           this._velVec.set(p.vx, p.vy, p.vz).normalize();
           p.mesh.quaternion.setFromUnitVectors(this._upVec, this._velVec);
         }
@@ -1553,7 +1646,10 @@ class VaelorGame {
           if (p.splashRadius > 0) {
             this._dealAreaDamage(p.owner, p.x, p.z, p.splashRadius, p.damage, p.color);
           } else {
-            this.applyDamage(hit, p.damage, p.owner, false);
+            this.applyDamage(hit, p.damage, p.owner, Boolean(p.isFullDraw));
+            if (p.isFullDraw && p.owner?.isPlayer) {
+              this._spawnFloat(hit.x, (hit.bodyHeight || 2.0) + 1.5, hit.z, 'FULL DRAW!', 'crit');
+            }
           }
         } else if (stoppedByMax && p.hitCover) {
           this.vfx.spawnBulletImpact(p.x, p.y, p.z, true);
@@ -1945,7 +2041,7 @@ class VaelorGame {
       aimDirZ = (t.z - p.z) / dl;
       aimYaw = Math.atan2(-aimDirX, -aimDirZ);
     }
-    const isShooting = this.controls.isFiring() || p.fireAimTimer > 0;
+    const isShooting = this.controls.isFiring() || p.bowCharging || p.fireAimTimer > 0;
 
     if (this.controls.moveMode !== 'idle') {
       p.recallTimer = 0; // moving cancels Recall
@@ -1994,7 +2090,30 @@ class VaelorGame {
       p.swordHasTarget = sw.hasTarget;
     }
 
-    if (this.controls.isFiring()) {
+    if (p.classId === 'ranger') {
+      const holdActive = this.controls.fireHeld || this.controls.keys.has('Space');
+      if (holdActive && p.attackCooldown <= 0 && !p.cloudRide) {
+        p.bowCharging = true;
+        const prev = p.bowCharge;
+        p.bowCharge = Math.min(1, p.bowCharge + dt / (p.cls.chargeTime || 0.85));
+        if (prev < 1 && p.bowCharge >= 1 && !p.bowFullNotified) {
+          p.bowFullNotified = true;
+          this.audio.playBowReady();
+        }
+        p.aimYaw = aimYaw;
+        p.yaw = aimYaw;
+      } else if (p.bowCharging) {
+        const releasedCharge = p.bowCharge;
+        p.bowCharging = false;
+        p.bowCharge = 0;
+        p.bowFullNotified = false;
+        this.controls.autoFireTimer = 0;
+        this.tryBasicAttack(p, this.currentAimTarget, releasedCharge);
+      } else if (this.controls.autoFireTimer > 0 && p.attackCooldown <= 0 && !p.cloudRide) {
+        this.controls.autoFireTimer = 0;
+        this.tryBasicAttack(p, this.currentAimTarget, 0);
+      }
+    } else if (this.controls.isFiring()) {
       this.tryBasicAttack(p, this.currentAimTarget);
     }
   }
@@ -2009,6 +2128,13 @@ class VaelorGame {
     hero.cloudCooldown = Math.max(0, hero.cloudCooldown - dt);
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
+
+    // Reset bow draw if hero dies or mounts a cloud
+    if (hero.bowCharging && (!hero.alive || hero.cloudRide)) {
+      hero.bowCharging = false;
+      hero.bowCharge = 0;
+      hero.bowFullNotified = false;
+    }
 
     // Sniper Lens Scope duration expiration (only if finite duration configured)
     if (hero.scopeTimer > 0) {
@@ -2434,6 +2560,21 @@ class VaelorGame {
     if (this._hudCache.chFire !== firingKick) {
       this._hudCache.chFire = firingKick;
       this.dom.crosshair.classList.toggle('firing', firingKick);
+    }
+    const bowCharging = Boolean(p.classId === 'ranger' && p.bowCharging);
+    const bowFull = bowCharging && p.bowCharge >= 0.98;
+    if (this._hudCache.bowCh !== bowCharging) {
+      this._hudCache.bowCh = bowCharging;
+      this.dom.crosshair.classList.toggle('charging', bowCharging);
+      this.dom.bowChargeWrap?.classList.toggle('hidden', !bowCharging);
+    }
+    if (this._hudCache.bowFull !== bowFull) {
+      this._hudCache.bowFull = bowFull;
+      this.dom.crosshair.classList.toggle('charge-full', bowFull);
+      this.dom.bowChargeWrap?.classList.toggle('full', bowFull);
+    }
+    if (bowCharging) {
+      this._setHudWidth('bcf', this.dom.bowChargeFill, `${(p.bowCharge * 100).toFixed(0)}%`);
     }
     const dmgV = this.damageFlash > 0;
     if (this._hudCache.dmgV !== dmgV) {

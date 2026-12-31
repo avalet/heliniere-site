@@ -89,8 +89,14 @@ export class AudioEngine {
     } else if (classId === 'pyro') {
       this._tone({ type: 'sawtooth', f0: 360, f1: 95, dur: 0.13, gain: 0.05 });
     } else {
-      this._tone({ type: 'triangle', f0: 680, f1: 280, dur: 0.09, gain: 0.055 });
+      const charge = Math.max(0, Math.min(1, comboStep || 0));
+      this._noiseBurst({ dur: 0.055 + charge * 0.06, gain: 0.045 + charge * 0.045, filterType: 'bandpass', freq: 1800 + charge * 900, q: 1.4 });
+      this._tone({ type: 'triangle', f0: 520 + charge * 360, f1: 200 + charge * 90, dur: 0.08 + charge * 0.09, gain: 0.05 + charge * 0.035 });
     }
+  }
+
+  playBowReady() {
+    this._tone({ type: 'sine', f0: 880, f1: 1175, dur: 0.075, gain: 0.038 });
   }
 
   playHit() {

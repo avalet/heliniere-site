@@ -489,6 +489,42 @@ body.show-labels .ring-label {
 .crosshair.firing .ch-e { transform: translateX(4px); }
 .crosshair.firing .ch-w { transform: translateX(-4px); }
 
+.crosshair.charging .ch-ring {
+  border-color: #38bdf8;
+  transform: scale(0.84);
+}
+
+.crosshair.charge-full .ch-ring {
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(253, 224, 71, 0.85);
+  transform: scale(0.76);
+}
+
+.bow-charge-wrap {
+  position: fixed;
+  left: 50%;
+  top: calc(44% + 22px);
+  width: 56px;
+  height: 5px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: rgba(9, 17, 30, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 14;
+}
+
+.bow-charge-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #7dd3fc);
+}
+
+.bow-charge-wrap.full .bow-charge-fill {
+  background: linear-gradient(90deg, #f59e0b, #fde047);
+}
+
 /* Announcer & Tower Warn */
 .announcer {
   position: fixed;

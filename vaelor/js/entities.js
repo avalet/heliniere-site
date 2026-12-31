@@ -242,6 +242,9 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   rightArm.add(rMesh);
   upperBody.add(rightArm);
 
+  let nockedArrow = null;
+  let bowString = null;
+  let bowTipMat = null;
   if (classId === 'sword') {
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.18), trimMat);
     guard.position.set(0, -0.5, -0.45);
@@ -305,6 +308,29 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     bow.rotation.z = Math.PI * 0.45;
     bow.position.set(0, -0.4, -0.65);
     rightArm.add(bow);
+
+    bowString = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.014, 0.014, 1.18, 4),
+      new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+    );
+    bowString.position.set(0, -0.4, -0.52);
+    rightArm.add(bowString);
+
+    nockedArrow = new THREE.Group();
+    const naShaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, 1.25, 5),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe })
+    );
+    naShaft.rotation.x = Math.PI / 2;
+    nockedArrow.add(naShaft);
+    bowTipMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const naTip = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.3, 5), bowTipMat);
+    naTip.rotation.x = -Math.PI / 2;
+    naTip.position.z = -0.72;
+    nockedArrow.add(naTip);
+    nockedArrow.position.set(0, -0.4, -0.75);
+    nockedArrow.visible = false;
+    rightArm.add(nockedArrow);
   }
 
   // Buff / Shield visual meshes
@@ -375,6 +401,9 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     cape,
     halo,
     meleeGuide,
+    nockedArrow,
+    bowString,
+    bowTipMat,
     shieldDome,
     buffRing,
     fireballAura,
@@ -491,8 +520,27 @@ export function animateHeroMesh(hero, dt, time) {
     m.upperBody.rotation.y += (0 - m.upperBody.rotation.y) * twistLerp;
   }
 
-  // Role-specific attack animation + crisp gun recoil kickback
-  if (hero.attackAnim > 0) {
+  // Role-specific attack animation + bow draw / gun recoil kickback
+  if (hero.classId === 'ranger' && m.nockedArrow) {
+    const drawing = Boolean(hero.bowCharging);
+    const ch = drawing ? Math.max(0, Math.min(1, hero.bowCharge || 0)) : 0;
+    m.nockedArrow.visible = drawing;
+    if (drawing) {
+      m.rightArm.rotation.x = 0.08;
+      m.rightArm.rotation.y = 0;
+      m.rightArm.position.z = -0.05;
+      m.nockedArrow.position.z = -0.78 + ch * 0.52;
+      if (m.bowString) m.bowString.position.z = -0.52 + ch * 0.48;
+      if (m.bowTipMat) m.bowTipMat.color.setHex(ch >= 0.98 ? 0xfde047 : 0x38bdf8);
+      m.leftArm.rotation.x = 0.62 + ch * 0.25;
+    } else if (m.bowString) {
+      m.bowString.position.z = -0.52;
+    }
+  }
+
+  if (hero.classId === 'ranger' && hero.bowCharging) {
+    // Hold draw pose cleanly until release
+  } else if (hero.attackAnim > 0) {
     hero.attackAnim = Math.max(0, hero.attackAnim - dt * (hero.classId === 'auto' ? 11.0 : hero.classId === 'sniper' ? 3.2 : 4.8));
     if (hero.classId === 'sword') {
       const p = 1 - hero.attackAnim;
