@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=11';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=13';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -414,6 +414,87 @@ function createCrossedBotanicalGeo(width, height, addTopCap = true) {
   merged.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   merged.setIndex(indices);
   return merged;
+}
+
+// Round top-down oak canopy texture so trees look lush & natural from straight overhead (not palm/star shapes!)
+function makeTopDownCanopyTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+  const shades = ['#213a18', '#2c4c1f', '#3b6127', '#4d7730', '#60883a', '#739844'];
+  // Organic scalloped oak crown silhouette filled with rich multi-tone leafy clusters
+  for (let i = 0; i < 320; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const maxR = 96 + Math.sin(a * 5) * 12 + Math.cos(a * 3) * 10;
+    const r = Math.pow(Math.random(), 0.56) * maxR;
+    const x = 128 + Math.cos(a) * r;
+    const y = 128 + Math.sin(a) * r;
+    // Sunlit warm upper-left side, deep shadowy lower-right
+    const lit = ((256 - x) * 0.4 + (256 - y) * 0.6) / 256 + (Math.random() - 0.5) * 0.28;
+    const idx = Math.max(0, Math.min(shades.length - 1, Math.floor(lit * shades.length)));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.random() * Math.PI * 2);
+    ctx.fillStyle = shades[idx];
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 9 + Math.random() * 11, 6 + Math.random() * 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeWeatheredTileRoofTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#8b513d';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 12) {
+    ctx.fillStyle = y % 24 === 0 ? 'rgba(60,28,18,0.28)' : 'rgba(170,118,92,0.16)';
+    ctx.fillRect(0, y, 256, 3);
+  }
+  for (let x = 0; x < 256; x += 22) {
+    ctx.fillStyle = 'rgba(48,22,14,0.2)';
+    ctx.fillRect(x, 0, 2, 256);
+  }
+  // Authentic weathered French moss/lichen mottling on barn roof (visible in satellite photo!)
+  for (let i = 0; i < 95; i++) {
+    ctx.fillStyle = i % 2 ? 'rgba(165,148,132,0.22)' : 'rgba(98,52,36,0.24)';
+    ctx.beginPath();
+    ctx.arc(Math.random() * 256, Math.random() * 256, 6 + Math.random() * 18, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeSlateRoofTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3f4954';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 14) {
+    ctx.fillStyle = 'rgba(24,30,36,0.3)';
+    ctx.fillRect(0, y, 256, 2);
+    for (let x = 0; x < 256; x += 18) {
+      const shade = 52 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = `rgba(${shade},${shade + 8},${shade + 18},0.35)`;
+      ctx.fillRect((x + ((y / 14) % 2 ? 9 : 0)) % 256, y + 2, 16, 11);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function makeStoneWallTexture() {
@@ -1189,19 +1270,22 @@ export function createEnvironment(canvas) {
     fieldGroup.scale.set(f, 1, f);
   }
 
-  // ==================== GÎTE DE LA HÉLINIÈRE & POLYTUNNEL GREENHOUSE ====================
+  // ==================== GÎTE DE LA HÉLINIÈRE (EXACT SATELLITE LAYOUT) & POLYTUNNEL GREENHOUSE ====================
   const estateGroup = new THREE.Group();
   scene.add(estateGroup);
 
   const stoneTex = makeStoneWallTexture();
   stoneTex.repeat.set(3, 1.5);
   const stoneMat = new THREE.MeshStandardMaterial({ map: stoneTex, bumpMap: stoneTex, bumpScale: 0.08, roughness: 0.88 });
-  const slateMat = new THREE.MeshStandardMaterial({ color: 0x3b4450, roughness: 0.58, metalness: 0.18 });
-  const tileRoofMat = new THREE.MeshStandardMaterial({ color: 0x8b4c37, roughness: 0.76 });
-  const winMat = new THREE.MeshStandardMaterial({ color: 0x26394e, roughness: 0.15, metalness: 0.55 });
-  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x7a8a94, roughness: 0.75 });
+  const slateTex = makeSlateRoofTexture();
+  const slateMat = new THREE.MeshStandardMaterial({ map: slateTex, roughness: 0.56, metalness: 0.2 });
+  const weatheredTileTex = makeWeatheredTileRoofTexture();
+  const tileRoofMat = new THREE.MeshStandardMaterial({ map: weatheredTileTex, roughness: 0.74 });
+  const leanToMat = new THREE.MeshStandardMaterial({ color: 0xbec5ca, roughness: 0.52, metalness: 0.35 });
+  const winMat = new THREE.MeshStandardMaterial({ color: 0x24364a, roughness: 0.14, metalness: 0.58 });
+  const shutterMat = new THREE.MeshStandardMaterial({ color: 0x7e8f9a, roughness: 0.74 });
 
-  function addFarmhouse(x, z, w, d, h, rotY, roofMat) {
+  function addFarmhouse(x, z, w, d, h, rotY, roofMat, parent = estateGroup, addWindows = true, addChimney = true) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
@@ -1211,7 +1295,7 @@ export function createEnvironment(canvas) {
     walls.receiveShadow = true;
     g.add(walls);
 
-    const roofH = Math.min(3.6, d * 0.44);
+    const roofH = Math.min(3.8, d * 0.44);
     const rShape = new THREE.Shape();
     rShape.moveTo(-d / 2 - 0.35, 0);
     rShape.lineTo(0, roofH);
@@ -1222,29 +1306,95 @@ export function createEnvironment(canvas) {
     rGeo.translate(-(w + 0.6) / 2, h, 0);
     const roof = new THREE.Mesh(rGeo, roofMat);
     roof.castShadow = true;
+    roof.receiveShadow = true;
     g.add(roof);
 
-    const chim = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.8, 0.85), stoneMat);
-    chim.position.set(w * 0.28, h + roofH * 0.88, 0);
-    g.add(chim);
-
-    const winCount = Math.max(2, Math.floor(w / 4));
-    for (let i = 0; i < winCount; i++) {
-      const wx = -w * 0.36 + (i / Math.max(1, winCount - 1)) * w * 0.72;
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.45), winMat);
-      win.position.set(wx, h * 0.58, d / 2 + 0.04);
-      const shutL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 1.45), shutterMat);
-      shutL.position.set(wx - 0.76, h * 0.58, d / 2 + 0.03);
-      const shutR = shutL.clone();
-      shutR.position.x = wx + 0.76;
-      g.add(win, shutL, shutR);
+    if (addChimney) {
+      const chim = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.85, 0.85), stoneMat);
+      chim.position.set(0, h + roofH * 0.92, -0.15);
+      chim.castShadow = true;
+      g.add(chim);
     }
-    estateGroup.add(g);
+
+    if (addWindows) {
+      const winCount = Math.max(2, Math.floor(w / 3.8));
+      for (let i = 0; i < winCount; i++) {
+        const wx = -w * 0.36 + (i / Math.max(1, winCount - 1)) * w * 0.72;
+        for (const side of [-1, 1]) {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.45), winMat);
+          win.position.set(wx, h * 0.58, side * (d / 2 + 0.04));
+          if (side < 0) win.rotation.y = Math.PI;
+          const shutL = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 1.45), shutterMat);
+          shutL.position.set(wx - 0.76, h * 0.58, side * (d / 2 + 0.03));
+          if (side < 0) shutL.rotation.y = Math.PI;
+          const shutR = shutL.clone();
+          shutR.position.x = wx + 0.76;
+          g.add(win, shutL, shutR);
+        }
+      }
+    }
+    parent.add(g);
+    return g;
   }
 
-  addFarmhouse(-94, 42, 20, 9.5, 5.4, -0.45, tileRoofMat);
-  addFarmhouse(-66, 56, 15, 8.0, 4.8, -0.45, slateMat);
-  addFarmhouse(-50, 64, 12, 6.5, 4.2, -0.45, slateMat);
+  // Exact Satellite Layout of Gîte de la Hélinière (West of farmyard, North of Route de La Hélinière!)
+  const giteGroup = new THREE.Group();
+  giteGroup.position.set(-84, 0, 56);
+  giteGroup.rotation.y = 0.24; // Aligns southern garden edge parallel to Route de La Hélinière!
+  estateGroup.add(giteGroup);
+
+  // Lush manicured garden lawn oval inside the curved gravel loop (visible in satellite photo!)
+  const giteLawn = new THREE.Mesh(
+    new THREE.CircleGeometry(18, 28),
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0x8ea868, roughness: 0.94 })
+  );
+  giteLawn.rotation.x = -Math.PI / 2;
+  giteLawn.scale.set(1.35, 0.95, 1);
+  giteLawn.position.set(-4, 0.052, 0);
+  giteLawn.receiveShadow = true;
+  giteGroup.add(giteLawn);
+
+  // Curved beige gravel garden loop arching around the north lawn + East gravel driveway to Route de La Hélinière!
+  const giteLoopPath = createRibbon([
+    [-21, 5], [-19, -6], [-11, -12], [0, -13], [8, -10], [11, -3], [11, 8], [7, 15], [-2, 17]
+  ], 2.6, 0.068, 0xc9bea6, 1.0, laneGravelTex);
+  giteLoopPath.mesh.receiveShadow = true;
+  const giteMainDrive = createRibbon([
+    [22, -16], [21, 2], [20, 18], [19, 32]
+  ], 3.8, 0.068, 0xc9bea6, 1.0, laneGravelTex);
+  giteMainDrive.mesh.receiveShadow = true;
+  // Gravel apron in front of NE red barn & slate wing
+  const giteApron = new THREE.Mesh(
+    new THREE.PlaneGeometry(14, 10),
+    new THREE.MeshStandardMaterial({ map: gravelTex, roughness: 0.92 })
+  );
+  giteApron.rotation.x = -Math.PI / 2;
+  giteApron.position.set(11, 0.062, -14);
+  giteApron.receiveShadow = true;
+  giteGroup.add(giteLoopPath.mesh, giteMainDrive.mesh, giteApron);
+
+  // 1. Main Gîte Manor House (Blue highlight in satellite photo: long E-W stone house with dark slate roof & central chimney!)
+  addFarmhouse(-6, 7.5, 20.5, 8.6, 5.6, 0.04, slateMat, giteGroup, true, true);
+
+  // 2. Large Reddish-Brown Weathered Barn (NE corner of Gîte parcel, with narrow pale grey north lean-to!)
+  addFarmhouse(16.5, -18.5, 16.5, 13.8, 5.8, 0.08, tileRoofMat, giteGroup, false, false);
+  const northLeanTo = new THREE.Mesh(new THREE.BoxGeometry(10.5, 3.2, 2.6), leanToMat);
+  northLeanTo.position.set(15.5, 1.6, -26.4);
+  northLeanTo.rotation.y = 0.08;
+  northLeanTo.castShadow = true;
+  giteGroup.add(northLeanTo);
+
+  // 3. Long Slate-Roofed Outbuilding Wing extending South from the NE red barn along the East driveway!
+  addFarmhouse(16.8, 1.5, 19.5, 7.2, 4.9, Math.PI / 2 + 0.1, slateMat, giteGroup, true, false);
+
+  // 4. SE Corner Gatehouse Cottage curving along the southern edge near Route de La Hélinière + small terracotta porch!
+  addFarmhouse(10.5, 17.2, 12.0, 6.4, 4.4, 0.18, slateMat, giteGroup, true, true);
+  const porch = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.0, 3.0), stoneMat);
+  porch.position.set(3.4, 1.5, 18.2);
+  const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.45, 3.3), tileRoofMat);
+  porchRoof.position.set(3.4, 3.2, 18.2);
+  giteGroup.add(porch, porchRoof);
+
   // Distant neighboring Mayenne hamlet farmhouses (adds Scene 1 countryside depth!)
   addFarmhouse(-180, -210, 16, 8, 4.8, 0.2, slateMat);
   addFarmhouse(-156, -205, 12, 7, 4.2, 0.2, tileRoofMat);
@@ -1329,13 +1479,15 @@ export function createEnvironment(canvas) {
     }
   }
 
-  // 5. Trees & hedgerows around Gîte de la Hélinière & strictly OUTSIDE field south/west borders
-  addHedgeLine(-112, 30, -45, 42, 6.8, 2.2, 0.95, 1.45);
-  addHedgeLine(-130, 56, -54, 72, 8.2, 2.2, 0.9, 1.4);
+  // 5. Lush trees & hedgerows tightly framing Gîte de la Hélinière (matching satellite perimeter!) & outer field borders
+  addHedgeLine(-114, 34, -108, 86, 5.2, 1.8, 0.95, 1.45); // West garden woodland border
+  addHedgeLine(-104, 30, -82, 34, 5.5, 1.8, 0.9, 1.35);   // North garden grove above curved path
+  addHedgeLine(-108, 86, -66, 76, 6.0, 1.4, 0.75, 1.15);  // South garden hedge along Route de La Hélinière
+  addHedgeLine(-54, 40, -56, 72, 5.8, 1.6, 0.9, 1.35);    // East garden hedgerow separating gîte from farmyard
   addHedgeLine(54, 306, 42, 360, 10.5, 2.0, 1.0, 1.5);
   addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
 
-  // Photorealistic Mayenne Bocage Hedge-Tree Clusters using extracted Asset 3 PNG!
+  // Photorealistic Mayenne Bocage Hedge-Tree Clusters (Asset 3 side silhouette + lush round top-down canopy cap!)
   const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=12');
   const foliageGeo = createCrossedBotanicalGeo(8.2, 7.2, false);
   foliageGeo.translate(0, 3.55, 0);
@@ -1347,9 +1499,25 @@ export function createEnvironment(canvas) {
     envMapIntensity: 0.12
   });
 
+  // Top-down round oak crown cap so trees look dense, round, and organic from overhead satellite angles too!
+  const topCanopyTex = makeTopDownCanopyTexture();
+  const topCanopyGeo = new THREE.PlaneGeometry(7.8, 7.8);
+  topCanopyGeo.rotateX(-Math.PI / 2);
+  topCanopyGeo.translate(0, 5.1, 0);
+  const topCanopyMat = new THREE.MeshStandardMaterial({
+    map: topCanopyTex,
+    alphaTest: 0.45,
+    side: THREE.DoubleSide,
+    roughness: 0.96,
+    envMapIntensity: 0.12
+  });
+
   const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length);
+  const topCapInst = new THREE.InstancedMesh(topCanopyGeo, topCanopyMat, treeCoords.length);
   crownInst.castShadow = true;
   crownInst.receiveShadow = true;
+  topCapInst.castShadow = true;
+  topCapInst.receiveShadow = true;
 
   const treeTints = [
     new THREE.Color(0xffffff),
@@ -1365,9 +1533,12 @@ export function createEnvironment(canvas) {
     dummy.updateMatrix();
     crownInst.setMatrixAt(i, dummy.matrix);
     crownInst.setColorAt(i, treeTints[shadeIdx]);
+    topCapInst.setMatrixAt(i, dummy.matrix);
+    topCapInst.setColorAt(i, treeTints[shadeIdx]);
   });
   if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  scene.add(crownInst);
+  if (topCapInst.instanceColor) topCapInst.instanceColor.needsUpdate = true;
+  scene.add(crownInst, topCapInst);
 
   // ==================== SUBTLE RED TOBACCO-ZONE FLOOR BORDER + TOGGLEABLE SATELLITE OVERLAY ====================
   function makeRectOutline(cx, cz, w, d, color, y = 0.16) {
