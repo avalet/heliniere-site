@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <base href="/domaine/" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#1e2f24" />
+  <title>Vaelor Map Studio — Éditeur 3D (Moteur Domaine)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css?v=21" />
+  <link rel="stylesheet" href="/vaelor/editor/editor.css?v=1" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- ==================== FULL DOMAINE-STYLE 3D BUILD HUD ==================== -->
+  <div id="build-hud" class="build-hud">
+    <!-- Top Floating Pill Bar -->
+    <header class="hud-top">
+      <div class="hud-top-left">
+        <a href="/vaelor/" class="hud-pill ve-back" title="Retour au jeu Vaelor">← Vaelor</a>
+        <div class="hud-badge">
+          <strong>Vaelor Map Studio</strong>
+          <span id="hud-object-count">0 éléments</span>
+        </div>
+        <button type="button" id="btn-mirror" class="hud-pill ve-mirror active" title="Symétrie centrale MOBA (miroir automatique -x, -z)">🪞 Miroir MOBA</button>
+        <button type="button" id="btn-guides" class="hud-pill desktop-only" title="Afficher/masquer les repères et murs par défaut de Vaelor">🗺️ Guides + Murs</button>
+        <button type="button" id="btn-walk-view" class="hud-pill desktop-only" title="Tester les lignes de vue à hauteur de héros (y = 3,2 m)">🚶 Vue Sol</button>
+      </div>
+
+      <!-- Desktop Right Controls -->
+      <div class="hud-top-right desktop-only">
+        <button type="button" id="btn-share-code" class="hud-pill ve-share-btn" title="Exporter / Importer le code JSON de la carte">📋 Partager Code</button>
+        <div class="env-mini-group" title="Ambiance">
+          <button type="button" id="hud-season" class="hud-pill">Printemps</button>
+          <button type="button" id="hud-weather" class="hud-pill">Clair</button>
+          <button type="button" id="hud-light" class="hud-pill">Dorée</button>
+        </div>
+        <button type="button" id="hud-undo-top" class="hud-pill" title="Annuler [Ctrl+Z]">↶</button>
+        <button type="button" id="btn-reset-map" class="hud-pill" title="Effacer les objets placés et réinitialiser">Réinitialiser</button>
+      </div>
+
+      <!-- Mobile Compact Controls -->
+      <div class="hud-top-right mobile-only">
+        <button type="button" id="btn-mobile-share" class="hud-pill hud-icon-pill ve-share-btn" aria-label="Partager le code">📋</button>
+        <button type="button" id="btn-mobile-undo" class="hud-pill hud-icon-pill" aria-label="Annuler">↶</button>
+        <button type="button" id="btn-mobile-env" class="hud-pill" aria-label="Options et ambiance">☀</button>
+      </div>
+    </header>
+
+    <!-- Mobile Ambiance & Tools Popover -->
+    <div id="mobile-env-popover" class="env-popover hidden" role="dialog" aria-label="Options éditeur">
+      <div class="ep-grid">
+        <button type="button" id="m-env-season" class="ep-btn"><small>Saison</small><strong id="m-val-season">Printemps</strong></button>
+        <button type="button" id="m-env-weather" class="ep-btn"><small>Météo</small><strong id="m-val-weather">Clair</strong></button>
+        <button type="button" id="m-env-light" class="ep-btn"><small>Lumière</small><strong id="m-val-light">Dorée</strong></button>
+        <button type="button" id="m-env-guides" class="ep-btn"><small>Repères</small><strong id="m-val-guides">Guides+Murs</strong></button>
+      </div>
+      <div class="ep-actions">
+        <button type="button" id="m-btn-share" class="hud-pill ve-share-btn">📋 Partager Code</button>
+        <button type="button" id="m-btn-walk" class="hud-pill">🚶 Vue Sol</button>
+        <button type="button" id="m-btn-reset" class="hud-pill">Réinitialiser</button>
+        <a href="/vaelor/" class="hud-pill hud-link">← Jouer à Vaelor</a>
+      </div>
+    </div>
+
+    <!-- Desktop Left Vertical Tool Rail -->
+    <aside class="hud-tools desktop-only" aria-label="Outils de construction">
+      <button type="button" class="tool-btn active" data-tool="select" title="Sélectionner [V]">Choisir</button>
+      <button type="button" class="tool-btn" data-tool="place" title="Placer [1]">Placer</button>
+      <button type="button" class="tool-btn" data-tool="terrain" title="Sculpter le terrain [T]">⛰ Terrain</button>
+      <button type="button" class="tool-btn" data-tool="bulldoze" title="Supprimer [X]">Effacer</button>
+      <button type="button" class="tool-btn" data-tool="eyedrop" title="Pipette [I]">Pipette</button>
+      <button type="button" id="btn-rotate" class="tool-btn" title="Pivoter [R]">Pivoter ↻</button>
+      <button type="button" id="btn-snap" class="tool-btn active" title="Grille 2 m [G]">Grille</button>
+      <button type="button" id="btn-merge-toggle" class="tool-btn active" title="Fusion automatique des bâtiments voisins">🔗 Fusion</button>
+      <button type="button" id="btn-anchor-toggle" class="tool-btn active" title="Auto-ancrage &amp; guides de symétrie">🧲 Ancrer</button>
+      <button type="button" id="btn-mirror-rail" class="tool-btn active" title="Symétrie MOBA (-x, -z)">🪞 Miroir</button>
+      <button type="button" id="btn-undo" class="tool-btn" title="Annuler [Ctrl+Z]">Annuler</button>
+    </aside>
+
+    <!-- Floating Terrain Sculpting & Floor Painting Action Bar (Exact Domaine 3-Row Layout!) -->
+    <div id="terrain-action-bar" class="action-bar terrain-bar-v2 hidden" role="toolbar" aria-label="Outils de relief et sols du terrain">
+      <div class="tab-head-row">
+        <div class="ab-title" id="tab-title">Paysage • Colline • Brosse Ronde 4 m</div>
+        <div class="tab-head-actions">
+          <button type="button" id="tab-undo" class="ab-btn ab-mini" title="Annuler">↶</button>
+          <button type="button" id="tab-done" class="ab-btn ab-mini ab-primary">✓ OK</button>
+        </div>
+      </div>
+      <div class="tab-brush-row">
+        <button type="button" id="tab-brush-shape" class="brush-shape-btn" title="Forme de brosse : ronde / carrée">
+          <span id="tab-shape-ico">◯</span>
+          <span id="tab-shape-lbl">Ronde</span>
+        </button>
+        <div class="brush-rocker" aria-label="Taille de la brosse">
+          <button type="button" id="tab-brush-dec" class="brush-step-btn" aria-label="Réduire la brosse">−</button>
+          <input type="range" id="tab-brush-slider" class="brush-slider" min="1" max="16" step="0.5" value="3" />
+          <button type="button" id="tab-brush-inc" class="brush-step-btn" aria-label="Agrandir la brosse">+</button>
+          <span id="tab-brush-readout" class="brush-readout">3² (6 m)</span>
+        </div>
+      </div>
+      <div id="terrain-paint-bar" class="terrain-sub-bar hidden" role="group" aria-label="Revêtements de sol"></div>
+      <div id="terrain-rock-bar" class="terrain-sub-bar hidden" role="group" aria-label="Rochers et rocailles"></div>
+      <div class="ab-buttons ab-stacked ab-terrain-modes">
+        <button type="button" class="ab-btn active" data-sculpt="hill"><span class="ab-ico">⛰</span><span class="ab-lbl">Colline</span></button>
+        <button type="button" class="ab-btn" data-sculpt="hole"><span class="ab-ico">🕳</span><span class="ab-lbl">Creuser</span></button>
+        <button type="button" class="ab-btn" data-sculpt="lake"><span class="ab-ico">🌊</span><span class="ab-lbl">Lac</span></button>
+        <button type="button" class="ab-btn" data-sculpt="paint"><span class="ab-ico">🟫</span><span class="ab-lbl">Sol</span></button>
+        <button type="button" class="ab-btn" data-sculpt="flatten"><span class="ab-ico">📐</span><span class="ab-lbl">Aplanir</span></button>
+        <button type="button" id="tab-rock-toggle" class="ab-btn"><span class="ab-ico">🪨</span><span class="ab-lbl">Rochers</span></button>
+      </div>
+    </div>
+
+    <!-- Floating Smart Alignment / Symmetry Live Guide Pill -->
+    <div id="guide-pill" class="guide-pill hidden" role="status"></div>
+
+    <!-- Floating Toast -->
+    <div id="career-toast" class="career-toast hidden" role="status"></div>
+
+    <!-- Active Status Pill (Desktop) -->
+    <div id="hud-status-pill" class="hud-status-pill desktop-only">Glissez pour orbiter • Miroir MOBA actif (-x, -z) • Cliquez « Partager Code » pour exporter</div>
+
+    <!-- Floating Confirm-to-Place Action Bar (Staging Mode) -->
+    <div id="place-action-bar" class="action-bar hidden" role="toolbar" aria-label="Placement de l'objet">
+      <div class="ab-title" id="pab-name">Élément</div>
+      <div id="pab-variant-bar" class="terrain-sub-bar hidden" role="group" aria-label="Variantes de pierre"></div>
+      <div class="ab-buttons">
+        <button type="button" id="pab-rot-l" class="ab-btn" title="Pivoter -45°">↶</button>
+        <button type="button" id="pab-rot-r" class="ab-btn" title="Pivoter +45°">↻</button>
+        <button type="button" id="pab-scale-dec" class="ab-btn" title="Réduire la taille">S−</button>
+        <button type="button" id="pab-scale-inc" class="ab-btn" title="Agrandir la taille">S+</button>
+        <button type="button" id="pab-snap" class="ab-btn active" title="Grille">⬚</button>
+        <button type="button" id="pab-anchor" class="ab-btn active" title="Auto-ancrage">🧲</button>
+        <button type="button" id="pab-merge" class="ab-btn active hidden" title="Fusion automatique">🔗</button>
+        <button type="button" id="pab-variants" class="ab-btn hidden" title="Variantes">🪨</button>
+        <button type="button" id="pab-confirm" class="ab-btn ab-primary">✓ Placer</button>
+        <button type="button" id="pab-cancel" class="ab-btn ab-danger" title="Annuler">✕</button>
+      </div>
+    </div>
+
+    <!-- Floating Selected-Object Action Bar -->
+    <div id="select-action-bar" class="action-bar hidden" role="toolbar" aria-label="Actions sur l'objet">
+      <div class="ab-title" id="sab-name">Élément</div>
+      <div class="ab-buttons ab-stacked">
+        <button type="button" id="sab-rotate" class="ab-btn" title="Pivoter"><span class="ab-ico">↻</span><span class="ab-lbl">Pivoter</span></button>
+        <button type="button" id="sab-move" class="ab-btn" title="Déplacer"><span class="ab-ico">↔</span><span class="ab-lbl">Déplacer</span></button>
+        <button type="button" id="sab-scale-dec" class="ab-btn" title="Réduire"><span class="ab-ico">−</span><span class="ab-lbl">Taille</span></button>
+        <button type="button" id="sab-scale-inc" class="ab-btn" title="Agrandir"><span class="ab-ico">+</span><span class="ab-lbl">Taille</span></button>
+        <button type="button" id="sab-clone" class="ab-btn" title="Dupliquer"><span class="ab-ico">⧉</span><span class="ab-lbl">Cloner</span></button>
+        <button type="button" id="sab-delete" class="ab-btn ab-danger" title="Supprimer"><span class="ab-ico">🗑</span><span class="ab-lbl">Effacer</span></button>
+        <button type="button" id="sab-close" class="ab-btn" title="Fermer"><span class="ab-ico">✕</span><span class="ab-lbl">Fermer</span></button>
+      </div>
+    </div>
+
+    <!-- Quick Category Bar -->
+    <nav id="quick-cat-bar" class="quick-cat-bar hidden" role="toolbar" aria-label="Catégories de construction et terrain"></nav>
+
+    <!-- Bottom Collapsible Catalog Dock (All 548+ Domaine items + 8th Vaelor Tab!) -->
+    <section id="build-dock" class="build-dock" aria-label="Catalogue de construction 3D">
+      <div id="building-variant-bar" class="terrain-sub-bar dock-variant-bar hidden" role="group" aria-label="Choisir la pierre ou toiture"></div>
+      <div class="dock-head">
+        <div id="dock-tabs" class="dock-tabs"></div>
+        <div class="dock-search-wrap">
+          <input id="dock-search" type="search" placeholder="Filtrer 559…" />
+          <span id="dock-count" class="dock-count">559</span>
+          <button type="button" id="btn-dock-toggle" class="dock-collapse" title="Réduire / Ouvrir">▾</button>
+        </div>
+      </div>
+      <div id="dock-items" class="dock-items"></div>
+    </section>
+  </div>
+
+  <!-- Walk-Level Sightline Preview Exit Pill -->
+  <button type="button" id="btn-exit-walk" class="exit-photo hidden">← Quitter la Vue Sol (WASD + Glisser)</button>
+
+  <!-- Share / Export & Import Map Code Modal -->
+  <div id="share-modal" class="preset-drawer hidden" role="dialog" aria-label="Partager ou Importer le code de la carte">
+    <div class="drawer-backdrop" id="share-backdrop"></div>
+    <div class="drawer-card drawer-card-wide ve-share-card">
+      <div class="drawer-head">
+        <div>
+          <h2>Code de la Carte Vaelor</h2>
+          <p class="drawer-sub">Copiez ce code JSON et collez-le dans le chat pour l'appliquer directement au jeu Vaelor</p>
+        </div>
+        <button type="button" id="btn-share-close" class="drawer-close">&times;</button>
+      </div>
+
+      <div class="ve-share-opts">
+        <label class="ve-chk">
+          <input type="checkbox" id="chk-replace-defaults" checked />
+          <span>Remplacer les falaises &amp; murs par défaut de Vaelor</span>
+        </label>
+        <label class="ve-chk">
+          <input type="checkbox" id="chk-include-terrain" checked />
+          <span>Inclure le relief &amp; peinture du sol (Terrain sculpté)</span>
+        </label>
+      </div>
+
+      <div id="share-summary" class="ve-share-summary">0 objets Domaine · 0 repères Vaelor</div>
+
+      <textarea id="share-code-box" class="ve-code-box" spellcheck="false" placeholder="Collez ici un code JSON vaelor-map-v1 pour l'importer…"></textarea>
+
+      <div class="ve-share-actions">
+        <button type="button" id="btn-copy-code" class="ab-btn ab-primary ve-big-btn">📋 Copier le Code</button>
+        <button type="button" id="btn-dl-code" class="ab-btn ve-big-btn">💾 Télécharger .json</button>
+        <button type="button" id="btn-import-code" class="ab-btn ab-gold ve-big-btn">📥 Appliquer Code Collé</button>
+      </div>
+      <div id="share-status" class="ve-share-status"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/vaelor/editor/editor.js?v=1"></script>
+</body>
+</html>
