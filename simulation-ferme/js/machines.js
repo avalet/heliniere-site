@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js';
+import { LAYOUT, COLORS } from './config.js?v=4';
 
 // ==================== PROCEDURAL TEXTURES FOR REAL MACHINE DETAILS ====================
 function makeTextDecal(bgHex, text, textHex = '#ffffff', w = 256, h = 64, subText = null, accentBar = null) {
