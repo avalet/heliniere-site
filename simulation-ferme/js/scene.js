@@ -655,6 +655,17 @@ export function createEnvironment(canvas) {
 
   // ==================== LUSH MAYENNE BOCAGE HEDGEROWS & TREES (EXACT SATELLITE BELTS!) ====================
   const treeCoords = [];
+  // Helper: ensure no hedgerow tree/bush ever lands INSIDE the tobacco field (strict outer delimitation!)
+  function isClearOfField(x, z, margin = 3.2) {
+    if (pointInPolygon(x, z, FIELD_POLYGON)) return false;
+    // Check 4 cardinal offsets around the point to guarantee trunk & canopy stay cleanly outside the crop edge
+    if (pointInPolygon(x - margin, z, FIELD_POLYGON)) return false;
+    if (pointInPolygon(x + margin, z, FIELD_POLYGON)) return false;
+    if (pointInPolygon(x, z - margin, FIELD_POLYGON)) return false;
+    if (pointInPolygon(x, z + margin, FIELD_POLYGON)) return false;
+    return true;
+  }
+
   function addHedgeLine(x1, z1, x2, z2, spacing, jitter = 1.8, scaleMin = 0.85, scaleMax = 1.35) {
     const dist = Math.hypot(x2 - x1, z2 - z1);
     const n = Math.max(2, Math.floor(dist / spacing));
@@ -665,14 +676,18 @@ export function createEnvironment(canvas) {
       const r2 = ((seed * 1.7) - Math.floor(seed * 1.7));
       const x = x1 + (x2 - x1) * t + (r1 - 0.5) * jitter * 2;
       const z = z1 + (z2 - z1) * t + (r2 - 0.5) * jitter * 2;
+      if (!isClearOfField(x, z, 3.2)) continue;
       const s = scaleMin + r1 * (scaleMax - scaleMin);
       treeCoords.push([x, z, s, i % 3]);
     }
   }
 
-  // 1. Thick dark-green tree belt running SSE straight down from road along eastern edge of tobacco field! (exact satellite photo!)
-  addHedgeLine(-4, 70, 26, 148, 5.2, 2.2, 1.05, 1.55);
-  addHedgeLine(2, 74, 30, 146, 6.0, 2.0, 0.9, 1.35);
+  // 1. Thick dark-green hedgerow strictly delimiting the EASTERN outer edge of the tobacco field!
+  // Follows FIELD_POLYGON east segments ([-6,65]->[18,92]->[40,146]) offset cleanly +4.5m OUTSIDE to the East!
+  addHedgeLine(0, 66, 23, 91, 5.2, 1.4, 1.0, 1.45);
+  addHedgeLine(23, 91, 45, 146, 5.2, 1.4, 1.0, 1.5);
+  addHedgeLine(5, 68, 28, 92, 6.2, 1.4, 0.9, 1.3);
+  addHedgeLine(28, 92, 49, 144, 6.2, 1.4, 0.9, 1.35);
 
   // 2. L-shaped hedgerows framing the NE green pasture (top-right of satellite image!)
   addHedgeLine(46, -255, 86, -112, 6.5, 2.2, 0.95, 1.45);
@@ -682,22 +697,22 @@ export function createEnvironment(canvas) {
   addHedgeLine(44, -28, 66, -20, 5.5, 1.8, 0.85, 1.25);
   addHedgeLine(-38, -28, -38, 12, 7.0, 1.5, 0.8, 1.2);
 
-  // 4. Woodlot copse in the eastern indentation of the tobacco field
+  // 4. Woodlot copse strictly outside the eastern indentation of the tobacco field
   for (let i = 0; i < 42; i++) {
     const a = i * 2.399;
     const rad = Math.sqrt(i / 42) * 26;
-    const tx = 44 + Math.cos(a) * rad;
+    const tx = 48 + Math.cos(a) * rad;
     const tz = 196 + Math.sin(a) * rad * 1.15;
-    if (!pointInPolygon(tx, tz, FIELD_POLYGON)) {
+    if (isClearOfField(tx, tz, 4.0)) {
       treeCoords.push([tx, tz, 1.05 + (i % 4) * 0.24, i % 3]);
     }
   }
 
-  // 5. Trees & hedgerows around Gîte de la Hélinière & along field south/west edges
+  // 5. Trees & hedgerows around Gîte de la Hélinière & strictly OUTSIDE field south/west borders
   addHedgeLine(-110, 32, -45, 42, 7.5, 2.4, 0.9, 1.35);
   addHedgeLine(-128, 56, -54, 72, 9.0, 2.5, 0.85, 1.3);
-  addHedgeLine(48, 306, 36, 360, 12.0, 2.5, 1.0, 1.4);
-  addHedgeLine(-155, 142, -172, 290, 16.0, 3.0, 1.0, 1.45);
+  addHedgeLine(54, 306, 42, 360, 12.0, 2.0, 1.0, 1.4);
+  addHedgeLine(-162, 142, -180, 290, 16.0, 2.5, 1.0, 1.45);
 
   const trunkGeo = new THREE.CylinderGeometry(0.28, 0.44, 3.0, 6);
   const crownGeo = new THREE.DodecahedronGeometry(2.55, 1);

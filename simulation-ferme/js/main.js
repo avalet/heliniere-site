@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEFAULT_PARAMS, PRESETS, LAYOUT } from './config.js?v=4';
-import { createEnvironment } from './scene.js?v=4';
+import { createEnvironment } from './scene.js?v=5';
 import { CameraController } from './camera.js?v=4';
 import { FarmSimulation } from './simulation.js?v=4';
 
