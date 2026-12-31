@@ -9,8 +9,9 @@
   <meta name="theme-color" content="#0f1612" />
   <title>La Hélinière 3D — Couches 1 &amp; 2 : Carte, Bâtiments &amp; Végétation (1 km)</title>
   <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 &amp; 2 : relief RGE ALTI, routes, étangs, bâtiments IGN, arbres LiDAR HD, buissons, rochers et plantes." />
+  <link rel="manifest" href="./manifest.webmanifest?v=3d4" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3d3" />
+  <link rel="stylesheet" href="./style.css?v=3d4" />
   <script type="importmap">
   {
     "imports": {
@@ -68,6 +69,9 @@
       </button>
       <button id="btn-advanced" class="hdr-action-btn" type="button" aria-expanded="false" aria-controls="advanced-panel">
         <span>⚙</span> Avancé
+      </button>
+      <button id="btn-fullscreen" class="hdr-action-btn hdr-icon-only" type="button" title="Plein écran paysage" aria-label="Plein écran paysage">
+        ⛶
       </button>
     </div>
   </header>
@@ -650,6 +654,23 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3d3"></script>
+  <!-- Mobile Portrait Rotate-to-Landscape Overlay -->
+  <div id="rotate-overlay" class="rotate-overlay" role="dialog" aria-modal="true" aria-label="Mode paysage recommandé">
+    <div class="rotate-card">
+      <div class="rotate-phone" aria-hidden="true">
+        <span class="phone-rect"></span>
+      </div>
+      <h2>Mode paysage recommandé</h2>
+      <p>Tournez votre téléphone à l'horizontale pour explorer La Hélinière 3D confortablement.</p>
+      <button id="btn-lock-landscape" class="action-btn primary-apply" type="button">
+        ⛶ Passer en plein écran paysage
+      </button>
+      <button id="btn-dismiss-rotate" class="rotate-dismiss-btn" type="button">
+        Continuer en portrait
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js?v=3d4"></script>
 </body>
 </html>

@@ -712,6 +712,90 @@ function handleResize() {
 }
 window.addEventListener('resize', handleResize);
 window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
+if (screen.orientation?.addEventListener) {
+  screen.orientation.addEventListener('change', () => setTimeout(handleResize, 120));
+}
+
+// ==================== MOBILE FULLSCREEN & LANDSCAPE LOCK ====================
+const btnFullscreen = document.getElementById('btn-fullscreen');
+const rotateOverlay = document.getElementById('rotate-overlay');
+const btnLockLandscape = document.getElementById('btn-lock-landscape');
+const btnDismissRotate = document.getElementById('btn-dismiss-rotate');
+
+function getFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function updateFullscreenIcon() {
+  if (!btnFullscreen) return;
+  const inFs = Boolean(getFullscreenElement());
+  btnFullscreen.textContent = inFs ? '⤢' : '⛶';
+  btnFullscreen.title = inFs ? 'Quitter le plein écran' : 'Plein écran paysage';
+}
+
+async function enterLandscapeFullscreen() {
+  const docEl = document.documentElement;
+  try {
+    if (!getFullscreenElement()) {
+      if (docEl.requestFullscreen) await docEl.requestFullscreen({ navigationUI: 'hide' });
+      else if (docEl.webkitRequestFullscreen) await docEl.webkitRequestFullscreen();
+    }
+  } catch {
+    // Fullscreen rejected or unsupported (e.g. iOS Safari)
+  }
+  try {
+    if (screen.orientation?.lock) await screen.orientation.lock('landscape');
+  } catch {
+    // Orientation lock unsupported (e.g. iOS Safari / desktop)
+  }
+  updateFullscreenIcon();
+  setTimeout(handleResize, 150);
+}
+
+async function toggleFullscreen() {
+  if (getFullscreenElement()) {
+    try {
+      if (document.exitFullscreen) await document.exitFullscreen();
+      else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+    } catch {
+      // ignore
+    }
+    try { screen.orientation?.unlock?.(); } catch { /* ignore */ }
+    updateFullscreenIcon();
+    setTimeout(handleResize, 150);
+  } else {
+    await enterLandscapeFullscreen();
+  }
+}
+
+btnFullscreen?.addEventListener('click', toggleFullscreen);
+btnLockLandscape?.addEventListener('click', async () => {
+  await enterLandscapeFullscreen();
+  // If browser still reports portrait (e.g. iOS Safari), let user rotate physically
+  if (window.innerWidth > window.innerHeight) {
+    rotateOverlay?.classList.add('dismissed');
+  }
+});
+btnDismissRotate?.addEventListener('click', () => {
+  rotateOverlay?.classList.add('dismissed');
+});
+
+document.addEventListener('fullscreenchange', () => {
+  updateFullscreenIcon();
+  setTimeout(handleResize, 120);
+});
+document.addEventListener('webkitfullscreenchange', () => {
+  updateFullscreenIcon();
+  setTimeout(handleResize, 120);
+});
+
+// Silently request landscape orientation lock on first tap if already running fullscreen/PWA
+window.addEventListener('pointerdown', () => {
+  const isStandalone = window.matchMedia?.('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  if (getFullscreenElement() || isStandalone) {
+    screen.orientation?.lock?.('landscape')?.catch(() => {});
+  }
+}, { once: true, passive: true });
 
 syncSlidersToUI();
 
