@@ -397,6 +397,60 @@ function makeWorldBarSprite(width = 3.8, height = 0.56) {
   return { sprite, update };
 }
 
+function createCastleArcher(clothMat, shadowOn = false) {
+  const g = new THREE.Group();
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.72 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4726, roughness: 0.85 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.6, roughness: 0.35 });
+
+  // Boots & legs
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.3), darkMat);
+  legs.position.y = 0.31;
+  g.add(legs);
+
+  // Team-colored tunic torso (shares castle's clothMat so switching camps recolors instantly!)
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.72, 0.38), clothMat);
+  torso.position.y = 0.96;
+  torso.castShadow = shadowOn;
+  g.add(torso);
+
+  // Short flowing cloak
+  const cloak = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.14), clothMat);
+  cloak.position.set(0, 0.9, -0.22);
+  cloak.rotation.x = 0.14;
+  g.add(cloak);
+
+  // Quiver on back
+  const quiver = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.62, 5), woodMat);
+  quiver.position.set(-0.18, 1.15, -0.26);
+  quiver.rotation.z = 0.35;
+  g.add(quiver);
+
+  // Head + hooded archer cap (shares clothMat!)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 7, 6), skinMat);
+  head.position.set(0, 1.5, 0.02);
+  g.add(head);
+
+  const hood = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.38, 6), clothMat);
+  hood.position.set(0, 1.72, -0.02);
+  hood.rotation.x = -0.18;
+  g.add(hood);
+
+  // Recurve bow held forward (+Z) + nocked arrow
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.055, 5, 10, Math.PI * 1.15), woodMat);
+  bow.position.set(0.1, 1.08, 0.42);
+  bow.rotation.set(0, Math.PI / 2, -Math.PI * 0.58);
+  g.add(bow);
+
+  const arrow = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.95, 4), steelMat);
+  arrow.rotation.x = Math.PI / 2;
+  arrow.position.set(0.1, 1.08, 0.58);
+  g.add(arrow);
+
+  return g;
+}
+
 function createGuardKnight(isBlue, scale = 1.0, shadowOn = false) {
   const g = new THREE.Group();
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, metalness: 0.62, roughness: 0.34 });
@@ -405,59 +459,43 @@ function createGuardKnight(isBlue, scale = 1.0, shadowOn = false) {
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.72, roughness: 0.25 });
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.85 });
 
-  // Armored boots & legs
   const legs = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.85, 0.42), darkSteelMat);
   legs.position.y = 0.42;
   g.add(legs);
-
-  // Plate torso + heraldic surcoat
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.92, 0.5), steelMat);
   torso.position.y = 1.3;
   torso.castShadow = shadowOn;
   g.add(torso);
-
   const tabard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.98, 0.54), clothMat);
   tabard.position.y = 1.18;
   g.add(tabard);
-
-  // Pauldrons (rounded shoulders)
   [-0.5, 0.5].forEach((sx) => {
     const p = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 5), steelMat);
     p.position.set(sx, 1.66, 0);
     g.add(p);
   });
-
-  // Great helm + glowing visor + team crest plume
   const helm = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.31, 0.54, 7), steelMat);
   helm.position.y = 2.08;
   g.add(helm);
-
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.14), darkSteelMat);
   visor.position.set(0, 2.08, 0.24);
   g.add(visor);
-
   const plume = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.52, 5), clothMat);
   plume.position.set(0, 2.48, -0.05);
   plume.rotation.x = -0.35;
   g.add(plume);
-
-  // Kite shield (left arm, facing +Z)
   const shield = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.95, 0.12), clothMat);
   shield.position.set(-0.56, 1.26, 0.34);
   shield.rotation.y = 0.25;
   g.add(shield);
-
   const shieldTrim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.15), goldMat);
   shieldTrim.position.set(-0.56, 1.46, 0.34);
   shieldTrim.rotation.y = 0.25;
   g.add(shieldTrim);
-
-  // Tall halberd / lance (right arm)
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 3.1, 5), woodMat);
   pole.position.set(0.56, 1.62, 0.24);
   pole.rotation.x = 0.14;
   g.add(pole);
-
   const blade = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.62, 4), steelMat);
   blade.position.set(0.56, 3.22, 0.46);
   blade.rotation.x = 0.14;
@@ -697,19 +735,31 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
 
     return {
       ...def,
+      initialTeam: def.team,
       isNexus: true,
+      state: 'active',
+      stateTimer: 0,
+      pendingTeam: null,
       baseY: groundY,
       hp: def.maxHp,
       alive: true,
       cooldown: 0,
       target: null,
       group,
+      castleRoot: null,
+      rubbleGroup: null,
+      scaffoldGroup: null,
       crystal,
       ring,
       kingGroup,
       guardsGroup,
+      archersGroup: null,
       flagsGroup: null,
       guards,
+      archers: [],
+      archerOrigins: [],
+      archerShotIdx: 0,
+      setTeamVisual: () => {},
       rangeRingMat,
       defaultColor: teamColor,
       bar,
@@ -721,123 +771,184 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     };
   }
 
-  // SMALL MEDIEVAL CASTLE (replaces lane tower) surrounded by 4 Garrison Knights
+  // SMALL MEDIEVAL CASTLE (lane tower) with 4 open corner tourelles & archers on top.
+  // Demolishes (collapses) on death and rebuilds in the conquering team's camp colors!
   const facing = new THREE.Group();
   facing.rotation.y = faceAngle;
   group.add(facing);
+
+  // Rubble pile visible when castle collapses / during reconstruction
+  const rubbleGroup = new THREE.Group();
+  rubbleGroup.visible = false;
+  [
+    [-1.4, 0.4, 1.3, 1.3, 0.75, 1.1],
+    [1.3, 0.35, 1.5, 1.2, 0.68, 1.2],
+    [-1.2, 0.45, -1.3, 1.4, 0.85, 1.2],
+    [1.5, 0.4, -1.1, 1.1, 0.72, 1.3],
+    [0.0, 0.52, 0.1, 2.0, 0.9, 1.9],
+  ].forEach(([rx, ry, rz, rw, rh, rd], i) => {
+    const r = new THREE.Mesh(new THREE.BoxGeometry(rw, rh, rd), stoneMat);
+    r.position.set(rx, ry, rz);
+    r.rotation.set(i * 0.25, i * 0.8, (i % 2 === 0 ? 1 : -1) * 0.22);
+    rubbleGroup.add(r);
+  });
+  facing.add(rubbleGroup);
+
+  // Wooden scaffolding shown while castle is being rebuilt for the new camp
+  const scaffoldGroup = new THREE.Group();
+  scaffoldGroup.visible = false;
+  [[-2.9, -2.9], [2.9, -2.9], [-2.9, 2.9], [2.9, 2.9]].forEach(([sx, sz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 8.2, 5), woodMat);
+    post.position.set(sx, 4.1, sz);
+    scaffoldGroup.add(post);
+  });
+  [2.2, 4.8, 7.2].forEach((hy) => {
+    [-2.9, 2.9].forEach((sz) => {
+      const beamX = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.18, 0.18), woodMat);
+      beamX.position.set(0, hy, sz);
+      scaffoldGroup.add(beamX);
+    });
+    [-2.9, 2.9].forEach((sx) => {
+      const beamZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 6.1), woodMat);
+      beamZ.position.set(sx, hy, 0);
+      scaffoldGroup.add(beamZ);
+    });
+  });
+  facing.add(scaffoldGroup);
+
+  // Demolishable / rebuildable castle structure root
+  const castleRoot = new THREE.Group();
+  facing.add(castleRoot);
 
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.85, 5.2), stoneMat);
   plinth.position.y = 0.42;
   plinth.castShadow = shadowOn;
   plinth.receiveShadow = true;
-  facing.add(plinth);
+  castleRoot.add(plinth);
 
-  const keep = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.1, 4.0), stoneMat);
-  keep.position.y = 3.35;
+  const keep = new THREE.Mesh(new THREE.BoxGeometry(4.0, 5.0, 4.0), stoneMat);
+  keep.position.y = 3.3;
   keep.castShadow = shadowOn;
   keep.receiveShadow = true;
-  facing.add(keep);
+  castleRoot.add(keep);
 
   // Team parapet cornice band
-  const band = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.7, 4.45), trimMat);
-  band.position.y = 5.95;
-  facing.add(band);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.65, 4.45), trimMat);
+  band.position.y = 5.85;
+  castleRoot.add(band);
 
   // Arched wooden portcullis gate facing forward toward approaching lane
   const gateFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 2.55, 0.25), trimMat);
   gateFrame.position.set(0, 2.1, 2.04);
-  facing.add(gateFrame);
+  castleRoot.add(gateFrame);
   const gateDoor = new THREE.Mesh(new THREE.BoxGeometry(1.42, 2.25, 0.28), woodMat);
   gateDoor.position.set(0, 1.96, 2.07);
-  facing.add(gateDoor);
+  castleRoot.add(gateDoor);
 
-  // Battlement merlons on all 4 sides
-  [-1.65, 0, 1.65].forEach((m) => {
-    const mz1 = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.72, 0.55), stoneMat);
-    mz1.position.set(m, 6.62, 1.95);
-    facing.add(mz1);
+  // Battlement merlons on all 4 keep walls
+  [-1.55, 0, 1.55].forEach((m) => {
+    const mz1 = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.68, 0.52), stoneMat);
+    mz1.position.set(m, 6.5, 1.95);
+    castleRoot.add(mz1);
     const mz2 = mz1.clone();
     mz2.position.z = -1.95;
-    facing.add(mz2);
-    const mx1 = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.72, 0.75), stoneMat);
-    mx1.position.set(1.95, 6.62, m);
-    facing.add(mx1);
+    castleRoot.add(mz2);
+    const mx1 = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.68, 0.72), stoneMat);
+    mx1.position.set(1.95, 6.5, m);
+    castleRoot.add(mx1);
     const mx2 = mx1.clone();
     mx2.position.x = -1.95;
-    facing.add(mx2);
+    castleRoot.add(mx2);
   });
 
-  // 4 Corner round mini-turrets with slate cones (Dawn) or gilded domes (Dusk)
-  [[-2.05, -2.05], [2.05, -2.05], [-2.05, 2.05], [2.05, 2.05]].forEach(([tx, tz]) => {
-    const tur = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.9, 6.9, 7), stoneMat);
-    tur.position.set(tx, 3.85, tz);
-    tur.castShadow = shadowOn;
-    facing.add(tur);
-
-    const turBand = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.82, 0.42, 7), trimMat);
-    turBand.position.set(tx, 7.25, tz);
-    facing.add(turBand);
-
-    const turCap = isBlue
-      ? new THREE.Mesh(new THREE.ConeGeometry(1.06, 2.25, 7), roofMat)
-      : new THREE.Mesh(new THREE.SphereGeometry(0.86, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
-    turCap.position.set(tx, isBlue ? 8.5 : 7.45, tz);
-    facing.add(turCap);
-
-    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.85, 4), goldTrimMat);
-    tip.position.set(tx, isBlue ? 9.95 : 8.65, tz);
-    facing.add(tip);
-  });
-
-  // Central elevated Donjon Keep rising from the courtyard
-  const donjon = new THREE.Mesh(new THREE.BoxGeometry(2.2, 3.3, 2.2), stoneMat);
-  donjon.position.y = 7.7;
-  facing.add(donjon);
-
-  const donjonRoof = isBlue
-    ? new THREE.Mesh(new THREE.ConeGeometry(1.95, 2.5, 4), roofMat)
-    : new THREE.Mesh(new THREE.SphereGeometry(1.42, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.55), roofMat);
-  donjonRoof.position.y = isBlue ? 10.6 : 9.3;
-  if (isBlue) donjonRoof.rotation.y = Math.PI / 4;
-  facing.add(donjonRoof);
-
-  // Heraldic fluttering flags (hidden when castle falls)
+  // 4 Open Crenellated Corner Tourelles with Archers standing on top!
+  const archersGroup = new THREE.Group();
+  const archers = [];
+  const archerOrigins = [];
   const flagsGroup = new THREE.Group();
-  [[-1.85, 2.15], [1.85, 2.15]].forEach(([fx, fz]) => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.4, 4), goldTrimMat);
-    pole.position.set(fx, 8.0, fz);
+  const cosF = Math.cos(faceAngle);
+  const sinF = Math.sin(faceAngle);
+
+  const cornerSpecs = [
+    { x: -2.2, z: 2.2, rot: -0.45 },
+    { x: 2.2, z: 2.2, rot: 0.45 },
+    { x: -2.2, z: -2.2, rot: -2.65 },
+    { x: 2.2, z: -2.2, rot: 2.65 },
+  ];
+  cornerSpecs.forEach(({ x: tx, z: tz, rot }, i) => {
+    const tur = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 1.02, 7.2, 8), stoneMat);
+    tur.position.set(tx, 3.6, tz);
+    tur.castShadow = shadowOn;
+    castleRoot.add(tur);
+
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 0.98, 0.55, 8), trimMat);
+    collar.position.set(tx, 7.25, tz);
+    castleRoot.add(collar);
+
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.12, 0.16, 8), woodMat);
+    deck.position.set(tx, 7.55, tz);
+    castleRoot.add(deck);
+
+    // 4 low stone merlons framing the open archer platform
+    for (let m = 0; m < 4; m++) {
+      const ma = m * (Math.PI / 2) + Math.PI / 4;
+      const mer = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.52, 0.24), stoneMat);
+      mer.position.set(tx + Math.sin(ma) * 1.02, 7.86, tz + Math.cos(ma) * 1.02);
+      mer.rotation.y = ma;
+      castleRoot.add(mer);
+    }
+
+    // Small pennant pole on the corner parapet
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 2.0, 4), goldTrimMat);
+    pole.position.set(tx * 1.16, 8.6, tz * 1.16);
     flagsGroup.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.62), clothMat);
-    flag.position.set(fx + 0.62, 8.8, fz);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 0.48), clothMat);
+    flag.position.set(tx * 1.16 + 0.52, 9.3, tz * 1.16);
     flagsGroup.add(flag);
+
+    // Archer standing right on top of the tourelle!
+    const archer = createCastleArcher(clothMat, shadowOn);
+    archer.position.set(tx, 7.62, tz);
+    archer.rotation.y = rot;
+    archersGroup.add(archer);
+    archers.push({ obj: archer, baseY: 7.62, baseRot: rot, phase: i * 1.45 });
+
+    // World-space arrow origin for this tourelle archer
+    const wx = def.x + tx * cosF + tz * sinF;
+    const wz = def.z - tx * sinF + tz * cosF;
+    archerOrigins.push(new THREE.Vector3(wx, groundY + 8.9, wz));
   });
+  castleRoot.add(archersGroup);
+
+  // Central elevated Donjon Keep with team spire/dome
+  const donjon = new THREE.Mesh(new THREE.BoxGeometry(2.15, 2.9, 2.15), stoneMat);
+  donjon.position.y = 7.45;
+  castleRoot.add(donjon);
+
+  const donjonRoofBlue = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.4, 4), roofMat);
+  donjonRoofBlue.position.y = 10.1;
+  donjonRoofBlue.rotation.y = Math.PI / 4;
+  donjonRoofBlue.visible = isBlue;
+  castleRoot.add(donjonRoofBlue);
+
+  const donjonRoofRed = new THREE.Mesh(
+    new THREE.SphereGeometry(1.38, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    roofMat
+  );
+  donjonRoofRed.position.y = 8.9;
+  donjonRoofRed.visible = !isBlue;
+  castleRoot.add(donjonRoofRed);
+
   const frontBanner = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.1), clothMat);
   frontBanner.position.set(0, 4.45, 2.05);
   flagsGroup.add(frontBanner);
-  facing.add(flagsGroup);
+  castleRoot.add(flagsGroup);
 
-  // Floating Arcane Beacon Crystal above the Donjon (shot origin)
-  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.92, 0), crystalMat);
-  crystal.position.y = 12.9;
+  // Floating Arcane Beacon Crystal above the Donjon
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.86, 0), crystalMat);
+  crystal.position.y = 12.1;
   crystal.castShadow = shadowOn;
-  group.add(crystal);
-
-  // 4 Garrison Knights guarding around the Small Castle perimeter
-  const guardsGroup = new THREE.Group();
-  const guards = [];
-  [
-    { x: -3.25, z: 2.9, rot: -0.35 },
-    { x: 3.25, z: 2.9, rot: 0.35 },
-    { x: -3.35, z: -2.6, rot: -2.35 },
-    { x: 3.35, z: -2.6, rot: 2.35 },
-  ].forEach((sp, i) => {
-    const k = createGuardKnight(isBlue, 0.96, shadowOn);
-    k.position.set(sp.x, 0, sp.z);
-    k.rotation.y = sp.rot;
-    guardsGroup.add(k);
-    guards.push({ obj: k, baseY: 0, phase: i * 1.4 });
-  });
-  facing.add(guardsGroup);
+  castleRoot.add(crystal);
 
   const rangeRingMat = new THREE.MeshBasicMaterial({
     color: teamColor,
@@ -852,34 +963,62 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
   group.add(rangeRing);
 
   const bar = makeWorldBarSprite(4.4, 0.56);
-  bar.sprite.position.y = 14.9;
+  bar.sprite.position.y = 14.3;
   bar.update(1, isBlue ? '#38bdf8' : '#f87171', `${def.lane.toUpperCase()} CASTLE`);
   group.add(bar.sprite);
 
-  return {
+  const castleObj = {
     ...def,
+    initialTeam: def.team,
     isNexus: false,
+    state: 'active',
+    stateTimer: 0,
+    pendingTeam: null,
     baseY: groundY,
     hp: def.maxHp,
     alive: true,
     cooldown: 0,
     target: null,
     group,
+    castleRoot,
+    rubbleGroup,
+    scaffoldGroup,
     crystal,
     ring: null,
     kingGroup: null,
-    guardsGroup,
+    guardsGroup: null,
+    archersGroup,
     flagsGroup,
-    guards,
+    guards: [],
+    archers,
+    archerOrigins,
+    archerShotIdx: 0,
     rangeRingMat,
     defaultColor: teamColor,
     bar,
     barColor: isBlue ? '#38bdf8' : '#f87171',
     label: `${def.lane.toUpperCase()} CASTLE`,
-    turretOrigin: new THREE.Vector3(def.x, groundY + 12.9, def.z),
+    turretOrigin: new THREE.Vector3(def.x, groundY + 12.1, def.z),
     radius: 3.15,
     bodyHeight: 9.0,
+    setTeamVisual: (newTeam) => {
+      const nb = newTeam === 'blue';
+      const tc = nb ? 0x38bdf8 : 0xf87171;
+      const ac = nb ? 0x0284c7 : 0xdc2626;
+      stoneMat.color.setHex(nb ? 0xe5dac6 : 0xe8d5be);
+      trimMat.color.setHex(nb ? 0x1e3a8a : 0x9c3d28);
+      roofMat.color.setHex(nb ? 0x1e3a5f : 0xb45309);
+      clothMat.color.setHex(nb ? 0x1d4ed8 : 0xb91c1c);
+      crystalMat.color.setHex(tc);
+      crystalMat.emissive.setHex(ac);
+      donjonRoofBlue.visible = nb;
+      donjonRoofRed.visible = !nb;
+      rangeRingMat.color.setHex(tc);
+      castleObj.defaultColor = tc;
+      castleObj.barColor = nb ? '#38bdf8' : '#f87171';
+    },
   };
+  return castleObj;
 }
 
 function addStylizedTree(parent, x, baseY, z, scale, matTrunk, matFoliageA, matFoliageB, idx) {
@@ -2599,13 +2738,14 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     }
 
     towers.forEach((t, idx) => {
-      if (!t.alive) return;
+      if (!t.alive || t.state !== 'active') return;
       t.crystal.rotation.y += dt * 1.4;
-      t.crystal.position.y = 12.9 + Math.sin(time * 2.4 + idx) * 0.28;
-      if (t.guards) {
-        for (let i = 0; i < t.guards.length; i++) {
-          const gd = t.guards[i];
-          gd.obj.position.y = gd.baseY + Math.sin(time * 2.2 + gd.phase + idx) * 0.04;
+      t.crystal.position.y = 12.1 + Math.sin(time * 2.4 + idx) * 0.28;
+      if (t.archers) {
+        for (let i = 0; i < t.archers.length; i++) {
+          const ar = t.archers[i];
+          ar.obj.position.y = ar.baseY + Math.sin(time * 2.5 + ar.phase + idx) * 0.04;
+          ar.obj.rotation.y = ar.baseRot + Math.sin(time * 0.9 + ar.phase) * 0.18;
         }
       }
     });
@@ -2685,10 +2825,30 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
 
   const resetStructures = () => {
     [...towers, nexuses.blue, nexuses.red].forEach((s) => {
+      if (s.initialTeam && s.team !== s.initialTeam) {
+        s.team = s.initialTeam;
+      }
+      if (s.setTeamVisual) s.setTeamVisual(s.team);
+      s.state = 'active';
+      s.stateTimer = 0;
+      s.pendingTeam = null;
       s.hp = s.maxHp;
       s.alive = true;
       s.cooldown = 0;
       s.target = null;
+      if (s.castleRoot) {
+        s.castleRoot.visible = true;
+        s.castleRoot.position.set(0, 0, 0);
+        s.castleRoot.rotation.set(0, 0, 0);
+        s.castleRoot.scale.setScalar(1);
+      }
+      if (s.rubbleGroup) s.rubbleGroup.visible = false;
+      if (s.scaffoldGroup) s.scaffoldGroup.visible = false;
+      if (s.kingGroup) s.kingGroup.visible = true;
+      if (s.ring) s.ring.visible = true;
+      if (s.guardsGroup) s.guardsGroup.visible = true;
+      if (s.archersGroup) s.archersGroup.visible = true;
+      if (s.flagsGroup) s.flagsGroup.visible = true;
       s.crystal.visible = true;
       s.rangeRingMat.color.setHex(s.defaultColor);
       s.rangeRingMat.opacity = s.isNexus ? 0.22 : 0.2;

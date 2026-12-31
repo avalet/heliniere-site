@@ -10,7 +10,7 @@ import {
   getUpgradeCost,
 } from './config.js?v=16';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=18';
+import { createWorld } from './world.js?v=19';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=16';
@@ -1826,16 +1826,21 @@ class VaelorGame {
       return;
     }
 
-    // Lane castle destroyed
+    // Lane castle demolished — begins collapsing, then rebuilds for the conquering camp!
     target.crystal.visible = false;
-    if (target.guardsGroup) target.guardsGroup.visible = false;
+    if (target.archersGroup) target.archersGroup.visible = false;
     if (target.flagsGroup) target.flagsGroup.visible = false;
-    target.bar.sprite.visible = false;
     target.rangeRingMat.opacity = 0;
-    this.vfx.spawnRingBurst(target.x, target.z, 8.0, 0xf97316, 0.9);
+    target.state = 'falling';
+    target.stateTimer = 0;
+    target.pendingTeam = target.team === 'blue' ? 'red' : 'blue';
+    target.bar.sprite.visible = true;
+    target.bar.update(0, target.pendingTeam === 'blue' ? '#38bdf8' : '#f87171', 'FALLING…');
+    if (target.rubbleGroup) target.rubbleGroup.visible = true;
+    this.vfx.spawnRingBurst(target.x, target.z, 8.5, 0xf97316, 0.95);
     this.audio.playTowerDown();
     if (killerHero) killerHero.towersDestroyed += 1;
-    this.showAnnouncer(`${target.team === 'red' ? 'ENEMY' : 'ALLY'} CASTLE DESTROYED!`);
+    this.showAnnouncer(`${target.team === 'red' ? 'ENEMY' : 'ALLY'} CASTLE FALLING!`);
     this.heroes
       .filter((h) => h.team !== target.team)
       .forEach((h) => this._grantReward(h, 110, 90));
@@ -1880,6 +1885,68 @@ class VaelorGame {
     let playerTargeted = false;
     const all = [...this.world.towers, this.world.nexuses.blue, this.world.nexuses.red];
     for (const tw of all) {
+      // Handle castle demolish -> rebuild -> capture animation lifecycle
+      if (!tw.isNexus && tw.state === 'falling') {
+        tw.stateTimer += dt;
+        const p = Math.min(1, tw.stateTimer / 1.6);
+        if (tw.castleRoot) {
+          const shake = (1 - p) * 0.22 * Math.sin(tw.stateTimer * 48);
+          tw.castleRoot.rotation.z = p * 0.42 + shake;
+          tw.castleRoot.rotation.x = p * 0.16;
+          tw.castleRoot.position.y = -p * 4.8;
+          tw.castleRoot.scale.set(1 + p * 0.04, Math.max(0.18, 1 - p * 0.82), 1 + p * 0.04);
+        }
+        if (p >= 1) {
+          tw.state = 'building';
+          tw.stateTimer = 0;
+          tw.team = tw.pendingTeam;
+          if (tw.setTeamVisual) tw.setTeamVisual(tw.team);
+          if (tw.castleRoot) {
+            tw.castleRoot.rotation.set(0, 0, 0);
+            tw.castleRoot.position.y = -4.2;
+            tw.castleRoot.scale.set(0.88, 0.18, 0.88);
+          }
+          if (tw.scaffoldGroup) tw.scaffoldGroup.visible = true;
+          this.vfx.spawnRingBurst(tw.x, tw.z, 6.0, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.7);
+        }
+        continue;
+      }
+
+      if (!tw.isNexus && tw.state === 'building') {
+        tw.stateTimer += dt;
+        const p = Math.min(1, tw.stateTimer / 6.5);
+        const ease = 1 - Math.pow(1 - p, 2);
+        if (tw.castleRoot) {
+          tw.castleRoot.position.y = -4.2 * (1 - ease);
+          tw.castleRoot.scale.set(0.88 + 0.12 * ease, 0.18 + 0.82 * ease, 0.88 + 0.12 * ease);
+        }
+        tw.hp = Math.round(tw.maxHp * p);
+        tw.bar.update(p, tw.barColor, `BUILDING ${Math.round(p * 100)}%`);
+        if (p >= 1) {
+          tw.state = 'active';
+          tw.alive = true;
+          tw.hp = tw.maxHp;
+          tw.cooldown = 0.45;
+          tw.target = null;
+          if (tw.castleRoot) {
+            tw.castleRoot.position.set(0, 0, 0);
+            tw.castleRoot.rotation.set(0, 0, 0);
+            tw.castleRoot.scale.setScalar(1);
+          }
+          if (tw.scaffoldGroup) tw.scaffoldGroup.visible = false;
+          if (tw.rubbleGroup) tw.rubbleGroup.visible = false;
+          tw.crystal.visible = true;
+          if (tw.archersGroup) tw.archersGroup.visible = true;
+          if (tw.flagsGroup) tw.flagsGroup.visible = true;
+          tw.rangeRingMat.color.setHex(tw.defaultColor);
+          tw.rangeRingMat.opacity = 0.2;
+          tw.bar.update(1, tw.barColor, tw.label);
+          this.vfx.spawnRingBurst(tw.x, tw.z, 7.2, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.85);
+          this.showAnnouncer(tw.team === 'blue' ? 'CASTLE CAPTURED & REBUILT!' : 'ENEMY REBUILT CASTLE!');
+        }
+        continue;
+      }
+
       if (!tw.alive) continue;
       tw.cooldown = Math.max(0, tw.cooldown - dt);
       const opp = tw.team === 'blue' ? 'red' : 'blue';
@@ -1926,7 +1993,12 @@ class VaelorGame {
       if (tw.target && tw.cooldown <= 0) {
         tw.cooldown = tw.fireInterval;
         const tgtPos = new THREE.Vector3(tw.target.x, this.world.getGroundY(tw.target.x, tw.target.z) + 1.3, tw.target.z);
-        this.vfx.spawnBeam(tw.turretOrigin, tgtPos, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.22, 0.14);
+        let shotOrigin = tw.turretOrigin;
+        if (!tw.isNexus && tw.archerOrigins && tw.archerOrigins.length) {
+          shotOrigin = tw.archerOrigins[tw.archerShotIdx % tw.archerOrigins.length];
+          tw.archerShotIdx = (tw.archerShotIdx + 1) % tw.archerOrigins.length;
+        }
+        this.vfx.spawnBeam(shotOrigin, tgtPos, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.16, tw.isNexus ? 0.22 : 0.14);
         this.applyDamage(tw.target, tw.damage, tw, false);
         if (Math.hypot(this.player.x - tw.x, this.player.z - tw.z) < 22) {
           this.audio.playTowerShot();
@@ -2856,6 +2928,7 @@ class VaelorGame {
     };
     this.world.towers.forEach((t) => {
       if (t.alive) drawDot(t.x, t.z, 2.8, t.team === 'blue' ? '#38bdf8' : '#f87171', '#0f172a');
+      else if (t.state === 'building') drawDot(t.x, t.z, 2.6, '#fbbf24', t.team === 'blue' ? '#38bdf8' : '#f87171');
     });
     if (this.world.nexuses.blue.alive) drawDot(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 4.8, '#0ea5e9', '#fff');
     if (this.world.nexuses.red.alive) drawDot(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 4.8, '#ef4444', '#fff');
