@@ -279,6 +279,11 @@ export function createEnvironment(canvas) {
   plantInst.castShadow = false;
   plantInst.receiveShadow = true;
 
+  // Pale pink Virginia tobacco blossoms crowning unharvested plants (exact Photo 1 look!)
+  const flowerGeo = new THREE.DodecahedronGeometry(0.28, 0);
+  const flowerMat = new THREE.MeshStandardMaterial({ color: 0xf4c6d4, roughness: 0.85 });
+  const flowerInst = new THREE.InstancedMesh(flowerGeo, flowerMat, orderedPlants.length);
+
   const dummy = new THREE.Object3D();
   const cFresh1 = new THREE.Color(0x4c8234);
   const cFresh2 = new THREE.Color(0x6e9c38);
@@ -295,11 +300,17 @@ export function createEnvironment(canvas) {
     dummy.updateMatrix();
     plantInst.setMatrixAt(idx, dummy.matrix);
     plantInst.setColorAt(idx, baseCol);
+
+    dummy.position.set(p.x, 0.04 + 1.42 * s, p.z);
+    dummy.scale.set(s * 0.9, s * 0.55, s * 0.9);
+    dummy.updateMatrix();
+    flowerInst.setMatrixAt(idx, dummy.matrix);
     return { x: p.x, z: p.z, s, rot, baseCol, harvested: false };
   });
   plantInst.instanceMatrix.needsUpdate = true;
+  flowerInst.instanceMatrix.needsUpdate = true;
   if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
-  fieldGroup.add(plantInst);
+  fieldGroup.add(plantInst, flowerInst);
 
   let lastHarvestIdx = 0;
   function updateFieldHarvest(fraction) {
@@ -317,8 +328,14 @@ export function createEnvironment(canvas) {
       dummy.updateMatrix();
       plantInst.setMatrixAt(i, dummy.matrix);
       plantInst.setColorAt(i, isHarv ? cHarvested : m.baseCol);
+
+      dummy.position.set(m.x, isHarv ? -5 : 0.04 + 1.42 * m.s, m.z);
+      dummy.scale.set(isHarv ? 0.001 : m.s * 0.9, isHarv ? 0.001 : m.s * 0.55, isHarv ? 0.001 : m.s * 0.9);
+      dummy.updateMatrix();
+      flowerInst.setMatrixAt(i, dummy.matrix);
     }
     plantInst.instanceMatrix.needsUpdate = true;
+    flowerInst.instanceMatrix.needsUpdate = true;
     if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
     lastHarvestIdx = targetIdx;
   }

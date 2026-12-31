@@ -52,10 +52,10 @@ export class FarmSimulation {
     this.harvesterObj = createItalianHarvester();
     this.manitouObj = createManitou();
 
-    // Support up to 2 Tractor + Benne ("Godiot") units
+    // Support up to 2 Case International (7230 / 7220) + Benne Godiot units
     this.tractorObjs = [
-      createTractorBenne(0x2f7d32), // Green tractor #1
-      createTractorBenne(0xb91c1c)  // Red tractor #2 (active when tractorCount === 2)
+      createTractorBenne('7230'),
+      createTractorBenne('7220')
     ];
 
     this.scene.add(
@@ -222,9 +222,9 @@ export class FarmSimulation {
 
   getFollowTargets() {
     return [
-      { name: 'Récolteuse Italienne (5 hommes)', getter: () => this.harvesterObj.root.position, radius: 20 },
-      { name: 'Tracteur + Godiot #1', getter: () => this.tractorObjs[0].root.position, radius: 22 },
-      { name: 'JCB / Manitou (Fours A ↔ Hangar B)', getter: () => this.manitouObj.root.position, radius: 18 }
+      { name: 'Récolteuse Tabac (3 tapis + cage grillagée)', getter: () => this.harvesterObj.root.position, radius: 18 },
+      { name: 'Case IH 7230 + Benne Godiot', getter: () => this.tractorObjs[0].root.position, radius: 20 },
+      { name: 'JCB 540 (Fours A ↔ Hangar B)', getter: () => this.manitouObj.root.position, radius: 17 }
     ];
   }
 
