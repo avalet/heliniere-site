@@ -245,19 +245,29 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   let nockedArrow = null;
   let bowString = null;
   let bowTipMat = null;
+  let swordBladeMat = null;
+  let swordChargeRing = null;
   if (classId === 'sword') {
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.18), trimMat);
     guard.position.set(0, -0.5, -0.45);
     rightArm.add(guard);
-    const blade = new THREE.Mesh(
-      new THREE.BoxGeometry(0.14, 0.24, 2.75),
-      new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.45, metalness: 0.82, roughness: 0.16 })
-    );
+    swordBladeMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xfbbf24, emissiveIntensity: 0.45, metalness: 0.82, roughness: 0.16 });
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.24, 2.75), swordBladeMat);
     blade.position.set(0, -0.5, -1.85);
     rightArm.add(blade);
     const buckler = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.0, 0.15), trimMat);
     buckler.position.set(-0.22, -0.45, -0.28);
     leftArm.add(buckler);
+    if (isPlayer) {
+      swordChargeRing = new THREE.Mesh(
+        new THREE.RingGeometry(8.55, 9.2, 40),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+      );
+      swordChargeRing.rotation.x = -Math.PI / 2;
+      swordChargeRing.position.y = 0.2;
+      swordChargeRing.visible = false;
+      root.add(swordChargeRing);
+    }
   } else if (classId === 'auto') {
     const bodyGun = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 1.25), darkMat);
     bodyGun.position.set(0, -0.45, -0.68);
@@ -404,6 +414,8 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     nockedArrow,
     bowString,
     bowTipMat,
+    swordBladeMat,
+    swordChargeRing,
     shieldDome,
     buffRing,
     fireballAura,
@@ -538,8 +550,52 @@ export function animateHeroMesh(hero, dt, time) {
     }
   }
 
+  // Minish Cap sword spin charge stance, glowing blade & 360° spin revolution
+  if (hero.classId === 'sword') {
+    const ch = hero.swordCharging ? Math.max(0, Math.min(1, hero.swordCharge || 0)) : 0;
+    const spinActive = hero.spinAnimTimer > 0;
+    if (m.swordChargeRing) {
+      m.swordChargeRing.visible = Boolean(hero.swordCharging);
+      if (hero.swordCharging) {
+        const ready = ch >= 1;
+        const pulse = ready ? (1 + Math.sin(time * 18) * 0.04) : (0.18 + ch * 0.82);
+        m.swordChargeRing.scale.setScalar(pulse);
+        m.swordChargeRing.material.color.setHex(ready ? 0xfde047 : 0x38bdf8);
+        m.swordChargeRing.material.opacity = ready ? 0.85 : 0.35 + ch * 0.35;
+      }
+    }
+    if (m.swordBladeMat) {
+      if (spinActive) {
+        m.swordBladeMat.emissive.setHex(0xfde047);
+        m.swordBladeMat.emissiveIntensity = 1.8;
+      } else if (hero.swordCharging) {
+        const ready = ch >= 1;
+        m.swordBladeMat.emissive.setHex(ready ? 0xfef08a : 0x38bdf8);
+        m.swordBladeMat.emissiveIntensity = ready ? (1.3 + Math.sin(time * 22) * 0.5) : (0.55 + ch * 0.9);
+      } else {
+        m.swordBladeMat.emissive.setHex(0xfbbf24);
+        m.swordBladeMat.emissiveIntensity = 0.45;
+      }
+    }
+    if (spinActive) {
+      const p = 1 - Math.max(0, hero.spinAnimTimer) / (hero.cls.spinDuration || 0.48);
+      m.body.rotation.y = p * Math.PI * 4;
+      m.rightArm.rotation.x = -0.05;
+      m.rightArm.rotation.y = -1.45;
+    } else {
+      m.body.rotation.y = 0;
+      if (hero.swordCharging) {
+        m.rightArm.rotation.x = 0.05;
+        m.rightArm.rotation.y = -1.18 + Math.sin(time * 20) * (ch >= 1 ? 0.06 : 0.015);
+        m.rightArm.position.z *= 0.7;
+      }
+    }
+  }
+
   if (hero.classId === 'ranger' && hero.bowCharging) {
     // Hold draw pose cleanly until release
+  } else if (hero.classId === 'sword' && (hero.swordCharging || hero.spinAnimTimer > 0)) {
+    // Hold sword charge / spin attack pose cleanly
   } else if (hero.attackAnim > 0) {
     hero.attackAnim = Math.max(0, hero.attackAnim - dt * (hero.classId === 'auto' ? 11.0 : hero.classId === 'sniper' ? 3.2 : 4.8));
     if (hero.classId === 'sword') {

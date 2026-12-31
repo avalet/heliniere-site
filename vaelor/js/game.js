@@ -8,10 +8,10 @@ import {
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
   getUpgradeCost,
-} from './config.js?v=13';
-import { AudioEngine } from './audio.js?v=13';
+} from './config.js?v=14';
+import { AudioEngine } from './audio.js?v=14';
 import { createWorld } from './world.js?v=12';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=13';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=14';
 import { ControlsManager } from './controls.js';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js';
 import { BalanceStatsTracker } from './stats.js';
@@ -224,9 +224,9 @@ class VaelorGame {
       },
       onFirePulse: () => {
         if (this.player && this.player.alive && this.state === 'playing') {
-          if (this.player.classId === 'ranger') {
+          if (this.player.classId === 'ranger' || this.player.classId === 'sword') {
             this.controls.autoFireTimer = Math.max(this.controls.autoFireTimer, 0.08);
-            return; // hold-to-draw, release-to-fire (instant arrow on sub-frame tap)
+            return; // hold-to-charge, release-to-fire (instant attack on quick tap)
           }
           this.tryBasicAttack(this.player, this.currentAimTarget);
         }
@@ -537,6 +537,10 @@ class VaelorGame {
       bowCharging: false,
       bowCharge: 0,
       bowFullNotified: false,
+      swordCharging: false,
+      swordCharge: 0,
+      swordFullNotified: false,
+      spinAnimTimer: 0,
       skillCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       spellCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       upgrades: { blade: 0, boots: 0, armor: 0 },
@@ -1944,6 +1948,42 @@ class VaelorGame {
     }
   }
 
+  performSwordSpinAttack(hero) {
+    if (!hero || !hero.alive) return false;
+    const rad = hero.cls.spinRadius || 9.2;
+    const dmgMult = hero.cls.spinDmgMult || 2.8;
+    const buffMult = hero.buffTimer > 0 ? 1.22 : 1.0;
+    const dmg = hero.attackDamage * dmgMult * buffMult;
+    hero.attackCooldown = Math.max(0.55, hero.attackInterval * 0.9);
+    hero.spinAnimTimer = hero.cls.spinDuration || 0.48;
+    hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
+    hero.cloudRide = null;
+    if (hero.stats) hero.stats.basicFired += 1;
+    if (hero.isPlayer) {
+      this.audio.playSpinAttack();
+      this.fireKickTimer = 0.14;
+      this.recoilPitch = Math.min(0.036, this.recoilPitch + 0.02);
+      this._spawnFloat(hero.x, 3.6, hero.z, 'SPIN ATTACK!', 'crit');
+    }
+    this.vfx.spawnSwordSlashField(hero.x, hero.z, hero.yaw, rad, Math.PI * 2, 0xfde047, false, hero.spinAnimTimer);
+    this.vfx.spawnRingBurst(hero.x, hero.z, rad * 1.05, 0xfbbf24, 0.45);
+    this.vfx.spawnRingBurst(hero.x, hero.z, rad * 0.72, 0xfef08a, 0.35);
+
+    let hitAny = false;
+    for (const c of this._getCombatTargets(hero.team)) {
+      const dist = Math.hypot(c.x - hero.x, c.z - hero.z);
+      if (dist <= rad + (c.radius || 0.85)) {
+        hitAny = true;
+        this.vfx.spawnHitSparks(c.x, this.world.getGroundY(c.x, c.z) + 1.45, c.z, 0xfde047, 8);
+        this.applyDamage(c, dmg, hero, true);
+        if (c.kind === 'hero') c.slowTimer = Math.max(c.slowTimer, 1.2);
+      }
+    }
+    if (hitAny && hero.stats) hero.stats.basicHit += 1;
+    return true;
+  }
+
   _getSwordAimYaw(hero) {
     const t = this.currentAimTarget;
     if (t && t.alive && Math.hypot(t.x - hero.x, t.z - hero.z) <= hero.attackRange + (t.radius || 0.9) + 1.8) {
@@ -2113,6 +2153,34 @@ class VaelorGame {
         this.controls.autoFireTimer = 0;
         this.tryBasicAttack(p, this.currentAimTarget, 0);
       }
+    } else if (p.classId === 'sword') {
+      const holdActive = this.controls.fireHeld || this.controls.keys.has('Space');
+      const chargeDur = p.cls.spinChargeTime || 3.0;
+      if (holdActive && p.attackCooldown <= 0 && !p.cloudRide && !p.chargeState && p.spinAnimTimer <= 0) {
+        p.swordCharging = true;
+        const prev = p.swordCharge;
+        p.swordCharge = Math.min(1, p.swordCharge + dt / chargeDur);
+        if (prev < 1 && p.swordCharge >= 1 && !p.swordFullNotified) {
+          p.swordFullNotified = true;
+          this.audio.playSpinReady();
+          this._spawnFloat(p.x, 3.4, p.z, 'SPIN READY!', 'info');
+        }
+      } else if (p.swordCharging) {
+        const releasedCharge = p.swordCharge;
+        p.swordCharging = false;
+        p.swordCharge = 0;
+        p.swordFullNotified = false;
+        this.controls.autoFireTimer = 0;
+        if (releasedCharge >= 1) {
+          this.performSwordSpinAttack(p);
+        } else if (releasedCharge < 0.4 / chargeDur) {
+          // Quick tap performs a normal sword swing; holding stops attacking to charge
+          this.tryBasicAttack(p, this.currentAimTarget);
+        }
+      } else if (this.controls.autoFireTimer > 0 && p.attackCooldown <= 0 && !p.cloudRide && p.spinAnimTimer <= 0) {
+        this.controls.autoFireTimer = 0;
+        this.tryBasicAttack(p, this.currentAimTarget);
+      }
     } else if (this.controls.isFiring()) {
       this.tryBasicAttack(p, this.currentAimTarget);
     }
@@ -2129,11 +2197,19 @@ class VaelorGame {
     hero.slowTimer = Math.max(0, hero.slowTimer - dt);
     hero.buffTimer = Math.max(0, hero.buffTimer - dt);
 
-    // Reset bow draw if hero dies or mounts a cloud
+    // Reset bow/sword charge if hero dies or mounts a cloud
     if (hero.bowCharging && (!hero.alive || hero.cloudRide)) {
       hero.bowCharging = false;
       hero.bowCharge = 0;
       hero.bowFullNotified = false;
+    }
+    if (hero.swordCharging && (!hero.alive || hero.cloudRide || hero.chargeState)) {
+      hero.swordCharging = false;
+      hero.swordCharge = 0;
+      hero.swordFullNotified = false;
+    }
+    if (hero.spinAnimTimer > 0) {
+      hero.spinAnimTimer = Math.max(0, hero.spinAnimTimer - dt);
     }
 
     // Sniper Lens Scope duration expiration (only if finite duration configured)
@@ -2562,19 +2638,22 @@ class VaelorGame {
       this.dom.crosshair.classList.toggle('firing', firingKick);
     }
     const bowCharging = Boolean(p.classId === 'ranger' && p.bowCharging);
-    const bowFull = bowCharging && p.bowCharge >= 0.98;
-    if (this._hudCache.bowCh !== bowCharging) {
-      this._hudCache.bowCh = bowCharging;
-      this.dom.crosshair.classList.toggle('charging', bowCharging);
-      this.dom.bowChargeWrap?.classList.toggle('hidden', !bowCharging);
+    const swordCharging = Boolean(p.classId === 'sword' && p.swordCharging);
+    const anyCharging = bowCharging || swordCharging;
+    const chargeVal = bowCharging ? p.bowCharge : swordCharging ? p.swordCharge : 0;
+    const chargeFull = anyCharging && chargeVal >= (swordCharging ? 1.0 : 0.98);
+    if (this._hudCache.bowCh !== anyCharging) {
+      this._hudCache.bowCh = anyCharging;
+      this.dom.crosshair.classList.toggle('charging', anyCharging);
+      this.dom.bowChargeWrap?.classList.toggle('hidden', !anyCharging);
     }
-    if (this._hudCache.bowFull !== bowFull) {
-      this._hudCache.bowFull = bowFull;
-      this.dom.crosshair.classList.toggle('charge-full', bowFull);
-      this.dom.bowChargeWrap?.classList.toggle('full', bowFull);
+    if (this._hudCache.bowFull !== chargeFull) {
+      this._hudCache.bowFull = chargeFull;
+      this.dom.crosshair.classList.toggle('charge-full', chargeFull);
+      this.dom.bowChargeWrap?.classList.toggle('full', chargeFull);
     }
-    if (bowCharging) {
-      this._setHudWidth('bcf', this.dom.bowChargeFill, `${(p.bowCharge * 100).toFixed(0)}%`);
+    if (anyCharging) {
+      this._setHudWidth('bcf', this.dom.bowChargeFill, `${(chargeVal * 100).toFixed(0)}%`);
     }
     const dmgV = this.damageFlash > 0;
     if (this._hudCache.dmgV !== dmgV) {

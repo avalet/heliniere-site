@@ -99,6 +99,17 @@ export class AudioEngine {
     this._tone({ type: 'sine', f0: 880, f1: 1175, dur: 0.075, gain: 0.038 });
   }
 
+  playSpinReady() {
+    this._tone({ type: 'triangle', f0: 784, f1: 1046, dur: 0.11, gain: 0.055 });
+    this._tone({ type: 'sine', f0: 1175, f1: 1568, dur: 0.14, gain: 0.05, delay: 0.07 });
+  }
+
+  playSpinAttack() {
+    this._noiseBurst({ dur: 0.28, gain: 0.12, filterType: 'bandpass', freq: 1400, q: 0.8 });
+    this._tone({ type: 'sawtooth', f0: 520, f1: 190, dur: 0.34, gain: 0.085 });
+    this._tone({ type: 'triangle', f0: 1046, f1: 523, dur: 0.24, gain: 0.055, delay: 0.04 });
+  }
+
   playHit() {
     this._tone({ type: 'square', f0: 190, f1: 80, dur: 0.055, gain: 0.032 });
   }
