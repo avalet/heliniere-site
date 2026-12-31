@@ -3,7 +3,8 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d2';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d3';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d3';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -15,6 +16,7 @@ const sim = new FarmSimulation(env, params);
 let farmSimActive = false;
 let showWorldLabels = true;
 let layer1 = null;
+let layer2 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -77,10 +79,28 @@ loadAndBuildLayer1(env.scene, setProgress)
     camCtrl.setWorldPreset('worldOverview', true);
     updateStatusPill();
 
-    setTimeout(() => {
-      loadingOverlay?.classList.add('fade-out');
-      setTimeout(() => loadingOverlay?.remove(), 500);
-    }, 180);
+    // Load Layer 2 (LiDAR HD + multi-satellite verified trees, bushes, rocks & plants)
+    return loadAndBuildLayer2(l1.groups.layer2Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+      .then((l2) => {
+        layer2 = l2;
+        const c2 = (l2.meta && l2.meta.counts) || {};
+        const elT = document.getElementById('stat-trees');
+        const elB = document.getElementById('stat-bushes');
+        const elRP = document.getElementById('stat-rocks-plants');
+        if (elT) elT.textContent = `${c2.trees ?? '—'}`;
+        if (elB) elB.textContent = `${c2.bushes ?? '—'}`;
+        if (elRP) elRP.textContent = `${c2.rocks ?? '—'} / ${c2.plants ?? '—'}`;
+        updateStatusPill();
+      })
+      .catch((err2) => {
+        console.error('Layer 2 load error:', err2);
+      })
+      .finally(() => {
+        setTimeout(() => {
+          loadingOverlay?.classList.add('fade-out');
+          setTimeout(() => loadingOverlay?.remove(), 500);
+        }, 180);
+      });
   })
   .catch((err) => {
     console.error('Layer 1 load error:', err);
@@ -91,6 +111,7 @@ function updateStatusPill() {
   if (!worldStatusText) return;
   const parts = [];
   if (document.getElementById('chk-layer-1')?.checked) parts.push('Layer 1');
+  if (layer2 && document.getElementById('chk-layer-2')?.checked) parts.push('Layer 2');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (farmSimActive) parts.push('Simulation Ferme');
@@ -174,6 +195,16 @@ document.getElementById('chk-layer-1').addEventListener('change', (e) => {
   });
 });
 
+document.getElementById('chk-layer-2').addEventListener('change', (e) => {
+  layer2?.setVisible(e.target.checked);
+  updateStatusPill();
+});
+['trees', 'bushes', 'rocks', 'plants'].forEach((sub) => {
+  document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
+    layer2?.setSubLayerVisibility(sub, e.target.checked);
+  });
+});
+
 const chkSubLabels = document.getElementById('chk-sub-labels');
 const chkAdvLabels = document.getElementById('chk-adv-labels');
 function setWorldLabelsVisible(v) {
@@ -195,6 +226,7 @@ function setFarmSimEnabled(enabled) {
 
   env.setFarmSimVisible(enabled);
   layer1?.setFarmSimActive(enabled);
+  layer2?.setFarmSimActive(enabled);
 
   farmToolbar.classList.toggle('farm-hidden', !enabled);
   guideFab.classList.toggle('farm-hidden', !enabled);
@@ -253,6 +285,7 @@ inpAdvSun.addEventListener('input', () => {
 
 document.getElementById('chk-adv-relief').addEventListener('change', (e) => {
   layer1?.setFlatMode(!e.target.checked);
+  if (layer1 && layer2) layer2.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
 });
 document.getElementById('chk-adv-boundary').addEventListener('change', (e) => {
   layer1?.setSubLayerVisibility('boundary', e.target.checked);

@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f1612" />
-  <title>La Hélinière 3D — Couche 1 : Carte &amp; Bâtiments IGN (1 km)</title>
-  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Étape 1 : relief RGE ALTI, routes, étangs et bâtiments IGN BD TOPO V3." />
+  <title>La Hélinière 3D — Couches 1 &amp; 2 : Carte, Bâtiments &amp; Végétation (1 km)</title>
+  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 &amp; 2 : relief RGE ALTI, routes, étangs, bâtiments IGN, arbres LiDAR HD, buissons, rochers et plantes." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3d2" />
+  <link rel="stylesheet" href="./style.css?v=3d3" />
   <script type="importmap">
   {
     "imports": {
@@ -50,7 +50,7 @@
       <div class="brand-badge">🗺️</div>
       <div class="brand-text">
         <h1>La Hélinière 3D</h1>
-        <p>Rayon 1 km · Couche 1 : Carte &amp; Bâtiments IGN</p>
+        <p>Rayon 1 km · Couches 1 &amp; 2 : Carte, Bâtiments &amp; Végétation</p>
       </div>
     </div>
 
@@ -156,13 +156,19 @@
           </div>
         </div>
 
-        <div class="layer-card roadmap">
-          <div class="layer-toggle-row">
+        <div class="layer-card active-step">
+          <label class="layer-toggle-row">
             <div class="layer-info">
               <strong>Layer 2 · Arbres, buissons, rochers &amp; plantes</strong>
-              <span class="layer-sub">Détection multi-satellite + haies IGN</span>
+              <span class="layer-sub">LiDAR HD (MNS−MNT) + IRC NDVI + multi-satellite</span>
             </div>
-            <span class="step-badge">Étape 2</span>
+            <input type="checkbox" id="chk-layer-2" checked />
+          </label>
+          <div class="sublayer-chips">
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-trees" checked /><span>Arbres</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-bushes" checked /><span>Buissons</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-rocks" checked /><span>Rochers</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-plants" checked /><span>Plantes</span></label>
           </div>
         </div>
 
@@ -267,6 +273,9 @@
           <div><span>Tronçons routes :</span> <strong id="stat-roads">—</strong></div>
           <div><span>Plans d'eau :</span> <strong id="stat-water">—</strong></div>
           <div><span>Altitude IGN :</span> <strong id="stat-elev">—</strong></div>
+          <div><span>Arbres LiDAR :</span> <strong id="stat-trees">—</strong></div>
+          <div><span>Buissons :</span> <strong id="stat-bushes">—</strong></div>
+          <div><span>Rochers / Plantes :</span> <strong id="stat-rocks-plants">—</strong></div>
         </div>
         <p class="hint-text" style="margin-bottom:0">
           Textures 3D générées procéduralement (aucune image satellite collée sur les surfaces 3D). Sources : IGN BD TOPO V3, RGE ALTI, Cadastre Etalab &amp; dossier Drive.
@@ -641,6 +650,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3d2"></script>
+  <script type="module" src="./js/main.js?v=3d3"></script>
 </body>
 </html>
