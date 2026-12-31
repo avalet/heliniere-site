@@ -17,7 +17,7 @@ export function spawnMinionWave(game) {
         const x = start.x + offset;
         const z = start.z - offset * 0.6;
         const visual = createMinionMesh(team, kind);
-        visual.root.position.set(x, 0, z);
+        visual.root.position.set(x, game.world.getGroundY(x, z), z);
         game.scene.add(visual.root);
 
         const maxHp = kind === 'melee' ? 230 : 155;
@@ -121,14 +121,16 @@ export function updateMinions(game, dt) {
       } else if (m.cooldown <= 0) {
         m.cooldown = m.fireInterval;
         if (m.minionType === 'ranged') {
+          const sy = game.world.getGroundY(m.x, m.z);
+          const tyBase = game.world.getGroundY(target.x, target.z);
           game.spawnProjectile({
             owner: m,
             team: m.team,
             x: m.x,
-            y: 1.2,
+            y: sy + 1.2,
             z: m.z,
             tx: target.x,
-            ty: target.bodyHeight ? target.bodyHeight * 0.5 : 1.0,
+            ty: tyBase + (target.bodyHeight ? target.bodyHeight * 0.5 : 1.0),
             tz: target.z,
             speed: 24,
             damage: m.damage,
@@ -158,7 +160,9 @@ export function updateMinions(game, dt) {
     game.world.resolveCollision(pos, m.radius);
     m.x = pos.x;
     m.z = pos.z;
-    m.visual.root.position.set(m.x, 0, m.z);
+    const gy = game.world.getGroundY(m.x, m.z);
+    m.y = gy;
+    m.visual.root.position.set(m.x, gy, m.z);
     m.visual.bar.update(m.hp / m.maxHp, m.team === 'blue' ? '#38bdf8' : '#f87171');
   }
 }
@@ -355,7 +359,9 @@ export function updateJungleGolems(game, dt, time) {
       }
     }
 
-    g.visual.root.position.set(g.x, 0, g.z);
+    const gy = game.world.getGroundY(g.x, g.z);
+    g.y = gy;
+    g.visual.root.position.set(g.x, gy, g.z);
     g.visual.bar.update(g.hp / g.maxHp, '#fbbf24');
   }
 }

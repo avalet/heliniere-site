@@ -535,8 +535,9 @@ export function createGolemMesh(colorHex = 0xfbbf24, isMinor = false) {
 }
 
 export class VfxManager {
-  constructor(scene) {
+  constructor(scene, getGroundY = () => 0) {
     this.scene = scene;
+    this.getGroundY = getGroundY;
     this.effects = [];
 
     // Ground preview ring used when holding the F skill wheel
@@ -556,7 +557,7 @@ export class VfxManager {
       return;
     }
     this.aimRing.visible = true;
-    this.aimRing.position.set(x, 0.2, z);
+    this.aimRing.position.set(x, this.getGroundY(x, z) + 0.22, z);
     this.aimRing.scale.set(radius, radius, 1);
     this.aimRing.material.color.setHex(colorHex);
   }
@@ -568,7 +569,7 @@ export class VfxManager {
   // Vivid 3D attack-field visualization for Sword basic swings, Whirlwind, and Slam
   spawnSwordSlashField(x, z, yaw, radius, arcRad, colorHex = 0xfbbf24, reverseDir = false, duration = 0.32) {
     const group = new THREE.Group();
-    group.position.set(x, 0.16, z);
+    group.position.set(x, this.getGroundY(x, z) + 0.18, z);
     group.rotation.y = yaw;
 
     const sector = buildSectorMesh(radius, arcRad, 0.34, 0.94, colorHex, true);
@@ -634,7 +635,7 @@ export class VfxManager {
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
     );
     mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, 0.22, z);
+    mesh.position.set(x, this.getGroundY(x, z) + 0.24, z);
     mesh.scale.setScalar(0.5);
     this.scene.add(mesh);
     this.effects.push({ mesh, age: 0, duration, type: 'ring', maxRadius });
@@ -659,7 +660,7 @@ export class VfxManager {
       new THREE.CylinderGeometry(radius * 0.8, radius * 1.15, 22, 16, 1, true),
       new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
     );
-    mesh.position.set(x, 11, z);
+    mesh.position.set(x, this.getGroundY(x, z) + 11, z);
     this.scene.add(mesh);
     this.effects.push({ mesh, age: 0, duration, type: 'pillar' });
   }

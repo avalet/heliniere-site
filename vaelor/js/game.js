@@ -22,8 +22,9 @@ const AI_NAMES = {
 };
 
 class VaelorGame {
-  constructor() {
+  constructor(customMap = null) {
     this.canvas = document.getElementById('game-canvas');
+    this.customMap = customMap;
     this.audio = new AudioEngine();
     this.stats = new BalanceStatsTracker();
     this.selectedHero = 'sword';
@@ -77,7 +78,8 @@ class VaelorGame {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
 
-    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, MAP_CONFIG.cameraFar);
+    const camFar = this.customMap ? 650 : MAP_CONFIG.cameraFar;
+    this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, camFar);
 
     window.addEventListener('resize', () => {
       this.camera.aspect = window.innerWidth / window.innerHeight;
@@ -88,33 +90,38 @@ class VaelorGame {
 
   _initScene() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x8bc8f4);
-    this.scene.fog = new THREE.Fog(0x8bc8f4, MAP_CONFIG.fogNear, MAP_CONFIG.fogFar);
 
-    const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2d5a3b, 0.95);
-    this.scene.add(hemi);
+    if (!this.customMap) {
+      this.scene.background = new THREE.Color(0x8bc8f4);
+      this.scene.fog = new THREE.Fog(0x8bc8f4, MAP_CONFIG.fogNear, MAP_CONFIG.fogFar);
 
-    const sun = new THREE.DirectionalLight(0xfff4d6, 1.45);
-    sun.position.set(110, 165, 70);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -220;
-    sun.shadow.camera.right = 220;
-    sun.shadow.camera.top = 220;
-    sun.shadow.camera.bottom = -220;
-    sun.shadow.camera.near = 10;
-    sun.shadow.camera.far = 480;
-    sun.shadow.bias = -0.0005;
-    this.scene.add(sun);
-    this.sunLight = sun;
+      const hemi = new THREE.HemisphereLight(0xe0f2fe, 0x2d5a3b, 0.95);
+      this.scene.add(hemi);
 
-    // Subtle cool rim fill from opposite side
-    const rim = new THREE.DirectionalLight(0x7dd3fc, 0.38);
-    rim.position.set(-50, 35, -60);
-    this.scene.add(rim);
+      const sun = new THREE.DirectionalLight(0xfff4d6, 1.45);
+      sun.position.set(110, 165, 70);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(1024, 1024);
+      sun.shadow.camera.left = -220;
+      sun.shadow.camera.right = 220;
+      sun.shadow.camera.top = 220;
+      sun.shadow.camera.bottom = -220;
+      sun.shadow.camera.near = 10;
+      sun.shadow.camera.far = 480;
+      sun.shadow.bias = -0.0005;
+      this.scene.add(sun);
+      this.sunLight = sun;
 
-    this.world = createWorld(this.scene, this.quality);
-    this.vfx = new VfxManager(this.scene);
+      const rim = new THREE.DirectionalLight(0x7dd3fc, 0.38);
+      rim.position.set(-50, 35, -60);
+      this.scene.add(rim);
+    }
+
+    this.world = createWorld(this.scene, this.renderer, this.quality, this.customMap);
+    if (this.customMap && this.world.sunLight) {
+      this.sunLight = this.world.sunLight;
+    }
+    this.vfx = new VfxManager(this.scene, (x, z) => this.world.getGroundY(x, z));
   }
 
   _initDomRefs() {
@@ -387,7 +394,8 @@ class VaelorGame {
       this.quality = e.target.value;
       const high = this.quality === 'high';
       this.renderer.shadowMap.enabled = high;
-      this.sunLight.castShadow = high;
+      if (this.sunLight) this.sunLight.castShadow = high;
+      if (this.world?.setQuality) this.world.setQuality(this.quality);
       this.renderer.setPixelRatio(high ? Math.min(window.devicePixelRatio || 1, 2) : 1);
     });
   }
@@ -446,7 +454,8 @@ class VaelorGame {
   _createHero(opts) {
     const cls = HERO_CLASSES[opts.classId];
     const visual = createHeroMesh(opts.team, opts.classId, opts.isPlayer);
-    visual.root.position.set(opts.x, 0, opts.z);
+    const spawnY = this.world.getGroundY(opts.x, opts.z);
+    visual.root.position.set(opts.x, spawnY, opts.z);
     this.scene.add(visual.root);
 
     const hero = {
@@ -460,6 +469,7 @@ class VaelorGame {
       lane: opts.lane || 'mid',
       wpIndex: 1,
       x: opts.x,
+      y: spawnY,
       z: opts.z,
       yaw: opts.team === 'blue' ? -Math.PI * 0.25 : Math.PI * 0.75,
       radius: 0.9,
@@ -592,7 +602,7 @@ class VaelorGame {
     // Spawn Jungle Buff Golems, Epic River Guardians & Minor Stalkers
     MAP_CONFIG.golemCamps.forEach((c) => {
       const visual = createGolemMesh(c.color, Boolean(c.isMinor));
-      visual.root.position.set(c.x, 0, c.z);
+      visual.root.position.set(c.x, this.world.getGroundY(c.x, c.z), c.z);
       this.scene.add(visual.root);
       this.golems.push({
         id: c.id,
@@ -777,7 +787,8 @@ class VaelorGame {
   }
 
   _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false) {
-    const start = new THREE.Vector3(hero.x, 1.55, hero.z);
+    const sy = this.world.getGroundY(hero.x, hero.z);
+    const start = new THREE.Vector3(hero.x, sy + 1.55, hero.z);
     const hits = [];
     for (const c of this._getCombatTargets(hero.team)) {
       const rx = c.x - hero.x;
@@ -794,7 +805,7 @@ class VaelorGame {
     let beamLen = maxRange;
     if (pierce) {
       for (const h of hits) {
-        this.vfx.spawnHitSparks(h.t.x, 1.5, h.t.z, colorHex, 6);
+        this.vfx.spawnHitSparks(h.t.x, this.world.getGroundY(h.t.x, h.t.z) + 1.5, h.t.z, colorHex, 6);
         this.applyDamage(h.t, damage, hero, isSkill);
       }
     } else if (hits.length > 0) {
@@ -802,16 +813,21 @@ class VaelorGame {
       beamLen = first.dist;
       const isLongshot = hero.cls.longshotDist && first.dist >= hero.cls.longshotDist;
       const finalDmg = isLongshot ? damage * hero.cls.longshotMult : damage;
-      this.vfx.spawnHitSparks(first.t.x, 1.5, first.t.z, colorHex, isLongshot ? 10 : 6);
+      this.vfx.spawnHitSparks(first.t.x, this.world.getGroundY(first.t.x, first.t.z) + 1.5, first.t.z, colorHex, isLongshot ? 10 : 6);
       this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
       if (hero.isPlayer && isLongshot) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
       }
     }
 
-    const end = new THREE.Vector3(hero.x + dirX * beamLen, 1.45, hero.z + dirZ * beamLen);
+    const ex = hero.x + dirX * beamLen;
+    const ez = hero.z + dirZ * beamLen;
+    const ey = this.world.getGroundY(ex, ez);
+    const end = new THREE.Vector3(ex, ey + 1.45, ez);
     this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.34 : 0.24, isSkill ? 0.26 : 0.16);
-    this.vfx.spawnMuzzleFlash(hero.x + dirX * 1.9, 1.55, hero.z + dirZ * 1.9, 0xf5d0fe);
+    const mx = hero.x + dirX * 1.9;
+    const mz = hero.z + dirZ * 1.9;
+    this.vfx.spawnMuzzleFlash(mx, this.world.getGroundY(mx, mz) + 1.55, mz, 0xf5d0fe);
   }
 
   tryBasicAttack(hero, target = null) {
@@ -881,7 +897,7 @@ class VaelorGame {
         const dot = dist > 0.01 ? (cx * dirX + cz * dirZ) / dist : 1;
         if (dot >= cosHalf || dist < 2.2) {
           swordConnected = true;
-          this.vfx.spawnHitSparks(c.x, 1.4, c.z, fieldColor, 5);
+          this.vfx.spawnHitSparks(c.x, this.world.getGroundY(c.x, c.z) + 1.4, c.z, fieldColor, 5);
           this.applyDamage(c, dmg, hero, isFinisher);
         }
       }
@@ -903,16 +919,19 @@ class VaelorGame {
       const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad ?? 0.01) * 2;
       const sx = Math.cos(ang);
       const sz = Math.sin(ang);
-      this.vfx.spawnMuzzleFlash(hero.x + sx * 1.4, 1.48, hero.z + sz * 1.4, 0x22d3ee);
+      const hy = this.world.getGroundY(hero.x, hero.z);
+      const ex = hero.x + sx * hero.attackRange;
+      const ez = hero.z + sz * hero.attackRange;
+      this.vfx.spawnMuzzleFlash(hero.x + sx * 1.4, hy + 1.48, hero.z + sz * 1.4, 0x22d3ee);
       this.spawnProjectile({
         owner: hero,
         team: hero.team,
         x: hero.x + sx * 1.2,
-        y: 1.48,
+        y: hy + 1.48,
         z: hero.z + sz * 1.2,
-        tx: hero.x + sx * hero.attackRange,
-        ty,
-        tz: hero.z + sz * hero.attackRange,
+        tx: ex,
+        ty: this.world.getGroundY(tx, tz) + ty,
+        tz: ez,
         speed: hero.cls.projectileSpeed,
         damage: hero.attackDamage * buffMult,
         color: 0x22d3ee,
@@ -925,14 +944,15 @@ class VaelorGame {
     // 4) PYRO (splash) & RANGER (arcane bow)
     const dmg = hero.attackDamage * buffMult;
     if (hero.isPlayer) this.audio.playAttack(hero.classId);
+    const hy = this.world.getGroundY(hero.x, hero.z);
     this.spawnProjectile({
       owner: hero,
       team: hero.team,
       x: hero.x,
-      y: 1.55,
+      y: hy + 1.55,
       z: hero.z,
       tx,
-      ty,
+      ty: this.world.getGroundY(tx, tz) + ty,
       tz,
       speed: hero.cls.projectileSpeed,
       damage: dmg,
@@ -1002,17 +1022,20 @@ class VaelorGame {
       const arcRad = (cs.arcDeg * Math.PI) / 180;
       this.vfx.spawnSwordSlashField(hero.x, hero.z, aimYaw, cs.range, arcRad, 0x22d3ee, false, 0.28);
       const baseAng = Math.atan2(fwd.z, fwd.x);
+      const hy = this.world.getGroundY(hero.x, hero.z);
       for (let p = 0; p < cs.pellets; p++) {
         const a = baseAng + ((p / (cs.pellets - 1)) - 0.5) * arcRad;
+        const tx = hero.x + Math.cos(a) * cs.range;
+        const tz = hero.z + Math.sin(a) * cs.range;
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
           x: hero.x + Math.cos(a) * 1.1,
-          y: 1.45,
+          y: hy + 1.45,
           z: hero.z + Math.sin(a) * 1.1,
-          tx: hero.x + Math.cos(a) * cs.range,
-          ty: 1.25,
-          tz: hero.z + Math.sin(a) * cs.range,
+          tx,
+          ty: this.world.getGroundY(tx, tz) + 1.25,
+          tz,
           speed: 74,
           damage: cs.damage * dmgScale,
           color: 0x67e8f9,
@@ -1033,17 +1056,20 @@ class VaelorGame {
       // Ranger: crisp 3-arrow rapid fan volley
       if (hero.isPlayer) this.audio.playAttack('ranger');
       const baseAng = Math.atan2(fwd.z, fwd.x);
+      const hy = this.world.getGroundY(hero.x, hero.z);
       [-0.14, 0, 0.14].forEach((off) => {
         const a = baseAng + off;
+        const tx = hero.x + Math.cos(a) * cs.range;
+        const tz = hero.z + Math.sin(a) * cs.range;
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
           x: hero.x,
-          y: 1.5,
+          y: hy + 1.5,
           z: hero.z,
-          tx: hero.x + Math.cos(a) * cs.range,
-          ty: 1.25,
-          tz: hero.z + Math.sin(a) * cs.range,
+          tx,
+          ty: this.world.getGroundY(tx, tz) + 1.25,
+          tz,
           speed: 58,
           damage: cs.damage * dmgScale,
           color: 0x38bdf8,
@@ -1090,17 +1116,20 @@ class VaelorGame {
       } else if (hero.classId === 'auto') {
         // Automatic tight 5-bolt burst salvo
         const baseAng = Math.atan2(dirZ, dirX);
+        const hy = this.world.getGroundY(hero.x, hero.z);
         [-0.08, -0.04, 0, 0.04, 0.08].forEach((off) => {
           const a = baseAng + off;
+          const bx = hero.x + Math.cos(a) * s.range;
+          const bz = hero.z + Math.sin(a) * s.range;
           this.spawnProjectile({
             owner: hero,
             team: hero.team,
             x: hero.x,
-            y: 1.5,
+            y: hy + 1.5,
             z: hero.z,
-            tx: hero.x + Math.cos(a) * s.range,
-            ty: 1.2,
-            tz: hero.z + Math.sin(a) * s.range,
+            tx: bx,
+            ty: this.world.getGroundY(bx, bz) + 1.2,
+            tz: bz,
             speed: 78,
             damage: dmg,
             color: 0x22d3ee,
@@ -1108,14 +1137,15 @@ class VaelorGame {
           });
         });
       } else {
+        const hy = this.world.getGroundY(hero.x, hero.z);
         this.spawnProjectile({
           owner: hero,
           team: hero.team,
           x: hero.x,
-          y: 1.6,
+          y: hy + 1.6,
           z: hero.z,
           tx,
-          ty: 1.2,
+          ty: this.world.getGroundY(tx, tz) + 1.2,
           tz,
           speed: 48,
           damage: dmg,
@@ -1173,17 +1203,20 @@ class VaelorGame {
       } else if (hero.classId === 'auto') {
         // Bullet Storm: tight 10-round rapid cone barrage + zone splash
         const baseAng = Math.atan2(pt.z - hero.z, pt.x - hero.x);
+        const hy = this.world.getGroundY(hero.x, hero.z);
         for (let b = 0; b < 10; b++) {
           const a = baseAng + (b - 4.5) * 0.055;
+          const bx = hero.x + Math.cos(a) * s.range;
+          const bz = hero.z + Math.sin(a) * s.range;
           this.spawnProjectile({
             owner: hero,
             team: hero.team,
             x: hero.x,
-            y: 1.5,
+            y: hy + 1.5,
             z: hero.z,
-            tx: hero.x + Math.cos(a) * s.range,
-            ty: 1.2,
-            tz: hero.z + Math.sin(a) * s.range,
+            tx: bx,
+            ty: this.world.getGroundY(bx, bz) + 1.2,
+            tz: bz,
             speed: 78,
             damage: dmg,
             color: 0x22d3ee,
@@ -1293,7 +1326,8 @@ class VaelorGame {
       p.life -= dt;
       if (p.homing && p.homing.alive) {
         const dx = p.homing.x - p.x;
-        const dy = (p.homing.bodyHeight ? p.homing.bodyHeight * 0.55 : 1.2) - p.y;
+        const hy = this.world.getGroundY(p.homing.x, p.homing.z);
+        const dy = (hy + (p.homing.bodyHeight ? p.homing.bodyHeight * 0.55 : 1.2)) - p.y;
         const dz = p.homing.z - p.z;
         const l = Math.max(0.001, Math.hypot(dx, dy, dz));
         p.vx = (dx / l) * p.speed;
@@ -1568,7 +1602,7 @@ class VaelorGame {
 
       if (tw.target && tw.cooldown <= 0) {
         tw.cooldown = tw.fireInterval;
-        const tgtPos = new THREE.Vector3(tw.target.x, 1.3, tw.target.z);
+        const tgtPos = new THREE.Vector3(tw.target.x, this.world.getGroundY(tw.target.x, tw.target.z) + 1.3, tw.target.z);
         this.vfx.spawnBeam(tw.turretOrigin, tgtPos, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.22, 0.14);
         this.applyDamage(tw.target, tw.damage, tw, false);
         if (Math.hypot(this.player.x - tw.x, this.player.z - tw.z) < 22) {
@@ -1748,7 +1782,7 @@ class VaelorGame {
         const burnDmg = (cs.tickDmg + hero.level * 3) * (1 + hero.upgrades.blade * 0.14);
         for (const c of this._getCombatTargets(hero.team)) {
           if (Math.hypot(c.x - hero.x, c.z - hero.z) <= cs.radius + (c.radius || 0.85)) {
-            this.vfx.spawnHitSparks(c.x, 1.3, c.z, 0xf97316, 4);
+            this.vfx.spawnHitSparks(c.x, this.world.getGroundY(c.x, c.z) + 1.3, c.z, 0xf97316, 4);
             this.applyDamage(c, burnDmg, hero, true);
           }
         }
@@ -1767,7 +1801,7 @@ class VaelorGame {
         if (ch.hitIds.has(c.id)) continue;
         if (Math.hypot(c.x - hero.x, c.z - hero.z) <= 3.6 + (c.radius || 0.85)) {
           ch.hitIds.add(c.id);
-          this.vfx.spawnHitSparks(c.x, 1.5, c.z, 0xfbbf24, 7);
+          this.vfx.spawnHitSparks(c.x, this.world.getGroundY(c.x, c.z) + 1.5, c.z, 0xfbbf24, 7);
           this.applyDamage(c, ch.damage, hero, true);
           if (c.kind === 'hero') c.slowTimer = Math.max(c.slowTimer, 1.4);
         }
@@ -1852,8 +1886,10 @@ class VaelorGame {
     hero.z = pos.z;
     hero.inBrush = this.world.isInBrush(hero);
 
-    // Update transform
-    hero.visual.root.position.set(hero.x, 0, hero.z);
+    // Update transform (grounded onto sculpted terrain & arched bridges)
+    const gy = this.world.getGroundY(hero.x, hero.z);
+    hero.y = gy;
+    hero.visual.root.position.set(hero.x, gy, hero.z);
     hero.visual.root.rotation.y = hero.yaw;
     animateHeroMesh(hero, dt, this.time);
     this._refreshHeroBar(hero);
@@ -1862,10 +1898,12 @@ class VaelorGame {
   _updateCamera(dt) {
     if (!this.player) return;
     if (this.state === 'title') {
-      // Orbit around the central temple plaza (fog obscures the far opposite bases)
+      // Orbit around the central plaza with golden-hour elevation panorama
       const ang = this.time * 0.14;
-      this.camera.position.set(Math.cos(ang) * 58, 28, Math.sin(ang) * 58);
-      this.camera.lookAt(0, 2.0, 0);
+      const centerY = Math.max(0, this.world.getGroundY(0, 0)) + 2.0;
+      const camY = this.customMap ? 32 : 28;
+      this.camera.position.set(Math.cos(ang) * 58, camY, Math.sin(ang) * 58);
+      this.camera.lookAt(0, centerY, 0);
       return;
     }
 
@@ -1875,17 +1913,18 @@ class VaelorGame {
     const dist = isPortrait ? 8.6 : 7.4;
     const height = isPortrait ? 3.8 : 3.2;
     const shoulder = isPortrait ? 0.62 : 0.88;
+    const py = this.world.getGroundY(this.player.x, this.player.z);
 
     const targetPos = new THREE.Vector3(
       this.player.x - fwd.x * dist + right.x * shoulder,
-      height + Math.sin(this.camPitch) * 4.5,
+      py + height + Math.sin(this.camPitch) * 4.5,
       this.player.z - fwd.z * dist + right.z * shoulder
     );
     this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
 
     const lookAt = new THREE.Vector3(
       this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
-      1.9 - Math.sin(this.camPitch) * 5.0,
+      py + 1.9 - Math.sin(this.camPitch) * 5.0,
       this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
     );
 
@@ -2026,12 +2065,12 @@ class VaelorGame {
     this.dom.compassPipMid.style.left = `${50 + midOffset}%`;
   }
 
-  _spawnFloat(x, y, z, text, kind = 'dmg') {
+  _spawnFloat(x, yOffset, z, text, kind = 'dmg') {
     const el = document.createElement('div');
     el.className = `float-num ${kind}`;
     el.textContent = text;
     this.dom.floatLayer.appendChild(el);
-    this.floatingTexts.push({ x, y, z, vy: 2.2, age: 0, duration: 0.95, el });
+    this.floatingTexts.push({ x, y: this.world.getGroundY(x, z) + yOffset, z, vy: 2.2, age: 0, duration: 0.95, el });
   }
 
   _updateFloatingTexts(dt) {
@@ -2152,44 +2191,48 @@ class VaelorGame {
     const S = this.dom.minimap.width;
     const w2m = (v) => ((v + MAP_CONFIG.half) / MAP_CONFIG.size) * S;
 
-    ctx.fillStyle = '#0f2d1f';
-    ctx.fillRect(0, 0, S, S);
+    if (this.world.minimapBg) {
+      ctx.drawImage(this.world.minimapBg, 0, 0, S, S);
+    } else {
+      ctx.fillStyle = '#0f2d1f';
+      ctx.fillRect(0, 0, S, S);
 
-    // River
-    ctx.strokeStyle = '#0ea5e9';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(w2m(-232), w2m(-232));
-    ctx.lineTo(w2m(232), w2m(232));
-    ctx.stroke();
-
-    // Lanes
-    ctx.strokeStyle = '#b9a377';
-    ctx.lineWidth = 6.5;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    Object.values(MAP_CONFIG.lanes).forEach((pts) => {
+      // River
+      ctx.strokeStyle = '#0ea5e9';
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      pts.forEach((pt, idx) => {
-        if (idx === 0) ctx.moveTo(w2m(pt.x), w2m(pt.z));
-        else ctx.lineTo(w2m(pt.x), w2m(pt.z));
-      });
+      ctx.moveTo(w2m(-232), w2m(-232));
+      ctx.lineTo(w2m(232), w2m(232));
       ctx.stroke();
-    });
 
-    // Jungle cliff blocks & citadel walls in dark relief
-    ctx.fillStyle = 'rgba(15, 23, 32, 0.88)';
-    MAP_CONFIG.obstacles.forEach((o) => {
-      const rw = (o.w / MAP_CONFIG.size) * S;
-      const rd = (o.d / MAP_CONFIG.size) * S;
-      ctx.fillRect(w2m(o.x - o.w / 2), w2m(o.z - o.d / 2), rw, rd);
-    });
-    ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
-    MAP_CONFIG.citadelWalls.forEach((w) => {
-      const rw = Math.max(2, (w.w / MAP_CONFIG.size) * S);
-      const rd = Math.max(2, (w.d / MAP_CONFIG.size) * S);
-      ctx.fillRect(w2m(w.x - w.w / 2), w2m(w.z - w.d / 2), rw, rd);
-    });
+      // Lanes
+      ctx.strokeStyle = '#b9a377';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      Object.values(MAP_CONFIG.lanes).forEach((pts) => {
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(w2m(pt.x), w2m(pt.z));
+          else ctx.lineTo(w2m(pt.x), w2m(pt.z));
+        });
+        ctx.stroke();
+      });
+
+      // Jungle cliff blocks & citadel walls in dark relief
+      ctx.fillStyle = 'rgba(15, 23, 32, 0.88)';
+      MAP_CONFIG.obstacles.forEach((o) => {
+        const rw = (o.w / MAP_CONFIG.size) * S;
+        const rd = (o.d / MAP_CONFIG.size) * S;
+        ctx.fillRect(w2m(o.x - o.w / 2), w2m(o.z - o.d / 2), rw, rd);
+      });
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
+      MAP_CONFIG.citadelWalls.forEach((w) => {
+        const rw = Math.max(2, (w.w / MAP_CONFIG.size) * S);
+        const rd = Math.max(2, (w.d / MAP_CONFIG.size) * S);
+        ctx.fillRect(w2m(w.x - w.w / 2), w2m(w.z - w.d / 2), rw, rd);
+      });
+    }
 
     // Subtle friendly hero vision circles
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -2380,7 +2423,7 @@ class VaelorGame {
 
   _tick(dt) {
     this.time += dt;
-    this.world.updateWorld(dt, this.time);
+    this.world.updateWorld(dt, this.time, this.player);
 
     if (this.state === 'playing') {
       this.matchTime += dt;
@@ -2459,4 +2502,18 @@ class VaelorGame {
   }
 }
 
-new VaelorGame();
+async function boot() {
+  let customMap = null;
+  try {
+    const res = await fetch('/vaelor/data/custom-map.json?v=6');
+    if (res.ok) {
+      const parsed = await res.json();
+      if (parsed && parsed.format === 'vaelor-map-v1') customMap = parsed;
+    }
+  } catch {
+    customMap = null;
+  }
+  window.__VAELOR_GAME__ = new VaelorGame(customMap);
+}
+
+boot();

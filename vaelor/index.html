@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <base href="/domaine/" />
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -9,11 +10,12 @@
   <meta name="theme-color" content="#0d1726" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="/vaelor/style.css?v=6" />
   <script type="importmap">
   {
     "imports": {
-      "three": "../Dublin3D/vendor/three/build/three.module.min.js"
+      "three": "./vendor/three/build/three.module.min.js",
+      "three/addons/": "./vendor/three/examples/jsm/"
     }
   }
   </script>
@@ -244,7 +246,7 @@
   <div id="start-screen" class="overlay-screen" role="dialog" aria-label="Start Vaelor">
     <div class="start-card">
       <div class="brand-emblem">
-        <span class="brand-badge">3D MOBILE MOBA · v0.4</span>
+        <span class="brand-badge">3D MOBILE MOBA · v0.5 · Custom Map</span>
         <h1 id="game-title">VAELOR</h1>
         <p class="brand-sub">480×480 Arena · Signature Skills, Clouds &amp; Balance Telemetry</p>
       </div>
@@ -299,7 +301,7 @@
       </div>
 
       <button type="button" id="btn-play" class="btn-primary">ENTER ARENA</button>
-      <a href="./editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Map Editor (Domaine 3D)</a>
+      <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Map Editor (Domaine 3D)</a>
     </div>
   </div>
 
@@ -340,7 +342,7 @@
           <button type="button" class="btn-secondary" id="btn-toggle-sound">Sound: ON</button>
           <button type="button" class="btn-secondary" id="btn-restart">Restart Match</button>
         </div>
-        <a href="./editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Open Map Editor (Domaine 3D)</a>
+        <a href="/vaelor/editor/" class="btn-secondary" style="display:block;text-align:center;text-decoration:none;margin-top:8px;">🗺️ Open Map Editor (Domaine 3D)</a>
         <div class="legend-box">
           <strong>Touch Layout (A–H)</strong>
           <ul>
@@ -437,6 +439,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/game.js?v=5"></script>
+  <script type="module" src="/vaelor/js/game.js?v=6"></script>
 </body>
 </html>

@@ -941,7 +941,34 @@ function serializeVaelorMap(includeTerrain = true) {
     vaelorAnchors,
   };
   if (includeTerrain) {
-    payload.terrain = terrain.serialize();
+    const full = terrain.serialize();
+    const paintDelta = [];
+    if (basePaintSnap) {
+      for (let i = 0; i < terrain.paintAlpha.length; i++) {
+        const k3 = i * 3;
+        const a = Math.round(terrain.paintAlpha[i] * 100);
+        const ba = Math.round(basePaintSnap.alpha[i] * 100);
+        const gc = terrain.grassCut[i];
+        const bgc = basePaintSnap.cut[i];
+        const r = terrain.paintColors[k3];
+        const g = terrain.paintColors[k3 + 1];
+        const b = terrain.paintColors[k3 + 2];
+        const br = basePaintSnap.colors[k3];
+        const bg = basePaintSnap.colors[k3 + 1];
+        const bb = basePaintSnap.colors[k3 + 2];
+        if (a !== ba || gc !== bgc || r !== br || g !== bg || b !== bb) {
+          paintDelta.push([i, a, r, g, b, gc]);
+        }
+      }
+      payload.terrain = {
+        segs: full.segs,
+        deltas: full.deltas,
+        paintMode: "delta",
+        paint: paintDelta,
+      };
+    } else {
+      payload.terrain = full;
+    }
   }
   return payload;
 }
@@ -964,7 +991,32 @@ function importVaelorMap(rawText) {
   pushUndo();
   clearPlacedObjects();
   if (data.terrain) {
-    terrain.deserialize(data.terrain);
+    if (data.terrain.paintMode === "delta" || data.terrain.paintMode === "overlay") {
+      terrain.rebuild("loire", "vaelor", false);
+      paintVaelorBaseTerrain();
+      const deltaList = Array.isArray(data.terrain.deltas) ? data.terrain.deltas : [];
+      for (const pair of deltaList) {
+        if (!Array.isArray(pair) || pair.length < 2) continue;
+        const [idx, val] = pair;
+        if (idx >= 0 && idx < terrain.sculptDeltas.length) terrain.sculptDeltas[idx] = val / 100;
+      }
+      const paintList = Array.isArray(data.terrain.paint) ? data.terrain.paint : [];
+      for (const p of paintList) {
+        if (!Array.isArray(p) || p.length < 5) continue;
+        const [idx, a, r, g, b, gc] = p;
+        if (idx >= 0 && idx < terrain.paintAlpha.length) {
+          terrain.paintAlpha[idx] = Math.min(1, a / 100);
+          const k3 = idx * 3;
+          terrain.paintColors[k3] = r;
+          terrain.paintColors[k3 + 1] = g;
+          terrain.paintColors[k3 + 2] = b;
+          if (typeof gc === "number") terrain.grassCut[idx] = gc;
+        }
+      }
+      terrain.restoreDeltas(terrain.sculptDeltas);
+    } else {
+      terrain.deserialize(data.terrain);
+    }
   }
   if (data.environment) {
     env.setState(data.environment, placedRoot);
@@ -1328,6 +1380,11 @@ function bindEvents() {
 
 // ---------------- BOOT & RENDER LOOP ----------------
 paintVaelorBaseTerrain();
+const basePaintSnap = {
+  alpha: terrain.paintAlpha.slice(),
+  colors: terrain.paintColors.slice(),
+  cut: terrain.grassCut.slice(),
+};
 buildVaelorGuides();
 renderTabs();
 renderDockItems();
@@ -1336,12 +1393,21 @@ syncBrushCursor();
 syncEnvLabels();
 bindEvents();
 
-// Auto-restore draft if present
+// Auto-restore draft if present, otherwise preload live Vaelor custom map
 try {
   const saved = localStorage.getItem(DRAFT_KEY);
   if (saved) {
     importVaelorMap(saved);
     showToast(`Brouillon restauré (${app.placed.length} éléments)`);
+  } else {
+    fetch("/vaelor/data/custom-map.json?v=6")
+      .then((res) => (res.ok ? res.text() : null))
+      .then((txt) => {
+        if (!txt || localStorage.getItem(DRAFT_KEY)) return;
+        const count = importVaelorMap(txt);
+        showToast(`Carte Vaelor chargée (${count} éléments)`);
+      })
+      .catch(() => {});
   }
 } catch {
   // start fresh
