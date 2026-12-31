@@ -1,11 +1,21 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=10';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=11';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
   const t = sceneTexLoader.load(url);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
+  t.anisotropy = 8;
+  return t;
+}
+
+function loadTiledGroundTex(url, repX, repY, rot = 0) {
+  const t = sceneTexLoader.load(url);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repX, repY);
+  if (rot) t.rotation = rot;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
   return t;
 }
 
@@ -858,22 +868,21 @@ export function createEnvironment(canvas) {
     moteGeo.attributes.position.needsUpdate = true;
   }
 
-  // ==================== REAL-SATELLITE TERRAIN, ROLLING HILLS & PARCELS ====================
-  const meadowTex = makeMeadowTexture();
-  meadowTex.repeat.set(38, 38);
+  // ==================== PHOTOREALISTIC REAL-TEXTURE TERRAIN, BOCAGE PATCHWORK & COURTYARD ====================
+  const meadowTex = loadTiledGroundTex('./assets/textures/pasture_meadow.jpg?v=11', 28, 28);
   const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(1180, 1180),
-    new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.95 })
+    new THREE.PlaneGeometry(1220, 1220),
+    new THREE.MeshStandardMaterial({ map: meadowTex, bumpMap: meadowTex, bumpScale: 0.12, roughness: 0.96 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Distant gentle Mayenne rolling horizon hills (eliminates flat infinite plane edge, matches Scene 1!)
-  const hillMat = new THREE.MeshStandardMaterial({ map: meadowTex, color: 0x8ea378, roughness: 0.96 });
+  // Distant gentle Mayenne rolling horizon hills (using real pasture texture!)
+  const hillMat = new THREE.MeshStandardMaterial({ map: meadowTex, color: 0xb6c4a4, roughness: 0.96 });
   const hillDefs = [
-    [-260, -340, 210, 24, 130], [180, -360, 240, 28, 150], [380, -80, 180, 22, 220],
-    [340, 260, 220, 26, 170], [-340, 220, 210, 25, 190], [-360, -60, 170, 20, 190]
+    [-280, -400, 240, 22, 140], [180, -410, 260, 26, 150], [420, -80, 190, 22, 230],
+    [360, 270, 230, 25, 180], [-360, 230, 220, 24, 190], [-380, -60, 180, 20, 200]
   ];
   hillDefs.forEach(([hx, hz, rx, hy, rz]) => {
     const hGeo = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -883,62 +892,88 @@ export function createEnvironment(canvas) {
     scene.add(hill);
   });
 
-  // 1. North Plowed / Harvested Wheat Field (diagonal boundary sloping NNW)
-  const wheatTex = makePlowedWheatTexture();
-  wheatTex.repeat.set(0.025, 0.025);
+  // 1. North Harvested Wheat Stubble Field (real photorealistic combine straw stubble texture!)
+  const wheatTex = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.022, 0.022, -0.14);
   const northWheatPoly = [
-    [-280, -280], [45, -280], [88, -110], [168, -135], [260, -25],
+    [-280, -240], [45, -240], [88, -110], [168, -135], [260, -25],
     [60, -18], [46, -24], [-36, -26], [-50, -10], [-280, 80]
   ];
   const northWheat = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(northWheatPoly)),
-    new THREE.MeshStandardMaterial({ map: wheatTex, bumpMap: wheatTex, bumpScale: 0.14, roughness: 0.94 })
+    new THREE.MeshStandardMaterial({ map: wheatTex, bumpMap: wheatTex, bumpScale: 0.16, roughness: 0.95 })
   );
   northWheat.rotation.x = -Math.PI / 2;
   northWheat.position.y = 0.025;
   northWheat.receiveShadow = true;
   scene.add(northWheat);
 
-  // 2. Northeast Bocage Green Pasture
-  const pastureTex = makeMeadowTexture();
-  pastureTex.repeat.set(0.04, 0.04);
-  const nePasturePoly = [[45, -280], [280, -280], [280, -135], [88, -110]];
+  // Additional Distant Mayenne Farmland Patchwork North of the Farm (matching goal photo's sweeping French countryside!)
+  const wheatTexFar1 = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.018, 0.018, 0.35);
+  const wheatTexFar2 = loadTiledGroundTex('./assets/textures/wheat_stubble.jpg?v=11', 0.018, 0.018, -0.6);
+  const farField1 = new THREE.Mesh(
+    new THREE.ShapeGeometry(makeShapeFromPoly([[-260, -440], [20, -440], [45, -240], [-260, -240]])),
+    new THREE.MeshStandardMaterial({ map: wheatTexFar1, color: 0xdecbb0, roughness: 0.95 })
+  );
+  farField1.rotation.x = -Math.PI / 2;
+  farField1.position.y = 0.028;
+  const farField2 = new THREE.Mesh(
+    new THREE.ShapeGeometry(makeShapeFromPoly([[50, -440], [290, -440], [290, -270], [45, -265]])),
+    new THREE.MeshStandardMaterial({ map: wheatTexFar2, color: 0xd5c0a0, roughness: 0.95 })
+  );
+  farField2.rotation.x = -Math.PI / 2;
+  farField2.position.y = 0.028;
+  scene.add(farField1, farField2);
+
+  // 2. Northeast Bocage Green Pasture (real photorealistic Mayenne meadow texture!)
+  const pastureTex = loadTiledGroundTex('./assets/textures/pasture_meadow.jpg?v=11', 0.028, 0.028);
+  const nePasturePoly = [[45, -265], [280, -265], [280, -135], [88, -110]];
   const nePasture = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(nePasturePoly)),
-    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0xa2b682, roughness: 0.95 })
+    new THREE.MeshStandardMaterial({ map: pastureTex, color: 0xd4dfb8, roughness: 0.95 })
   );
   nePasture.rotation.x = -Math.PI / 2;
   nePasture.position.y = 0.032;
   nePasture.receiveShadow = true;
   scene.add(nePasture);
 
-  // 3. Sculpted Farm Gravel Courtyard (with stone bump map & wheel ruts like Scene 7!)
-  const gravelTex = makeGravelYardTexture();
-  gravelTex.repeat.set(0.055, 0.055);
+  // 3. Sculpted Farm Limestone Gravel Courtyard (real photorealistic crushed limestone gravel texture!)
+  const gravelTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 0.048, 0.048);
   const yardPoly = [
     [-36, -26], [48, -24], [57, -10], [58, 22], [48, 27], [-19, 27], [-25, 16], [-37, 12]
   ];
   const yardMesh = new THREE.Mesh(
     new THREE.ShapeGeometry(makeShapeFromPoly(yardPoly)),
-    new THREE.MeshStandardMaterial({ map: gravelTex, bumpMap: gravelTex, bumpScale: 0.12, roughness: 0.92 })
+    new THREE.MeshStandardMaterial({ map: gravelTex, bumpMap: gravelTex, bumpScale: 0.14, roughness: 0.93 })
   );
   yardMesh.rotation.x = -Math.PI / 2;
   yardMesh.position.y = 0.045;
   yardMesh.receiveShadow = true;
   scene.add(yardMesh);
 
-  // 4. Route de La Hélinière & Farm Lanes
-  const asphaltTex = makeAsphaltTexture();
-  const roadVerge = createRibbon(ROAD_POINTS, 7.8, 0.055, 0x9b9078, 1.0);
-  const roadRibbon = createRibbon(ROAD_POINTS, 5.8, 0.072, 0x4b5056, 1.0, asphaltTex);
+  // Bright Poured Concrete Courtyard Work Pad between Building A & Hangar B (exact detail from goal photo!)
+  const apronConcreteTex = loadTiledGroundTex('./assets/textures/concrete_slab.jpg?v=11', 3.5, 2.8);
+  const concreteApron = new THREE.Mesh(
+    new THREE.PlaneGeometry(36, 26),
+    new THREE.MeshStandardMaterial({ map: apronConcreteTex, bumpMap: apronConcreteTex, bumpScale: 0.05, roughness: 0.9 })
+  );
+  concreteApron.rotation.x = -Math.PI / 2;
+  concreteApron.position.set(-2, 0.058, -9);
+  concreteApron.receiveShadow = true;
+  scene.add(concreteApron);
+
+  // 4. Route de La Hélinière & Farm Gravel Lanes (real photorealistic rural tarmac & gravel!)
+  const asphaltTex = loadTiledGroundTex('./assets/textures/rural_road.jpg?v=11', 1, 1);
+  const roadVerge = createRibbon(ROAD_POINTS, 7.8, 0.055, 0xa89b82, 1.0, gravelTex);
+  const roadRibbon = createRibbon(ROAD_POINTS, 5.8, 0.072, 0x52565c, 1.0, asphaltTex);
   roadRibbon.mesh.receiveShadow = true;
   scene.add(roadVerge.mesh, roadRibbon.mesh);
 
-  const westLane = createRibbon([[-6, 58], [-15, 36], [-23, 21], [-30, 12], [-22, 4]], 3.8, 0.062, 0xaa9f8b, 1.0, gravelTex);
+  const laneGravelTex = loadTiledGroundTex('./assets/textures/gravel_yard.jpg?v=11', 1, 0.5);
+  const westLane = createRibbon([[-6, 58], [-15, 36], [-23, 21], [-30, 12], [-22, 4]], 3.8, 0.062, 0xb8aa92, 1.0, laneGravelTex);
   westLane.mesh.receiveShadow = true;
   scene.add(westLane.mesh);
 
-  const eastLane = createRibbon([[54, 29], [56, 20], [53, 2], [44, -8]], 4.2, 0.062, 0xaa9f8b, 1.0, gravelTex);
+  const eastLane = createRibbon([[54, 29], [56, 20], [53, 2], [44, -8]], 4.2, 0.062, 0xb8aa92, 1.0, laneGravelTex);
   eastLane.mesh.receiveShadow = true;
   scene.add(eastLane.mesh);
 
@@ -948,19 +983,15 @@ export function createEnvironment(canvas) {
   scene.add(fieldGroup);
 
   const fieldShape = makeShapeFromPoly(FIELD_POLYGON);
-  const { colorTex: tobaccoGroundTex, bumpTex: tobaccoBumpTex } = makeTobaccoFieldTextures();
-  tobaccoGroundTex.repeat.set(0.036, 0.036);
-  tobaccoGroundTex.rotation = 0.19;
-  tobaccoBumpTex.repeat.set(0.036, 0.036);
-  tobaccoBumpTex.rotation = 0.19;
-
+  // Real photorealistic overhead drone Virginia tobacco crop rows texture aligned NNE-SSW!
+  const tobaccoGroundTex = loadTiledGroundTex('./assets/textures/tobacco_field.jpg?v=11', 0.042, 0.042, 0.19);
   const soilGeo = new THREE.ShapeGeometry(fieldShape);
   const soilMesh = new THREE.Mesh(
     soilGeo,
     new THREE.MeshStandardMaterial({
       map: tobaccoGroundTex,
-      bumpMap: tobaccoBumpTex,
-      bumpScale: 0.42,
+      bumpMap: tobaccoGroundTex,
+      bumpScale: 0.35,
       roughness: 0.92
     })
   );
@@ -1274,10 +1305,12 @@ export function createEnvironment(canvas) {
   addHedgeLine(5, 68, 28, 92, 5.8, 1.3, 0.85, 1.3);
   addHedgeLine(28, 92, 49, 144, 5.8, 1.3, 0.85, 1.35);
 
-  // 2. L-shaped hedgerows framing the NE green pasture + distant Mayenne bocage horizon belts!
+  // 2. L-shaped hedgerows framing the NE green pasture + distant Mayenne bocage belts (exact goal photo tree lines!)
   addHedgeLine(46, -260, 86, -112, 6.0, 2.0, 1.0, 1.55);
   addHedgeLine(88, -110, 255, -135, 6.0, 2.0, 1.0, 1.55);
-  addHedgeLine(-250, -180, 42, -195, 11.0, 3.0, 1.1, 1.65);
+  addHedgeLine(-260, -240, 45, -240, 10.5, 2.2, 1.15, 1.65);
+  addHedgeLine(45, -240, 20, -430, 12.5, 2.5, 1.15, 1.65);
+  addHedgeLine(-250, -340, 260, -355, 16.0, 3.0, 1.1, 1.6);
 
   // 3. Hedgerow along north-east corner of farmyard & west of Building A
   addHedgeLine(44, -28, 68, -20, 5.2, 1.6, 0.85, 1.3);

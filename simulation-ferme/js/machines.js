@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=10';
+import { LAYOUT, COLORS } from './config.js?v=11';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -262,6 +262,12 @@ function makeMetalPanelTexture(baseHex, seamHex, spacing = 24) {
   return tex;
 }
 
+const concreteRealTex = texLoader.load('./assets/textures/concrete_slab.jpg?v=11');
+concreteRealTex.wrapS = concreteRealTex.wrapT = THREE.RepeatWrapping;
+concreteRealTex.repeat.set(8, 3);
+concreteRealTex.colorSpace = THREE.SRGBColorSpace;
+concreteRealTex.anisotropy = 8;
+
 const TEX = {
   greenLeaves: makeTobaccoLeafTexture('#457a2e', '#5d963a', '#2c541d', '#8db33c'),
   yellowLeaves: makeTobaccoLeafTexture('#d9ab38', '#f0ca56', '#9e701f', '#f8df7c'),
@@ -271,7 +277,7 @@ const TEX = {
   perfDrum: makePerforatedDrumTexture(),
   exhaustPerf: makeExhaustPerfTexture(),
   cardboardLabel: makeCardboardBoxTexture(),
-  concreteSlab: makeConcreteSlabTexture(),
+  concreteSlab: concreteRealTex,
   ovenPanel: makeMetalPanelTexture('#bec6cc', '#57626a', 26),
   contWall: makeMetalPanelTexture('#b6c0c8', '#525d66', 18),
   hangarRoof: makeCorrugatedRoofTexture('#e4e0d3', '#9d9786', true),
