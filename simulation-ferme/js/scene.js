@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=24';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=25';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {

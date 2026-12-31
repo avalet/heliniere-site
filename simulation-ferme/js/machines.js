@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=24';
+import { LAYOUT, COLORS } from './config.js?v=25';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -2342,11 +2342,25 @@ export function createTractorBenne(modelCode = '7230') {
   bedPivot.position.set(0, 1.04, -2.55);
   trailer.add(bedPivot);
 
-  const bedL = 5.35, bedW = 2.38;
-  const blueBody = new THREE.Mesh(new THREE.BoxGeometry(bedW, 1.02, bedL), MATS.godiotBlue);
-  blueBody.position.set(0, 0.51, bedL / 2);
-  blueBody.castShadow = true;
-  bedPivot.add(blueBody);
+  const bedL = 5.35, bedW = 2.38, wallT = 0.08, redT = 0.07;
+  // Open-top hollow Benne Godiot bed floor (dark weathered steel interior visible when empty!)
+  const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.12, bedL), MATS.steelDark);
+  bedFloor.position.set(0, 0.06, bedL / 2);
+  bedFloor.receiveShadow = true;
+  bedPivot.add(bedFloor);
+
+  // Lower Teal-Blue Hollow Side Walls + Front Headboard (open top!)
+  for (const side of [-1, 1]) {
+    const blueSide = new THREE.Mesh(new THREE.BoxGeometry(wallT, 1.02, bedL), MATS.godiotBlue);
+    blueSide.position.set(side * (bedW / 2 - wallT / 2), 0.51, bedL / 2);
+    blueSide.castShadow = true;
+    blueSide.receiveShadow = true;
+    bedPivot.add(blueSide);
+  }
+  const blueFront = new THREE.Mesh(new THREE.BoxGeometry(bedW, 1.02, wallT), MATS.godiotBlue);
+  blueFront.position.set(0, 0.51, bedL - wallT / 2);
+  blueFront.castShadow = true;
+  bedPivot.add(blueFront);
 
   // Vertical structural ribs on teal-blue lower body
   for (let rz = 0.55; rz < bedL - 0.3; rz += 0.82) {
@@ -2365,11 +2379,38 @@ export function createTractorBenne(modelCode = '7230') {
     bedPivot.add(badge);
   }
 
-  // Upper Bright Red-Orange Corrugated Réhausses (with horizontal stiffening ribs!)
-  const redExt = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.02, 0.94, bedL - 0.02), MATS.godiotRed);
-  redExt.position.set(0, 1.02 + 0.47, bedL / 2);
-  redExt.castShadow = true;
-  bedPivot.add(redExt);
+  // Upper Bright Red-Orange Hollow Corrugated Réhausses (open top so green tobacco is clearly visible!)
+  for (const side of [-1, 1]) {
+    const redSide = new THREE.Mesh(new THREE.BoxGeometry(redT, 0.94, bedL - 0.02), MATS.godiotRed);
+    redSide.position.set(side * (bedW / 2 - redT / 2 - 0.01), 1.02 + 0.47, bedL / 2);
+    redSide.castShadow = true;
+    redSide.receiveShadow = true;
+    bedPivot.add(redSide);
+
+    // Top folded steel rim lip
+    const rimSide = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, bedL), MATS.godiotRed);
+    rimSide.position.set(side * (bedW / 2 - 0.04), 1.96, bedL / 2);
+    bedPivot.add(rimSide);
+  }
+  const redFront = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.02, 0.94, redT), MATS.godiotRed);
+  redFront.position.set(0, 1.02 + 0.47, bedL - redT / 2 - 0.01);
+  redFront.castShadow = true;
+  const rimFront = new THREE.Mesh(new THREE.BoxGeometry(bedW, 0.06, 0.11), MATS.godiotRed);
+  rimFront.position.set(0, 1.96, bedL - 0.04);
+  bedPivot.add(redFront, rimFront);
+
+  // Hinged Rear Hydraulic Tailgate (lower teal-blue + upper red réhausse — swings open when dumping!)
+  const tailgatePivot = new THREE.Group();
+  tailgatePivot.position.set(0, 1.96, 0.04);
+  bedPivot.add(tailgatePivot);
+  const blueRear = new THREE.Mesh(new THREE.BoxGeometry(bedW, 1.02, wallT), MATS.godiotBlue);
+  blueRear.position.set(0, -1.45, 0);
+  blueRear.castShadow = true;
+  const redRear = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.02, 0.94, redT), MATS.godiotRed);
+  redRear.position.set(0, -0.47, 0);
+  redRear.castShadow = true;
+  tailgatePivot.add(blueRear, redRear);
+
   for (const ry of [1.22, 1.5, 1.78]) {
     for (const side of [-1, 1]) {
       const hRib = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, bedL), MATS.godiotRed);
@@ -2389,17 +2430,74 @@ export function createTractorBenne(modelCode = '7230') {
     bedPivot.add(tailArm, tailCyl);
   }
 
-  const loadMesh = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.22, 1.85, bedL - 0.25), MATS.greenLeaf);
-  loadMesh.position.set(0, 1.05, bedL / 2);
-  bedPivot.add(loadMesh);
+  // Lush Green Virginia Tobacco Load inside Benne (packed base + heaped leaf mound + cutout leaves!)
+  const loadGroup = new THREE.Group();
+  bedPivot.add(loadGroup);
+
+  const loadBase = new THREE.Mesh(new THREE.BoxGeometry(bedW - 0.20, 1.78, bedL - 0.24), MATS.greenLeaf);
+  loadBase.position.set(0, 0.89, bedL / 2);
+  loadBase.castShadow = true;
+  loadBase.receiveShadow = true;
+  loadGroup.add(loadBase);
+
+  const loadCrown = new THREE.Group();
+  loadGroup.add(loadCrown);
+
+  // Main heaped dome crest
+  const mainMound = new THREE.Mesh(new THREE.SphereGeometry(1.0, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), MATS.greenLeaf);
+  mainMound.scale.set((bedW - 0.26) * 0.52, 0.46, (bedL - 0.34) * 0.50);
+  mainMound.position.set(0, 0, bedL / 2);
+  mainMound.castShadow = true;
+  loadCrown.add(mainMound);
+
+  // Secondary organic heaped leaf billows along the trailer bed
+  const lumpSpecs = [
+    [-0.42, 0.06, 1.15, 0.62, 0.30, 0.88],
+    [ 0.38, 0.05, 1.45, 0.60, 0.28, 0.84],
+    [-0.28, 0.12, 2.45, 0.72, 0.38, 0.98],
+    [ 0.36, 0.10, 2.85, 0.68, 0.36, 0.94],
+    [-0.35, 0.07, 3.85, 0.64, 0.32, 0.88],
+    [ 0.34, 0.06, 4.15, 0.58, 0.28, 0.82]
+  ];
+  const lumpGeo = new THREE.DodecahedronGeometry(1.0, 1);
+  lumpSpecs.forEach(([lx, ly, lz, sx, sy, sz], i) => {
+    const lump = new THREE.Mesh(lumpGeo, MATS.greenLeaf);
+    lump.position.set(lx, ly, lz);
+    lump.scale.set(sx, sy, sz);
+    lump.rotation.set(i * 0.4, i * 1.1, i * 0.3);
+    loadCrown.add(lump);
+  });
+
+  // Photorealistic fresh green tobacco leaf cards draped naturally over the crest
+  const benneLeafGeo = new THREE.PlaneGeometry(0.68, 0.96);
+  for (let i = 0; i < 18; i++) {
+    const row = Math.floor(i / 3);
+    const col = (i % 3) - 1;
+    const lx = col * 0.58 + Math.sin(i * 2.1) * 0.14;
+    const lz = 0.75 + row * 0.74 + Math.cos(i * 1.7) * 0.16;
+    const centerFactor = 1 - Math.abs((lz - bedL / 2) / (bedL * 0.55));
+    const ly = 0.18 + Math.max(0, centerFactor) * 0.26 - Math.abs(col) * 0.08;
+    const leaf = new THREE.Mesh(benneLeafGeo, MATS.leafCardGreen);
+    leaf.position.set(lx, ly, lz);
+    leaf.rotation.set(-Math.PI / 2 + Math.sin(i * 1.3) * 0.28, i * 1.15, Math.cos(i * 0.9) * 0.24);
+    loadCrown.add(leaf);
+  }
 
   function updateVisuals(dt, speed, fillRatio, tipAmount, hitchAngle = 0) {
     wheels.forEach(w => { w.rotation.x += dt * speed * 1.4; });
     trBeaconGlow.material.opacity = 0.4 + 0.6 * Math.pow(0.5 + 0.5 * Math.sin(performance.now() * 0.011), 2);
-    const r = Math.max(0.02, Math.min(1.12, fillRatio));
-    loadMesh.visible = fillRatio > 0.01;
-    loadMesh.scale.y = r;
-    loadMesh.position.y = 0.14 + r * 0.95;
+    // Boost visual fill slightly so a 72%-100% haul load crowns richly over the red réhausses rim!
+    const visFill = Math.max(0, Math.min(1.06, fillRatio / 0.78));
+    loadGroup.visible = fillRatio > 0.015;
+    if (loadGroup.visible) {
+      const hFrac = Math.max(0.08, visFill);
+      loadBase.scale.y = hFrac;
+      loadBase.position.y = 0.12 + hFrac * 0.89;
+      const topY = 0.12 + hFrac * 1.78;
+      loadCrown.position.y = topY - 0.04;
+      loadCrown.scale.set(1, 0.35 + Math.min(1, visFill) * 0.78, 1);
+    }
+    tailgatePivot.rotation.x = tipAmount * 0.62;
     bedPivot.rotation.x = -tipAmount * 0.76;
     hitchPivot.rotation.y = hitchAngle;
   }

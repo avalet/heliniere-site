@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CAMERA_PRESETS } from './config.js?v=24';
+import { CAMERA_PRESETS } from './config.js?v=25';
 
 // Exact constructed perimeter matching the La Hélinière farm, pond, houses & 10 ha tobacco field
 // Ordered clockwise in (x, z) world meters (-Z = North, +Z = South, +X = East, -X = West)
