@@ -1,5 +1,12 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=8';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=9';
+
+const sceneTexLoader = new THREE.TextureLoader();
+function loadSceneCutout(url) {
+  const t = sceneTexLoader.load(url);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
 
 export function pointInPolygon(x, z, poly) {
   let inside = false;
@@ -738,62 +745,94 @@ export function createEnvironment(canvas) {
   }
 
   // Exact lock-step harvester pose for any harvest fraction (0..1)!
+  // Reads v DIRECTLY from orderedPlants[idx] so the machine sits 0.0m right on top of the exact primed frontier!
   function getHarvesterPoseAtFraction(fraction) {
-    const total = Math.max(1, orderedPlants.length);
+    const total = orderedPlants.length;
+    if (total === 0) return { x: 0, z: 100, yaw: 0 };
     const f = Math.max(0, Math.min(0.9999, fraction));
-    const idx = f * total;
-    for (const seg of harvestPathSamples) {
-      if (idx >= seg.startIdx && idx <= seg.endIdx + 1) {
-        const span = Math.max(1, seg.endIdx - seg.startIdx + 1);
-        const localT = Math.max(0, Math.min(1, (idx - seg.startIdx) / span));
-        const v = seg.startV + (seg.endV - seg.startV) * localT;
-        const wx = seg.avgU * cosA - v * sinA;
-        const wz = seg.avgU * sinA + v * cosA;
-        // Tangent vector along +v or -v in rotated row frame
-        const dv = seg.endV - seg.startV >= 0 ? 1 : -1;
-        const tx = -dv * sinA;
-        const tz = dv * cosA;
-        const yaw = Math.atan2(tx, tz);
-        return { x: wx, z: wz, yaw };
+    const exactIdx = f * (total - 1);
+    const i0 = Math.floor(exactIdx);
+    const i1 = Math.min(total - 1, i0 + 1);
+    const frac = exactIdx - i0;
+
+    // Find which pass segment owns i0
+    let seg = harvestPathSamples[0];
+    for (const s of harvestPathSamples) {
+      if (i0 >= s.startIdx && i0 <= s.endIdx) {
+        seg = s;
+        break;
       }
     }
-    const last = harvestPathSamples[harvestPathSamples.length - 1];
-    return { x: last ? last.avgU * cosA - last.endV * sinA : 0, z: last ? last.avgU * sinA + last.endV * cosA : 100, yaw: 0 };
+    const p0 = orderedPlants[i0];
+    const p1 = (i1 <= seg.endIdx) ? orderedPlants[i1] : p0;
+    const v = p0.v + (p1.v - p0.v) * frac;
+    const wx = seg.avgU * cosA - v * sinA;
+    const wz = seg.avgU * sinA + v * cosA;
+
+    const dv = seg.dir >= 0 ? 1 : -1;
+    const tx = -dv * sinA;
+    const tz = dv * cosA;
+    const yaw = Math.atan2(tx, tz);
+    return { x: wx, z: wz, yaw };
   }
 
-  const plantSpriteTex = makeTobaccoPlantSpriteTexture();
-  const plantGeo = createCrossedBotanicalGeo(2.85, 2.05, false);
-  plantGeo.translate(0, 1.0, 0);
-  const plantMat = new THREE.MeshStandardMaterial({
-    map: plantSpriteTex,
-    alphaTest: 0.35,
+  // Dual InstancedMesh using REAL photorealistic extracted PNG textures (Asset 2!):
+  // 1) unprimedInst: full lush flowering Virginia tobacco plant from ground to pink blossoms
+  // 2) primedInst:   exact same tall plant with ONLY the bottom leaves stripped (bare lower green stalk, upper canopy & blossoms intact!)
+  const unprimedTex = loadSceneCutout('./assets/tobacco_plant.png?v=9');
+  const primedTex = loadSceneCutout('./assets/tobacco_plant_primed.png?v=9');
+
+  const plantGeo = createCrossedBotanicalGeo(2.45, 2.35, false);
+  plantGeo.translate(0, 1.15, 0);
+
+  const unprimedMat = new THREE.MeshStandardMaterial({
+    map: unprimedTex,
+    alphaTest: 0.36,
     side: THREE.DoubleSide,
-    roughness: 0.85
+    roughness: 0.84
   });
-  const plantInst = new THREE.InstancedMesh(plantGeo, plantMat, orderedPlants.length);
-  plantInst.receiveShadow = true;
+  const primedMat = new THREE.MeshStandardMaterial({
+    map: primedTex,
+    alphaTest: 0.36,
+    side: THREE.DoubleSide,
+    roughness: 0.84
+  });
+
+  const unprimedInst = new THREE.InstancedMesh(plantGeo, unprimedMat, orderedPlants.length);
+  const primedInst = new THREE.InstancedMesh(plantGeo, primedMat, orderedPlants.length);
+  unprimedInst.receiveShadow = true;
+  primedInst.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const cFresh1 = new THREE.Color(0xffffff);
-  const cFresh2 = new THREE.Color(0xf4f8e4);
-  const cRipe = new THREE.Color(0xfef3d4);
-  const cHarvested = new THREE.Color(0x6e7c4d);
+  const cFresh2 = new THREE.Color(0xf6f9ea);
+  const cRipe = new THREE.Color(0xfef5dc);
 
   const plantMeta = orderedPlants.map((p, idx) => {
-    const s = 0.86 + ((idx * 17) % 10) * 0.032;
+    const s = 0.88 + ((idx * 17) % 10) * 0.028;
     const rot = ((idx * 37) % 100) * 0.0628;
     const baseCol = idx % 3 === 0 ? cRipe : (idx % 2 === 0 ? cFresh2 : cFresh1);
-    dummy.position.set(p.x, 0.04, p.z);
+
+    dummy.position.set(p.x, 0.02, p.z);
     dummy.rotation.set(0, rot, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
-    plantInst.setMatrixAt(idx, dummy.matrix);
-    plantInst.setColorAt(idx, baseCol);
+    unprimedInst.setMatrixAt(idx, dummy.matrix);
+    unprimedInst.setColorAt(idx, baseCol);
+
+    // Primed slot starts hidden below ground until harvester passes right over this plant!
+    dummy.position.set(p.x, -10, p.z);
+    dummy.scale.set(0.001, 0.001, 0.001);
+    dummy.updateMatrix();
+    primedInst.setMatrixAt(idx, dummy.matrix);
+    primedInst.setColorAt(idx, baseCol);
     return { x: p.x, z: p.z, s, rot, baseCol, harvested: false };
   });
-  plantInst.instanceMatrix.needsUpdate = true;
-  if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
-  fieldGroup.add(plantInst);
+  unprimedInst.instanceMatrix.needsUpdate = true;
+  primedInst.instanceMatrix.needsUpdate = true;
+  if (unprimedInst.instanceColor) unprimedInst.instanceColor.needsUpdate = true;
+  if (primedInst.instanceColor) primedInst.instanceColor.needsUpdate = true;
+  fieldGroup.add(unprimedInst, primedInst);
 
   let lastHarvestIdx = 0;
   function updateFieldHarvest(fraction) {
@@ -803,17 +842,24 @@ export function createEnvironment(canvas) {
     const end = Math.max(lastHarvestIdx, targetIdx);
     for (let i = start; i < end; i++) {
       const m = plantMeta[i];
-      const isHarv = i < targetIdx;
-      m.harvested = isHarv;
-      dummy.position.set(m.x, 0.04, m.z);
+      const isPrimed = i < targetIdx;
+      m.harvested = isPrimed;
+
+      // Show in unprimedInst if NOT primed yet; hide otherwise
+      dummy.position.set(m.x, isPrimed ? -10 : 0.02, m.z);
       dummy.rotation.set(0, m.rot, 0);
-      dummy.scale.set(isHarv ? m.s * 0.45 : m.s, isHarv ? m.s * 0.42 : m.s, isHarv ? m.s * 0.45 : m.s);
+      dummy.scale.set(isPrimed ? 0.001 : m.s, isPrimed ? 0.001 : m.s, isPrimed ? 0.001 : m.s);
       dummy.updateMatrix();
-      plantInst.setMatrixAt(i, dummy.matrix);
-      plantInst.setColorAt(i, isHarv ? cHarvested : m.baseCol);
+      unprimedInst.setMatrixAt(i, dummy.matrix);
+
+      // Show in primedInst (FULL height, missing ONLY bottom leaves!) once harvester has passed!
+      dummy.position.set(m.x, isPrimed ? 0.02 : -10, m.z);
+      dummy.scale.set(isPrimed ? m.s : 0.001, isPrimed ? m.s : 0.001, isPrimed ? m.s : 0.001);
+      dummy.updateMatrix();
+      primedInst.setMatrixAt(i, dummy.matrix);
     }
-    plantInst.instanceMatrix.needsUpdate = true;
-    if (plantInst.instanceColor) plantInst.instanceColor.needsUpdate = true;
+    unprimedInst.instanceMatrix.needsUpdate = true;
+    primedInst.instanceMatrix.needsUpdate = true;
     lastHarvestIdx = targetIdx;
   }
 
@@ -968,56 +1014,38 @@ export function createEnvironment(canvas) {
   addHedgeLine(54, 306, 42, 360, 10.5, 2.0, 1.0, 1.5);
   addHedgeLine(-162, 142, -180, 290, 14.0, 2.4, 1.0, 1.55);
 
-  const trunkGeo = new THREE.CylinderGeometry(0.24, 0.44, 3.6, 7);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4e3927, roughness: 0.95 });
-
-  // Botanical alpha-cutout leafy foliage clusters (3 intersecting leafy planes + top crown!)
-  const foliageTex = makeBotanicalFoliageTexture();
-  const foliageGeo = createCrossedBotanicalGeo(6.4, 6.0, true);
+  // Photorealistic Mayenne Bocage Hedge-Tree Clusters using extracted Asset 3 PNG!
+  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=9');
+  const foliageGeo = createCrossedBotanicalGeo(8.2, 7.2, false);
+  foliageGeo.translate(0, 3.55, 0);
   const foliageMat = new THREE.MeshStandardMaterial({
-    map: foliageTex,
+    map: hedgeTreeTex,
     alphaTest: 0.36,
     side: THREE.DoubleSide,
     roughness: 0.88
   });
 
-  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
-  const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length * 2);
+  const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length);
   crownInst.castShadow = true;
   crownInst.receiveShadow = true;
 
   const treeTints = [
-    new THREE.Color(0xeef5e2), // Sunlit Mayenne oak
-    new THREE.Color(0xdbe8cc), // Mid rich woodland
-    new THREE.Color(0xf6f4d8), // Warm golden-tipped foliage
-    new THREE.Color(0xc9dbb8)  // Deep shaded hedgerow
+    new THREE.Color(0xffffff),
+    new THREE.Color(0xf2f7e8),
+    new THREE.Color(0xfaf6e2),
+    new THREE.Color(0xe5eed9)
   ];
 
   treeCoords.forEach(([x, z, s, shadeIdx], i) => {
-    dummy.position.set(x, 1.65 * s, z);
+    dummy.position.set(x, 0.0, z);
     dummy.rotation.set(0, i * 1.17, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
-    trunkInst.setMatrixAt(i, dummy.matrix);
-
-    // Lower broader leafy crown cluster
-    dummy.position.set(x, 3.8 * s, z);
-    dummy.rotation.set(0, i * 0.9, 0);
-    dummy.scale.set(s * 1.15, s * 0.92, s * 1.15);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i * 2, dummy.matrix);
-    crownInst.setColorAt(i * 2, treeTints[shadeIdx]);
-
-    // Upper offset sunlit leafy crown lobe for organic airy tree silhouette!
-    dummy.position.set(x + Math.cos(i * 1.7) * 0.85 * s, 5.4 * s, z + Math.sin(i * 1.7) * 0.85 * s);
-    dummy.rotation.set(0, i * 1.8 + 0.5, 0);
-    dummy.scale.set(s * 0.85, s * 0.82, s * 0.85);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i * 2 + 1, dummy.matrix);
-    crownInst.setColorAt(i * 2 + 1, treeTints[(shadeIdx + 1) % 4]);
+    crownInst.setMatrixAt(i, dummy.matrix);
+    crownInst.setColorAt(i, treeTints[shadeIdx]);
   });
   if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  scene.add(trunkInst, crownInst);
+  scene.add(crownInst);
 
   // ==================== SUBTLE RED TOBACCO-ZONE FLOOR BORDER + TOGGLEABLE SATELLITE OVERLAY ====================
   function makeRectOutline(cx, cz, w, d, color, y = 0.16) {

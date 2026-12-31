@@ -17,6 +17,7 @@ export const DEFAULT_PARAMS = {
 
   // 3. Drying Ovens (Building A) & JCB 540
   ovenCount: 8,
+  containersPerOven: 8, // Fill one oven at a time until 8 containers loaded, then start drying!
   dryDays: 6.0,
   manitouSpeed: 1.0,
 

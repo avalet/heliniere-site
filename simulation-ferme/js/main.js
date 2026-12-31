@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=8';
-import { createEnvironment } from './scene.js?v=8';
-import { CameraController } from './camera.js?v=8';
-import { FarmSimulation } from './simulation.js?v=8';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=9';
+import { createEnvironment } from './scene.js?v=9';
+import { CameraController } from './camera.js?v=9';
+import { FarmSimulation } from './simulation.js?v=9';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -290,6 +290,7 @@ const SLIDER_SPECS = [
   ['contCap', v => `${v} kg`],
   ['fourches', v => `${v}`],
   ['ovenCount', v => `${v} fours`],
+  ['containersPerOven', v => `${v} cont.`],
   ['dryDays', v => `${v} jours`],
   ['manitouSpeed', v => `${Number(v).toFixed(1)}×`],
   ['sorters', v => `${v} hommes`],
@@ -510,20 +511,37 @@ function updateHUD() {
   hudEls.manitou.textContent = s.manitouLabel;
   hudEls.driedCount.textContent = `${s.containersDried}`;
 
-  // Update mini oven bars
+  // Update mini oven bars (Blue = loading 1..8, Orange->Yellow = curing, Green/Yellow = unloading yellow containers!)
+  const loadingBay = s.ovens.slice(0, s.ovenCount).find(o => o.state === 'loading');
+  hudEls.stDry.textContent = loadingBay
+    ? `Charg. A${loadingBay.index + 1} (${loadingBay.count}/${s.containersPerOven})`
+    : `${activeCuring}/${s.ovenCount} actifs`;
+
   ovenMiniGrid.style.gridTemplateColumns = `repeat(${Math.min(10, s.ovenCount)}, 1fr)`;
   ovenCells.forEach((cell, i) => {
     cell.style.display = i < s.ovenCount ? 'flex' : 'none';
     const ov = s.ovens[i];
     const bar = cell.querySelector('.ov-bar');
+    const lbl = cell.querySelector('span');
     if (ov.state === 'empty') {
       bar.style.height = '0%';
-    } else if (ov.state === 'ready') {
-      bar.style.height = '100%';
-      bar.style.background = '#22c55e';
+      lbl.textContent = `${i + 1}`;
+      cell.title = `Four A${i + 1} : Vide`;
+    } else if (ov.state === 'loading') {
+      bar.style.height = `${Math.round((ov.count / Math.max(1, s.containersPerOven)) * 100)}%`;
+      bar.style.background = '#3b82f6';
+      lbl.textContent = `${ov.count}`;
+      cell.title = `Four A${i + 1} : Chargement ${ov.count}/${s.containersPerOven} conteneurs verts`;
+    } else if (ov.state === 'unloading') {
+      bar.style.height = `${Math.round((ov.count / Math.max(1, s.containersPerOven)) * 100)}%`;
+      bar.style.background = '#facc15';
+      lbl.textContent = `${ov.count}`;
+      cell.title = `Four A${i + 1} : Sec jaune — ${ov.count}/${s.containersPerOven} à sortir`;
     } else {
       bar.style.height = `${Math.round(ov.progress * 100)}%`;
-      bar.style.background = ov.progress > 0.6 ? '#eab338' : '#f97316';
+      bar.style.background = ov.progress > 0.6 ? '#eab308' : '#f97316';
+      lbl.textContent = `${i + 1}`;
+      cell.title = `Four A${i + 1} : Séchage ${Math.round(ov.progress * 100)}% (${ov.count} conteneurs)`;
     }
   });
 

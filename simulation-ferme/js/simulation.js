@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=8';
+import { LAYOUT, COLORS } from './config.js?v=9';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -11,7 +11,7 @@ import {
   createTractorBenne,
   createManitou,
   createYardContainers
-} from './machines.js?v=8';
+} from './machines.js?v=9';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -128,30 +128,36 @@ export class FarmSimulation {
     this.reloadTimer = 0;
     this.containersFilled = 4;
 
-    // Stage 3: Ovens (Building A — 10 slots max, params.ovenCount active)
-    // Seed mid-season staggered curing ovens so drying & unloading happen immediately!
+    // Stage 3: Ovens (Building A — fill ONE oven at a time to containersPerOven (8), then ignite curing!)
+    // States: 'empty' (0) | 'loading' (1..N-1 green) | 'curing' (N containers shifting green->yellow) | 'unloading' (1..N bright yellow!)
+    const cap = this.params.containersPerOven || 8;
     this.ovens = Array.from({ length: LAYOUT.ovens.maxBays }, (_, i) => ({
       index: i,
-      state: 'empty', // 'empty' | 'curing' | 'ready'
-      progress: 0,    // 0..1
-      kg: 0
+      state: 'empty',
+      count: 0,
+      progress: 0, // 0 = fresh green, 1 = fully cured bright yellow!
+      kgPerCont: this.params.contCap
     }));
-    // Pre-seed 4 ovens at realistic mid-harvest stages
-    this.ovens[0] = { index: 0, state: 'ready',  progress: 1.0,  kg: 650 };
-    this.ovens[1] = { index: 1, state: 'curing', progress: 0.78, kg: 650 };
-    this.ovens[2] = { index: 2, state: 'curing', progress: 0.46, kg: 650 };
-    this.ovens[3] = { index: 3, state: 'curing', progress: 0.19, kg: 650 };
-    this.containersDried = 3;
+    // Realistic mid-harvest season seed:
+    // Oven 1: dried yellow & unloading (6 bright yellow containers ready for Sorting F!)
+    // Oven 2: curing 84% (8 containers turning bright yellow!)
+    // Oven 3: curing 42% (8 containers yellowing!)
+    // Oven 4: currently loading (5/8 green containers — next 3 green containers from E complete Oven 4 and start curing!)
+    this.ovens[0] = { index: 0, state: 'unloading', count: Math.min(cap, Math.max(2, cap - 2)), progress: 1.0, kgPerCont: 650 };
+    this.ovens[1] = { index: 1, state: 'curing',    count: cap, progress: 0.84, kgPerCont: 650 };
+    this.ovens[2] = { index: 2, state: 'curing',    count: cap, progress: 0.42, kgPerCont: 650 };
+    this.ovens[3] = { index: 3, state: 'loading',   count: Math.max(1, Math.min(cap - 1, Math.floor(cap * 0.65))), progress: 0.0, kgPerCont: 650 };
+    this.containersDried = 10;
 
     // JCB 540 Telehandler state
     this.manitou = {
       pos: new THREE.Vector3(-12, 0, -2),
       yaw: 0,
-      task: 'idle', // 'idle' | 'to_E' | 'E_to_oven' | 'to_oven_ready' | 'oven_to_F' | 'dump_F' | 'return_yard'
+      task: 'idle',
       targetOven: -1,
       waypoints: [],
       wpIdx: 0,
-      carry: { active: false, fill: 0, fourches: 6, color: COLORS.tobaccoGreen },
+      carry: { active: false, fill: 0, fourches: 4, dryFactor: 0, color: COLORS.tobaccoGreen },
       boomPitch: 0.12,
       boomReach: 0.0,
       forkTilt: 0,
@@ -529,54 +535,70 @@ export class FarmSimulation {
 
   _stepOvens(dt) {
     const p = this.params;
-    // Scaled curing duration so users can watch green -> yellowing -> bright golden flue-curing!
-    // At 1x speed, 6 days = ~72 real seconds (so at 8x-20x speed you watch full multi-day cycles rapidly!)
+    const cap = p.containersPerOven || 8;
     const cureSeconds = p.dryDays * 12.0;
 
     this.ovens.forEach((ov, i) => {
       const bay = this.ovensObj.bays[i];
       if (i >= p.ovenCount) return;
 
+      // If user reduced containersPerOven slider while loading, start curing once full!
+      if (ov.state === 'loading' && ov.count >= cap) {
+        ov.count = cap;
+        ov.state = 'curing';
+        ov.progress = 0.01;
+      }
+
       const isManitouAtDoor = (
         (this.manitou.task === 'E_to_oven' || this.manitou.task === 'to_oven_ready') &&
         this.manitou.targetOven === i &&
         this.manitou.actionTimer > 0
       );
-      const targetDoor = isManitouAtDoor ? 1.45 : 0;
+      // Keep doors open while actively loading/unloading or when JCB is at the door; CLOSED tight while curing!
+      const targetDoor = (isManitouAtDoor || ov.state === 'loading') ? 1.48 : 0;
       bay.doorOpen += (targetDoor - bay.doorOpen) * Math.min(1, dt * 4.5);
       bay.doorPivotN.rotation.y = -bay.doorOpen;
       bay.doorPivotS.rotation.y = bay.doorOpen;
 
-      if (ov.state === 'curing') {
+      if (ov.state === 'loading') {
+        // Show the exact 1..N green containers loaded inside this bay!
+        bay.innerContainers.forEach((ic, sIdx) => {
+          ic.visible = sIdx < ov.count;
+          if (ic.visible) ic.userData.setFill(1, p.fourches, 0.0); // Fresh green!
+        });
+        bay.ledMat.color.setHex(0x3b82f6); // Blue: filling containers one by one
+        bay.glowMat.opacity = 0;
+        bay.steam.material.opacity = 0;
+      } else if (ov.state === 'curing') {
         ov.progress = Math.min(1, ov.progress + dt / Math.max(5, cureSeconds));
-        // Color shifts smoothly: Virginia Green -> Yellowing -> Bright Golden Flue-Cured!
-        const col = ov.progress < 0.5
-          ? lerpColorHex(COLORS.tobaccoGreen, COLORS.tobaccoRipe, ov.progress * 2)
-          : lerpColorHex(COLORS.tobaccoRipe, COLORS.tobaccoGold, (ov.progress - 0.5) * 2);
-
-        bay.innerContainer.visible = true;
-        bay.innerContainer.userData.setFill(1, p.fourches, col);
-        bay.ledMat.color.setHex(0xf97316); // Orange: heating/curing
+        // ALL 8 containers inside smoothly turn from fresh green -> lime -> bright yellow flue-cured!
+        bay.innerContainers.forEach((ic, sIdx) => {
+          ic.visible = sIdx < ov.count;
+          if (ic.visible) ic.userData.setFill(1, p.fourches, ov.progress);
+        });
+        bay.ledMat.color.setHex(ov.progress > 0.6 ? 0xeab308 : 0xf97316);
         bay.glowMat.opacity = 0.12 + 0.06 * Math.sin(performance.now() * 0.004 + i);
 
-        // Animate warm steam puff from exhaust chimney
         const sp = ((performance.now() * 0.0008 + i * 0.37) % 1);
-        bay.steam.position.y = LAYOUT.ovens.height + 1.0 + sp * 2.2;
+        bay.steam.position.y = LAYOUT.ovens.height + 2.8 + sp * 2.2;
         bay.steam.scale.setScalar(0.5 + sp * 0.9);
         bay.steam.material.opacity = Math.sin(sp * Math.PI) * 0.34;
 
         if (ov.progress >= 1) {
-          ov.state = 'ready';
+          ov.state = 'unloading';
         }
-      } else if (ov.state === 'ready') {
-        bay.innerContainer.visible = true;
-        bay.innerContainer.userData.setFill(1, p.fourches, COLORS.tobaccoGold);
-        bay.ledMat.color.setHex(0x22c55e); // Bright green: dried & ready!
+      } else if (ov.state === 'unloading') {
+        // Show remaining bright YELLOW cured containers waiting to be carried to F!
+        bay.innerContainers.forEach((ic, sIdx) => {
+          ic.visible = sIdx < ov.count;
+          if (ic.visible) ic.userData.setFill(1, p.fourches, 1.0); // Bright yellow dried!
+        });
+        bay.ledMat.color.setHex(0x22c55e); // Green/ready to unload yellow containers
         bay.glowMat.opacity = 0.04;
         bay.steam.material.opacity = 0;
       } else {
-        bay.innerContainer.visible = false;
-        bay.ledMat.color.setHex(0x475569); // Idle grey
+        bay.innerContainers.forEach(ic => { ic.visible = false; });
+        bay.ledMat.color.setHex(0x475569);
         bay.glowMat.opacity = 0;
         bay.steam.material.opacity = 0;
       }
@@ -585,6 +607,7 @@ export class FarmSimulation {
 
   _stepManitou(dt) {
     const p = this.params;
+    const cap = p.containersPerOven || 8;
     const m = this.manitou;
     const driveSpeed = 7.8 * p.manitouSpeed;
     let movingSpeed = 0;
@@ -618,14 +641,16 @@ export class FarmSimulation {
       m.forkTilt = 0;
       m.actionTimer = 0;
 
-      // Priority 1: If a full upright green container waits at E AND an oven bay is empty -> haul E -> A!
+      // STRICT ONE-OVEN-AT-A-TIME FILLING:
+      // Always finish filling the oven currently in 'loading' state before opening an 'empty' oven!
+      const loadingOven = this.ovens.find(o => o.index < p.ovenCount && o.state === 'loading' && o.count < cap);
       const emptyOven = this.ovens.find(o => o.index < p.ovenCount && o.state === 'empty');
-      // Priority 2: If an oven is ready (dried golden) AND sorting floor has room -> haul A -> F!
-      const readyOven = this.ovens.find(o => o.index < p.ovenCount && o.state === 'ready');
+      const targetFillOven = loadingOven || emptyOven;
+      const readyOven = this.ovens.find(o => o.index < p.ovenCount && o.state === 'unloading' && o.count > 0);
 
-      if (this.contState === 'waiting_manitou' && emptyOven) {
+      if (this.contState === 'waiting_manitou' && targetFillOven) {
         m.task = 'to_E';
-        m.targetOven = emptyOven.index;
+        m.targetOven = targetFillOven.index;
         m.waypoints = [new THREE.Vector3(-10, 0, 1), new THREE.Vector3(ePickupPos.x, 0, 2.5), ePickupPos];
         m.wpIdx = 0;
       } else if (readyOven && this.dryPileKg < 950) {
@@ -640,18 +665,17 @@ export class FarmSimulation {
       }
     } else if (m.task === 'to_E') {
       if (followWaypoints()) {
-        // Face Container E (South) & lift it with forks!
         m.yaw = 0;
         m.actionTimer += dt;
         m.boomReach = Math.min(0.6, m.actionTimer * 0.5);
         m.boomPitch = 0.18;
         if (m.actionTimer > 1.3) {
-          m.carry = { active: true, fill: 1, fourches: p.fourches, color: COLORS.tobaccoGreen };
+          // Pick up GREEN freshly filled container from E
+          m.carry = { active: true, fill: 1, fourches: p.fourches, dryFactor: 0.0, color: COLORS.tobaccoGreen };
           this.contState = 'reloading_empty';
           this.reloadTimer = 0;
           m.actionTimer = 0;
           const dp = ovenDoorPos(m.targetOven);
-          // Dark blue arrow path E -> A!
           m.waypoints = [
             new THREE.Vector3(ePickupPos.x - 3, 0, 2),
             new THREE.Vector3(-15, 0, -2),
@@ -664,15 +688,21 @@ export class FarmSimulation {
       }
     } else if (m.task === 'E_to_oven') {
       if (followWaypoints()) {
-        // Face Oven Door (West = -PI/2) & slide container inside!
         m.yaw = -Math.PI / 2;
         m.actionTimer += dt;
         m.boomReach = Math.sin(Math.min(1, m.actionTimer / 1.8) * Math.PI) * 0.9;
         if (m.actionTimer > 1.6) {
           const ov = this.ovens[m.targetOven];
-          ov.state = 'curing';
-          ov.progress = 0.01;
-          ov.kg = p.contCap;
+          ov.count = Math.min(cap, ov.count + 1);
+          ov.kgPerCont = p.contCap;
+          // ONLY start curing once the oven is completely full (8/8 containers)!
+          if (ov.count >= cap) {
+            ov.state = 'curing';
+            ov.progress = 0.01;
+          } else {
+            ov.state = 'loading';
+            ov.progress = 0;
+          }
           m.carry.active = false;
           m.actionTimer = 0;
           m.task = 'idle';
@@ -688,11 +718,14 @@ export class FarmSimulation {
         m.boomReach = Math.min(0.85, m.actionTimer * 0.7);
         if (m.actionTimer > 1.5) {
           const ov = this.ovens[m.targetOven];
-          ov.state = 'empty';
-          ov.progress = 0;
-          m.carry = { active: true, fill: 1, fourches: p.fourches, color: COLORS.tobaccoGold };
+          ov.count = Math.max(0, ov.count - 1);
+          if (ov.count === 0) {
+            ov.state = 'empty';
+            ov.progress = 0;
+          }
+          // Container coming OUT of the oven is visibly filled with BRIGHT YELLOW dried leaves!
+          m.carry = { active: true, fill: 1, fourches: p.fourches, dryFactor: 1.0, color: COLORS.tobaccoGold };
           m.actionTimer = 0;
-          // Dark blue return arrow path A -> F (sorting floor)!
           m.waypoints = [
             new THREE.Vector3(-16, 0, m.pos.z),
             new THREE.Vector3(-12, 0, 1),
@@ -705,7 +738,6 @@ export class FarmSimulation {
       }
     } else if (m.task === 'oven_to_F') {
       if (followWaypoints()) {
-        // Face South toward sorting floor pile & tilt container to empty dried golden tobacco!
         m.yaw = 0;
         m.task = 'dump_F';
         m.actionTimer = 0;
@@ -719,7 +751,6 @@ export class FarmSimulation {
       m.forkTilt = Math.sin(Math.min(1, m.actionTimer / 2.2) * Math.PI) * 0.75;
       m.carry.fill = Math.max(0, 1 - m.actionTimer / 1.8);
       if (m.actionTimer > 2.2) {
-        // Dried tobacco loses ~82% moisture (650kg green -> ~120kg cured golden leaves!)
         const dryYieldKg = Math.round(p.contCap * 0.185);
         this.dryPileKg += dryYieldKg;
         this.containersDried++;
@@ -727,7 +758,7 @@ export class FarmSimulation {
         m.forkTilt = 0;
         m.boomPitch = 0.12;
         m.actionTimer = 0;
-        m.waypoints = [new THREE.Vector3(-11, 0, 3), yardPark];
+        m.waypoints = [new THREE.Vector3(-14, 0, 3), yardPark];
         m.wpIdx = 0;
         m.task = 'return_yard';
       }
@@ -835,10 +866,11 @@ export class FarmSimulation {
 
   _evaluateBottleneck() {
     const p = this.params;
+    const cap = p.containersPerOven || 8;
     const activeOvens = this.ovens.slice(0, p.ovenCount);
-    const emptyOvens = activeOvens.filter(o => o.state === 'empty').length;
+    const hasSpace = activeOvens.some(o => o.state === 'empty' || (o.state === 'loading' && o.count < cap));
 
-    if (this.contState === 'waiting_manitou' && emptyOvens === 0) {
+    if (this.contState === 'waiting_manitou' && !hasSpace) {
       this.bottleneck = {
         level: 'alert',
         text: `Goulot : Fours A saturés (${p.ovenCount}/${p.ovenCount}) — Conteneur E en attente`
@@ -908,6 +940,7 @@ export class FarmSimulation {
       fillLabel,
       ovens: this.ovens.slice(0, LAYOUT.ovens.maxBays),
       ovenCount: p.ovenCount,
+      containersPerOven: p.containersPerOven || 8,
       manitouLabel,
       containersDried: this.containersDried,
       dryPileKg: Math.round(this.dryPileKg),
