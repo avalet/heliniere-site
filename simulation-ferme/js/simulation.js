@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=20';
+import { LAYOUT, COLORS } from './config.js?v=21';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=20';
+} from './machines.js?v=21';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);

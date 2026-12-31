@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=20';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { LAYOUT, FIELD_POLYGON, POND_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=21';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -1592,58 +1593,64 @@ export function createEnvironment(canvas) {
   addHedgeLine(196, -226, 320, -228, 7.5, 2.2, 1.05, 1.55);  // Hedgerow behind La Lande Havard!
   addHedgeLine(-340, -175, -240, -260, 11.0, 2.5, 1.0, 1.5); // Hedgerow near NW lagoons!
 
-  // Photorealistic Mayenne Bocage Hedge-Tree Clusters (Asset 3 side silhouette + lush round top-down canopy cap!)
-  const hedgeTreeTex = loadSceneCutout('./assets/hedge_tree.png?v=12');
-  const foliageGeo = createCrossedBotanicalGeo(8.2, 7.2, false);
-  foliageGeo.translate(0, 3.55, 0);
-  const foliageMat = new THREE.MeshStandardMaterial({
-    map: hedgeTreeTex,
-    alphaTest: 0.55,
-    side: THREE.DoubleSide,
-    roughness: 0.96,
-    envMapIntensity: 0.12
-  });
-
-  // Top-down round oak crown cap so trees look dense, round, and organic from overhead satellite angles too!
-  const topCanopyTex = makeTopDownCanopyTexture();
-  const topCanopyGeo = new THREE.PlaneGeometry(7.8, 7.8);
-  topCanopyGeo.rotateX(-Math.PI / 2);
-  topCanopyGeo.translate(0, 5.1, 0);
-  const topCanopyMat = new THREE.MeshStandardMaterial({
-    map: topCanopyTex,
-    alphaTest: 0.45,
-    side: THREE.DoubleSide,
-    roughness: 0.96,
-    envMapIntensity: 0.12
-  });
-
-  const crownInst = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length);
-  const topCapInst = new THREE.InstancedMesh(topCanopyGeo, topCanopyMat, treeCoords.length);
-  crownInst.castShadow = true;
-  crownInst.receiveShadow = true;
-  topCapInst.castShadow = true;
-  topCapInst.receiveShadow = true;
-
+  // Blender-Refined True-3D Mayenne Bocage Oak Trees (Oak_Wood + 404-sprig Oak_Foliage GLB, instanced across estate!)
   const treeTints = [
     new THREE.Color(0xffffff),
-    new THREE.Color(0xf2f7e8),
-    new THREE.Color(0xfaf6e2),
-    new THREE.Color(0xe5eed9)
+    new THREE.Color(0xf0f6e2),
+    new THREE.Color(0xfbf2d8),
+    new THREE.Color(0xe2edd2)
   ];
 
-  treeCoords.forEach(([x, z, s, shadeIdx], i) => {
-    dummy.position.set(x, 0.0, z);
-    dummy.rotation.set(0, i * 1.17, 0);
-    dummy.scale.set(s, s, s);
-    dummy.updateMatrix();
-    crownInst.setMatrixAt(i, dummy.matrix);
-    crownInst.setColorAt(i, treeTints[shadeIdx]);
-    topCapInst.setMatrixAt(i, dummy.matrix);
-    topCapInst.setColorAt(i, treeTints[shadeIdx]);
+  const gltfLoader = new GLTFLoader();
+  gltfLoader.load('./assets/models/oak_tree.glb?v=21', (gltf) => {
+    let woodMesh = null;
+    let foliageMesh = null;
+    gltf.scene.traverse((child) => {
+      if (!child.isMesh) return;
+      if (child.name.toLowerCase().includes('wood')) woodMesh = child;
+      else if (child.name.toLowerCase().includes('foliage')) foliageMesh = child;
+    });
+    if (!woodMesh || !foliageMesh) return;
+
+    const woodMat = woodMesh.material.clone();
+    woodMat.roughness = 0.94;
+    woodMat.metalness = 0.0;
+    woodMat.envMapIntensity = 0.16;
+
+    const folMat = foliageMesh.material.clone();
+    folMat.alphaTest = 0.45;
+    folMat.transparent = false;
+    folMat.side = THREE.DoubleSide;
+    folMat.roughness = 0.90;
+    folMat.metalness = 0.0;
+    folMat.envMapIntensity = 0.18;
+
+    const count = treeCoords.length;
+    const oakWoodInst = new THREE.InstancedMesh(woodMesh.geometry, woodMat, count);
+    const oakFoliageInst = new THREE.InstancedMesh(foliageMesh.geometry, folMat, count);
+    oakWoodInst.castShadow = true;
+    oakWoodInst.receiveShadow = true;
+    oakFoliageInst.castShadow = true;
+    oakFoliageInst.receiveShadow = true;
+
+    const tDummy = new THREE.Object3D();
+    treeCoords.forEach(([x, z, s, shadeIdx], i) => {
+      // Natural non-uniform oak height/spread variation + full 360° yaw so every tree feels unique
+      const hVar = 0.90 + ((i * 29) % 10) * 0.024;
+      const wVar = 0.92 + ((i * 17) % 10) * 0.020;
+      tDummy.position.set(x, 0.0, z);
+      tDummy.rotation.set(0, (i * 2.39996) % (Math.PI * 2), 0);
+      tDummy.scale.set(s * wVar, s * hVar, s * wVar);
+      tDummy.updateMatrix();
+      oakWoodInst.setMatrixAt(i, tDummy.matrix);
+      oakFoliageInst.setMatrixAt(i, tDummy.matrix);
+      oakFoliageInst.setColorAt(i, treeTints[shadeIdx]);
+    });
+    oakWoodInst.instanceMatrix.needsUpdate = true;
+    oakFoliageInst.instanceMatrix.needsUpdate = true;
+    if (oakFoliageInst.instanceColor) oakFoliageInst.instanceColor.needsUpdate = true;
+    scene.add(oakWoodInst, oakFoliageInst);
   });
-  if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
-  if (topCapInst.instanceColor) topCapInst.instanceColor.needsUpdate = true;
-  scene.add(crownInst, topCapInst);
 
   // ==================== SUBTLE RED TOBACCO-ZONE FLOOR BORDER + TOGGLEABLE SATELLITE OVERLAY ====================
   function makeRectOutline(cx, cz, w, d, color, y = 0.16) {
