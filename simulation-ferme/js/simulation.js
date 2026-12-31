@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=14';
+import { LAYOUT, COLORS } from './config.js?v=15';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -10,8 +10,13 @@ import {
   createItalianHarvester,
   createTractorBenne,
   createManitou,
+  createMariottiForklift,
+  createManualRailTransport,
+  createDirectFeederSystem,
+  createSecondHangar,
+  createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=14';
+} from './machines.js?v=15';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -51,6 +56,11 @@ export class FarmSimulation {
     this.sortingObj = createSortingStation();
     this.harvesterObj = createItalianHarvester();
     this.manitouObj = createManitou();
+    this.mariottiObj = createMariottiForklift();
+    this.railTransportObj = createManualRailTransport();
+    this.directFeedObj = createDirectFeederSystem();
+    this.secondHangarObj = createSecondHangar();
+    this.standbyWorkersObj = createStandbyWorkersPool(10);
 
     // Support up to 2 Case International (7230 / 7220) + Benne Godiot units
     this.tractorObjs = [
@@ -61,14 +71,20 @@ export class FarmSimulation {
     this.scene.add(
       this.ovensObj.root,
       this.hangarObj.root,
+      this.secondHangarObj.root,
       this.yardContainers,
       this.greenPileObj,
       this.dryPileObj,
       this.grappleObj.root,
+      this.directFeedObj.root,
       this.fillingObj.root,
       this.sortingObj.root,
       this.harvesterObj.root,
       this.manitouObj.root,
+      this.mariottiObj.root,
+      this.railTransportObj.trackGroup,
+      this.railTransportObj.root,
+      this.standbyWorkersObj.root,
       this.tractorObjs[0].root,
       this.tractorObjs[1].root
     );
@@ -182,29 +198,83 @@ export class FarmSimulation {
       { kg: 10, pressing: false, pressTimer: 0, pressPos: 0, pressesDone: 0 }
     ];
 
+    this.soloStation = 'harvest';
+    this.soloHoldTimer = 0;
+    this.workforce = {
+      total: this.params.totalWorkers || 12,
+      needed: 12,
+      active: 12,
+      idle: 0,
+      paused: [],
+      mode: 'normal', // 'solo' | 'partial' | 'normal' | 'surplus'
+      alloc: { harv: 5, tractor: 1, grapple: 1, filling: 1, transport: 1, sort: 3 },
+      need: { harv: 5, tractor: 1, grapple: 1, filling: 1, transport: 1, sort: 3 }
+    };
+
     this.bottleneck = { level: 'ok', text: 'Flux équilibré — Saison de récolte active' };
     this.env.updateFieldHarvest(this.haHarvested / Math.max(1, this.params.fieldArea));
   }
 
+  _getActiveTransportObj() {
+    if (this.params.transportMode === 'mariotti') return this.mariottiObj;
+    if (this.params.transportMode === 'rail_manual') return this.railTransportObj;
+    return this.manitouObj;
+  }
+
   applyParams() {
     const p = this.params;
+    const isDirect = p.feedMode === 'direct_hopper';
+    const isDouble = p.layoutVariant === 'double_hangar';
+
     this.harvesterObj.setPickerCount(p.harvesters);
     this.ovensObj.setActiveCount(p.ovenCount);
     this.ovensObj.setCutaway(p.cutawayRoofs);
     this.hangarObj.setCutaway(p.cutawayRoofs);
-    this.sortingObj.setSorterCount(p.sorters);
+    this.secondHangarObj.root.visible = isDouble;
+    this.secondHangarObj.setCutaway(p.cutawayRoofs);
+    if (this.env.setGreenhouseRelocated) {
+      this.env.setGreenhouseRelocated(isDouble);
+    }
+
+    this.sortingObj.setSortingMode(p.sortingMode || 'manual');
+    this.sortingObj.setSorterCount(p.sortingMode === 'leafsort_ai' ? 1 : p.sorters);
     this.env.updateFieldScale(p.fieldArea);
     this.env.setSunHour(p.sunHour);
     this.env.setVisibilityFlags(p);
     this.env.updateOverlayLayout(p);
+
+    // Transport mode visibility (JCB 540 / V. Mariotti Mini 6 / Manual Rail)
+    const tm = p.transportMode || 'jcb';
+    this.manitouObj.root.visible = tm === 'jcb';
+    this.mariottiObj.root.visible = tm === 'mariotti';
+    this.railTransportObj.root.visible = tm === 'rail_manual';
+    this.railTransportObj.trackGroup.visible = tm === 'rail_manual';
+
+    // Feed mode visibility (Grapple C vs Direct Bunker-to-Conveyor)
+    this.grappleObj.root.visible = !isDirect;
+    this.greenPileObj.visible = !isDirect;
+    this.directFeedObj.root.visible = isDirect;
+    this.fillingObj.setDirectFeedMode(isDirect);
+    if (isDirect && this.greenPileKg > 0) {
+      this.hopperKg = Math.min(3600, this.hopperKg + this.greenPileKg);
+      this.greenPileKg = 0;
+    }
 
     // Apply live spatial layout adjustments!
     this.ovensObj.root.position.x = LAYOUT.ovens.baseX + p.posA;
     this.hangarObj.root.scale.x = p.hangarScale / 100;
     this.grappleObj.root.position.x = LAYOUT.stationC.x + p.posC;
     this.fillingObj.root.position.x = p.posDE;
-    this.sortingObj.root.position.z = LAYOUT.stationF.z + p.posFG;
-    this.dryPileObj.position.z = LAYOUT.dryDump.z + p.posFG;
+    this.directFeedObj.root.position.x = p.posDE;
+
+    if (isDouble) {
+      // Double Hangar (Setup 4): Hangar B = filling, 2nd Hangar (East) = sorting F & presses G!
+      this.sortingObj.root.position.set(74, 0.14, 4.0);
+      this.dryPileObj.position.set(59, 0.14, 2.5);
+    } else {
+      this.sortingObj.root.position.set(LAYOUT.stationF.x, 0.14, LAYOUT.stationF.z + p.posFG);
+      this.dryPileObj.position.set(LAYOUT.dryDump.x, 0.14, LAYOUT.dryDump.z + p.posFG);
+    }
 
     // Toggle 2nd tractor+benne
     this.tractors[1].active = p.tractorCount >= 2;
@@ -228,11 +298,123 @@ export class FarmSimulation {
   }
 
   getFollowTargets() {
+    const tName =
+      this.params.transportMode === 'mariotti' ? 'V. Mariotti Mini 6 AC' :
+      this.params.transportMode === 'rail_manual' ? 'Chariot sur Rail Manuel' :
+      'JCB 540 (Fours A ↔ Hangar B)';
     return [
       { name: 'Récolteuse Tabac (3 tapis + cage grillagée)', getter: () => this.harvesterObj.root.position, radius: 18 },
       { name: 'Case IH 7230 + Benne Godiot', getter: () => this.tractorObjs[0].root.position, radius: 20 },
-      { name: 'JCB 540 (Fours A ↔ Hangar B)', getter: () => this.manitouObj.root.position, radius: 17 }
+      { name: tName, getter: () => this._getActiveTransportObj().root.position, radius: 17 }
     ];
+  }
+
+  _allocateWorkforce(dt) {
+    const p = this.params;
+    const W = Math.max(1, Math.round(p.totalWorkers || 12));
+    const isDirect = p.feedMode === 'direct_hopper';
+    const isAI = p.sortingMode === 'leafsort_ai';
+    const need = {
+      harv: p.harvesters,
+      tractor: p.tractorCount,
+      grapple: isDirect ? 0 : 1,
+      filling: 1,
+      transport: 1,
+      sort: isAI ? 1 : p.sorters
+    };
+    const needed = need.harv + need.tractor + need.grapple + need.filling + need.transport + need.sort;
+    const alloc = { harv: 0, tractor: 0, grapple: 0, filling: 0, transport: 0, sort: 0 };
+    const paused = [];
+    let mode = 'normal';
+    let idle = 0;
+
+    const cap = p.containersPerOven || 8;
+    const hasOvenSpace = this.ovens.some(o => o.index < p.ovenCount && (o.state === 'empty' || (o.state === 'loading' && o.count < cap)));
+    const hasReadyOven = this.ovens.some(o => o.index < p.ovenCount && o.state === 'unloading' && o.count > 0);
+    const tr0 = this.tractors[0];
+
+    const stationNeedsWork = {
+      tractor: tr0.loadKg > 50 || this.harvState === 'waiting_benne' || tr0.state === 'dumping_farm' || tr0.state === 'loading_from_harvester' || tr0.state === 'to_harvester' || tr0.state === 'to_gate' || tr0.state === 'haul_to_farm',
+      grapple: need.grapple > 0 && this.greenPileKg > 60 && this.hopperKg < 420,
+      filling: (this.hopperKg > 15 && this.contState === 'filling') || this.contState === 'standing_up' || (this.contState === 'reloading_empty' && this.railEmptyCount > 0),
+      transport: this.manitou.task !== 'idle' || this.railEmptyCount === 0 || (this.contState === 'waiting_manitou' && hasOvenSpace) || (hasReadyOven && this.dryPileKg < 500),
+      sort: this.dryPileKg > 20,
+      tractorReturn: tr0.state === 'return_to_field',
+      harvest: this.harvState === 'harvesting'
+    };
+
+    if (W === 1) {
+      mode = 'solo';
+      this.soloHoldTimer = Math.max(0, this.soloHoldTimer - dt);
+      const cur = this.soloStation;
+      const curStillBusy =
+        (cur === 'tractor' && stationNeedsWork.tractor) ||
+        (cur === 'grapple' && stationNeedsWork.grapple) ||
+        (cur === 'filling' && stationNeedsWork.filling) ||
+        (cur === 'transport' && stationNeedsWork.transport) ||
+        (cur === 'sort' && stationNeedsWork.sort) ||
+        (cur === 'harvest' && this.harvState === 'harvesting' && this.harvBinKg < this.harvBinCap * 0.96);
+
+      if (!curStillBusy || (this.soloHoldTimer <= 0 && cur === 'harvest' && (stationNeedsWork.tractor || stationNeedsWork.transport || stationNeedsWork.filling))) {
+        if (stationNeedsWork.tractor) this.soloStation = 'tractor';
+        else if (stationNeedsWork.grapple) this.soloStation = 'grapple';
+        else if (stationNeedsWork.filling) this.soloStation = 'filling';
+        else if (stationNeedsWork.transport) this.soloStation = 'transport';
+        else if (stationNeedsWork.sort) this.soloStation = 'sort';
+        else if (stationNeedsWork.tractorReturn) this.soloStation = 'tractor';
+        else this.soloStation = 'harvest';
+        this.soloHoldTimer = 2.0;
+      }
+
+      alloc[this.soloStation] = 1;
+      const labels = { harv: 'Récolte', tractor: 'Godiot', grapple: 'Grappin C', filling: 'Conteneur E', transport: 'Transport', sort: 'Triage F' };
+      Object.keys(need).forEach(k => {
+        if (need[k] > 0 && alloc[k] === 0) paused.push(labels[k]);
+      });
+    } else if (W < needed) {
+      mode = 'partial';
+      let rem = W;
+      const give = (key, amt) => {
+        const g = Math.min(rem, Math.max(0, amt));
+        alloc[key] += g;
+        rem -= g;
+      };
+      // Priority 1: keep active single-operator bottlenecks moving
+      if (stationNeedsWork.transport) give('transport', 1);
+      if (stationNeedsWork.filling) give('filling', 1);
+      if (stationNeedsWork.grapple && need.grapple > 0) give('grapple', 1);
+      if (stationNeedsWork.tractor || stationNeedsWork.tractorReturn) give('tractor', 1);
+      if (stationNeedsWork.sort) give('sort', 1);
+      if (stationNeedsWork.harvest) give('harv', Math.min(need.harv, 2));
+      // Priority 2: distribute remaining workers proportionally
+      for (const k of ['harv', 'sort', 'tractor', 'grapple', 'filling', 'transport']) {
+        if (rem <= 0) break;
+        give(k, need[k] - alloc[k]);
+      }
+      const labels = { harv: 'Récolte', tractor: 'Godiot', grapple: 'Grappin C', filling: 'Conteneur E', transport: 'Transport', sort: 'Triage F' };
+      Object.keys(need).forEach(k => {
+        if (need[k] > 0 && alloc[k] === 0) paused.push(labels[k]);
+      });
+    } else {
+      Object.assign(alloc, need);
+      idle = W - needed;
+      mode = idle > 0 ? 'surplus' : 'normal';
+    }
+
+    // Apply visible operator counts to 3D models
+    this.harvesterObj.setPickerCount(alloc.harv);
+    this.tractorObjs[0].setDriverVisible(alloc.tractor >= 1);
+    this.tractorObjs[1].setDriverVisible(alloc.tractor >= 2);
+    this.grappleObj.setOperatorVisible(alloc.grapple > 0);
+    this.fillingObj.setOperatorVisible(alloc.filling > 0);
+    this.manitouObj.setDriverVisible(alloc.transport > 0);
+    this.mariottiObj.setDriverVisible(alloc.transport > 0);
+    this.railTransportObj.setDriverVisible(alloc.transport > 0);
+    this.sortingObj.setFeederVisible(alloc.sort > 0);
+    this.sortingObj.setSorterCount(isAI ? (alloc.sort > 0 ? 1 : 0) : alloc.sort);
+    this.standbyWorkersObj.update(dt, idle);
+
+    this.workforce = { total: W, needed, active: W - idle, idle, paused, mode, alloc, need };
   }
 
   step(dt) {
@@ -244,6 +426,7 @@ export class FarmSimulation {
     this.hourOfDay = 8 + (simHours % 12);
 
     this.env.updateFlowBeads(dt);
+    this._allocateWorkforce(dt);
 
     // ==================== 1. FIELD HARVESTER (ITALIAN 5-MAN MACHINE) ====================
     this._stepHarvester(dt);
@@ -254,7 +437,7 @@ export class FarmSimulation {
     // ==================== 2. GRAPPLE C, HOPPER/BELT D, CONTAINER E + PUMP ====================
     this._stepFilling(dt);
 
-    // ==================== 3. FLUE-CURING OVENS (A) & JCB / MANITOU ====================
+    // ==================== 3. FLUE-CURING OVENS (A) & JCB / MARIOTTI / RAIL ====================
     this._stepOvens(dt);
     this._stepManitou(dt);
 
@@ -267,11 +450,19 @@ export class FarmSimulation {
 
   _stepHarvester(dt) {
     const p = this.params;
+    const wf = this.workforce;
+    const hAlloc = wf.alloc.harv;
     let movingSpeed = 0;
     let dumpAngle = 0;
 
-    // Harvest rate scales directly with crew size (default 5 men) and harvester speed
-    const pickRateKgPerSec = (p.harvesters / 5) * 44 * p.harvSpeed;
+    // Pause harvester cleanly if 0 workers are assigned (e.g., solo mode worker is at hangar!)
+    if (hAlloc <= 0) {
+      this.harvesterObj.updateVisuals(dt, 0, this.harvBinKg / this.harvBinCap, 0);
+      return;
+    }
+
+    // Harvest rate scales directly with assigned crew size and harvester speed
+    const pickRateKgPerSec = (hAlloc / 5) * 44 * p.harvSpeed;
 
     if (this.harvState === 'harvesting') {
       if (this.haHarvested >= p.fieldArea) {
@@ -336,6 +527,8 @@ export class FarmSimulation {
 
   _stepTractors(dt) {
     const p = this.params;
+    const isDirect = p.feedMode === 'direct_hopper';
+    const tAlloc = this.workforce.alloc.tractor;
     const curve = this.env.haulCurve;
     const routeLen = curve.getLength();
     const roadSpeed = 12.5; // m/s scaled farm road speed
@@ -343,6 +536,14 @@ export class FarmSimulation {
     this.tractors.forEach((tr, idx) => {
       const obj = this.tractorObjs[idx];
       if (!tr.active) return;
+
+      // Freeze unstaffed tractor(s)
+      if (idx >= tAlloc) {
+        obj.root.position.set(tr.pos.x, 0.06, tr.pos.z);
+        obj.root.rotation.y = tr.yaw;
+        obj.updateVisuals(dt, 0, tr.loadKg / p.benneCap, 0);
+        return;
+      }
 
       let speed = 0;
       let tip = 0;
@@ -407,7 +608,11 @@ export class FarmSimulation {
         const dumpRate = (p.benneCap / 2.4) * dt;
         const dropped = Math.min(tr.loadKg, dumpRate);
         tr.loadKg -= dropped;
-        this.greenPileKg = Math.min(6000, this.greenPileKg + dropped);
+        if (isDirect) {
+          this.hopperKg = Math.min(3600, this.hopperKg + dropped);
+        } else {
+          this.greenPileKg = Math.min(6000, this.greenPileKg + dropped);
+        }
         if (tr.loadKg <= 5 || tr.dumpTimer > 3.4) {
           tr.loadKg = 0;
           tr.state = 'return_to_field';
@@ -432,9 +637,12 @@ export class FarmSimulation {
 
   _stepFilling(dt) {
     const p = this.params;
+    const isDirect = p.feedMode === 'direct_hopper';
+    const hasGrappleWorker = !isDirect && this.workforce.alloc.grapple > 0;
+    const hasFillWorker = this.workforce.alloc.filling > 0;
 
     // 1. Ground-fixed Grapple (C) picks green tobacco from floor pile and feeds Hopper D
-    const grappleCanWork = this.greenPileKg > 15 && this.hopperKg < 550;
+    const grappleCanWork = hasGrappleWorker && this.greenPileKg > 15 && this.hopperKg < 550;
     if (grappleCanWork) {
       this.grapplePhase = (this.grapplePhase + dt * 0.24 * p.grappleSpeed) % 1;
     }
@@ -485,7 +693,7 @@ export class FarmSimulation {
 
     if (this.contState === 'filling') {
       this.tiltProgress = 0;
-      if (this.hopperKg > 5) {
+      if (hasFillWorker && this.hopperKg > 5) {
         beltActive = true;
         this.shuttlePhase += dt * 1.35 * p.beltSpeed;
         const fillRate = 38 * p.beltSpeed;
@@ -505,42 +713,49 @@ export class FarmSimulation {
       }
     } else if (this.contState === 'standing_up') {
       // Hydraulic oil pump ("pompe à huile") smoothly stands the full container upright!
-      this.tiltProgress = Math.min(1, this.tiltProgress + dt * 0.42);
-      if (this.tiltProgress >= 1) {
-        this.contState = 'waiting_manitou';
-        this.containersFilled++;
+      if (hasFillWorker) {
+        this.tiltProgress = Math.min(1, this.tiltProgress + dt * 0.42);
+        if (this.tiltProgress >= 1) {
+          this.contState = 'waiting_manitou';
+          this.containersFilled++;
+        }
       }
     } else if (this.contState === 'waiting_manitou') {
       this.tiltProgress = 1;
       // Manitou will come pick up the container and set contState = 'reloading_empty'
     } else if (this.contState === 'reloading_empty') {
       hasContainer = false;
-      this.tiltProgress = Math.max(0, this.tiltProgress - dt * 0.65);
-      // Once cradle has lowered back down, worker slides the front empty container off the yellow rail onto Station E!
-      if (this.tiltProgress <= 0.04) {
-        if (this.slideProgress < 0) {
-          if (this.railEmptyCount > 0) {
-            this.railEmptyCount--;
-            this.slideProgress = 0;
-          }
-        } else {
-          this.slideProgress = Math.min(1, this.slideProgress + dt / 2.2);
-          const op = this.fillingObj.operatorE.userData;
-          const t = performance.now() * 0.006;
-          op.armL.rotation.x = -1.1 + Math.sin(t) * 0.35;
-          op.armR.rotation.x = -1.1 + Math.cos(t) * 0.35;
-          if (this.slideProgress >= 1) {
-            this.slideProgress = -1;
-            this.contFillKg = 0;
-            this.reloadTimer = 0;
-            this.contState = 'filling';
-            hasContainer = true;
+      if (hasFillWorker) {
+        this.tiltProgress = Math.max(0, this.tiltProgress - dt * 0.65);
+        // Once cradle has lowered back down, worker slides the front empty container off the yellow rail onto Station E!
+        if (this.tiltProgress <= 0.04) {
+          if (this.slideProgress < 0) {
+            if (this.railEmptyCount > 0) {
+              this.railEmptyCount--;
+              this.slideProgress = 0;
+            }
+          } else {
+            this.slideProgress = Math.min(1, this.slideProgress + dt / 2.2);
+            const op = this.fillingObj.operatorE.userData;
+            const t = performance.now() * 0.006;
+            op.armL.rotation.x = -1.1 + Math.sin(t) * 0.35;
+            op.armR.rotation.x = -1.1 + Math.cos(t) * 0.35;
+            if (this.slideProgress >= 1) {
+              this.slideProgress = -1;
+              this.contFillKg = 0;
+              this.reloadTimer = 0;
+              this.contState = 'filling';
+              hasContainer = true;
+            }
           }
         }
       }
     }
 
     const shuttlePos = 0.5 + 0.5 * Math.sin(this.shuttlePhase);
+    if (isDirect) {
+      this.directFeedObj.updateVisuals(dt, beltActive, this.hopperKg / 2400, shuttlePos);
+    }
     this.fillingObj.updateVisuals(
       dt * 0.28 * p.beltSpeed,
       beltActive,
@@ -630,8 +845,21 @@ export class FarmSimulation {
     const p = this.params;
     const cap = p.containersPerOven || 8;
     const m = this.manitou;
-    const driveSpeed = 7.8 * p.manitouSpeed;
+    const activeObj = this._getActiveTransportObj();
+    const isRail = p.transportMode === 'rail_manual';
+    const isMariotti = p.transportMode === 'mariotti';
+    const isDouble = p.layoutVariant === 'double_hangar';
+    const speedMult = isRail ? 0.65 : (isMariotti ? 1.12 : 1.0);
+    const driveSpeed = 7.8 * p.manitouSpeed * speedMult;
     let movingSpeed = 0;
+
+    // Pause transporter cleanly when 0 workers are assigned (e.g., solo mode worker is on another station)
+    if (this.workforce.alloc.transport <= 0) {
+      activeObj.root.position.set(m.pos.x, 0.06, m.pos.z);
+      activeObj.root.rotation.y = m.yaw;
+      activeObj.updateVisuals(dt, 0, m.boomPitch, m.boomReach, m.forkTilt, m.carry);
+      return;
+    }
 
     const ovenDoorPos = (ovIdx) => {
       const bay = this.ovensObj.bays[ovIdx];
@@ -645,10 +873,12 @@ export class FarmSimulation {
     // Station E now stands containers UP to the WEST (-X) at x = stationE.x - 2.18!
     const railX = LAYOUT.stationE.x - 4.35 + p.posDE;
     const ePickupPos = new THREE.Vector3(LAYOUT.stationE.x - 2.2 + p.posDE, 0, LAYOUT.stationE.z - 5.2);
-    const fDropPos = new THREE.Vector3(LAYOUT.dryDump.x + 0.6, 0, LAYOUT.dryDump.z - 4.2 + p.posFG);
+    const fDropPos = isDouble
+      ? new THREE.Vector3(59.5, 0, -2.5)
+      : new THREE.Vector3(LAYOUT.dryDump.x + 0.6, 0, LAYOUT.dryDump.z - 4.2 + p.posFG);
     const railNorthDropPos = new THREE.Vector3(railX, 0, -8.0);
     const yardFetchPos = new THREE.Vector3(-5.0, 0, -8.4);
-    const yardPark = new THREE.Vector3(-14.5, 0, -2.5);
+    const yardPark = new THREE.Vector3(-14.2, 0, -2.5);
 
     const followWaypoints = () => {
       if (m.wpIdx >= m.waypoints.length) return true;
@@ -762,12 +992,19 @@ export class FarmSimulation {
           // Container coming OUT of the oven is visibly filled with BRIGHT YELLOW dried leaves!
           m.carry = { active: true, fill: 1, fourches: p.fourches, dryFactor: 1.0, color: COLORS.tobaccoGold };
           m.actionTimer = 0;
-          m.waypoints = [
-            new THREE.Vector3(-16, 0, m.pos.z),
-            new THREE.Vector3(-14.6, 0, 1.5),
-            new THREE.Vector3(-14.4, 0, 7.5),
-            fDropPos
-          ];
+          m.waypoints = isDouble
+            ? [
+                new THREE.Vector3(-16, 0, m.pos.z),
+                new THREE.Vector3(-14, 0, -6),
+                new THREE.Vector3(36, 0, -6),
+                fDropPos
+              ]
+            : [
+                new THREE.Vector3(-14.2, 0, m.pos.z),
+                new THREE.Vector3(-14.2, 0, 1.5),
+                new THREE.Vector3(-14.2, 0, 7.5),
+                fDropPos
+              ];
           m.wpIdx = 0;
           m.task = 'oven_to_F';
         }
@@ -795,11 +1032,17 @@ export class FarmSimulation {
         m.forkTilt = 0;
         m.boomPitch = 0.2;
         m.actionTimer = 0;
-        m.waypoints = [
-          new THREE.Vector3(-14.6, 0, 3.0),
-          new THREE.Vector3(-14.6, 0, -7.8),
-          railNorthDropPos
-        ];
+        m.waypoints = isDouble
+          ? [
+              new THREE.Vector3(59.5, 0, -6.0),
+              new THREE.Vector3(12.0, 0, -8.0),
+              railNorthDropPos
+            ]
+          : [
+              new THREE.Vector3(-14.2, 0, 3.0),
+              new THREE.Vector3(-14.2, 0, -7.8),
+              railNorthDropPos
+            ];
         m.wpIdx = 0;
         m.task = 'return_empty_to_rail';
       }
@@ -839,17 +1082,21 @@ export class FarmSimulation {
       }
     }
 
-    this.manitouObj.root.position.set(m.pos.x, 0.06, m.pos.z);
-    this.manitouObj.root.rotation.y = m.yaw;
-    this.manitouObj.updateVisuals(dt, movingSpeed, m.boomPitch, m.boomReach, m.forkTilt, m.carry);
+    activeObj.root.position.set(m.pos.x, 0.06, m.pos.z);
+    activeObj.root.rotation.y = m.yaw;
+    activeObj.updateVisuals(dt, movingSpeed, m.boomPitch, m.boomReach, m.forkTilt, m.carry);
   }
 
   _stepSorting(dt) {
     const p = this.params;
-    const active = this.dryPileKg > 2;
+    const isAI = p.sortingMode === 'leafsort_ai';
+    const sortAlloc = this.workforce.alloc.sort;
+    const active = sortAlloc > 0 && this.dryPileKg > 2;
 
-    // Throughput scales with sorting crew (default 3 men) & belt speed
-    const sortRateKgPerSec = (p.sorters / 3) * 4.2 * p.sortSpeed;
+    // Throughput scales with assigned sorting crew (or automated LeafSort Vision AI 1.5x boost!)
+    const sortRateKgPerSec = isAI
+      ? 6.3 * p.sortSpeed
+      : (sortAlloc / 3) * 4.2 * p.sortSpeed;
     const lot1Frac = p.lot1Pct / 100;
     const lot2Frac = Math.min(1 - lot1Frac, p.lot2Pct / 100);
     const trashFrac = Math.max(0.02, 1 - lot1Frac - lot2Frac);
@@ -917,7 +1164,7 @@ export class FarmSimulation {
 
     this.dryPileObj.userData.setAmount(this.dryPileKg / 520);
 
-    const presserWorkerIdx = Math.max(0, p.sorters - 1);
+    const presserWorkerIdx = Math.max(0, sortAlloc - 1);
     this.sortingObj.updateVisuals(
       dt,
       active,
@@ -931,20 +1178,35 @@ export class FarmSimulation {
       this.floorTrashAmt,
       this.lot1TotalBales,
       presserWorkerIdx,
-      presserActive
+      presserActive,
+      p.sortingMode || 'manual'
     );
   }
 
   _evaluateBottleneck() {
     const p = this.params;
+    const wf = this.workforce;
     const cap = p.containersPerOven || 8;
     const activeOvens = this.ovens.slice(0, p.ovenCount);
     const hasSpace = activeOvens.some(o => o.state === 'empty' || (o.state === 'loading' && o.count < cap));
 
-    if (this.contState === 'reloading_empty' && this.railEmptyCount === 0 && this.slideProgress < 0) {
+    if (wf.mode === 'solo') {
+      const stationNames = {
+        harvest: 'Récolte champ',
+        tractor: 'Case IH + Godiot',
+        grapple: 'Grappin C',
+        filling: 'Conteneur E',
+        transport: 'Transport fours',
+        sort: 'Triage F'
+      };
       this.bottleneck = {
         level: 'warn',
-        text: 'Rail conteneurs vide — le JCB 540 réapprovisionne la file'
+        text: `Mode Solo (1 pers.) : opérateur sur « ${stationNames[this.soloStation] || this.soloStation} » — autres postes en pause`
+      };
+    } else if (this.contState === 'reloading_empty' && this.railEmptyCount === 0 && this.slideProgress < 0) {
+      this.bottleneck = {
+        level: 'warn',
+        text: 'Rail conteneurs vide — réapprovisionnement en cours'
       };
     } else if (this.contState === 'waiting_manitou' && !hasSpace) {
       this.bottleneck = {
@@ -956,6 +1218,11 @@ export class FarmSimulation {
         level: 'warn',
         text: 'Goulot : Récolteuse pleine en attente du godiot (ajoutez un 2e tracteur)'
       };
+    } else if (wf.mode === 'partial' && wf.paused.length > 0) {
+      this.bottleneck = {
+        level: 'warn',
+        text: `Effectif réduit (${wf.total}/${wf.needed}) — en pause : ${wf.paused.slice(0, 3).join(', ')}`
+      };
     } else if (this.greenPileKg > 3600) {
       this.bottleneck = {
         level: 'warn',
@@ -965,6 +1232,11 @@ export class FarmSimulation {
       this.bottleneck = {
         level: 'warn',
         text: 'Triage F en attente de sortie de four (A → F)'
+      };
+    } else if (wf.idle > 0) {
+      this.bottleneck = {
+        level: 'ok',
+        text: `Flux fluide — ${wf.idle} travailleur${wf.idle > 1 ? 's' : ''} en attente (réserve)`
       };
     } else {
       this.bottleneck = {
@@ -1027,11 +1299,20 @@ export class FarmSimulation {
       dryPileKg: Math.round(this.dryPileKg),
       gBox0Pct: Math.round((this.gBoxes[0].kg / p.baleWeight) * 100),
       gBox1Pct: Math.round((this.gBoxes[1].kg / p.baleWeight) * 100),
-      sortState: this.dryPileKg > 2 ? `Triage (${p.sorters} h.)` : 'Attente tabac sec',
+      sortState: this.workforce.alloc.sort === 0
+        ? 'Pause (sans opérateur)'
+        : (this.dryPileKg > 2
+            ? (p.sortingMode === 'leafsort_ai' ? 'LeafSort IA (Pi 5)' : `Triage (${this.workforce.alloc.sort} h.)`)
+            : 'Attente tabac sec'),
       lot1Bales: this.lot1TotalBales,
       lot2Kg: Math.round(this.lot2TotalKg),
       trashKg: Math.round(this.trashTotalKg),
       totalGreenTons: (this.totalGreenHarvestedKg / 1000).toFixed(1),
+      workforce: this.workforce,
+      transportMode: p.transportMode || 'jcb',
+      feedMode: p.feedMode || 'grapple',
+      sortingMode: p.sortingMode || 'manual',
+      layoutVariant: p.layoutVariant || 'real',
       bottleneck: this.bottleneck
     };
   }

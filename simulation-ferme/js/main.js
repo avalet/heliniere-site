@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=14';
-import { createEnvironment } from './scene.js?v=14';
-import { CameraController } from './camera.js?v=14';
-import { FarmSimulation } from './simulation.js?v=14';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=15';
+import { createEnvironment } from './scene.js?v=15';
+import { CameraController } from './camera.js?v=15';
+import { FarmSimulation } from './simulation.js?v=15';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -22,16 +22,19 @@ let selectedInspectId = null;
 const LABEL_DEFS = [
   { id: 'A', badge: 'A', bg: '#a855f7', text: 'Fours de séchage (×8)', getPos: () => new THREE.Vector3(LAYOUT.ovens.baseX + params.posA, 5.8, LAYOUT.ovens.centerZ), getSub: s => `${s.ovens.slice(0, s.ovenCount).filter(o => o.state !== 'empty').length}/${s.ovenCount} actifs · ${s.containersDried} séchés` },
   { id: 'B', badge: 'B', bg: '#ef4444', text: 'Hangar (zone tabac en rouge)', getPos: () => new THREE.Vector3(LAYOUT.tobaccoZone.centerX, 7.2, LAYOUT.tobaccoZone.centerZ - 10), getSub: () => 'Zone ouest 28 m dédiée au tabac' },
+  { id: 'B2', badge: 'B2', bg: '#2563eb', text: '2e Grand Hangar (Triage & Stockage)', getPos: () => new THREE.Vector3(LAYOUT.secondHangar.centerX, 8.2, LAYOUT.secondHangar.centerZ), getSub: () => 'Extension double échelle · Serre déplacée au Nord' },
   { id: 'C', badge: 'C', bg: '#facc15', text: 'Grappin fixe', getPos: () => new THREE.Vector3(LAYOUT.stationC.x + params.posC, 3.8, LAYOUT.stationC.z), getSub: s => `Tas vert : ${s.greenPileKg.toLocaleString('fr-FR')} kg` },
+  { id: 'DIRECT_FEED', badge: 'D+', bg: '#16a34a', text: 'Trémie Directe Benne → Tapis', getPos: () => new THREE.Vector3(LAYOUT.stationC.x - 1.5 + params.posDE, 3.8, 9.8), getSub: s => `Sans grappin · ${s.fillLabel}` },
   { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.4, LAYOUT.stationD.z), getSub: s => s.fillLabel },
   { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.2, LAYOUT.stationE.z), getSub: s => `${s.contFillPct}% · Fourches ${s.fourchesInserted}/${s.fourchesMax}` },
   { id: 'RAIL', badge: 'R', bg: '#eab308', text: 'Rail conteneurs vides', getPos: () => new THREE.Vector3(LAYOUT.stationE.x - 4.35 + params.posDE, 2.8, 5.6), getSub: s => `${s.railEmptyCount}/${s.maxRailContainers} vides en attente (rechargé par JCB)` },
-  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => new THREE.Vector3(LAYOUT.stationF.x, 3.2, LAYOUT.stationF.z + params.posFG), getSub: s => `${s.sortState} · Tas doré ${s.dryPileKg} kg` },
-  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => new THREE.Vector3(LAYOUT.stationG.x, 4.3, LAYOUT.stationG.z + params.posFG), getSub: s => `Box ${s.gBox0Pct}% / ${s.gBox1Pct}% · ${s.lot1Bales} balles` },
+  { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(0, 3.3, 0)), getSub: s => `${s.sortState} · Tas doré ${s.dryPileKg} kg` },
+  { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(11.6, 4.3, 0)), getSub: s => `Box ${s.gBox0Pct}% / ${s.gBox1Pct}% · ${s.lot1Bales} balles` },
+  { id: 'CREW', badge: '👷', bg: '#f59e0b', text: 'Équipe en attente (réserve)', getPos: () => new THREE.Vector3(13.5, 2.8, 1.2), getSub: s => `${s.workforce.idle} pers. disponibles (${s.workforce.total}/${s.workforce.needed})` },
   { id: 'FIELD', badge: '1', bg: '#4ade80', text: 'Champ Tabac Virginie (10 ha)', getPos: () => new THREE.Vector3(-42, 4.8, 170), getSub: s => `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha récoltés` },
   { id: 'HARVESTER', badge: '🚜', bg: '#ef4444', text: 'Récolteuse Tabac (5 hommes)', getPos: () => sim.harvesterObj.root.position.clone().add(new THREE.Vector3(0, 4.0, 0)), getSub: s => `${s.harvLabel} · Cage ${s.harvBinPct}%` },
   { id: 'TRACTOR', badge: '🚜', bg: '#16789c', text: 'Case IH 7230 + Benne Godiot', getPos: () => sim.tractorObjs[0].root.position.clone().add(new THREE.Vector3(0, 3.8, 0)), getSub: s => s.benneLabel },
-  { id: 'MANITOU', badge: '🏗', bg: '#eab308', text: 'JCB 540 Téléscopique', getPos: () => sim.manitouObj.root.position.clone().add(new THREE.Vector3(0, 3.6, 0)), getSub: s => s.manitouLabel }
+  { id: 'MANITOU', badge: '🏗', bg: '#eab308', text: 'JCB 540 Téléscopique', getPos: () => sim._getActiveTransportObj().root.position.clone().add(new THREE.Vector3(0, 3.6, 0)), getSub: s => s.manitouLabel }
 ];
 
 const labelEls = LABEL_DEFS.map(def => {
@@ -281,6 +284,7 @@ guideModal.addEventListener('click', e => { if (e.target === guideModal) guideMo
 
 // ==================== PARAMETER SLIDERS & PRESETS ====================
 const SLIDER_SPECS = [
+  ['totalWorkers', v => `${v} pers.`],
   ['fieldArea', v => `${v} ha`],
   ['harvesters', v => `${v} hommes`],
   ['harvSpeed', v => `${Number(v).toFixed(1)}×`],
@@ -394,6 +398,16 @@ function renderOtherSetups() {
 btnApplySetup?.addEventListener('click', () => {
   const chosen = OTHER_SETUPS.find(s => s.id === selectedSetupId);
   if (!chosen) return;
+  // Reset mode flags & layout offsets before applying chosen setup
+  params.transportMode = DEFAULT_PARAMS.transportMode;
+  params.feedMode = DEFAULT_PARAMS.feedMode;
+  params.sortingMode = DEFAULT_PARAMS.sortingMode;
+  params.layoutVariant = DEFAULT_PARAMS.layoutVariant;
+  params.posC = 0;
+  params.posDE = 0;
+  params.posFG = 0;
+  params.posA = 0;
+  params.hangarScale = 100;
   Object.assign(params, chosen.params);
   activeSetupId = chosen.id;
   syncSlidersToUI();
@@ -470,6 +484,8 @@ const hudEls = {
   day: document.getElementById('kpi-day'),
   ha: document.getElementById('kpi-ha'),
   barField: document.getElementById('bar-field'),
+  crew: document.getElementById('kpi-crew'),
+  crewLine: document.getElementById('crew-status-line'),
   stHarvest: document.getElementById('st-harvest'),
   harvBin: document.getElementById('kpi-harv-bin'),
   benneState: document.getElementById('kpi-benne-state'),
@@ -498,6 +514,34 @@ function updateHUD() {
   hudEls.day.textContent = s.dayStr;
   hudEls.ha.textContent = `${s.haHarvested.toFixed(2)} / ${s.fieldArea.toFixed(1)} ha`;
   hudEls.barField.style.width = `${Math.min(100, (s.haHarvested / Math.max(1, s.fieldArea)) * 100).toFixed(1)}%`;
+
+  if (s.workforce) {
+    const wf = s.workforce;
+    const crewTxt = wf.idle > 0
+      ? `${wf.active}/${wf.needed} actifs · +${wf.idle} en attente`
+      : (wf.mode === 'solo' ? `1/${wf.needed} · Mode Solo` : `${wf.active}/${wf.needed} actifs`);
+    if (hudEls.crew) hudEls.crew.textContent = crewTxt;
+    if (hudEls.crewLine) {
+      hudEls.crewLine.textContent = wf.idle > 0
+        ? `${wf.active} actifs · ${wf.idle} opérateur(s) en réserve`
+        : (wf.mode === 'solo'
+            ? `Mode solo : 1 personne enchaîne les ${wf.needed} postes`
+            : (wf.paused.length > 0 ? `Pause : ${wf.paused.slice(0, 3).join(', ')}` : `${wf.active} actifs / ${wf.needed} requis · flux nominal`));
+      hudEls.crewLine.className = `crew-status-line ${wf.mode === 'solo' || wf.paused.length > 0 ? 'warn' : (wf.idle > 0 ? 'surplus' : '')}`;
+    }
+  }
+  const mLbl = labelEls.find(l => l.def.id === 'MANITOU');
+  if (mLbl) {
+    mLbl.el.querySelector('.lbl-title').textContent =
+      s.transportMode === 'mariotti' ? 'Chariot Électrique V. Mariotti Mini 6' :
+      s.transportMode === 'rail_manual' ? 'Chariot sur Rail Manuel' :
+      'JCB 540 Téléscopique';
+  }
+  const fLbl = labelEls.find(l => l.def.id === 'F');
+  if (fLbl) {
+    fLbl.el.querySelector('.lbl-title').textContent =
+      s.sortingMode === 'leafsort_ai' ? 'LeafSort Vision IA (Pi 5 + 3 Servos)' : 'Démêleur & Tapis triage';
+  }
 
   hudEls.stHarvest.textContent = s.harvLabel;
   hudEls.harvBin.textContent = `${s.harvBinPct}%`;

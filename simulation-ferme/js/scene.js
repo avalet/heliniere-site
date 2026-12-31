@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=14';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=15';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -1657,6 +1657,12 @@ export function createEnvironment(canvas) {
     sunHaloSprite.visible = fxOn;
   }
 
+  function setGreenhouseRelocated(relocated) {
+    const tgt = relocated ? LAYOUT.greenhouseRelocated : LAYOUT.greenhouse;
+    ghGroup.position.set(tgt.x, 0.05, tgt.z);
+    ghGroup.rotation.y = tgt.rotY;
+  }
+
   setSunHour(11.0);
 
   return {
@@ -1670,6 +1676,7 @@ export function createEnvironment(canvas) {
     updateAtmosphere,
     updateOverlayLayout,
     setVisibilityFlags,
+    setGreenhouseRelocated,
     haulCurve: yellowRoute.curve,
     getHarvesterPoseAtFraction,
     fieldGroup

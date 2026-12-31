@@ -1053,3 +1053,38 @@ html, body {
   }
   .mob-kpi-pill { display: none; }
 }
+
+.crew-hud-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: 6px 0 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.crew-hud-row strong { color: #fde68a; font-weight: 700; }
+
+.crew-status-line {
+  font-size: 10.5px;
+  line-height: 1.35;
+  padding: 4px 7px;
+  margin-top: 4px;
+  border-radius: 6px;
+  background: rgba(34, 197, 94, 0.14);
+  color: #bbf7d0;
+  border: 1px solid rgba(34, 197, 94, 0.28);
+}
+.crew-status-line.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fde68a;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.crew-status-line.surplus {
+  background: rgba(56, 189, 248, 0.14);
+  color: #bae6fd;
+  border-color: rgba(56, 189, 248, 0.32);
+}

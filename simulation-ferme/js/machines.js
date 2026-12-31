@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=14';
+import { LAYOUT, COLORS } from './config.js?v=15';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -1107,9 +1107,13 @@ export function createGrappleStation() {
     grabBundle.visible = hasLoad;
   }
 
+  function setOperatorVisible(v) {
+    operator.visible = v;
+  }
+
   root.scale.setScalar(0.84);
   tagInspectable(root, 'C');
-  return { root, setPose, operator };
+  return { root, setPose, operator, setOperatorVisible };
 }
 
 // ==================== ASSET 10: STATION D & E — PYRAMID HOPPER + INCLINED BLUE CONVEYOR + GANTRY SHUTTLE + PUMP ====================
@@ -1372,11 +1376,20 @@ export function createFillingStation() {
     }
   }
 
+  function setOperatorVisible(v) {
+    operatorE.visible = v;
+  }
+
+  function setDirectFeedMode(isDirect) {
+    d1.visible = !isDirect;
+    d2RailGroup.visible = !isDirect;
+  }
+
   tagInspectable(d1, 'D');
   tagInspectable(d2RailGroup, 'D');
   tagInspectable(eRoot, 'E');
   tagInspectable(railGroup, 'RAIL');
-  return { root, d1, d2RailGroup, eRoot, railGroup, activeContainer, operatorE, updateVisuals };
+  return { root, d1, d2RailGroup, eRoot, railGroup, activeContainer, operatorE, updateVisuals, setOperatorVisible, setDirectFeedMode };
 }
 
 // ==================== ASSET 16: CARTON (OPEN WITH 4 OUTWARD FLAPS vs CLOSED WITH WHITE STRAPS & LABEL!) ====================
@@ -1483,15 +1496,17 @@ export function createSortingStation() {
   root.add(forkWorker);
 
   // Open Steel Box Frame Housing the Horizontal Perforated Singulator Drum (exact Asset 14!)
+  const manualDrumFrame = new THREE.Group();
+  root.add(manualDrumFrame);
   for (const [fx, fz] of [[-9.7, -1.2], [-5.1, -1.2], [-9.7, 1.2], [-5.1, 1.2]]) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.75, 0.14), MATS.pressGrey);
     col.position.set(fx, 1.38, fz);
-    root.add(col);
+    manualDrumFrame.add(col);
   }
   for (const fz of [-1.2, 1.2]) {
     const topRail = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.14, 0.14), MATS.pressGrey);
     topRail.position.set(-7.4, 2.72, fz);
-    root.add(topRail);
+    manualDrumFrame.add(topRail);
   }
 
   // Spinning Perforated Cylindrical Metal Singulator Drum (Asset 14!)
@@ -1515,7 +1530,7 @@ export function createSortingStation() {
     leaf.position.set((p - 2.5) * 0.72, Math.sin(a) * 0.42, Math.cos(a) * 0.42);
     drumGroup.add(leaf);
   }
-  root.add(drumGroup);
+  manualDrumFrame.add(drumGroup);
 
   // Under-drum square dust bin & electric drive motor (Asset 14!)
   const dustBin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.92, 1.45), MATS.pressGrey);
@@ -1523,7 +1538,7 @@ export function createSortingStation() {
   const drumMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.52, 10), MATS.steelDark);
   drumMotor.rotation.z = Math.PI / 2;
   drumMotor.position.set(-8.6, 0.72, 0.92);
-  root.add(dustBin, drumMotor);
+  manualDrumFrame.add(dustBin, drumMotor);
 
   const dustMotes = [];
   for (let i = 0; i < 10; i++) {
@@ -1532,9 +1547,110 @@ export function createSortingStation() {
       new THREE.MeshBasicMaterial({ color: 0xdcc79c, transparent: true, opacity: 0.6 })
     );
     dm.position.set(-8.8 + (i % 5) * 0.7, 0.7 + (i % 3) * 0.3, (i % 2 ? 0.45 : -0.45));
-    root.add(dm);
+    manualDrumFrame.add(dm);
     dustMotes.push(dm);
   }
+
+  // --- AUTOMATED AI SORTER MODULE: LeafSort Vision (https://avalet.github.io/leaf-sorter-web/) ---
+  const leafSortGroup = new THREE.Group();
+  leafSortGroup.visible = false;
+  root.add(leafSortGroup);
+
+  // Cleated slow singulator belt with silicone retard flap feeding the inspection belt
+  const aiSingBase = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.38, 1.25), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.46, metalness: 0.55 }));
+  aiSingBase.position.set(-7.2, 1.18, 0);
+  const aiRetardFlap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 1.18), new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3, transparent: true, opacity: 0.78 }));
+  aiRetardFlap.position.set(-5.05, 1.56, 0);
+  leafSortGroup.add(aiSingBase, aiRetardFlap);
+
+  // IR Break-Beam Sensor Pillars + Glowing Red Laser Beam (GPIO 17)
+  const irMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+  for (const lz of [-0.72, 0.72]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.14), MATS.steelDark);
+    post.position.set(-2.9, 1.38, lz);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), irMat);
+    eye.position.set(-2.9, 1.48, lz * 0.85);
+    leafSortGroup.add(post, eye);
+  }
+  const irBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.24, 6), new THREE.MeshBasicMaterial({ color: 0xff2222, transparent: true, opacity: 0.75 }));
+  irBeam.rotation.x = Math.PI / 2;
+  irBeam.position.set(-2.9, 1.48, 0);
+  leafSortGroup.add(irBeam);
+
+  // 5500K CRI-95+ COB LED Vision Lightbox Hood + Pi Camera Module 3 + White Flash Interior!
+  const hoodMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.15 });
+  const hoodDark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.55 });
+  const hoodTop = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 1.92), hoodDark);
+  hoodTop.position.set(-1.1, 3.02, 0);
+  const hoodBack = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.75, 0.16), hoodMat);
+  hoodBack.position.set(-1.1, 2.1, -0.9);
+  const hoodFrontArch = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.36, 0.14), hoodMat);
+  hoodFrontArch.position.set(-1.1, 2.8, 0.9);
+  for (const hx of [-2.44, 0.24]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.98, 1.92), hoodDark);
+    leg.position.set(hx, 2.02, 0);
+    leafSortGroup.add(leg);
+  }
+  const ledStripMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  const ledStrip1 = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 0.22), ledStripMat);
+  ledStrip1.position.set(-1.1, 2.86, -0.46);
+  const ledStrip2 = ledStrip1.clone();
+  ledStrip2.position.z = 0.46;
+  const flashPlaneMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.18, depthWrite: false });
+  const flashPlane = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.32), flashPlaneMat);
+  flashPlane.rotation.x = -Math.PI / 2;
+  flashPlane.position.set(-1.1, 1.24, 0);
+  // Overhead Pi Camera Module 3 lens housing
+  const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.38 }));
+  camBody.position.set(-1.1, 2.74, 0);
+  const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.18, 12), MATS.steelDark);
+  camLens.position.set(-1.1, 2.58, 0);
+  leafSortGroup.add(hoodTop, hoodBack, hoodFrontArch, ledStrip1, ledStrip2, flashPlane, camBody, camLens);
+
+  // Raspberry Pi 5 controller box + blinking green/cyan status LEDs mounted on back of lightbox
+  const piBox = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.62, 0.26), new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.35 }));
+  piBox.position.set(-1.1, 2.42, 1.06);
+  const piLed1Mat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+  const piLed2Mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+  const piLed1 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), piLed1Mat);
+  piLed1.position.set(-1.32, 2.56, 1.2);
+  const piLed2 = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), piLed2Mat);
+  piLed2.position.set(-0.88, 2.56, 1.2);
+  leafSortGroup.add(piBox, piLed1, piLed2);
+
+  // 3 Animated MG996R Servo Diverter Gates + Side Chutes + Color-Coded Collection Crates (Lot 1 emerald, Lot 2 amber, Lot 3/Rejet slate-red)
+  const servoGates = [];
+  const gateSpecs = [
+    { x: 2.2, color: 0x10b981, side: 1 },   // Lot 1 check/guide gate
+    { x: 5.8, color: 0xf59e0b, side: 1 },   // Lot 2 diverter -> amber crate
+    { x: 9.4, color: 0xef4444, side: -1 }   // Lot 3 / Trash diverter -> reject crate
+  ];
+  gateSpecs.forEach((gs, gi) => {
+    const servoHousing = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.42, 0.38), MATS.steelDark);
+    servoHousing.position.set(gs.x, 1.48, -gs.side * 0.88);
+    leafSortGroup.add(servoHousing);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(gs.x, 1.42, -gs.side * 0.68);
+    const paddle = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.44, 0.1), new THREE.MeshStandardMaterial({ color: gs.color, roughness: 0.32, metalness: 0.22 }));
+    paddle.position.set(0.75, 0, gs.side * 0.08);
+    pivot.add(paddle);
+    leafSortGroup.add(pivot);
+    servoGates.push({ pivot, side: gs.side, phaseOffset: gi * 2.1 });
+
+    // Side chute + color-coded bin for diverted leaves (Lot 2 & Reject)
+    if (gi > 0) {
+      const chute = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 1.25), MATS.steelGalv);
+      chute.position.set(gs.x + 0.65, 0.86, gs.side * 1.15);
+      chute.rotation.x = gs.side * 0.42;
+      const crateMat = new THREE.MeshStandardMaterial({ color: gs.color, roughness: 0.52, metalness: 0.18 });
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.82, 1.02), crateMat);
+      crate.position.set(gs.x + 0.65, 0.41, gs.side * 1.98);
+      const crateFill = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.42, 0.82), gi === 1 ? MATS.amberLeaf : MATS.trashLeaf);
+      crateFill.position.set(gs.x + 0.65, 0.72, gs.side * 1.98);
+      leafSortGroup.add(chute, crate, crateFill);
+    }
+  });
 
   // Long Waist-High Grey Steel Sorting Belt with Side Guide Rails & End Drive Motor (Asset 14!)
   const beltLen = 18.2;
@@ -1715,15 +1831,51 @@ export function createSortingStation() {
   }
   gStation.add(balePallet);
 
+  let currentSortingMode = 'manual';
+  let feederAllowed = true;
+
   function setSorterCount(count) {
+    const isManual = currentSortingMode !== 'leafsort_ai';
     sorters.forEach((s, i) => {
       s.visible = i < count;
-      lot2Boxes[i].visible = i < count;
+      lot2Boxes[i].visible = isManual && i < count;
     });
   }
 
-  function updateVisuals(dt, active, beltSpeed, activeBoxIdx, gFill0, gFill1, pressPos0, pressPos1, lot2Ratio, floorTrashAmt, finishedCount, presserWorkerIdx, pressAction) {
-    if (active) {
+  function setFeederVisible(v) {
+    feederAllowed = v;
+    forkWorker.visible = v;
+  }
+
+  function setSortingMode(mode) {
+    currentSortingMode = mode || 'manual';
+    const isAI = currentSortingMode === 'leafsort_ai';
+    manualDrumFrame.visible = !isAI;
+    leafSortGroup.visible = isAI;
+    lot2Boxes.forEach(b => { if (isAI) b.visible = false; });
+    floorTrash.visible = !isAI;
+    trashBox.visible = !isAI;
+  }
+
+  function updateVisuals(dt, active, beltSpeed, activeBoxIdx, gFill0, gFill1, pressPos0, pressPos1, lot2Ratio, floorTrashAmt, finishedCount, presserWorkerIdx, pressAction, sortingMode = currentSortingMode) {
+    const isAI = sortingMode === 'leafsort_ai';
+    if (isAI) {
+      const tAi = performance.now() * 0.004;
+      const strobe = active && Math.sin(tAi * 3.1) > 0.72;
+      flashPlaneMat.opacity = strobe ? 0.62 : 0.14;
+      piLed1Mat.color.setHex(Math.sin(tAi * 5.0) > 0 ? 0x22c55e : 0x15803d);
+      piLed2Mat.color.setHex(active ? (strobe ? 0xe0f2fe : 0x38bdf8) : 0x64748b);
+      servoGates.forEach((g, idx) => {
+        if (!active) {
+          g.pivot.rotation.y = 0;
+          return;
+        }
+        const wave = Math.sin(tAi * (1.25 + idx * 0.35) + g.phaseOffset);
+        const openAmt = wave > 0.35 ? Math.min(1, (wave - 0.35) / 0.25) : 0;
+        g.pivot.rotation.y = g.side * openAmt * 0.85;
+      });
+    }
+    if (active && !isAI) {
       drumGroup.rotation.x += dt * 3.8 * beltSpeed;
       dustMotes.forEach(m => {
         m.visible = true;
@@ -1809,7 +1961,7 @@ export function createSortingStation() {
   root.scale.set(0.72, 0.88, 0.84);
   tagInspectable(root, 'F');
   tagInspectable(gStation, 'G');
-  return { root, setSorterCount, updateVisuals };
+  return { root, setSorterCount, setFeederVisible, setSortingMode, updateVisuals };
 }
 
 // ==================== ASSET 1: HARVESTER (RED RIMS, A-FRAME TRUSSES, 3 DRUMS, TAPERED HOPPER, WIRE CAGE) ====================
@@ -2201,9 +2353,13 @@ export function createTractorBenne(modelCode = '7230') {
     bedPivot.rotation.x = -tipAmount * 0.76;
   }
 
+  function setDriverVisible(v) {
+    driver.visible = v;
+  }
+
   root.scale.setScalar(0.84);
   tagInspectable(root, 'TRACTOR');
-  return { root, updateVisuals };
+  return { root, updateVisuals, setDriverVisible };
 }
 
 // ==================== ASSET 6: JCB 540 LOADALL (LUGGED YELLOW-RIM WHEELS, LOUVERED HOOD, STABILIZERS, 3-STAGE BOOM) ====================
@@ -2349,9 +2505,487 @@ export function createManitou() {
     }
   }
 
+  function setDriverVisible(v) {
+    operator.visible = v;
+  }
+
   root.scale.setScalar(0.84);
   tagInspectable(root, 'MANITOU');
+  return { root, updateVisuals, setDriverVisible };
+}
+
+// ==================== V. MARIOTTI MINI 6 AC ELECTRIC FORKLIFT (Setup 2 — Exact Image 1!) ====================
+export function createMariottiForklift() {
+  const root = new THREE.Group();
+  const mariottiOrange = new THREE.MeshStandardMaterial({ color: 0xe8381c, roughness: 0.28, metalness: 0.26 });
+  const batteryBlack = new THREE.MeshStandardMaterial({ color: 0x181a1d, roughness: 0.52, metalness: 0.35 });
+  const badgeMat = new THREE.MeshStandardMaterial({ map: makeTextDecal('#e8381c', 'V.MARIOTTI', '#181a1d', 192, 48), roughness: 0.36 });
+  const mini6Mat = new THREE.MeshStandardMaterial({ map: makeTextDecal('#181a1d', 'mini 6', '#f97316', 128, 44), roughness: 0.4 });
+
+  // Compact 3-wheel counterbalanced red-orange chassis + black AC battery enclosure
+  const baseBody = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.58, 1.95), mariottiOrange);
+  baseBody.position.set(0, 0.54, -0.15);
+  baseBody.castShadow = true;
+  const batteryBox = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.78, 0.96), batteryBlack);
+  batteryBox.position.set(0, 1.02, -0.62);
+  batteryBox.castShadow = true;
+  for (const side of [-1, 1]) {
+    const logo = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.22), badgeMat);
+    logo.position.set(side * 0.60, 0.48, -0.25);
+    logo.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    const m6 = new THREE.Mesh(new THREE.PlaneGeometry(0.54, 0.2), mini6Mat);
+    m6.position.set(side * 0.54, 0.98, -0.78);
+    m6.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    root.add(logo, m6);
+  }
+  addVehicleGroundShadow(root, 2.2, 3.2, 0.1);
+  root.add(baseBody, batteryBox);
+
+  // Slanted 4-post tubular red-orange overhead canopy with slotted roof guard
+  for (const [px, pz, tilt] of [[-0.5, 0.56, -0.18], [0.5, 0.56, -0.18], [-0.48, -0.95, 0.04], [0.48, -0.95, 0.04]]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.95, 0.09), mariottiOrange);
+    post.position.set(px, 1.72, pz);
+    post.rotation.x = tilt;
+    root.add(post);
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.09, 1.48), mariottiOrange);
+  roof.position.set(0, 2.66, -0.26);
+  roof.castShadow = true;
+  for (let gz = -0.72; gz <= 0.2; gz += 0.22) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.06, 0.05), mariottiOrange);
+    slat.position.set(0, 2.67, gz);
+    root.add(slat);
+  }
+  root.add(roof);
+
+  // Contoured black seat + steering column + driver
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.5), batteryBlack);
+  seat.position.set(0, 1.48, -0.6);
+  const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.58, 0.14), batteryBlack);
+  seatBack.position.set(0, 1.78, -0.82);
+  seatBack.rotation.x = -0.12;
+  const steerCol = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.72, 8), batteryBlack);
+  steerCol.position.set(0, 1.45, 0.32);
+  steerCol.rotation.x = -0.35;
+  const steerWheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.028, 6, 14), batteryBlack);
+  steerWheel.position.set(0, 1.76, 0.2);
+  steerWheel.rotation.x = 1.1;
+  const driver = createWorker(0x3f4e5c, true, false);
+  driver.position.set(0, 1.24, -0.52);
+  root.add(seat, seatBack, steerCol, steerWheel, driver);
+
+  // Solid-rubber red-rimmed front drive wheels + compact rear steer wheel
+  const wheels = [];
+  for (const wx of [-0.62, 0.62]) {
+    const fw = createLuggedWheel(0.32, 0.24, mariottiOrange, batteryBlack, 8);
+    fw.position.set(wx, 0.32, 0.56);
+    root.add(fw);
+    wheels.push(fw);
+  }
+  const rw = createLuggedWheel(0.24, 0.22, mariottiOrange, batteryBlack, 6);
+  rw.position.set(0, 0.24, -0.92);
+  root.add(rw);
+  wheels.push(rw);
+
+  // Slim tall black dual-stage vertical mast
+  const mastPivot = new THREE.Group();
+  mastPivot.position.set(0, 0.12, 0.92);
+  root.add(mastPivot);
+  for (const mx of [-0.32, 0.32]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.95, 0.18), batteryBlack);
+    rail.position.set(mx, 1.48, 0);
+    rail.castShadow = true;
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.85, 0.12), MATS.steelDark);
+    inner.position.set(mx * 0.78, 1.56, 0.12);
+    mastPivot.add(rail, inner);
+  }
+  const mastTop = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.2), batteryBlack);
+  mastTop.position.set(0, 2.95, 0);
+  mastPivot.add(mastTop);
+
+  // Sliding fork carriage + long black forks + carried galvanized container
+  const carriage = new THREE.Group();
+  carriage.position.set(0, 0.22, 0.22);
+  mastPivot.add(carriage);
+  const backrest = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.88, 0.08), batteryBlack);
+  backrest.position.y = 0.44;
+  carriage.add(backrest);
+  for (const fx of [-0.42, 0.42]) {
+    const fork = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.06, 1.48), batteryBlack);
+    fork.position.set(fx, 0.03, 0.74);
+    carriage.add(fork);
+  }
+  const carriedContainer = createTobaccoContainer(COLORS.tobaccoGreen);
+  carriedContainer.position.set(0, 0.06, 0.92);
+  carriedContainer.scale.set(0.86, 0.86, 0.86);
+  carriedContainer.visible = false;
+  carriage.add(carriedContainer);
+
+  function setDriverVisible(v) {
+    driver.visible = v;
+  }
+
+  function updateVisuals(dt, speed, boomPitch, boomReach, forkTilt, carryState) {
+    wheels.forEach(w => { w.rotation.x += dt * speed * 2.4; });
+    const liftH = Math.max(0.08, Math.min(2.15, (boomPitch - 0.08) * 3.8));
+    carriage.position.y = 0.18 + liftH;
+    mastPivot.rotation.x = forkTilt * 0.68;
+    if (carryState && carryState.active) {
+      carriedContainer.visible = true;
+      carriedContainer.userData.setFill(carryState.fill, carryState.fourches, carryState.dryFactor ?? carryState.color);
+    } else {
+      carriedContainer.visible = false;
+    }
+  }
+
+  root.scale.setScalar(1.06);
+  tagInspectable(root, 'MANITOU');
+  return { root, updateVisuals, setDriverVisible };
+}
+
+// ==================== MANUAL RAIL TRANSFER NETWORK + PUSHED BOGIE CART (Setup 1!) ====================
+export function createManualRailTransport() {
+  const trackGroup = new THREE.Group();
+  trackGroup.visible = false;
+  const railSteel = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.55 });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.6 });
+
+  function addTrackSegment(x1, z1, x2, z2, y = 0.15) {
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const angle = Math.atan2(x2 - x1, z2 - z1);
+    const seg = new THREE.Group();
+    seg.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+    seg.rotation.y = angle;
+    for (const sx of [-0.72, 0.72]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, len), railSteel);
+      bar.position.set(sx, 0.04, 0);
+      seg.add(bar);
+    }
+    for (let rz = -len / 2 + 0.6; rz <= len / 2 - 0.6; rz += 1.4) {
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.04, 0.12), MATS.steelDark);
+      tie.position.set(0, 0.01, rz);
+      seg.add(tie);
+    }
+    trackGroup.add(seg);
+  }
+
+  function addTurntable(x, z) {
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.28, 0.06, 20), plateMat);
+    disc.position.set(x, 0.16, z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.05, 6, 24), railSteel);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, 0.19, z);
+    trackGroup.add(disc, ring);
+  }
+
+  // Main North–South rail aisle from Sorting F to all Ovens A
+  addTrackSegment(-14.2, -23.0, -14.2, 16.0);
+  // Spurs connecting Station E -> main aisle, and empty-container yellow rail -> main aisle
+  addTrackSegment(-8.4, 13.8, -14.2, 13.8);
+  addTrackSegment(-8.4, 13.8, -8.4, 2.2);
+  addTrackSegment(-8.4, 2.2, -14.2, 2.2);
+  addTrackSegment(-10.55, -5.8, -14.2, -5.8);
+  addTurntable(-14.2, 13.8);
+  addTurntable(-14.2, 2.2);
+  addTurntable(-14.2, -5.8);
+  addTurntable(-8.4, 2.2);
+
+  // Horizontal spurs directly into all 8 oven bays (A1..A8)
+  const bayDepth = LAYOUT.ovens.bayDepth;
+  const startZ = LAYOUT.ovens.centerZ - (8 * bayDepth) / 2 + bayDepth / 2;
+  for (let i = 0; i < 8; i++) {
+    const bz = startZ + i * bayDepth;
+    addTrackSegment(-22.2, bz, -14.2, bz);
+    addTurntable(-14.2, bz);
+  }
+
+  // Low-profile steel rail bogie cart + animated worker pushing container manually
+  const root = new THREE.Group();
+  root.visible = false;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.16, 2.25), MATS.steelGalv);
+  deck.position.set(0, 0.34, 0);
+  deck.castShadow = true;
+  root.add(deck);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.12, 0.12), railSteel);
+  bumper.position.set(0, 0.34, -1.12);
+  const bumperF = bumper.clone();
+  bumperF.position.z = 1.12;
+  root.add(bumper, bumperF);
+
+  const wheels = [];
+  for (const [wx, wz] of [[-0.72, -0.78], [0.72, -0.78], [-0.72, 0.78], [0.72, 0.78]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.12, 12), MATS.steelDark);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(wx, 0.22, wz);
+    root.add(w);
+    wheels.push(w);
+  }
+
+  // Push handlebar frame at rear
+  for (const hx of [-0.62, 0.62]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.96, 0.06), railSteel);
+    post.position.set(hx, 0.8, -1.08);
+    root.add(post);
+  }
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.06, 0.06), MATS.steelDark);
+  bar.position.set(0, 1.24, -1.08);
+  root.add(bar);
+
+  const carriedContainer = createTobaccoContainer(COLORS.tobaccoGreen);
+  carriedContainer.position.set(0, 0.42, 0);
+  carriedContainer.scale.set(0.84, 0.84, 0.84);
+  carriedContainer.visible = false;
+  root.add(carriedContainer);
+
+  const pusherWorker = createWorker(0x4f685a, false, true);
+  pusherWorker.position.set(0, 0, -1.68);
+  root.add(pusherWorker);
+
+  function setDriverVisible(v) {
+    pusherWorker.visible = v;
+  }
+
+  function updateVisuals(dt, speed, boomPitch, boomReach, forkTilt, carryState) {
+    wheels.forEach(w => { w.rotation.x += dt * speed * 3.0; });
+    const t = performance.now() * 0.006;
+    if (pusherWorker.visible) {
+      pusherWorker.userData.armL.rotation.x = -1.25;
+      pusherWorker.userData.armR.rotation.x = -1.25;
+      pusherWorker.userData.torso.rotation.x = speed > 0.1 ? 0.22 : 0.06;
+      if (pusherWorker.userData.legL) {
+        pusherWorker.userData.legL.rotation.x = speed > 0.1 ? Math.sin(t) * 0.55 : 0;
+        pusherWorker.userData.legR.rotation.x = speed > 0.1 ? -Math.sin(t) * 0.55 : 0;
+      }
+    }
+    if (carryState && carryState.active) {
+      carriedContainer.visible = true;
+      carriedContainer.userData.setFill(carryState.fill, carryState.fourches, carryState.dryFactor ?? carryState.color);
+    } else {
+      carriedContainer.visible = false;
+    }
+  }
+
+  tagInspectable(root, 'MANITOU');
+  return { root, trackGroup, updateVisuals, setDriverVisible };
+}
+
+// ==================== DIRECT BENNE -> BIG BUNKER -> CONVEYOR FILLER (Setup 5 — Exact Image 3!) ====================
+export function createDirectFeederSystem() {
+  const root = new THREE.Group();
+  root.visible = false;
+  const greenMat = new THREE.MeshStandardMaterial({ color: 0x2f6f36, roughness: 0.42, metalness: 0.34 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xede6cf, roughness: 0.55, metalness: 0.14 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.32, metalness: 0.36 });
+
+  // 1. Wide Flared Green Receiving Bunker / Walking-Floor Conveyor (Benne Godiot dumps directly into this at NE entry!)
+  const bunkerGroup = new THREE.Group();
+  bunkerGroup.position.set(5.2, 0.14, 8.2);
+  root.add(bunkerGroup);
+
+  const bFloor = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.28, 3.35), greenMat);
+  bFloor.position.set(0.6, 0.72, 0);
+  bFloor.rotation.z = -0.14;
+  bFloor.castShadow = true;
+  const bWallN = new THREE.Mesh(new THREE.BoxGeometry(5.8, 1.55, 0.18), greenMat);
+  bWallN.position.set(0.6, 1.48, -1.68);
+  bWallN.rotation.z = -0.14;
+  const bWallS = bWallN.clone();
+  bWallS.position.z = 1.68;
+  const bBackRamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 3.3), yellowMat);
+  bBackRamp.position.set(3.65, 0.22, 0);
+  bBackRamp.rotation.z = 0.25;
+  const bFill = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.95, 2.95), MATS.greenLeaf);
+  bFill.position.set(0.6, 1.3, 0);
+  bFill.rotation.z = -0.14;
+  bunkerGroup.add(bFloor, bWallN, bWallS, bBackRamp, bFill);
+
+  // Legs under bunker
+  for (const [lx, lz] of [[-1.9, -1.52], [2.4, -1.52], [-1.9, 1.52], [2.4, 1.52]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.16), greenMat);
+    leg.position.set(lx, 0.42, lz);
+    bunkerGroup.add(leg);
+  }
+
+  // 2. Enclosed Green/Cream/Yellow Elevating Transfer Conveyor running straight West into Station E!
+  const convBridge = new THREE.Group();
+  convBridge.position.set(-1.3, 0.14, 10.6);
+  convBridge.rotation.y = 0.36;
+  root.add(convBridge);
+
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(8.8, 1.75, 2.15), creamMat);
+  housing.position.set(0, 1.72, 0);
+  housing.castShadow = true;
+  const greenCap = new THREE.Mesh(new THREE.BoxGeometry(8.95, 0.24, 2.28), greenMat);
+  greenCap.position.set(0, 2.66, 0);
+  const yellowTrim = new THREE.Mesh(new THREE.BoxGeometry(8.95, 0.38, 0.12), yellowMat);
+  yellowTrim.position.set(0, 2.22, 1.1);
+  const yellowTrimBack = yellowTrim.clone();
+  yellowTrimBack.position.z = -1.1;
+  convBridge.add(housing, greenCap, yellowTrim, yellowTrimBack);
+  for (let fx = -3.8; fx <= 3.8; fx += 2.5) {
+    for (const fz of [-1.05, 1.05]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.72, 0.16), greenMat);
+      post.position.set(fx, 0.86, fz);
+      convBridge.add(post);
+    }
+  }
+
+  // 3. Yellow Reciprocating Box-Filler Distributor Head extending cleanly over Station E!
+  const headPivot = new THREE.Group();
+  headPivot.position.set(LAYOUT.stationE.x, 3.05, LAYOUT.stationE.z - 0.6);
+  root.add(headPivot);
+
+  const headArm = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.68, 4.4), yellowMat);
+  headArm.position.set(0, 0, -0.4);
+  headArm.castShadow = true;
+  const headBelt = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.12, 4.1), MATS.belt);
+  headBelt.position.set(0, -0.32, -0.4);
+  const dropChute = new THREE.Mesh(new THREE.ConeGeometry(0.56, 1.1, 6), MATS.greenLeaf);
+  dropChute.position.set(0, -0.95, 0.9);
+  headPivot.add(headArm, headBelt, dropChute);
+
+  const leafGeo = new THREE.PlaneGeometry(0.56, 0.82);
+  const bunkerLeaves = [];
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(leafGeo, MATS.leafCardGreen);
+    m.rotation.set(-Math.PI / 2, i * 0.9, 0);
+    m.position.set(2.4 - (i / 12) * 4.6, 1.88, ((i % 3) - 1) * 0.72);
+    bunkerGroup.add(m);
+    bunkerLeaves.push({ mesh: m, t: i / 12 });
+  }
+
+  function updateVisuals(dt, active, bunkerFillRatio, shuttlePos) {
+    const f = Math.max(0.06, Math.min(1.1, bunkerFillRatio));
+    bFill.visible = bunkerFillRatio > 0.02;
+    bFill.scale.y = f;
+    bFill.position.y = 0.86 + f * 0.48;
+    headPivot.position.z = LAYOUT.stationE.z - 1.2 + shuttlePos * 1.8;
+    dropChute.visible = active;
+    bunkerLeaves.forEach(item => {
+      item.mesh.visible = bunkerFillRatio > 0.04;
+      if (active) {
+        item.t = (item.t + dt * 0.25) % 1;
+        item.mesh.position.x = 2.6 - item.t * 4.8;
+      }
+    });
+  }
+
+  tagInspectable(root, 'DIRECT_FEED');
   return { root, updateVisuals };
+}
+
+// ==================== SECOND LARGE HANGAR (Setup 4 — Image 2 Blue Rectangle!) ====================
+export function createSecondHangar() {
+  const cfg = LAYOUT.secondHangar;
+  const root = new THREE.Group();
+  root.position.set(cfg.centerX, 0, cfg.centerZ);
+  root.rotation.y = cfg.rotY;
+  root.visible = false;
+
+  // Extended beige gravel/concrete yard apron around the 2nd hangar
+  const apron = new THREE.Mesh(
+    new THREE.PlaneGeometry(cfg.width + 16, cfg.depth + 14),
+    new THREE.MeshStandardMaterial({ color: 0xbfb5a1, roughness: 0.94 })
+  );
+  apron.rotation.x = -Math.PI / 2;
+  apron.position.y = 0.035;
+  apron.receiveShadow = true;
+  root.add(apron);
+
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(cfg.width, 0.14, cfg.depth), MATS.concrete);
+  slab.position.y = 0.07;
+  slab.receiveShadow = true;
+  root.add(slab);
+
+  const trussMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.48, metalness: 0.48 });
+  const cols = 13;
+  const ridgeH = 2.35;
+  for (let i = 0; i < cols; i++) {
+    const x = -cfg.width / 2 + (i / (cols - 1)) * cfg.width;
+    const pN = new THREE.Mesh(new THREE.BoxGeometry(0.32, cfg.height, 0.32), trussMat);
+    pN.position.set(x, cfg.height / 2, -cfg.depth / 2 + 0.16);
+    pN.castShadow = true;
+    const pS = pN.clone();
+    pS.position.z = cfg.depth / 2 - 0.16;
+    const tie = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, cfg.depth), trussMat);
+    tie.position.set(x, cfg.height - 0.15, 0);
+    root.add(pN, pS, tie);
+  }
+
+  const wallMat = new THREE.MeshStandardMaterial({ map: TEX.ovenPanel, roughness: 0.62, metalness: 0.36, transparent: true, opacity: 0.62 });
+  const southWall = new THREE.Mesh(new THREE.BoxGeometry(cfg.width, cfg.height * 0.85, 0.22), wallMat);
+  southWall.position.set(0, cfg.height * 0.44, cfg.depth / 2 - 0.11);
+  const eastWall = new THREE.Mesh(new THREE.BoxGeometry(0.22, cfg.height * 0.85, cfg.depth), wallMat);
+  eastWall.position.set(cfg.width / 2 - 0.11, cfg.height * 0.44, 0);
+  root.add(southWall, eastWall);
+
+  // Stacked storage pallets on east side (West/North stays wide open for Sorting F + Presses G!)
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 6; c++) {
+      const bale = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.35, 1.6), MATS.cardboardLabeled);
+      bale.position.set(16 + c * 2.9, 0.82, 4.8 - r * 3.1);
+      bale.castShadow = true;
+      root.add(bale);
+    }
+  }
+
+  const roofMat = new THREE.MeshStandardMaterial({
+    map: TEX.hangarRoof, roughness: 0.44, metalness: 0.25, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide
+  });
+  const slopeLen = Math.hypot(cfg.depth / 2 + 0.6, ridgeH);
+  const slopeAng = Math.atan2(ridgeH, cfg.depth / 2);
+  const northSlope = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.6, 0.12, slopeLen), roofMat);
+  northSlope.position.set(0, cfg.height + ridgeH / 2, -cfg.depth / 4);
+  northSlope.rotation.x = -slopeAng;
+  const southSlope = new THREE.Mesh(new THREE.BoxGeometry(cfg.width + 0.6, 0.12, slopeLen), roofMat);
+  southSlope.position.set(0, cfg.height + ridgeH / 2, cfg.depth / 4);
+  southSlope.rotation.x = slopeAng;
+  root.add(northSlope, southSlope);
+
+  function setCutaway(cutaway) {
+    roofMat.transparent = cutaway;
+    roofMat.opacity = cutaway ? 0.18 : 0.96;
+    roofMat.depthWrite = !cutaway;
+    wallMat.opacity = cutaway ? 0.34 : 0.92;
+  }
+
+  tagInspectable(root, 'B2');
+  return { root, setCutaway };
+}
+
+// ==================== STANDBY / WAITING WORKERS POOL (Workforce > Required!) ====================
+export function createStandbyWorkersPool(maxCount = 10) {
+  const root = new THREE.Group();
+  root.position.set(13.5, 0.08, 1.2);
+  const workers = [];
+  const palette = [0x4b6355, 0x3b5978, 0x6b5b4e, 0x51606b, 0x5e6a56];
+
+  for (let i = 0; i < maxCount; i++) {
+    const w = createWorker(palette[i % palette.length], false, true);
+    const col = i % 5;
+    const row = Math.floor(i / 5);
+    w.position.set(col * 1.15 - 2.3, 0, row * 1.25);
+    w.rotation.y = (i % 2 === 0 ? -0.6 : 0.5) + (col - 2) * 0.18;
+    w.visible = false;
+    root.add(w);
+    workers.push(w);
+  }
+
+  function update(dt, idleCount) {
+    const t = performance.now() * 0.002;
+    const shown = Math.max(0, Math.min(maxCount, idleCount));
+    root.visible = shown > 0;
+    workers.forEach((w, i) => {
+      w.visible = i < shown;
+      if (!w.visible) return;
+      w.userData.torso.rotation.y = Math.sin(t + i * 1.7) * 0.24;
+      w.userData.armL.rotation.x = -0.15 + Math.sin(t * 0.8 + i) * 0.08;
+      w.userData.armR.rotation.x = -0.15 + Math.cos(t * 0.8 + i) * 0.08;
+    });
+  }
+
+  tagInspectable(root, 'CREW');
+  return { root, update };
 }
 
 export function createYardContainers() {

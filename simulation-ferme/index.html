@@ -10,7 +10,7 @@
   <title>La Hélinière — Simulation 3D Ferme de Tabac Virginie</title>
   <meta name="description" content="Simulation 3D interactive et paramétrable du cycle complet de récolte, remplissage de conteneurs, séchage en fours et triage du tabac blond Virginie à La Hélinière (53170 Villiers-Charlemagne)." />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=11" />
+  <link rel="stylesheet" href="./style.css?v=15" />
   <script type="importmap">
   {
     "imports": {
@@ -86,6 +86,10 @@
         </div>
       </div>
       <div class="progress-bar"><div id="bar-field" class="progress-fill green" style="width: 0%"></div></div>
+      <div class="crew-hud-row">
+        <span class="lbl">👷 Effectif</span>
+        <strong id="kpi-crew">12/12 actifs</strong>
+      </div>
 
       <!-- 4 Process Pipeline Cards -->
       <div class="pipeline-cards">
@@ -195,10 +199,19 @@
         </div>
 
         <details open class="param-group">
+          <summary>👷 Équipe &amp; Main-d'œuvre</summary>
+          <div class="ctrl">
+            <label>Nombre de travailleurs <span id="val-totalWorkers">12 pers.</span></label>
+            <input type="range" id="inp-totalWorkers" min="1" max="20" step="1" value="12" />
+          </div>
+          <div id="crew-status-line" class="crew-status-line">12 actifs / 12 requis · flux nominal</div>
+        </details>
+
+        <details open class="param-group">
           <summary>🌾 1. Champ &amp; Récolteuse Italienne</summary>
           <div class="ctrl">
             <label>Surface du champ <span id="val-fieldArea">10 ha</span></label>
-            <input type="range" id="inp-fieldArea" min="3" max="18" step="1" value="10" />
+            <input type="range" id="inp-fieldArea" min="3" max="24" step="1" value="10" />
           </div>
           <div class="ctrl">
             <label>Cueilleurs sur la machine <span id="val-harvesters">5 hommes</span></label>
@@ -283,9 +296,9 @@
         </details>
       </div>
 
-      <!-- TAB 2: Other Setups (10 selectable farm setups with OK apply button) -->
+      <!-- TAB 2: Other Setups (15 selectable farm setups with OK apply button) -->
       <div class="tab-pane" id="tab-setups">
-        <p class="hint-text">Choisissez l'une des 10 configurations d'exploitation puis cliquez sur <strong>OK — Appliquer</strong> pour l'exécuter dans la simulation 3D.</p>
+        <p class="hint-text">Choisissez l'une des 15 propositions (rail manuel, V. Mariotti, 3 réorganisations, 2e hangar, trémie directe, LeafSort IA, solo…) puis cliquez sur <strong>OK — Appliquer</strong>.</p>
         <div id="setups-list" class="setups-list"></div>
         <div class="setups-footer">
           <button id="btn-apply-setup" class="action-btn primary-apply" type="button">OK — Appliquer ce setup</button>
@@ -413,6 +426,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=14"></script>
+  <script type="module" src="./js/main.js?v=15"></script>
 </body>
 </html>
