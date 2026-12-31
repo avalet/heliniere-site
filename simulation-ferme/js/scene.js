@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=15';
+import { LAYOUT, FIELD_POLYGON, HAUL_ROUTE_POINTS, ROAD_POINTS, COLORS } from './config.js?v=16';
 
 const sceneTexLoader = new THREE.TextureLoader();
 function loadSceneCutout(url) {
@@ -1603,15 +1603,15 @@ export function createEnvironment(canvas) {
   arrowsGroup.add(blackArrow.mesh);
   arrowsGroup.add(createArrowHead(new THREE.Vector3(6.6, 0.25, 6.0), new THREE.Vector3(-0.1, 0, 1).normalize(), COLORS.arrowBlack, 1.2));
 
-  const blueArrow1Pts = [[-6.2, 13.0], [-10, 9], [-12, 1], [-16, -4], [-20.5, -5]];
+  const blueArrow1Pts = [[-12.2, 13.8], [-13.4, 13.8], [-13.4, 2.0], [-14.4, -7.2], [-20.5, -7.2]];
   const blueArrow1 = createRibbon(blueArrow1Pts, 0.55, 0.24, COLORS.arrowDarkBlue, 0.9);
   arrowsGroup.add(blueArrow1.mesh);
-  arrowsGroup.add(createArrowHead(new THREE.Vector3(-21.0, 0.28, -5), new THREE.Vector3(-1, 0, -0.1).normalize(), COLORS.arrowDarkBlue, 1.25));
+  arrowsGroup.add(createArrowHead(new THREE.Vector3(-21.0, 0.28, -7.2), new THREE.Vector3(-1, 0, 0).normalize(), COLORS.arrowDarkBlue, 1.25));
 
-  const blueArrow2Pts = [[-20.5, -12], [-14, -10], [-11, -2], [-13, 7], [-14.6, 14.5]];
+  const blueArrow2Pts = [[-20.5, -12], [-15.8, -12], [-15.8, 2.0], [-15.4, 14.5]];
   const blueArrow2 = createRibbon(blueArrow2Pts, 0.55, 0.24, COLORS.arrowDarkBlue, 0.9);
   arrowsGroup.add(blueArrow2.mesh);
-  arrowsGroup.add(createArrowHead(new THREE.Vector3(-14.6, 0.28, 15.0), new THREE.Vector3(-0.15, 0, 1).normalize(), COLORS.arrowDarkBlue, 1.25));
+  arrowsGroup.add(createArrowHead(new THREE.Vector3(-15.4, 0.28, 15.0), new THREE.Vector3(0.05, 0, 1).normalize(), COLORS.arrowDarkBlue, 1.25));
 
   const flowBeads = [];
   const beadGeo = new THREE.SphereGeometry(0.28, 8, 8);

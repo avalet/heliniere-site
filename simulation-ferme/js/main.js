@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=15';
-import { createEnvironment } from './scene.js?v=15';
-import { CameraController } from './camera.js?v=15';
-import { FarmSimulation } from './simulation.js?v=15';
+import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=16';
+import { createEnvironment } from './scene.js?v=16';
+import { CameraController } from './camera.js?v=16';
+import { FarmSimulation } from './simulation.js?v=16';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -27,7 +27,7 @@ const LABEL_DEFS = [
   { id: 'DIRECT_FEED', badge: 'D+', bg: '#16a34a', text: 'Trémie Directe Benne → Tapis', getPos: () => new THREE.Vector3(LAYOUT.stationC.x - 1.5 + params.posDE, 3.8, 9.8), getSub: s => `Sans grappin · ${s.fillLabel}` },
   { id: 'D', badge: 'D', bg: '#22d3ee', text: 'Trémie & tapis va-et-vient', getPos: () => new THREE.Vector3(LAYOUT.stationD.x + params.posDE, 3.4, LAYOUT.stationD.z), getSub: s => s.fillLabel },
   { id: 'E', badge: 'E', bg: '#3b82f6', text: 'Conteneur + Pompe huile', getPos: () => new THREE.Vector3(LAYOUT.stationE.x + params.posDE, 3.2, LAYOUT.stationE.z), getSub: s => `${s.contFillPct}% · Fourches ${s.fourchesInserted}/${s.fourchesMax}` },
-  { id: 'RAIL', badge: 'R', bg: '#eab308', text: 'Rail conteneurs vides', getPos: () => new THREE.Vector3(LAYOUT.stationE.x - 4.35 + params.posDE, 2.8, 5.6), getSub: s => `${s.railEmptyCount}/${s.maxRailContainers} vides en attente (rechargé par JCB)` },
+  { id: 'RAIL', badge: 'R', bg: '#eab308', text: 'Rail conteneurs vides', getPos: () => new THREE.Vector3(LAYOUT.stationE.x - 2.65 + params.posDE, 2.8, 3.7), getSub: s => `${s.railEmptyCount}/${s.maxRailContainers} vides en attente (rechargé par JCB)` },
   { id: 'F', badge: 'F', bg: '#9ca3af', text: 'Démêleur & Tapis triage', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(0, 3.3, 0)), getSub: s => `${s.sortState} · Tas doré ${s.dryPileKg} kg` },
   { id: 'G', badge: 'G', bg: '#ec4899', text: '2 Cartons & 2 Presses (Lot 1)', getPos: () => sim.sortingObj.root.position.clone().add(new THREE.Vector3(11.6, 4.3, 0)), getSub: s => `Box ${s.gBox0Pct}% / ${s.gBox1Pct}% · ${s.lot1Bales} balles` },
   { id: 'CREW', badge: '👷', bg: '#f59e0b', text: 'Équipe en attente (réserve)', getPos: () => new THREE.Vector3(13.5, 2.8, 1.2), getSub: s => `${s.workforce.idle} pers. disponibles (${s.workforce.total}/${s.workforce.needed})` },

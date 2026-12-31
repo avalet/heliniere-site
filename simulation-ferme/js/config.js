@@ -325,7 +325,7 @@ export const LAYOUT = {
   stationD2: { x: -6.2,  z: 11.2 },   // Perpendicular N-S reciprocating belt (D2)
   stationE:  { x: -6.2,  z: 13.8 },   // Laid-down container + oil pump tilter (E)
 
-  dryDump:   { x: -14.6, z: 15.6 },   // End of dark-blue return arrow (SW of red zone)
+  dryDump:   { x: -15.4, z: 15.8 },   // End of dark-blue return arrow (SW of red zone)
   stationF:  { x: -4.2,  z: 19.6 },   // Singulator drum + long sorting belt (W -> E)
   stationG:  { x: 7.4,   z: 19.6 },   // Inclined elevator + Y-chute + 2 boxes & 2 presses (G)
 
@@ -355,12 +355,12 @@ export const LAYOUT = {
     rotY: 0.04
   },
 
-  // Courtyard empty container storage rows (matching Image 1 & satellite view north of red zone!)
+  // Courtyard empty container storage rows (shifted north & clear of JCB western lanes!)
   yardContainers: [
-    { x: -14, z: -11.5 }, { x: -11, z: -11.5 }, { x: -8, z: -11.5 }, { x: -5, z: -11.5 }, { x: -2, z: -11.5 },
-    { x: -14, z: -15.0 }, { x: -11, z: -15.0 }, { x: -8, z: -15.0 }, { x: -5, z: -15.0 }, { x: -2, z: -15.0 },
-    { x: -15, z: -21 }, { x: -11.5, z: -21 }, { x: -8, z: -21 }, { x: -4.5, z: -21 }, { x: -1, z: -21 },
-    { x: 3, z: -21 }, { x: 6.5, z: -21 }, { x: 10, z: -21 }
+    { x: -10.5, z: -13.8 }, { x: -7.5, z: -13.8 }, { x: -4.5, z: -13.8 }, { x: -1.5, z: -13.8 }, { x: 1.5, z: -13.8 },
+    { x: -10.5, z: -17.4 }, { x: -7.5, z: -17.4 }, { x: -4.5, z: -17.4 }, { x: -1.5, z: -17.4 }, { x: 1.5, z: -17.4 },
+    { x: -10.5, z: -22.2 }, { x: -7.0, z: -22.2 }, { x: -3.5, z: -22.2 }, { x: 0, z: -22.2 }, { x: 3.5, z: -22.2 },
+    { x: 7.0, z: -22.2 }, { x: 10.5, z: -22.2 }
   ]
 };
 

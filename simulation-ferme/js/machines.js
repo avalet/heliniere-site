@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=15';
+import { LAYOUT, COLORS } from './config.js?v=16';
 
 const texLoader = new THREE.TextureLoader();
 function loadCutoutTex(url) {
@@ -1286,44 +1286,43 @@ export function createFillingStation() {
   spareFourches.position.set(2.95, 0.55, 1.2);
   eRoot.add(spareFourches);
 
-  // --- YELLOW EMPTY-CONTAINER ROLLER RAIL TRACK (immediately WEST of D2 & E, extending North into courtyard!) ---
-  // Exact match to Image 2: two parallel yellow rails holding up to 9 queued empty containers!
+  // --- YELLOW EMPTY-CONTAINER ROLLER RAIL TRACK (snug immediately WEST of D2 & E, extending North into courtyard!) ---
   const railGroup = new THREE.Group();
-  const railX = LAYOUT.stationE.x - 4.35; // world x = -10.55 (right between dry pile and Station D2/E!)
-  railGroup.position.set(railX, 0.14, 5.6);
+  const railX = LAYOUT.stationE.x - 2.65; // world x = -8.85 (snug right beside Conveyor D2!)
+  railGroup.position.set(railX, 0.14, 3.7);
   root.add(railGroup);
 
-  const railLen = 20.6; // spans world z = -4.7 (courtyard) down to z = +15.9 (right beside Station E!)
+  const railLen = 17.0; // spans world z = -4.8 (courtyard) down to z = +12.2 (just north of upright Container E!)
   const railMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.45 });
-  for (const rx of [-0.92, 0.92]) {
+  for (const rx of [-0.78, 0.78]) {
     const railBeam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, railLen), railMat);
     railBeam.position.set(rx, 0.14, 0);
     railBeam.castShadow = true;
     railGroup.add(railBeam);
   }
   // Cross sleepers & roller bars along the rail
-  for (let rz = -railLen / 2 + 0.6; rz <= railLen / 2 - 0.6; rz += 1.8) {
-    const sleeper = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.08, 0.12), MATS.steelDark);
+  for (let rz = -railLen / 2 + 0.6; rz <= railLen / 2 - 0.6; rz += 1.65) {
+    const sleeper = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.08, 0.12), MATS.steelDark);
     sleeper.position.set(0, 0.06, rz);
     railGroup.add(sleeper);
   }
 
-  // Up to 9 empty galvanized containers lined up along the twin yellow rails (slot 0 = south end next to E, slot 8 = north courtyard end!)
-  const MAX_RAIL_CONTAINERS = 9;
+  // Up to 8 empty galvanized containers lined up neatly along the twin yellow rails (slot 0 = south end, slot 7 = north courtyard end!)
+  const MAX_RAIL_CONTAINERS = 8;
   const railContainers = [];
   for (let i = 0; i < MAX_RAIL_CONTAINERS; i++) {
     const rc = createTobaccoContainer(COLORS.tobaccoGreen);
     rc.userData.setFill(0, 0, 0);
-    rc.scale.set(0.84, 0.84, 0.84);
-    rc.position.set(0, 0.22, 8.6 - i * 2.15); // South-to-North neat queue
+    rc.scale.set(0.78, 0.78, 0.78);
+    rc.position.set(0, 0.22, 7.4 - i * 2.05); // world z = +11.1 down to -3.25
     railGroup.add(rc);
     railContainers.push(rc);
   }
 
-  // Sliding transfer container animated when worker pulls an empty container off the south end of the rail onto Station E!
+  // Sliding transfer container animated when worker pushes an empty container off the south end of the rail onto Station E!
   const slidingContainer = createTobaccoContainer(COLORS.tobaccoGreen);
   slidingContainer.userData.setFill(0, 0, 0);
-  slidingContainer.scale.set(0.88, 0.88, 0.88);
+  slidingContainer.scale.set(0.84, 0.84, 0.84);
   slidingContainer.visible = false;
   root.add(slidingContainer);
 
@@ -1355,24 +1354,56 @@ export function createFillingStation() {
     tilterPivot.rotation.z = tiltProgress * (Math.PI / 2);
     ramCyl.scale.y = 0.85 + tiltProgress * 0.78;
 
-    // Show exact queued empty containers sitting on the yellow rail (shifting smoothly forward during slide!)
-    const shiftBack = slideProgress >= 0 ? (1 - slideProgress) * 2.15 : 0;
+    // Show exact queued empty containers sitting on the yellow rail (worker pushes them forward during Phase 1!)
+    const p1 = slideProgress >= 0 ? Math.min(1, slideProgress / 0.35) : 0;
+    const shiftBack = slideProgress >= 0 ? (slideProgress < 0.35 ? (1 - p1) * 2.05 : 0) : 0;
     railContainers.forEach((rc, idx) => {
       rc.visible = idx < railCount;
-      rc.position.z = 8.6 - idx * 2.15 - shiftBack;
+      rc.position.z = 7.4 - idx * 2.05 - shiftBack;
     });
 
-    // Animate worker pulling/sliding the next empty container off the south end of the rail onto Station E!
+    // Two-phase worker-pushed container transfer:
+    // Phase 1 (0..0.35): worker walks along yellow rail pushing front container & queue south to z = 12.6
+    // Phase 2 (0.35..1.0): worker pushes container east from rail onto Station E cradle while laying it down!
+    const op = operatorE.userData;
     if (slideProgress >= 0 && slideProgress <= 1) {
       slidingContainer.visible = true;
-      const sx = railX + slideProgress * (LAYOUT.stationE.x - railX);
-      const sz = 14.2 + slideProgress * (LAYOUT.stationE.z - 14.2);
-      slidingContainer.position.set(sx, 0.36, sz);
-      // Gradually lay it down horizontally onto cradle during second half of slide
-      const layT = Math.max(0, (slideProgress - 0.45) / 0.55);
-      slidingContainer.rotation.set(0, Math.PI / 2, -layT * (Math.PI / 2));
+      const walkT = performance.now() * 0.009;
+      if (slideProgress < 0.35) {
+        const sz = 11.1 + p1 * 1.5;
+        slidingContainer.position.set(railX, 0.36, sz);
+        slidingContainer.rotation.set(0, 0, 0);
+        // OperatorE behind container on rail pushing south (eRoot local coords!)
+        operatorE.position.set(-2.65, 0, -3.7 + p1 * 1.5);
+        operatorE.rotation.y = 0;
+      } else {
+        const p2 = (slideProgress - 0.35) / 0.65;
+        const sx = railX + p2 * (LAYOUT.stationE.x - railX);
+        const sz = 12.6 + p2 * (LAYOUT.stationE.z - 12.6);
+        slidingContainer.position.set(sx, 0.36, sz);
+        const layT = Math.max(0, (p2 - 0.25) / 0.75);
+        slidingContainer.rotation.set(0, Math.PI / 2, -layT * (Math.PI / 2));
+        // OperatorE pushes container east onto Station E cradle
+        operatorE.position.set(-3.45 + p2 * 2.2, 0, -1.6 + p2 * 1.5);
+        operatorE.rotation.y = 1.15;
+      }
+      op.armL.rotation.x = -1.3;
+      op.armR.rotation.x = -1.3;
+      op.torso.rotation.x = 0.24;
+      if (op.legL) {
+        op.legL.rotation.x = Math.sin(walkT) * 0.55;
+        op.legR.rotation.x = -Math.sin(walkT) * 0.55;
+      }
     } else {
       slidingContainer.visible = false;
+      // Smoothly return operatorE to home side of Station E
+      operatorE.position.lerp(new THREE.Vector3(2.15, 0, 0.4), 0.14);
+      operatorE.rotation.y = -Math.PI / 2;
+      op.torso.rotation.x = 0;
+      if (op.legL) {
+        op.legL.rotation.x = 0;
+        op.legR.rotation.x = 0;
+      }
     }
   }
 
@@ -2684,7 +2715,7 @@ export function createManualRailTransport() {
   addTrackSegment(-8.4, 13.8, -14.2, 13.8);
   addTrackSegment(-8.4, 13.8, -8.4, 2.2);
   addTrackSegment(-8.4, 2.2, -14.2, 2.2);
-  addTrackSegment(-10.55, -5.8, -14.2, -5.8);
+  addTrackSegment(-8.85, -5.8, -14.2, -5.8);
   addTurntable(-14.2, 13.8);
   addTurntable(-14.2, 2.2);
   addTurntable(-14.2, -5.8);

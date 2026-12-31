@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LAYOUT, COLORS } from './config.js?v=15';
+import { LAYOUT, COLORS } from './config.js?v=16';
 import {
   createOvensBuilding,
   createHangarBuilding,
@@ -16,7 +16,7 @@ import {
   createSecondHangar,
   createStandbyWorkersPool,
   createYardContainers
-} from './machines.js?v=15';
+} from './machines.js?v=16';
 
 function lerpColorHex(c1, c2, t) {
   const col1 = new THREE.Color(c1);
@@ -142,9 +142,9 @@ export class FarmSimulation {
     this.contState = 'filling'; // 'filling' | 'standing_up' | 'waiting_manitou' | 'reloading_empty'
     this.tiltProgress = 0;
     this.reloadTimer = 0;
-    this.slideProgress = -1;     // -1 idle; 0..1 empty container sliding off yellow rail onto Station E
-    this.railEmptyCount = 6;     // Queued empty containers on the twin yellow rails west of D2 & E
-    this.maxRailContainers = 9;
+    this.slideProgress = -1;     // -1 idle; 0..1 worker pushes empty container off yellow rail onto Station E
+    this.railEmptyCount = 6;     // Queued empty containers on the twin yellow rails snug west of D2 & E
+    this.maxRailContainers = 8;
     this.containersFilled = 4;
 
     // Stage 3: Ovens (Building A — fill ONE oven at a time to containersPerOven (8), then ignite curing!)
@@ -735,11 +735,7 @@ export class FarmSimulation {
               this.slideProgress = 0;
             }
           } else {
-            this.slideProgress = Math.min(1, this.slideProgress + dt / 2.2);
-            const op = this.fillingObj.operatorE.userData;
-            const t = performance.now() * 0.006;
-            op.armL.rotation.x = -1.1 + Math.sin(t) * 0.35;
-            op.armR.rotation.x = -1.1 + Math.cos(t) * 0.35;
+            this.slideProgress = Math.min(1, this.slideProgress + dt / 3.0);
             if (this.slideProgress >= 1) {
               this.slideProgress = -1;
               this.contFillKg = 0;
@@ -870,15 +866,15 @@ export class FarmSimulation {
       );
     };
 
-    // Station E now stands containers UP to the WEST (-X) at x = stationE.x - 2.18!
-    const railX = LAYOUT.stationE.x - 4.35 + p.posDE;
-    const ePickupPos = new THREE.Vector3(LAYOUT.stationE.x - 2.2 + p.posDE, 0, LAYOUT.stationE.z - 5.2);
+    // Exact clean Green / Purple / Red lanes (100% clear of yard containers shifted north to z <= -13.8!):
+    const railX = LAYOUT.stationE.x - 2.65 + p.posDE; // -8.85 default (snug west of D2!)
+    const ePickupPos = new THREE.Vector3(LAYOUT.stationE.x - 6.0 + p.posDE, 0, LAYOUT.stationE.z); // (-12.2, 13.8) facing EAST
     const fDropPos = isDouble
       ? new THREE.Vector3(59.5, 0, -2.5)
-      : new THREE.Vector3(LAYOUT.dryDump.x + 0.6, 0, LAYOUT.dryDump.z - 4.2 + p.posFG);
-    const railNorthDropPos = new THREE.Vector3(railX, 0, -8.0);
-    const yardFetchPos = new THREE.Vector3(-5.0, 0, -8.4);
-    const yardPark = new THREE.Vector3(-14.2, 0, -2.5);
+      : new THREE.Vector3(LAYOUT.dryDump.x + 0.2, 0, LAYOUT.dryDump.z - 4.4 + p.posFG); // (-15.2, 11.4)
+    const railNorthDropPos = new THREE.Vector3(railX, 0, -8.6); // south of yard stack, aligned with yellow rail
+    const yardFetchPos = new THREE.Vector3(-4.5, 0, -9.8);      // south of yard stack row 1
+    const yardPark = new THREE.Vector3(-14.2, 0, -3.5);
 
     const followWaypoints = () => {
       if (m.wpIdx >= m.waypoints.length) return true;
@@ -904,25 +900,31 @@ export class FarmSimulation {
       const readyOven = this.ovens.find(o => o.index < p.ovenCount && o.state === 'unloading' && o.count > 0);
 
       if (this.railEmptyCount === 0) {
-        // Urgent refill: yellow rail is empty so Station E cannot reload!
+        // Urgent refill: stay along open z = -9.6 aisle south of all yard containers!
         m.task = 'fetch_yard_empty';
-        m.waypoints = [new THREE.Vector3(-8.5, 0, -7.8), yardFetchPos];
+        m.waypoints = [new THREE.Vector3(-11.5, 0, -9.6), yardFetchPos];
         m.wpIdx = 0;
       } else if (this.contState === 'waiting_manitou' && targetFillOven) {
+        // GREEN path: approach upright Container E from the west lane
         m.task = 'to_E';
         m.targetOven = targetFillOven.index;
-        m.waypoints = [new THREE.Vector3(ePickupPos.x, 0, 2.6), ePickupPos];
+        m.waypoints = [
+          new THREE.Vector3(-13.4, 0, 2.0),
+          new THREE.Vector3(-13.4, 0, LAYOUT.stationE.z),
+          ePickupPos
+        ];
         m.wpIdx = 0;
       } else if (readyOven && this.dryPileKg < 950) {
+        // PURPLE path: drive north along outer western corridor to ready oven
         m.task = 'to_oven_ready';
         m.targetOven = readyOven.index;
         const dp = ovenDoorPos(readyOven.index);
-        m.waypoints = [new THREE.Vector3(-16, 0, dp.z), dp];
+        m.waypoints = [new THREE.Vector3(-15.8, 0, dp.z), dp];
         m.wpIdx = 0;
       } else if (this.railEmptyCount < 5) {
-        // Proactively keep the yellow rail stocked with empty containers from the yard!
+        // Proactively refill yellow rail from yard stacks (along open z = -9.6 lane!)
         m.task = 'fetch_yard_empty';
-        m.waypoints = [new THREE.Vector3(-8.5, 0, -7.8), yardFetchPos];
+        m.waypoints = [new THREE.Vector3(-11.5, 0, -9.6), yardFetchPos];
         m.wpIdx = 0;
       } else {
         const res = moveTowards(m.pos, yardPark, dt * driveSpeed * 0.7);
@@ -930,7 +932,7 @@ export class FarmSimulation {
       }
     } else if (m.task === 'to_E') {
       if (followWaypoints()) {
-        m.yaw = 0;
+        m.yaw = Math.PI / 2; // Facing EAST into upright Container E
         m.actionTimer += dt;
         m.boomReach = Math.min(0.65, m.actionTimer * 0.55);
         m.boomPitch = 0.18;
@@ -942,10 +944,12 @@ export class FarmSimulation {
           this.slideProgress = -1;
           m.actionTimer = 0;
           const dp = ovenDoorPos(m.targetOven);
+          // GREEN path: Container E -> straight north along x = -13.4 -> oven bay!
           m.waypoints = [
-            new THREE.Vector3(ePickupPos.x, 0, 2.2),
-            new THREE.Vector3(-15.5, 0, -2),
-            new THREE.Vector3(-17, 0, dp.z),
+            new THREE.Vector3(-13.4, 0, LAYOUT.stationE.z),
+            new THREE.Vector3(-13.4, 0, 2.0),
+            new THREE.Vector3(-14.4, 0, -7.2),
+            new THREE.Vector3(-16.6, 0, dp.z),
             dp
           ];
           m.wpIdx = 0;
@@ -992,6 +996,7 @@ export class FarmSimulation {
           // Container coming OUT of the oven is visibly filled with BRIGHT YELLOW dried leaves!
           m.carry = { active: true, fill: 1, fourches: p.fourches, dryFactor: 1.0, color: COLORS.tobaccoGold };
           m.actionTimer = 0;
+          // PURPLE path: straight down outer westernmost lane to golden sorting pile F!
           m.waypoints = isDouble
             ? [
                 new THREE.Vector3(-16, 0, m.pos.z),
@@ -1000,9 +1005,8 @@ export class FarmSimulation {
                 fDropPos
               ]
             : [
-                new THREE.Vector3(-14.2, 0, m.pos.z),
-                new THREE.Vector3(-14.2, 0, 1.5),
-                new THREE.Vector3(-14.2, 0, 7.5),
+                new THREE.Vector3(-15.8, 0, m.pos.z),
+                new THREE.Vector3(-15.4, 0, 2.0),
                 fDropPos
               ];
           m.wpIdx = 0;
@@ -1027,7 +1031,7 @@ export class FarmSimulation {
         const dryYieldKg = Math.round(p.contCap * 0.185);
         this.dryPileKg += dryYieldKg;
         this.containersDried++;
-        // Keep the now-empty galvanized container on the forks & place it back onto the yellow rail!
+        // RED path: empty container returns north, arcs cleanly SOUTH of blue-circled yard containers, drops onto yellow rail!
         m.carry = { active: true, fill: 0, fourches: 0, dryFactor: 0, color: COLORS.tobaccoGreen };
         m.forkTilt = 0;
         m.boomPitch = 0.2;
@@ -1035,12 +1039,15 @@ export class FarmSimulation {
         m.waypoints = isDouble
           ? [
               new THREE.Vector3(59.5, 0, -6.0),
-              new THREE.Vector3(12.0, 0, -8.0),
+              new THREE.Vector3(12.0, 0, -9.2),
+              new THREE.Vector3(railX, 0, -9.4),
               railNorthDropPos
             ]
           : [
-              new THREE.Vector3(-14.2, 0, 3.0),
-              new THREE.Vector3(-14.2, 0, -7.8),
+              new THREE.Vector3(-14.2, 0, 4.0),
+              new THREE.Vector3(-14.2, 0, -7.2),
+              new THREE.Vector3(-13.0, 0, -9.4),
+              new THREE.Vector3(railX, 0, -9.4),
               railNorthDropPos
             ];
         m.wpIdx = 0;
@@ -1055,7 +1062,10 @@ export class FarmSimulation {
         if (m.actionTimer > 1.2) {
           m.carry = { active: true, fill: 0, fourches: 0, dryFactor: 0, color: COLORS.tobaccoGreen };
           m.actionTimer = 0;
-          m.waypoints = [railNorthDropPos];
+          m.waypoints = [
+            new THREE.Vector3(railX, 0, -9.6),
+            railNorthDropPos
+          ];
           m.wpIdx = 0;
           m.task = 'return_empty_to_rail';
         }
