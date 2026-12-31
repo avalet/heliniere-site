@@ -4,7 +4,7 @@ import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d3';
-import { loadAndBuildLayer2 } from './world_layer2.js?v=3d3';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d5';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -87,9 +87,11 @@ loadAndBuildLayer1(env.scene, setProgress)
         const elT = document.getElementById('stat-trees');
         const elB = document.getElementById('stat-bushes');
         const elRP = document.getElementById('stat-rocks-plants');
+        const elW = document.getElementById('stat-walkways');
         if (elT) elT.textContent = `${c2.trees ?? '—'}`;
         if (elB) elB.textContent = `${c2.bushes ?? '—'}`;
         if (elRP) elRP.textContent = `${c2.rocks ?? '—'} / ${c2.plants ?? '—'}`;
+        if (elW) elW.textContent = `${c2.walkways ?? '—'} (${Number(l2.meta?.walkways_total_km ?? 0).toFixed(1)} km)`;
         updateStatusPill();
       })
       .catch((err2) => {
@@ -199,7 +201,7 @@ document.getElementById('chk-layer-2').addEventListener('change', (e) => {
   layer2?.setVisible(e.target.checked);
   updateStatusPill();
 });
-['trees', 'bushes', 'rocks', 'plants'].forEach((sub) => {
+['trees', 'bushes', 'rocks', 'plants', 'walkways'].forEach((sub) => {
   document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
     layer2?.setSubLayerVisibility(sub, e.target.checked);
   });

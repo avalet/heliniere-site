@@ -241,6 +241,7 @@ function makeReedTexture(seed = 606) {
   return tex;
 }
 
+
 function makeFernTexture(seed = 707) {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
@@ -264,6 +265,7 @@ function makeFernTexture(seed = 707) {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
 
 function makeWildflowerTexture(seed = 808) {
   const c = document.createElement('canvas');
@@ -292,6 +294,191 @@ function makeWildflowerTexture(seed = 808) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+// ==================== 100% PROCEDURAL WALKWAY TEXTURES ====================
+function makeDirtTrackTexture(seed = 911) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(seed);
+  // Warm Mayenne ochre-beige compacted dirt base
+  ctx.fillStyle = '#b7a17d';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle greener grassy shoulders (V = 0 and V = 1 edges)
+  const gTop = ctx.createLinearGradient(0, 0, 0, 56);
+  gTop.addColorStop(0, 'rgba(92, 114, 58, 0.72)');
+  gTop.addColorStop(1, 'rgba(130, 128, 76, 0.0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, 256, 56);
+
+  const gBot = ctx.createLinearGradient(0, 256, 0, 200);
+  gBot.addColorStop(0, 'rgba(92, 114, 58, 0.72)');
+  gBot.addColorStop(1, 'rgba(130, 128, 76, 0.0)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 200, 256, 56);
+
+  // Subtle darker compacted twin wheel/foot ruts
+  for (const ry of [84, 172]) {
+    const gr = ctx.createLinearGradient(0, ry - 24, 0, ry + 24);
+    gr.addColorStop(0, 'rgba(116, 94, 66, 0.0)');
+    gr.addColorStop(0.5, 'rgba(116, 94, 66, 0.36)');
+    gr.addColorStop(1, 'rgba(116, 94, 66, 0.0)');
+    ctx.fillStyle = gr;
+    ctx.fillRect(0, ry - 24, 256, 48);
+  }
+
+  // Slight green center strip hint (grass tuft along middle of rural tracks)
+  const gMid = ctx.createLinearGradient(0, 112, 0, 144);
+  gMid.addColorStop(0, 'rgba(104, 122, 62, 0.0)');
+  gMid.addColorStop(0.5, 'rgba(104, 122, 62, 0.28)');
+  gMid.addColorStop(1, 'rgba(104, 122, 62, 0.0)');
+  ctx.fillStyle = gMid;
+  ctx.fillRect(0, 112, 256, 32);
+
+  // Organic grit & tiny stone specks
+  for (let i = 0; i < 2400; i++) {
+    const x = rng() * 256, y = rng() * 256;
+    const pick = rng();
+    ctx.fillStyle = pick < 0.45 ? 'rgba(92,76,54,0.28)' : (pick < 0.85 ? 'rgba(218,204,174,0.32)' : 'rgba(102,118,64,0.26)');
+    const sz = 1 + rng() * 2.2;
+    ctx.fillRect(x, y, sz, sz);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeGravelLaneTexture(seed = 922) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(seed);
+  // Pale limestone/cream garden & farmyard gravel
+  ctx.fillStyle = '#cfc7b5';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Softly worn edges
+  const gTop = ctx.createLinearGradient(0, 0, 0, 28);
+  gTop.addColorStop(0, 'rgba(118, 122, 86, 0.45)');
+  gTop.addColorStop(1, 'rgba(118, 122, 86, 0.0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, 256, 28);
+  const gBot = ctx.createLinearGradient(0, 256, 0, 228);
+  gBot.addColorStop(0, 'rgba(118, 122, 86, 0.45)');
+  gBot.addColorStop(1, 'rgba(118, 122, 86, 0.0)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 228, 256, 28);
+
+  // Fine crushed limestone pebbles
+  for (let i = 0; i < 3600; i++) {
+    const x = rng() * 256, y = rng() * 256;
+    const v = 148 + Math.floor(rng() * 88);
+    ctx.fillStyle = `rgba(${v},${v - 5},${v - 16},0.46)`;
+    const sz = 1 + rng() * 2.4;
+    ctx.fillRect(x, y, sz, sz);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeWoodlandTrailTexture(seed = 933) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(seed);
+  // Earthy humus-brown forest trail
+  ctx.fillStyle = '#755c42';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Mossy soft shoulders
+  const gTop = ctx.createLinearGradient(0, 0, 0, 46);
+  gTop.addColorStop(0, 'rgba(66, 84, 42, 0.65)');
+  gTop.addColorStop(1, 'rgba(66, 84, 42, 0.0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, 256, 46);
+  const gBot = ctx.createLinearGradient(0, 256, 0, 210);
+  gBot.addColorStop(0, 'rgba(66, 84, 42, 0.65)');
+  gBot.addColorStop(1, 'rgba(66, 84, 42, 0.0)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 210, 256, 46);
+
+  // Subtle leaf litter & soil speckles
+  for (let i = 0; i < 2200; i++) {
+    const x = rng() * 256, y = rng() * 256;
+    const pick = rng();
+    ctx.fillStyle = pick < 0.4 ? 'rgba(68,48,32,0.38)' : (pick < 0.78 ? 'rgba(142,108,68,0.32)' : 'rgba(92,102,48,0.28)');
+    const w = 1.5 + rng() * 3.0;
+    const h = 1 + rng() * 2.0;
+    ctx.fillRect(x, y, w, h);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function resamplePolyline(pts, maxStep = 5.0) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, z0] = pts[i];
+    const [x1, z1] = pts[i + 1];
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(1, Math.ceil(len / maxStep));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      out.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+  if (pts.length) out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function buildWalkwayRibbonGeo(pts, width, yFn, uvScale = 0.14) {
+  const dense = resamplePolyline(pts, 5.0);
+  if (dense.length < 2) return null;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  let accumLen = 0;
+
+  for (let i = 0; i < dense.length; i++) {
+    const [x, z] = dense[i];
+    if (i > 0) accumLen += Math.hypot(x - dense[i - 1][0], z - dense[i - 1][1]);
+    const prev = dense[Math.max(0, i - 1)];
+    const next = dense[Math.min(dense.length - 1, i + 1)];
+    let tx = next[0] - prev[0];
+    let tz = next[1] - prev[1];
+    const tlen = Math.hypot(tx, tz) || 1;
+    tx /= tlen; tz /= tlen;
+    const nx = -tz * (width * 0.5);
+    const nz = tx * (width * 0.5);
+
+    const lx = x - nx, lz = z - nz;
+    const rx = x + nx, rz = z + nz;
+    positions.push(lx, yFn(lx, lz), lz);
+    positions.push(rx, yFn(rx, rz), rz);
+    uvs.push(accumLen * uvScale, 0, accumLen * uvScale, 1);
+
+    if (i < dense.length - 1) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      // Upward-facing (+Y normal) winding!
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // ==================== GEOMETRY BUILDERS (NORMALIZED: height=1, radius=1 where applicable) ====================
@@ -451,9 +638,9 @@ function loadOakGlb() {
 }
 
 export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgress = () => {}) {
-  onProgress('Chargement Layer 2 (arbres LiDAR, buissons, rochers, plantes)…', 86);
+  onProgress('Chargement Layer 2 (arbres LiDAR, buissons, rochers, plantes, sentiers)…', 86);
   const [data, oakAsset] = await Promise.all([
-    fetch('./data/layer2_1km.json?v=3d3').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
+    fetch('./data/layer2_1km.json?v=3d5').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
     loadOakGlb(),
   ]);
 
@@ -461,7 +648,8 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
   const bushesGroup = new THREE.Group(); bushesGroup.name = 'Layer2_Bushes';
   const rocksGroup = new THREE.Group(); rocksGroup.name = 'Layer2_Rocks';
   const plantsGroup = new THREE.Group(); plantsGroup.name = 'Layer2_Plants';
-  layer2Group.add(treesGroup, bushesGroup, rocksGroup, plantsGroup);
+  const walkwaysGroup = new THREE.Group(); walkwaysGroup.name = 'Layer2_Walkways';
+  layer2Group.add(walkwaysGroup, treesGroup, bushesGroup, rocksGroup, plantsGroup);
 
   // Materials (100% regenerated procedural canvas textures!)
   const barkMat = new THREE.MeshStandardMaterial({ map: makeBarkTexture('#5b4938', '#33261c', 11), roughness: 0.94, metalness: 0.0 });
@@ -502,6 +690,19 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
   const flowerMat = new THREE.MeshStandardMaterial({
     map: makeWildflowerTexture(808), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.86, envMapIntensity: 0.16,
   });
+  const dirtTrackMat = new THREE.MeshStandardMaterial({
+    map: makeDirtTrackTexture(911), roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const gravelLaneMat = new THREE.MeshStandardMaterial({
+    map: makeGravelLaneTexture(922), roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const woodlandTrailMat = new THREE.MeshStandardMaterial({
+    map: makeWoodlandTrailTexture(933), roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  });
+  const walkwayItems = data.walkways || [];
 
   const treeTints = [
     new THREE.Color(0xffffff),
@@ -601,7 +802,37 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
     plantMeshes.push({ inst, items });
   });
 
+  function rebuildWalkways(heightFn) {
+    while (walkwaysGroup.children.length) {
+      const c = walkwaysGroup.children.pop();
+      if (c.geometry) c.geometry.dispose();
+    }
+    if (!walkwayItems.length) return;
+    const buckets = { dirt: [], gravel: [], woodland: [] };
+    for (const w of walkwayItems) {
+      if (!w.pts || w.pts.length < 2) continue;
+      const g = buildWalkwayRibbonGeo(w.pts, w.w || 2.0, (x, z) => heightFn(x, z) + 0.21, 0.14);
+      if (!g) continue;
+      if (w.k === 'garden_path') buckets.gravel.push(g);
+      else if (w.k === 'woodland_path') buckets.woodland.push(g);
+      else buckets.dirt.push(g);
+    }
+    [
+      [buckets.woodland, woodlandTrailMat],
+      [buckets.dirt, dirtTrackMat],
+      [buckets.gravel, gravelLaneMat],
+    ].forEach(([geoms, mat]) => {
+      if (!geoms.length) return;
+      const merged = mergeGeos(geoms);
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.receiveShadow = true;
+      walkwaysGroup.add(mesh);
+    });
+  }
+
   function refreshHeights(heightFn) {
+    rebuildWalkways(heightFn);
+
     // Trees
     for (const grp of treeMeshes) {
       grp.items.forEach(([x, z, h, r], i) => {
@@ -672,11 +903,12 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
       else if (key === 'bushes') bushesGroup.visible = v;
       else if (key === 'rocks') rocksGroup.visible = v;
       else if (key === 'plants') plantsGroup.visible = v;
+      else if (key === 'walkways') walkwaysGroup.visible = v;
     },
     setFarmSimActive(active) {
       // Optionally keep farm yard trees visible; bushes/plants don't enter Hangar B pad
       void active;
     },
-    groups: { treesGroup, bushesGroup, rocksGroup, plantsGroup },
+    groups: { treesGroup, bushesGroup, rocksGroup, plantsGroup, walkwaysGroup },
   };
 }
