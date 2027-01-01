@@ -51,12 +51,14 @@ export class ControlsManager {
     this.enabled = false;
     this.sensitivity = 1.0;
     this.scopeSensMult = 1.0;
+    this.panMode = 'hybrid'; // 'hybrid' | 'distance' | 'speed' | 'linear'
+    this.panBoost = 1.0;     // 0.5 .. 2.0 ramp strength
 
     // Active pointer tracking
     this.movePointerId = null;
     this.firePointers = new Set();
     this.camPointerId = null;
-    this.camStart = { x: 0, y: 0, t: 0, lastX: 0, lastY: 0, moved: 0 };
+    this.camStart = { x: 0, y: 0, t: 0, lastX: 0, lastY: 0, lastT: 0, moved: 0, emaSpeed: 0 };
     this.lastTapTime = 0;
     this.doubleTapHoldId = null;
 
@@ -76,7 +78,46 @@ export class ControlsManager {
   }
 
   setSensitivity(val) {
-    this.sensitivity = Math.max(0.4, Math.min(2.2, Number(val) || 1.0));
+    this.sensitivity = Math.max(0.2, Math.min(3.0, Number(val) || 1.0));
+  }
+
+  setPanMode(mode) {
+    const allowed = ['hybrid', 'distance', 'speed', 'linear'];
+    this.panMode = allowed.includes(mode) ? mode : 'hybrid';
+  }
+
+  setPanBoost(val) {
+    this.panBoost = Math.max(0.5, Math.min(2.0, Number(val) || 1.0));
+  }
+
+  _computePanGain(clientX, clientY, dx, dy, now) {
+    const dt = Math.max(4, Math.min(60, now - (this.camStart.lastT || now)));
+    const instSpeed = Math.hypot(dx, dy) / dt; // px / ms
+    this.camStart.emaSpeed = this.camStart.emaSpeed * 0.55 + instSpeed * 0.45;
+    this.camStart.lastT = now;
+
+    if (this.panMode === 'linear') return { yaw: 1.0, pitch: 1.0 };
+
+    const refSpan = Math.max(240, window.innerWidth * 0.42);
+    const netDist = Math.hypot(clientX - this.camStart.x, clientY - this.camStart.y);
+    const td = Math.min(1, netDist / refSpan);
+    const distGain = 0.42 + 3.45 * Math.pow(td, 1.85); // ~0.52× micro, ~180° full drag
+
+    const ts = Math.max(0, Math.min(1, (this.camStart.emaSpeed - 0.14) / 1.25));
+    const speedGain = 0.42 + 2.85 * Math.pow(ts, 1.35); // ~0.42× slow, ~3.27× fast flick
+
+    let raw = 1.0;
+    if (this.panMode === 'distance') raw = distGain;
+    else if (this.panMode === 'speed') raw = speedGain;
+    else raw = Math.max(distGain, speedGain) * 0.72 + (distGain + speedGain) * 0.14; // hybrid
+
+    // Apply user ramp boost smoothly around 1.0 so slow precision stays steady
+    const yaw = raw >= 1.0
+      ? 1.0 + (raw - 1.0) * this.panBoost
+      : Math.max(0.28, raw);
+    // Keep vertical pitch gentler so fast 180° horizontal turns don't whip skyward
+    const pitch = Math.min(1.55, yaw);
+    return { yaw, pitch };
   }
 
   setScopeSensMult(val) {
@@ -255,7 +296,7 @@ export class ControlsManager {
       if (this.camPointerId === null) {
         this.camPointerId = e.pointerId;
         this._tryCapture(this.canvas, e.pointerId);
-        this.camStart = { x: e.clientX, y: e.clientY, t: now, lastX: e.clientX, lastY: e.clientY, moved: 0 };
+        this.camStart = { x: e.clientX, y: e.clientY, t: now, lastX: e.clientX, lastY: e.clientY, lastT: now, moved: 0, emaSpeed: 0 };
 
         // Detect double-tap quickly for instant responsive fire
         if (now - this.lastTapTime < 340) {
@@ -271,14 +312,16 @@ export class ControlsManager {
     this.canvas.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.camPointerId || !this.enabled) return;
       e.preventDefault();
+      const now = performance.now();
       const dx = e.clientX - this.camStart.lastX;
       const dy = e.clientY - this.camStart.lastY;
       this.camStart.lastX = e.clientX;
       this.camStart.lastY = e.clientY;
       this.camStart.moved += Math.hypot(dx, dy);
       if (dx !== 0 || dy !== 0) {
-        const s = this.sensitivity * this.scopeSensMult;
-        this.onCameraDelta?.(dx * 0.0055 * s, dy * 0.0042 * s);
+        const base = this.sensitivity * this.scopeSensMult;
+        const gain = this._computePanGain(e.clientX, e.clientY, dx, dy, now);
+        this.onCameraDelta?.(dx * 0.0055 * base * gain.yaw, dy * 0.0042 * base * gain.pitch);
       }
     });
 

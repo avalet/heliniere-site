@@ -415,9 +415,23 @@
 
       <div class="tab-panel hidden" id="tab-settings">
         <div class="setting-row">
+          <label for="opt-cam-mode">Camera Pan Mode</label>
+          <select id="opt-cam-mode">
+            <option value="hybrid" selected>Hybrid (Distance + Speed)</option>
+            <option value="distance">Distance (Short slow, Long 180°)</option>
+            <option value="speed">Speed (Slow aim, Fast flick)</option>
+            <option value="linear">Linear (Fixed constant)</option>
+          </select>
+        </div>
+        <div class="setting-row">
           <label for="opt-sens">Camera Sensitivity</label>
-          <input type="range" id="opt-sens" min="0.4" max="2.2" step="0.1" value="1.0" />
+          <input type="range" id="opt-sens" min="0.2" max="3.0" step="0.1" value="1.0" />
           <span id="opt-sens-val">1.0×</span>
+        </div>
+        <div class="setting-row">
+          <label for="opt-pan-boost">Turn Acceleration</label>
+          <input type="range" id="opt-pan-boost" min="0.5" max="2.0" step="0.1" value="1.0" />
+          <span id="opt-pan-boost-val">1.0×</span>
         </div>
         <div class="setting-row">
           <label for="opt-aim">Aim Assist</label>
@@ -476,6 +490,6 @@
     </div>
   </div>
 
-  <script type="module" src="/vaelor/js/game.js?v=28"></script>
+  <script type="module" src="/vaelor/js/game.js?v=29"></script>
 </body>
 </html>

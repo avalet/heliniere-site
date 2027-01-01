@@ -13,7 +13,7 @@ import {
 import { AudioEngine } from './audio.js?v=15';
 import { createWorld } from './world.js?v=22';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
-import { ControlsManager } from './controls.js';
+import { ControlsManager } from './controls.js?v=2';
 import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=21';
 import { BalanceStatsTracker } from './stats.js?v=19';
 
@@ -446,12 +446,44 @@ class VaelorGame {
       this._renderBalanceTab();
     });
 
-    // Settings controls
+    // Settings controls (persisted in localStorage)
     const optSens = document.getElementById('opt-sens');
     const optSensVal = document.getElementById('opt-sens-val');
+    const optCamMode = document.getElementById('opt-cam-mode');
+    const optPanBoost = document.getElementById('opt-pan-boost');
+    const optPanBoostVal = document.getElementById('opt-pan-boost-val');
+
+    try {
+      const savedSens = localStorage.getItem('vaelor_cam_sens');
+      if (savedSens !== null) optSens.value = savedSens;
+      const savedMode = localStorage.getItem('vaelor_cam_mode');
+      if (savedMode && optCamMode) optCamMode.value = savedMode;
+      const savedBoost = localStorage.getItem('vaelor_cam_boost');
+      if (savedBoost !== null && optPanBoost) optPanBoost.value = savedBoost;
+    } catch {}
+
+    this.controls.setSensitivity(optSens.value);
+    optSensVal.textContent = `${Number(optSens.value).toFixed(1)}×`;
+    if (optCamMode) {
+      this.controls.setPanMode(optCamMode.value);
+      optCamMode.addEventListener('change', () => {
+        this.controls.setPanMode(optCamMode.value);
+        try { localStorage.setItem('vaelor_cam_mode', optCamMode.value); } catch {}
+      });
+    }
+    if (optPanBoost && optPanBoostVal) {
+      this.controls.setPanBoost(optPanBoost.value);
+      optPanBoostVal.textContent = `${Number(optPanBoost.value).toFixed(1)}×`;
+      optPanBoost.addEventListener('input', () => {
+        this.controls.setPanBoost(optPanBoost.value);
+        optPanBoostVal.textContent = `${Number(optPanBoost.value).toFixed(1)}×`;
+        try { localStorage.setItem('vaelor_cam_boost', optPanBoost.value); } catch {}
+      });
+    }
     optSens.addEventListener('input', () => {
       this.controls.setSensitivity(optSens.value);
       optSensVal.textContent = `${Number(optSens.value).toFixed(1)}×`;
+      try { localStorage.setItem('vaelor_cam_sens', optSens.value); } catch {}
     });
     document.getElementById('opt-aim').addEventListener('change', (e) => {
       this.aimAssist = e.target.checked;
