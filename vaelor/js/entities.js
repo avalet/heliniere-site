@@ -687,13 +687,111 @@ export function createMinionMesh(team, kind = 'melee') {
   return { root, bar };
 }
 
-export function createGolemMesh(colorHex = 0xfbbf24, isMinor = false) {
+export function createGolemMesh(colorHex = 0xfbbf24, isMinor = false, isCyclops = false) {
   const root = new THREE.Group();
   const glowMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.65 });
 
   let torso;
   let core;
-  if (isMinor) {
+  if (isCyclops) {
+    // Legendary One-Eyed Cavern Cyclops Boss (weathered titan skin, iron pauldron, single glowing crimson eye & boulder war-club)
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x8b6b52, roughness: 0.86 });
+    const darkSkinMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.65, roughness: 0.38 });
+    const hideMat = new THREE.MeshStandardMaterial({ color: 0x452818, roughness: 0.92 });
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+    const eyeGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf43f5e,
+      emissiveIntensity: 1.4,
+      roughness: 0.15,
+    });
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
+
+    // Heavy titan legs
+    [-0.65, 0.65].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.56, 1.35, 7), darkSkinMat);
+      leg.position.set(lx, 0.68, 0);
+      leg.castShadow = true;
+      root.add(leg);
+    });
+
+    // Massive muscular torso + beast-hide belt
+    torso = new THREE.Mesh(new THREE.BoxGeometry(2.65, 2.35, 1.75), skinMat);
+    torso.position.y = 2.1;
+    torso.castShadow = true;
+    root.add(torso);
+
+    const loin = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.95, 1.85), hideMat);
+    loin.position.y = 1.15;
+    root.add(loin);
+
+    const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.52, 0.25), ironMat);
+    buckle.position.set(0, 1.35, -0.92);
+    root.add(buckle);
+
+    // Huge shoulders (left armored spiked iron pauldron, right bare titan muscle)
+    const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(1.02, 8, 7), ironMat);
+    shoulderL.position.set(-1.65, 2.95, 0);
+    root.add(shoulderL);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.85, 5), ironMat);
+    spike.position.set(-1.85, 3.85, 0);
+    spike.rotation.z = 0.35;
+    root.add(spike);
+
+    const shoulderR = new THREE.Mesh(new THREE.SphereGeometry(0.98, 8, 7), skinMat);
+    shoulderR.position.set(1.65, 2.95, 0);
+    root.add(shoulderR);
+
+    // Cyclops head + heavy brow ridge + SINGLE HUGE GLOWING EYE!
+    const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.88, 1), skinMat);
+    head.scale.set(1.0, 1.08, 0.96);
+    head.position.set(0, 3.82, -0.1);
+    head.castShadow = true;
+    root.add(head);
+
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.24, 0.52), darkSkinMat);
+    brow.position.set(0, 4.18, -0.78);
+    root.add(brow);
+
+    // Single centered Cyclops eye (white sclera, glowing crimson-gold iris, vertical slit pupil)
+    const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), boneMat);
+    sclera.scale.set(1.15, 0.82, 0.55);
+    sclera.position.set(0, 3.88, -0.84);
+    root.add(sclera);
+
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.24, 9, 7), eyeGlowMat);
+    iris.scale.set(1.0, 0.9, 0.5);
+    iris.position.set(0, 3.88, -0.98);
+    root.add(iris);
+
+    const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.28, 0.1), pupilMat);
+    pupil.position.set(0, 3.88, -1.07);
+    root.add(pupil);
+
+    // Twin lower jaw tusks
+    [-0.35, 0.35].forEach((tx) => {
+      const tusk = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.42, 5), boneMat);
+      tusk.position.set(tx, 3.35, -0.85);
+      tusk.rotation.x = -0.35;
+      root.add(tusk);
+    });
+
+    // Colossal boulder-headed iron-banded war-club (right hand)
+    const clubShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 3.0, 6), hideMat);
+    clubShaft.position.set(1.92, 2.05, -0.68);
+    clubShaft.rotation.x = 0.48;
+    clubShaft.rotation.z = -0.22;
+    root.add(clubShaft);
+    const clubBoulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), ironMat);
+    clubBoulder.position.set(2.15, 3.15, -1.35);
+    root.add(clubBoulder);
+
+    // Glowing heart-rune core on chest strap (spins gently in updateJungleGolems)
+    core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), glowMat);
+    core.position.set(0, 2.45, -0.98);
+    root.add(core);
+  } else if (isMinor) {
     // Woodland Dire Wolf silhouette for minor camps
     const furMat = new THREE.MeshStandardMaterial({ color: 0x52525b, roughness: 0.92 });
     torso = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.88, 2.05), furMat);

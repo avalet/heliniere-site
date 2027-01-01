@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js?v=20';
+import { MAP_CONFIG } from './config.js?v=21';
 import { buildMedievalPropMesh, MEDIEVAL_BY_ID } from './medievalProps.js?v=1';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
@@ -1836,6 +1836,129 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       blocksCamera: true,
     });
   });
+
+  // Walkable 3D Cyclops Cavern (carved stone arch, vaulted rock roof, glowing torches & open interior!)
+  if (MAP_CONFIG.cyclopsCave) {
+    const cv = MAP_CONFIG.cyclopsCave;
+    const gy = getGroundY(cv.x, cv.z);
+    const caveGroup = new THREE.Group();
+    caveGroup.position.set(cv.x, gy, cv.z);
+    caveGroup.rotation.y = cv.rotY;
+
+    const cliffDarkMat = new THREE.MeshStandardMaterial({ color: 0x333c47, roughness: 0.94, metalness: 0.06 });
+    const cliffMidMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.9, metalness: 0.05 });
+    const caveFloorMat = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.96 });
+    const mossCapMat = new THREE.MeshStandardMaterial({ color: 0x2f633a, roughness: 0.92 });
+    const torchWoodMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.88 });
+    const flameMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    const crystalCavMat = new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    });
+
+    // Dark cavern chamber floor disc
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(10.8, 22), caveFloorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = 0.08;
+    floor.receiveShadow = true;
+    caveGroup.add(floor);
+
+    // Curved horseshoe of rugged granite cliff walls (open front mouth at +Z, ~11m wide!)
+    const cosC = Math.cos(cv.rotY);
+    const sinC = Math.sin(cv.rotY);
+    const wallRocks = [
+      // Left wall
+      { lx: -8.6, lz: 5.0, r: 3.4, sy: 1.55, col: 3.2 },
+      { lx: -10.0, lz: 0.4, r: 3.8, sy: 1.7, col: 3.6 },
+      { lx: -8.6, lz: -5.2, r: 4.1, sy: 1.75, col: 3.9 },
+      // Back wall
+      { lx: -4.2, lz: -9.4, r: 4.5, sy: 1.85, col: 4.2 },
+      { lx: 0.0, lz: -10.4, r: 4.8, sy: 1.95, col: 4.5 },
+      { lx: 4.2, lz: -9.4, r: 4.5, sy: 1.85, col: 4.2 },
+      // Right wall
+      { lx: 8.6, lz: -5.2, r: 4.1, sy: 1.75, col: 3.9 },
+      { lx: 10.0, lz: 0.4, r: 3.8, sy: 1.7, col: 3.6 },
+      { lx: 8.6, lz: 5.0, r: 3.4, sy: 1.55, col: 3.2 },
+    ];
+    wallRocks.forEach((rk, i) => {
+      const m = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(rk.r, 0),
+        i % 2 === 0 ? cliffDarkMat : cliffMidMat
+      );
+      m.scale.set(1.08, rk.sy, 1.08);
+      m.position.set(rk.lx, rk.r * rk.sy * 0.56, rk.lz);
+      m.rotation.set(i * 0.3, i * 0.9, 0.12);
+      m.castShadow = currentShadowOn;
+      m.receiveShadow = true;
+      caveGroup.add(m);
+
+      // World-space wall collider (blocksCamera: false so camera stays smooth inside the cave!)
+      const wx = cv.x + rk.lx * cosC + rk.lz * sinC;
+      const wz = cv.z - rk.lx * sinC + rk.lz * cosC;
+      colliders.push({ type: 'circle', x: wx, z: wz, r: rk.col, blocksCamera: false });
+    });
+
+    // High vaulted rock roof dome + mossy summit cap (plenty of headroom above the ~8.4m Cyclops!)
+    [
+      { lx: 0, ly: 13.0, lz: -3.2, sx: 11.6, sy: 3.6, sz: 9.4 },
+      { lx: -5.6, ly: 11.4, lz: 1.6, sx: 5.2, sy: 3.2, sz: 6.4 },
+      { lx: 5.6, ly: 11.4, lz: 1.6, sx: 5.2, sy: 3.2, sz: 6.4 },
+      // Entrance stone lintel arch (+Z)
+      { lx: 0, ly: 11.8, lz: 6.4, sx: 7.8, sy: 2.3, sz: 3.2 },
+    ].forEach((rf, i) => {
+      const b = new THREE.Mesh(new THREE.DodecahedronGeometry(1.0, 0), i === 3 ? cliffMidMat : cliffDarkMat);
+      b.scale.set(rf.sx, rf.sy, rf.sz);
+      b.position.set(rf.lx, rf.ly, rf.lz);
+      b.rotation.y = i * 0.4;
+      caveGroup.add(b);
+    });
+
+    // Mossy hillside crest atop the cave roof
+    const mossCap = new THREE.Mesh(new THREE.DodecahedronGeometry(6.8, 0), mossCapMat);
+    mossCap.scale.set(1.55, 0.45, 1.28);
+    mossCap.position.set(0, 15.4, -2.5);
+    caveGroup.add(mossCap);
+
+    // Jagged stalactite teeth hanging from the cave mouth arch
+    [-4.4, -2.1, 0.3, 2.5, 4.5].forEach((sx, i) => {
+      const stal = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.7 + (i % 2) * 0.6, 5), cliffDarkMat);
+      stal.rotation.x = Math.PI;
+      stal.position.set(sx, 9.9, 6.7);
+      caveGroup.add(stal);
+    });
+
+    // Twin flaming cavern entrance braziers flanking the open mouth
+    [-6.6, 6.6].forEach((bx) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 2.4, 6), torchWoodMat);
+      post.position.set(bx, 1.2, 8.2);
+      caveGroup.add(post);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.35, 0.48, 7), cliffMidMat);
+      bowl.position.set(bx, 2.45, 8.2);
+      caveGroup.add(bowl);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.25, 6), flameMat);
+      flame.position.set(bx, 3.25, 8.2);
+      caveGroup.add(flame);
+    });
+
+    // Glowing crimson-rose crystals lining the dark cavern interior
+    [[-6.4, -2.8], [6.4, -2.8], [-3.2, -6.8], [3.2, -6.8], [0, -7.2]].forEach(([cx, cz], i) => {
+      const crys = new THREE.Mesh(new THREE.OctahedronGeometry(0.68 + (i % 2) * 0.25, 0), crystalCavMat);
+      crys.scale.set(0.65, 1.65, 0.65);
+      crys.position.set(cx, 1.1, cz);
+      crys.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.22;
+      caveGroup.add(crys);
+    });
+
+    // Overhead landmark sign above cave archway
+    const caveSign = makeLabelSprite('CYCLOPS CAVE', '#fda4af', '#3f0a17');
+    caveSign.position.set(0, 17.5, 4.5);
+    caveGroup.add(caveSign);
+
+    scene.add(caveGroup);
+    cullables.push({ obj: caveGroup, x: cv.x, z: cv.z, maxDist: 175 });
+  }
 
   // 22 Default Boxy Jungle Cliffs (skipped when customMap replaces default obstacles)
   const replaceDefaults = hasCustomMap && customMap.replaceDefaultObstacles !== false;

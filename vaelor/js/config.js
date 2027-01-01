@@ -189,8 +189,10 @@ export const MAP_CONFIG = {
     ...NW_BRUSHES,
     ...NW_BRUSHES.map((b) => ({ x: -b.x, z: -b.z, r: b.r })),
   ],
-  // 10 neutral jungle & river camps (2 epic river Giant Ogres, 4 buff Giant Ogres, 4 minor wolves)
+  // 11 neutral jungle, river & cave camps (2 epic river Giant Ogres, 1 Cavern Cyclops boss, 4 buff Giant Ogres, 4 minor wolves)
+  cyclopsCave: { x: -78, z: -28, rotY: 1.22 },
   golemCamps: [
+    { id: 'cyclops-cave', name: 'Cavern Cyclops', x: -78, z: -28, color: 0xf43f5e, maxHp: 1350, damage: 54, gold: 260, xp: 280, isEpic: true, isCyclops: true },
     { id: 'river-nw', name: 'Tide Ogre', x: sc(-42), z: sc(-42), color: 0x38bdf8, maxHp: 1100, damage: 46, gold: 200, xp: 220, isEpic: true },
     { id: 'river-se', name: 'Crown Ogre', x: sc(42), z: sc(42), color: 0xfbbf24, maxHp: 1100, damage: 46, gold: 200, xp: 220, isEpic: true },
     { id: 'buff-b-mana', name: 'Azure Ogre', x: sc(-84), z: sc(14), color: 0x60a5fa, maxHp: 720, damage: 36, gold: 130, xp: 150 },

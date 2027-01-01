@@ -1,5 +1,5 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=20';
-import { createMinionMesh } from './entities.js?v=15';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=21';
+import { createMinionMesh } from './entities.js?v=16';
 
 export function getActiveLanes(mode) {
   return mode === '1v1' ? ['mid'] : ['mid', 'top', 'bot'];

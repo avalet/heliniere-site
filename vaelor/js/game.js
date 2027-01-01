@@ -9,13 +9,13 @@ import {
   MODE_TEAM_SIZE,
   AI_DIFFICULTIES,
   getUpgradeCost,
-} from './config.js?v=20';
+} from './config.js?v=21';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=23';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
+import { createWorld } from './world.js?v=24';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=16';
 import { ControlsManager } from './controls.js?v=3';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=22';
-import { BalanceStatsTracker } from './stats.js?v=20';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=23';
+import { BalanceStatsTracker } from './stats.js?v=21';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -793,12 +793,12 @@ class VaelorGame {
       );
     }
 
-    // Spawn Jungle Buff Golems, Epic River Guardians & Minor Stalkers
+    // Spawn Cavern Cyclops Boss, Jungle Buff Ogres, Epic River Ogres & Woodland Wolves
     MAP_CONFIG.golemCamps.forEach((c) => {
-      const visual = createGolemMesh(c.color, Boolean(c.isMinor));
-      // Make Giant Ogres truly towering! (Epic river bosses 1.85×, buff ogres 1.5×, wolves 1.0×)
-      const ogreScale = c.isMinor ? 1.0 : c.isEpic ? 1.85 : 1.5;
-      visual.root.scale.setScalar(ogreScale);
+      const visual = createGolemMesh(c.color, Boolean(c.isMinor), Boolean(c.isCyclops));
+      // Towering scale: Cavern Cyclops 1.95×, Epic river Ogres 1.85×, buff Ogres 1.5×, wolves 1.0×
+      const monsterScale = c.isCyclops ? 1.95 : c.isMinor ? 1.0 : c.isEpic ? 1.85 : 1.5;
+      visual.root.scale.setScalar(monsterScale);
       visual.root.position.set(c.x, this.world.getGroundY(c.x, c.z), c.z);
       this.scene.add(visual.root);
       this.golems.push({
@@ -808,12 +808,13 @@ class VaelorGame {
         team: 'neutral',
         isEpic: Boolean(c.isEpic),
         isMinor: Boolean(c.isMinor),
+        isCyclops: Boolean(c.isCyclops),
         x: c.x,
         z: c.z,
         homeX: c.x,
         homeZ: c.z,
-        radius: c.isMinor ? 1.15 : 1.55,
-        bodyHeight: c.isMinor ? 1.6 : 2.5,
+        radius: c.isCyclops ? 2.35 : c.isMinor ? 1.15 : c.isEpic ? 2.1 : 1.75,
+        bodyHeight: c.isCyclops ? 5.6 : c.isMinor ? 1.6 : c.isEpic ? 5.0 : 4.0,
         hp: c.maxHp,
         maxHp: c.maxHp,
         damage: c.damage,
@@ -1891,16 +1892,35 @@ class VaelorGame {
 
     if (target.kind === 'golem') {
       target.visual.root.visible = false;
-      target.respawnTimer = target.isMinor ? 40 : 55;
+      target.respawnTimer = target.isCyclops ? 90 : target.isMinor ? 40 : 55;
       if (killerHero) {
         if (killerHero.stats) killerHero.stats.jungleKills += 1;
-        if (!target.isMinor) killerHero.buffTimer = 45;
-        this._grantReward(killerHero, target.gold, target.xp);
-        if (killerHero.isPlayer) {
-          this.showAnnouncer(target.isMinor ? `${target.name.toUpperCase()} SLAIN!` : `${target.name.toUpperCase()} SLAIN! +BUFF`);
+        if (target.isCyclops) {
+          // Cavern Cyclops blessing: permanent +220 Max HP, instant +45% HP & +40% Mana heal,
+          // permanent +18% + 6 Strength (Attack Damage), plus 60s battle-might aura!
+          killerHero.maxHp += 220;
+          killerHero.hp = Math.min(killerHero.maxHp, killerHero.hp + Math.round(killerHero.maxHp * 0.45));
+          killerHero.mana = Math.min(killerHero.maxMana, killerHero.mana + Math.round(killerHero.maxMana * 0.4));
+          killerHero.attackDamage = Math.round(killerHero.attackDamage * 1.18 + 6);
+          killerHero.buffTimer = Math.max(killerHero.buffTimer, 60);
+          this._refreshHeroBar(killerHero);
+          this._grantReward(killerHero, target.gold, target.xp);
+          if (killerHero.isPlayer) {
+            this.audio.playLevelUp();
+            this._spawnFloat(killerHero.x, 3.6, killerHero.z, '+220 HP · +STRENGTH!', 'gold');
+            this.showAnnouncer('CYCLOPS SLAIN! +HEALTH & STRENGTH!');
+          } else {
+            this.showAnnouncer(`${killerHero.name.split(' ')[0].toUpperCase()} SLEW THE CYCLOPS!`);
+          }
+        } else {
+          if (!target.isMinor) killerHero.buffTimer = 45;
+          this._grantReward(killerHero, target.gold, target.xp);
+          if (killerHero.isPlayer) {
+            this.showAnnouncer(target.isMinor ? `${target.name.toUpperCase()} SLAIN!` : `${target.name.toUpperCase()} SLAIN! +BUFF`);
+          }
         }
       }
-      this.vfx.spawnRingBurst(target.x, target.z, target.isMinor ? 3.5 : 5.0, 0xfbbf24, 0.7);
+      this.vfx.spawnRingBurst(target.x, target.z, target.isCyclops ? 9.0 : target.isMinor ? 3.5 : 5.0, target.isCyclops ? 0xf43f5e : 0xfbbf24, target.isCyclops ? 1.05 : 0.7);
       return;
     }
 
@@ -3148,9 +3168,36 @@ class VaelorGame {
     if (this.world.nexuses.blue.alive) drawDiamond(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 7.2 * u, '#0284c7', '#fef08a', 1.8);
     if (this.world.nexuses.red.alive) drawDiamond(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 7.2 * u, '#dc2626', '#fef08a', 1.8);
 
-    // Big Jungle Monsters / Ogres (epic river bosses always marked; buffs shown when spotted)
+    // Big Jungle Monsters / Ogres & Cavern Cyclops (always marked on minimap so the cave is easy to find!)
+    if (MAP_CONFIG.cyclopsCave) {
+      const cv = MAP_CONFIG.cyclopsCave;
+      const cx = w2m(cv.x);
+      const cz = w2m(cv.z);
+      const cyc = this.golems.find((g) => g.isCyclops);
+      ctx.beginPath();
+      ctx.arc(cx, cz, 6.2 * u, Math.PI, 0);
+      ctx.lineTo(cx + 6.2 * u, cz + 3.8 * u);
+      ctx.lineTo(cx - 6.2 * u, cz + 3.8 * u);
+      ctx.closePath();
+      ctx.fillStyle = cyc && cyc.alive ? '#4c0519' : 'rgba(30, 41, 59, 0.8)';
+      ctx.fill();
+      ctx.strokeStyle = cyc && cyc.alive ? '#fb7185' : '#94a3b8';
+      ctx.lineWidth = 1.4 * u;
+      ctx.stroke();
+      if (cyc && cyc.alive) {
+        // Glowing single Cyclops eye inside the cave arch!
+        ctx.beginPath();
+        ctx.arc(cx, cz + 0.2 * u, 2.7 * u, 0, Math.PI * 2);
+        ctx.fillStyle = '#fde047';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cz + 0.2 * u, 1.3 * u, 0, Math.PI * 2);
+        ctx.fillStyle = '#e11d48';
+        ctx.fill();
+      }
+    }
     this.golems.forEach((g) => {
-      if (!g.alive) return;
+      if (!g.alive || g.isCyclops) return;
       if (g.isEpic) {
         drawDiamond(g.x, g.z, 4.8 * u, '#fde047', '#0f172a', 1.5);
       } else if (this._isVisibleToBlue(g)) {
