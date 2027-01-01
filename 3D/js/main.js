@@ -5,7 +5,7 @@ import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d11';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d11';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d13';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -277,6 +277,10 @@ document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
   ['chk-sub-l3-fields', 'fields'],
   ['chk-sub-l3-farm', 'farm'],
   ['chk-sub-l3-landmarks', 'landmarks'],
+  ['chk-sub-l3-utilities', 'utilities'],
+  ['chk-sub-l3-bocage', 'bocage'],
+  ['chk-sub-l3-props', 'props'],
+  ['chk-sub-l3-crops3d', 'crops3d'],
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer3?.setSubLayerVisibility(key, e.target.checked);
@@ -872,6 +876,7 @@ function animate(now) {
   if (farmSimActive) env.updateAtmosphere(rawDt);
 
   camCtrl.update(rawDt);
+  layer3?.updateLOD?.(env.camera.position, camCtrl.controls.target);
   env.renderer.render(env.scene, env.camera);
   updateWorldLabels();
   updateLabels();

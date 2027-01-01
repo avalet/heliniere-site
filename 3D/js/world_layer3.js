@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d13';
 
 function mulberry32(a) {
   return function () {
@@ -817,6 +818,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     }),
     fetch('./data/layer3_fields_1km.json?v=3d11').then(r => r.ok ? r.json() : { fields: [] }).catch(() => ({ fields: [] })),
   ]);
+  const outdoor = await loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight);
 
   const fieldsGroup = new THREE.Group(); fieldsGroup.name = 'Layer3_Fields';
   const buildings3dGroup = new THREE.Group(); buildings3dGroup.name = 'Layer3_Buildings';
@@ -1273,6 +1275,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     flushBucket(buckets.overlap, overlapBuildings3dGroup);
     buildFarmStructures(heightFn);
     buildLandmarks(heightFn);
+    outdoor.refreshHeights(heightFn);
   }
 
   rebuildAll(getTerrainHeight);
@@ -1280,8 +1283,11 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
   onProgress('Layer 3 prêt !', 99);
 
   return {
-    meta: { ...data.meta, fields: fieldsData.meta || null },
+    meta: { ...data.meta, fields: fieldsData.meta || null, outdoor: outdoor.meta || null },
     refreshHeights: rebuildAll,
+    updateLOD(camPos, targetPos) {
+      outdoor.updateLOD(camPos, targetPos);
+    },
     setVisible(v) {
       layer3Group.visible = v;
     },
@@ -1294,6 +1300,9 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
       } else if (key === 'fields') fieldsGroup.visible = v;
       else if (key === 'farm') farmStructuresGroup.visible = v;
       else if (key === 'landmarks') landmarksGroup.visible = v;
+      else if (key === 'utilities' || key === 'bocage' || key === 'props' || key === 'crops3d') {
+        outdoor.setSubLayerVisibility(key, v);
+      }
     },
     setFarmSimActive(active) {
       overlapBuildings3dGroup.userData.hiddenBySim = active;
