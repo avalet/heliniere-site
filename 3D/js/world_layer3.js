@@ -565,12 +565,12 @@ function makeTriGeo(p0, p1, p2, u0 = 0, v0 = 0, u1 = 1, v1 = 0, u2 = 0.5, v2 = 1
   return g;
 }
 
-function addArchitecturalBuildingGeometry(buckets, b, heightFn, isOverlap) {
+function addArchitecturalBuildingGeometry(buckets, b, heightFn, isOverlap, facadeStyleOverride = null) {
   const wings = b.wings;
   if (!wings || !wings.length) return;
 
   const target = isOverlap ? buckets.overlap : buckets.main;
-  const wallKey = b.wall === 'greenhouse' ? 'concrete' : (b.wall || 'stone');
+  const wallKey = facadeStyleOverride || (b.wall === 'greenhouse' ? 'concrete' : (b.wall || 'stone'));
   const roofKey = b.mat || 'slate';
 
   // Sample shared terrain baseline across all wing corners so multi-wing buildings stay seamless
@@ -587,7 +587,9 @@ function addArchitecturalBuildingGeometry(buckets, b, heightFn, isOverlap) {
   const medY = elevs[Math.floor(elevs.length / 2)] || 0;
   const botY = minY - 2.6;
 
-  const pushW = (geo, w) => target.walls[wallKey].push(xformGeo(geo, w.cx, w.cz, w.yaw));
+  const pushW = (geo, w) => {
+    (target.walls[wallKey] ||= []).push(xformGeo(geo, w.cx, w.cz, w.yaw));
+  };
   const pushR = (geo, w) => target.roofs[roofKey].push(xformGeo(geo, w.cx, w.cz, w.yaw));
   const pushD = (k, geo, w) => target.details[k].push(xformGeo(geo, w.cx, w.cz, w.yaw));
 
@@ -883,15 +885,18 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     };
   }
 
-  function flushBucket(bucket, parent) {
+  function flushBucket(bucket, parent, customWallMats = null, wallOnly = false) {
+    const wMats = customWallMats || wallMats;
     for (const [k, geoms] of Object.entries(bucket.walls)) {
       const mg = mergeGeos(geoms);
-      if (mg) {
-        const m = new THREE.Mesh(mg, wallMats[k]);
+      const mat = wMats[k] || wallMats[k] || wallMats.stone;
+      if (mg && mat) {
+        const m = new THREE.Mesh(mg, mat);
         m.castShadow = true; m.receiveShadow = true;
         parent.add(m);
       }
     }
+    if (wallOnly) return;
     for (const [k, geoms] of Object.entries(bucket.roofs)) {
       const mg = mergeGeos(geoms);
       if (mg) {
@@ -1284,17 +1289,63 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     }
   }
 
+  let l4FacadePack = null;
+  let useL4Facades = false;
+  let l3BldsUserVisible = true;
+  const l3BaseWallsMain = new THREE.Group(); l3BaseWallsMain.name = 'L3_BaseWalls_Main';
+  const l3BaseWallsOverlap = new THREE.Group(); l3BaseWallsOverlap.name = 'L3_BaseWalls_Overlap';
+  const l4StreetWallsMain = new THREE.Group(); l4StreetWallsMain.name = 'L4_StreetWalls_Main';
+  const l4StreetWallsOverlap = new THREE.Group(); l4StreetWallsOverlap.name = 'L4_StreetWalls_Overlap';
+
+  function syncWallSwapVis() {
+    const activeL4 = Boolean(useL4Facades && l4FacadePack);
+    l3BaseWallsMain.visible = !activeL4;
+    l3BaseWallsOverlap.visible = !activeL4;
+    l4StreetWallsMain.visible = activeL4;
+    l4StreetWallsOverlap.visible = activeL4;
+  }
+
+  function buildL4WallShells(heightFn) {
+    clearGroup(l4StreetWallsMain);
+    clearGroup(l4StreetWallsOverlap);
+    if (!l4FacadePack || !l4FacadePack.materials) return;
+    const wBuckets = { main: makeBucket(), overlap: makeBucket() };
+    for (const b of (data.buildings || [])) {
+      const ov = l4FacadePack.styles[b.id];
+      const useKey = (ov && ov !== 'greenhouse' && l4FacadePack.materials[ov]) ? ov : (b.wall === 'greenhouse' ? 'concrete' : (b.wall || 'stone'));
+      addArchitecturalBuildingGeometry(wBuckets, b, heightFn, Boolean(b.simOverlap), useKey);
+    }
+    // Discard roof/detail geoms inside wBuckets to avoid leaks
+    for (const side of [wBuckets.main, wBuckets.overlap]) {
+      for (const arr of Object.values(side.roofs)) for (const g of arr) g.dispose();
+      for (const arr of Object.values(side.details)) for (const g of arr) g.dispose();
+    }
+    flushBucket(wBuckets.main, l4StreetWallsMain, l4FacadePack.materials, true);
+    flushBucket(wBuckets.overlap, l4StreetWallsOverlap, l4FacadePack.materials, true);
+  }
+
   function rebuildAll(heightFn) {
     clearGroup(fieldsGroup);
     clearGroup(buildings3dGroup);
     clearGroup(overlapBuildings3dGroup);
+    clearGroup(l3BaseWallsMain);
+    clearGroup(l3BaseWallsOverlap);
     buildFields(heightFn);
     const buckets = { main: makeBucket(), overlap: makeBucket() };
     for (const b of (data.buildings || [])) {
       addArchitecturalBuildingGeometry(buckets, b, heightFn, Boolean(b.simOverlap));
     }
-    flushBucket(buckets.main, buildings3dGroup);
-    flushBucket(buckets.overlap, overlapBuildings3dGroup);
+    // Separate base L3 walls into dedicated groups so L4 HD facades replace them with ZERO overlap!
+    const mainRoofs = { walls: {}, roofs: buckets.main.roofs, details: buckets.main.details };
+    const ovRoofs = { walls: {}, roofs: buckets.overlap.roofs, details: buckets.overlap.details };
+    flushBucket({ walls: buckets.main.walls, roofs: {}, details: {} }, l3BaseWallsMain, null, true);
+    flushBucket({ walls: buckets.overlap.walls, roofs: {}, details: {} }, l3BaseWallsOverlap, null, true);
+    flushBucket(mainRoofs, buildings3dGroup);
+    flushBucket(ovRoofs, overlapBuildings3dGroup);
+    buildings3dGroup.add(l3BaseWallsMain, l4StreetWallsMain);
+    overlapBuildings3dGroup.add(l3BaseWallsOverlap, l4StreetWallsOverlap);
+    buildL4WallShells(heightFn);
+    syncWallSwapVis();
     buildFarmStructures(heightFn);
     buildLandmarks(heightFn);
     outdoor.refreshHeights(heightFn);
@@ -1321,6 +1372,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     },
     setSubLayerVisibility(key, v) {
       if (key === 'buildings') {
+        l3BldsUserVisible = v;
         buildings3dGroup.visible = v;
         if (!overlapBuildings3dGroup.userData.hiddenBySim) {
           overlapBuildings3dGroup.visible = v;
@@ -1341,6 +1393,15 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
       fieldsHiddenByOpaqueRef = Boolean(hidden);
       syncFieldsVis();
       outdoor.setGroundSurfacesHiddenByOpaqueRef?.(hidden);
+    },
+    setLayer4FacadePack(pack) {
+      l4FacadePack = pack;
+      buildL4WallShells(getTerrainHeight);
+      syncWallSwapVis();
+    },
+    setUseLayer4Facades(active) {
+      useL4Facades = Boolean(active);
+      syncWallSwapVis();
     },
     setFarmSimActive(active) {
       overlapBuildings3dGroup.userData.hiddenBySim = active;

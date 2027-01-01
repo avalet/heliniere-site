@@ -5,8 +5,8 @@ import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d19';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d19';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d19';
-import { loadAndBuildLayer4 } from './world_layer4.js?v=3d19';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d20';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d20';
 import { loadAndBuildLayer5 } from './world_layer5.js?v=3d19';
 
 const params = { ...DEFAULT_PARAMS };
@@ -128,11 +128,14 @@ loadAndBuildLayer1(env.scene, setProgress)
         return loadAndBuildLayer4(l1.groups.layer4Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
           .then((l4) => {
             layer4 = l4;
+            const fp = l4.getFacadePack?.();
+            if (fp) layer3?.setLayer4FacadePack?.(fp);
             const c4 = (l4.meta && l4.meta.counts) || {};
             const elL4 = document.getElementById('stat-l4-details');
             if (elL4) {
-              elL4.textContent = `${(c4.village_walls ?? 0) + (c4.brandes_walls ?? 0)} murs · ${c4.brick_chimneys ?? 0} chem. · ${c4.guardrails ?? 0} gliss. · ${c4.streetlamps ?? 0} lamp.`;
+              elL4.textContent = `${fp ? fp.textureCount + ' façades PBR · ' : ''}${(c4.village_walls ?? 0) + (c4.brandes_walls ?? 0)} murs · ${c4.brick_chimneys ?? 0} chem. · ${c4.guardrails ?? 0} gliss.`;
             }
+            syncSurfacePriority();
             updateStatusPill();
           })
           .catch((err4) => {
@@ -352,6 +355,9 @@ document.getElementById('chk-layer-4')?.addEventListener('change', (e) => {
   syncSurfacePriority();
   updateStatusPill();
 });
+document.getElementById('chk-sub-l4-walltex')?.addEventListener('change', () => {
+  syncSurfacePriority();
+});
 [
   ['chk-sub-l4-walls', 'walls_gates'],
   ['chk-sub-l4-facades', 'facade_details'],
@@ -375,6 +381,7 @@ function syncSurfacePriority() {
   const l5RoadsidesOn = l5On && Boolean(document.getElementById('chk-sub-l5-roadsides')?.checked);
   const l5GardensOn = l5On && Boolean(document.getElementById('chk-sub-l5-gardens')?.checked);
   const l5NaturalOn = l5On && Boolean(document.getElementById('chk-sub-l5-natural')?.checked);
+  const l4WallsOn = Boolean(layer4 && document.getElementById('chk-layer-4')?.checked && document.getElementById('chk-sub-l4-walltex')?.checked);
 
   // Priority Rule 1: 100%-opaque reference map hides ALL flat ground surfaces underneath
   layer1?.setTerrainHiddenByOpaqueRef?.(opaqueRef);
@@ -391,6 +398,8 @@ function syncSurfacePriority() {
   layer1?.setLayer5RoadsActive?.(l5RoadsOn);
   layer4?.setVergesHiddenByL5?.(l5RoadsidesOn);
   layer3?.setYardsHiddenByL5?.(l5GardensOn);
+  layer3?.setUseLayer4Facades?.(l4WallsOn);
+  layer4?.setHangarBCladdingHiddenByFacades?.(l4WallsOn);
 }
 
 document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {

@@ -237,16 +237,361 @@ function buildAgaveGroup(scale = 1.0) {
   return grp;
 }
 
+// ==================== 12 PROCEDURAL 512x512 STREET-VIEW FACADE TEXTURES + 4 PBR BUMP MAPS ====================
+function makeFacadeNoise(seed, grid = 16) {
+  const rng = mulberry32(seed);
+  const arr = new Float32Array(grid * grid);
+  for (let i = 0; i < arr.length; i++) arr[i] = rng();
+  return { grid, arr };
+}
+
+function sampleFacadeNoise(n, u, v) {
+  const g = n.grid;
+  const x = ((u % 1) + 1) % 1 * g;
+  const y = ((v % 1) + 1) % 1 * g;
+  const x0 = Math.floor(x) % g, y0 = Math.floor(y) % g;
+  const x1 = (x0 + 1) % g, y1 = (y0 + 1) % g;
+  const fx = x - Math.floor(x), fy = y - Math.floor(y);
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const a = n.arr[y0 * g + x0], b = n.arr[y0 * g + x1];
+  const c = n.arr[y1 * g + x0], d = n.arr[y1 * g + x1];
+  return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sy;
+}
+
+function fillFacadeNoise(ctx, S, seed, baseRGB, varRGB, grainAmp = 14) {
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  const n1 = makeFacadeNoise(seed + 13, 8);
+  const n2 = makeFacadeNoise(seed + 37, 24);
+  const rng = mulberry32(seed + 91);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      const u = x / S;
+      const f = sampleFacadeNoise(n1, u, v) * 0.62 + sampleFacadeNoise(n2, u, v) * 0.38 - 0.5;
+      const gr = (rng() - 0.5) * grainAmp;
+      const i = (y * S + x) * 4;
+      d[i] = Math.max(0, Math.min(255, baseRGB[0] + f * varRGB[0] + gr));
+      d[i + 1] = Math.max(0, Math.min(255, baseRGB[1] + f * varRGB[1] + gr));
+      d[i + 2] = Math.max(0, Math.min(255, baseRGB[2] + f * varRGB[2] + gr));
+      d[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function drawRubbleMasonry(ctx, S, rng, tint = [138, 118, 92], mortar = '#b9ae98') {
+  ctx.fillStyle = mortar;
+  ctx.fillRect(0, 0, S, S);
+  let y = 4;
+  while (y < S) {
+    const rh = 20 + Math.floor(rng() * 18);
+    let x = -Math.floor(rng() * 20);
+    while (x < S) {
+      const sw = 26 + Math.floor(rng() * 44);
+      const v = (rng() - 0.5) * 48;
+      const warm = rng() < 0.25 ? 18 : 0;
+      const r = Math.max(45, Math.min(220, tint[0] + v + warm));
+      const g = Math.max(40, Math.min(210, tint[1] + v * 0.9 + warm * 0.4));
+      const b = Math.max(35, Math.min(195, tint[2] + v * 0.78));
+      ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
+      ctx.beginPath();
+      ctx.roundRect(x + 2, y + 2, sw - 4, rh - 4, 4);
+      ctx.fill();
+      x += sw;
+    }
+    y += rh;
+  }
+}
+
+function drawParpaingBlocks(ctx, S, rng, base = 148, mortar = '#7c8184', maxY = 512) {
+  ctx.fillStyle = mortar;
+  ctx.fillRect(0, S - maxY, S, maxY);
+  const rh = 28, cw = 64;
+  const rows = Math.ceil(maxY / rh);
+  for (let r = 0; r < rows; r++) {
+    const y = S - (r + 1) * rh;
+    const ox = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= Math.ceil(S / cw); col++) {
+      const sh = base - 16 + Math.floor(rng() * 30);
+      ctx.fillStyle = `rgb(${sh},${sh + 2},${sh + 3})`;
+      ctx.fillRect(col * cw + ox + 2, y + 2, cw - 4, rh - 4);
+    }
+  }
+}
+
+function drawBrickQuoins(ctx, S, col = '#a95136', alt = '#96442c') {
+  const bh = 28;
+  for (let r = 0; r < Math.ceil(S / bh); r++) {
+    const w = (r % 2 === 0) ? 38 : 24;
+    ctx.fillStyle = (r % 2 === 0) ? col : alt;
+    ctx.fillRect(0, r * bh + 1, w, bh - 2);
+    ctx.fillRect(S - w, r * bh + 1, w, bh - 2);
+  }
+}
+
+function drawWindow(ctx, x, y, w, h, opts = {}) {
+  const frameCol = opts.frame || '#f2f0ea';
+  const shutterCol = opts.shutter || null;
+  const surroundCol = opts.surround || null;
+  const mullions = opts.mullions !== false;
+  if (surroundCol) {
+    ctx.fillStyle = surroundCol;
+    ctx.fillRect(x - 10, y - 10, w + 20, h + 18);
+  }
+  if (shutterCol) {
+    const sw = Math.max(16, Math.round(w * 0.42));
+    for (const sx of [x - sw - 3, x + w + 3]) {
+      ctx.fillStyle = shutterCol;
+      ctx.fillRect(sx, y, sw, h);
+      ctx.fillStyle = 'rgba(0,0,0,0.20)';
+      for (let ly = y + 6; ly < y + h - 4; ly += 8) ctx.fillRect(sx + 2, ly, sw - 4, 2);
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
+      ctx.strokeRect(sx, y, sw, h);
+    }
+  }
+  // Frame & recessed glass with soft sky reflection
+  ctx.fillStyle = frameCol;
+  ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
+  const grd = ctx.createLinearGradient(x, y, x + w, y + h);
+  grd.addColorStop(0, '#6a8ca4');
+  grd.addColorStop(0.45, '#3b566b');
+  grd.addColorStop(1, '#223342');
+  ctx.fillStyle = grd;
+  ctx.fillRect(x, y, w, h);
+  // Reflection slash
+  ctx.fillStyle = 'rgba(220,238,255,0.22)';
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.1, y + h); ctx.lineTo(x + w * 0.42, y); ctx.lineTo(x + w * 0.62, y); ctx.lineTo(x + w * 0.3, y + h);
+  ctx.fill();
+  if (mullions) {
+    ctx.fillStyle = frameCol;
+    ctx.fillRect(x + w * 0.5 - 2, y, 4, h);
+    ctx.fillRect(x, y + h * 0.5 - 2, w, 4);
+  }
+  // Sill
+  ctx.fillStyle = opts.sill || '#c8c2b4';
+  ctx.fillRect(x - 6, y + h + 2, w + 12, 7);
+}
+
+function drawDoor(ctx, x, y, w, h, color = '#4c3e32', surroundCol = null) {
+  if (surroundCol) {
+    ctx.fillStyle = surroundCol;
+    ctx.fillRect(x - 10, y - 10, w + 20, h + 10);
+  }
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(0,0,0,0.32)'; ctx.lineWidth = 3;
+  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  for (let px = x + 12; px < x + w - 4; px += 14) {
+    ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(px, y + 3, 2, h - 6);
+  }
+  ctx.fillStyle = '#d4b464';
+  ctx.beginPath(); ctx.arc(x + w - 12, y + h * 0.55, 3.5, 0, Math.PI * 2); ctx.fill();
+}
+
+function buildFacadeBumpMaps() {
+  const S = 512;
+  const make = (fn) => {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    fn(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = 4;
+    return t;
+  };
+  return {
+    bump_rubble: make((ctx) => drawRubbleMasonry(ctx, S, mulberry32(4701), [185, 185, 185], '#585858')),
+    bump_render: make((ctx) => fillFacadeNoise(ctx, S, 4702, [132, 132, 132], [44, 44, 44], 26)),
+    bump_bardage: make((ctx) => {
+      ctx.fillStyle = '#888888'; ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 12) {
+        ctx.fillStyle = '#d4d4d4'; ctx.fillRect(x, 0, 5, S);
+        ctx.fillStyle = '#484848'; ctx.fillRect(x + 6, 0, 5, S);
+      }
+      drawParpaingBlocks(ctx, S, mulberry32(4703), 130, '#444444', 168);
+    }),
+    bump_parpaing: make((ctx) => drawParpaingBlocks(ctx, S, mulberry32(4704), 165, '#464646', S)),
+  };
+}
+
+function buildStreetViewFacadeMaterials() {
+  const S = 512;
+  const bumps = buildFacadeBumpMaps();
+  const makeMat = (seed, bumpKey, bScale, rough, metal, drawFn) => {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    drawFn(c.getContext('2d'), mulberry32(seed));
+    const tex = finishTex(c, true);
+    return new THREE.MeshStandardMaterial({
+      map: tex,
+      bumpMap: bumps[bumpKey],
+      bumpScale: bScale,
+      roughness: rough,
+      metalness: metal,
+      side: THREE.DoubleSide,
+    });
+  };
+
+  return {
+    mayenne_rubble_brick_quoins: makeMat(4801, 'bump_rubble', 0.22, 0.90, 0.02, (ctx, rng) => {
+      drawRubbleMasonry(ctx, S, rng, [136, 108, 78], '#c4b89e');
+      drawBrickQuoins(ctx, S, '#a95136', '#924028');
+      drawWindow(ctx, 76, 104, 68, 86, { frame: '#2d3338', surround: '#a84e34' });
+      drawWindow(ctx, 368, 104, 68, 86, { frame: '#2d3338', surround: '#a84e34' });
+      drawWindow(ctx, 76, 304, 68, 92, { frame: '#2d3338', surround: '#a84e34' });
+      drawDoor(ctx, 224, 344, 68, 168, '#384046', '#a84e34');
+      drawWindow(ctx, 368, 304, 68, 92, { frame: '#2d3338', surround: '#a84e34' });
+    }),
+    ochre_cream_render_blue_shutters: makeMat(4802, 'bump_render', 0.09, 0.87, 0.02, (ctx) => {
+      fillFacadeNoise(ctx, S, 4802, [232, 224, 214], [18, 16, 16], 12);
+      ctx.fillStyle = '#c4baaa'; ctx.fillRect(0, 466, S, 46);
+      drawWindow(ctx, 88, 92, 68, 88, { frame: '#f6f6f2', shutter: '#88b0cb' });
+      drawWindow(ctx, 356, 92, 68, 88, { frame: '#f6f6f2', shutter: '#88b0cb' });
+      drawWindow(ctx, 88, 296, 68, 96, { frame: '#f6f6f2', shutter: '#88b0cb' });
+      drawDoor(ctx, 224, 346, 68, 166, '#7ba2bd', '#eeeae0');
+      drawWindow(ctx, 356, 296, 68, 96, { frame: '#f6f6f2', shutter: '#88b0cb' });
+    }),
+    warm_ochre_farmhouse_wood_shutters: makeMat(4803, 'bump_render', 0.11, 0.88, 0.02, (ctx) => {
+      fillFacadeNoise(ctx, S, 4803, [224, 198, 146], [24, 22, 18], 14);
+      // Limestone plinth & painted cream quoins (2 La Heliniere July 2026)
+      ctx.fillStyle = '#aba08a'; ctx.fillRect(0, 462, S, 50);
+      drawBrickQuoins(ctx, S, '#ebe2cf', '#dfd5bf');
+      drawWindow(ctx, 90, 96, 68, 84, { frame: '#f3eee2', shutter: '#76583c' });
+      drawWindow(ctx, 354, 96, 68, 84, { frame: '#f3eee2', shutter: '#76583c' });
+      drawWindow(ctx, 90, 292, 68, 94, { frame: '#f3eee2', shutter: '#76583c' });
+      drawDoor(ctx, 224, 342, 68, 170, '#6a4f36', '#eee6d4');
+      drawWindow(ctx, 354, 292, 68, 94, { frame: '#f3eee2', shutter: '#76583c' });
+    }),
+    pavilion_beige_stone_plinth: makeMat(4804, 'bump_render', 0.10, 0.87, 0.02, (ctx, rng) => {
+      fillFacadeNoise(ctx, S, 4804, [212, 196, 172], [20, 18, 16], 12);
+      // Prominent rough stone foundation plinth (La Miziere July 2026)
+      drawRubbleMasonry(ctx, 92, rng, [122, 114, 102], '#948b7a');
+      ctx.drawImage(ctx.canvas, 0, 0, 92, 92, 0, 420, 512, 92);
+      fillFacadeNoise(ctx, S, 4814, [212, 196, 172], [20, 18, 16], 12);
+      ctx.fillStyle = '#9c9282'; ctx.fillRect(0, 434, S, 78);
+      for (let x = 0; x < S; x += 36) {
+        const v = 112 + Math.floor(rng() * 44);
+        ctx.fillStyle = `rgb(${v},${v - 5},${v - 12})`;
+        ctx.fillRect(x + 2, 442, 32, 30);
+        ctx.fillRect(((x + 18) % S) + 2, 476, 30, 32);
+      }
+      drawWindow(ctx, 76, 164, 72, 92, { frame: '#f0ece2', shutter: '#6e5138' });
+      drawDoor(ctx, 224, 286, 68, 148, '#61462e', '#d6cbb8');
+      drawWindow(ctx, 364, 164, 72, 92, { frame: '#f0ece2', shutter: '#6e5138' });
+    }),
+    modern_white_anthracite_trim: makeMat(4805, 'bump_render', 0.06, 0.80, 0.04, (ctx) => {
+      fillFacadeNoise(ctx, S, 4805, [238, 240, 242], [10, 10, 10], 8);
+      ctx.fillStyle = '#b4b8bc'; ctx.fillRect(0, 482, S, 30);
+      drawWindow(ctx, 64, 90, 96, 76, { frame: '#2a3036', mullions: true });
+      drawWindow(ctx, 344, 90, 104, 76, { frame: '#2a3036', mullions: true });
+      // Wide modern sliding bay window
+      drawWindow(ctx, 64, 302, 186, 178, { frame: '#2a3036', mullions: true, sill: '#9ea4aa' });
+      drawDoor(ctx, 294, 332, 64, 180, '#2a3036');
+      drawWindow(ctx, 390, 302, 64, 92, { frame: '#2a3036' });
+    }),
+    modern_pale_grey_render: makeMat(4806, 'bump_render', 0.07, 0.82, 0.03, (ctx) => {
+      fillFacadeNoise(ctx, S, 4806, [186, 190, 192], [16, 16, 16], 10);
+      drawBrickQuoins(ctx, S, '#eff0ee', '#e4e6e4');
+      ctx.fillStyle = '#9aa0a4'; ctx.fillRect(0, 478, S, 34);
+      drawWindow(ctx, 78, 102, 82, 82, { frame: '#f6f7f5' });
+      drawWindow(ctx, 352, 102, 82, 82, { frame: '#f6f7f5' });
+      drawWindow(ctx, 78, 306, 136, 130, { frame: '#f6f7f5' });
+      drawDoor(ctx, 256, 336, 66, 176, '#485058', '#f0f1ef');
+      drawWindow(ctx, 360, 306, 78, 96, { frame: '#f6f7f5' });
+    }),
+    modern_two_tone_beige_white: makeMat(4807, 'bump_render', 0.07, 0.83, 0.02, (ctx) => {
+      fillFacadeNoise(ctx, S, 4807, [224, 212, 190], [16, 14, 14], 10);
+      // Crisp white painted corner pilasters & mid-band (panoramax_sample_1)
+      ctx.fillStyle = '#f2f1ec';
+      ctx.fillRect(0, 0, 30, S); ctx.fillRect(S - 30, 0, 30, S);
+      ctx.fillRect(0, 232, S, 20);
+      ctx.fillStyle = '#b4b0a6'; ctx.fillRect(0, 474, S, 38);
+      drawWindow(ctx, 88, 96, 72, 82, { frame: '#f6f6f2', shutter: '#4f5862' });
+      drawWindow(ctx, 352, 96, 72, 82, { frame: '#f6f6f2', shutter: '#4f5862' });
+      drawWindow(ctx, 88, 304, 72, 96, { frame: '#f6f6f2', shutter: '#4f5862' });
+      drawDoor(ctx, 224, 342, 68, 170, '#3a4248', '#f2f1ec');
+      drawWindow(ctx, 352, 304, 72, 96, { frame: '#f6f6f2', shutter: '#4f5862' });
+    }),
+    farm_green_bardage_parpaing: makeMat(4808, 'bump_bardage', 0.20, 0.62, 0.28, (ctx, rng) => {
+      // Upper forest-green vertical corrugated steel bardage (Hangar B July 2026)
+      ctx.fillStyle = '#3d6442'; ctx.fillRect(0, 0, S, 344);
+      for (let x = 0; x < S; x += 12) {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 3, 344);
+        ctx.fillStyle = 'rgba(10,24,12,0.32)'; ctx.fillRect(x + 6, 0, 4, 344);
+      }
+      // Red-oxide structural header beam
+      ctx.fillStyle = '#8b3a2e'; ctx.fillRect(0, 336, S, 14);
+      // Lower raw grey concrete block wall (parpaing)
+      drawParpaingBlocks(ctx, S, rng, 152, '#7d8284', 162);
+    }),
+    farm_fibre_cement_weathered: makeMat(4809, 'bump_bardage', 0.16, 0.80, 0.14, (ctx, rng) => {
+      // Weathered pale-grey corrugated farm barn cladding + timber vent slats (La Gaucherie)
+      ctx.fillStyle = '#a8aeb0'; ctx.fillRect(0, 0, S, 352);
+      for (let x = 0; x < S; x += 16) {
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x, 0, 4, 352);
+        ctx.fillStyle = 'rgba(40,46,50,0.22)'; ctx.fillRect(x + 8, 0, 5, 352);
+      }
+      // Timber ventilation band near top
+      ctx.fillStyle = '#7b5f42'; ctx.fillRect(0, 52, S, 64);
+      for (let x = 0; x < S; x += 14) {
+        ctx.fillStyle = 'rgba(30,22,14,0.58)'; ctx.fillRect(x, 52, 4, 64);
+      }
+      drawParpaingBlocks(ctx, S, rng, 140, '#727678', 160);
+    }),
+    farm_old_stone_barn_timber: makeMat(4810, 'bump_rubble', 0.26, 0.92, 0.02, (ctx, rng) => {
+      drawRubbleMasonry(ctx, S, rng, [126, 102, 76], '#b4a88f');
+      // Loft hay-hatch
+      drawDoor(ctx, 212, 62, 88, 92, '#5c3f26', '#9e4c32');
+      // Wide weathered dark oak sliding barn door with cross bracing
+      ctx.fillStyle = '#583e26'; ctx.fillRect(132, 232, 248, 280);
+      for (let x = 132; x < 380; x += 18) {
+        ctx.fillStyle = 'rgba(20,14,8,0.34)'; ctx.fillRect(x, 232, 3, 280);
+      }
+      ctx.strokeStyle = '#3c2918'; ctx.lineWidth = 10;
+      ctx.strokeRect(136, 236, 240, 272);
+      ctx.beginPath();
+      ctx.moveTo(136, 236); ctx.lineTo(256, 508); ctx.moveTo(256, 236); ctx.lineTo(136, 508);
+      ctx.moveTo(256, 236); ctx.lineTo(376, 508); ctx.moveTo(376, 236); ctx.lineTo(256, 508);
+      ctx.stroke();
+      ctx.fillStyle = '#33363a'; ctx.fillRect(110, 220, 292, 12); // steel track
+    }),
+    farm_rust_corrugated_steel: makeMat(4811, 'bump_bardage', 0.19, 0.72, 0.34, (ctx, rng) => {
+      fillFacadeNoise(ctx, S, 4811, [142, 134, 126], [38, 30, 24], 16);
+      for (let x = 0; x < S; x += 12) {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 3, S);
+        ctx.fillStyle = 'rgba(30,24,20,0.28)'; ctx.fillRect(x + 6, 0, 4, S);
+      }
+      // Subtle weathered rust streaks
+      for (let i = 0; i < 42; i++) {
+        ctx.fillStyle = 'rgba(138,68,36,0.28)';
+        ctx.fillRect(rng() * S, rng() * 380, 6 + rng() * 14, 40 + rng() * 140);
+      }
+      drawWindow(ctx, 84, 190, 92, 62, { frame: '#44484c', mullions: true });
+      drawWindow(ctx, 336, 190, 92, 62, { frame: '#44484c', mullions: true });
+      ctx.fillStyle = '#7c7e80'; ctx.fillRect(0, 456, S, 56);
+    }),
+    annex_raw_parpaing_wood_door: makeMat(4812, 'bump_parpaing', 0.20, 0.92, 0.02, (ctx, rng) => {
+      drawParpaingBlocks(ctx, S, rng, 146, '#767b7e', S);
+      // Small barred shed window & weathered wooden plank door
+      drawWindow(ctx, 96, 186, 68, 56, { frame: '#4a4e52', mullions: true });
+      drawDoor(ctx, 296, 292, 112, 220, '#6f5236', '#8c9094');
+    }),
+  };
+}
+
 export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgress = () => {}) {
-  onProgress?.('Chargement Layer 4 (Street View & Panoramax)…', 92);
-  const data = await fetch('./data/layer4_1km.json?v=3d17').then((r) => {
+  onProgress?.('Chargement Layer 4 (Street View & 12 façades PBR)…', 92);
+  const data = await fetch('./data/layer4_1km.json?v=3d20').then((r) => {
     if (!r.ok) throw new Error('layer4_1km.json ' + r.status);
     return r.json();
   });
+  const facadeMaterials = buildStreetViewFacadeMaterials();
 
   // 5 cleanly separated toggleable sub-groups!
   const grpWallsGates = new THREE.Group(); grpWallsGates.name = 'L4_WallsAndGates';
   const grpFacades = new THREE.Group(); grpFacades.name = 'L4_FacadeDetails';
+  const grpHangarBClad = new THREE.Group(); grpHangarBClad.name = 'L4_HangarB_Cladding_Fallback';
   const grpRoads = new THREE.Group(); grpRoads.name = 'L4_RoadDetails';
   const grpRoadVerges = new THREE.Group(); grpRoadVerges.name = 'L4_RoadVerges';
   const grpRoadDecals = new THREE.Group(); grpRoadDecals.name = 'L4_RoadDecals';
@@ -255,14 +600,19 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   const grpSpecifics = new THREE.Group(); grpSpecifics.name = 'L4_LocalSpecifics';
 
   let l4RoadsUserVisible = true;
+  let l4FacadesUserVisible = true;
+  let hangarBHiddenByFacades = false;
   let vergesHiddenByL5 = false;
   let roadSurfacesHiddenByOpaqueRef = false;
   function syncVergesVis() {
     grpRoadVerges.visible = l4RoadsUserVisible && !vergesHiddenByL5 && !roadSurfacesHiddenByOpaqueRef;
     grpRoadDecals.visible = l4RoadsUserVisible && !roadSurfacesHiddenByOpaqueRef;
   }
+  function syncHangarBVis() {
+    grpHangarBClad.visible = l4FacadesUserVisible && !hangarBHiddenByFacades;
+  }
 
-  parentGroup.add(grpWallsGates, grpFacades, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics);
+  parentGroup.add(grpWallsGates, grpFacades, grpHangarBClad, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics);
   parentGroup.visible = true;
 
   // Shared Procedural Materials (100% regenerated!)
@@ -319,7 +669,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   }
 
   function buildAll(hFn) {
-    [grpWallsGates, grpFacades, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
+    [grpWallsGates, grpFacades, grpHangarBClad, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
 
     const wg = data.walls_gates || {};
     const fd = data.facade_details || {};
@@ -539,7 +889,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
       const blockLower = new THREE.Mesh(new THREE.BoxGeometry(eastW, 2.1, 0.18), matBlockWall);
       blockLower.position.set(-hb.len * 0.5 + eastW * 0.5, 1.05, -hb.wid * 0.5 - 0.12);
       grp.add(blockLower);
-      grpFacades.add(grp);
+      grpHangarBClad.add(grp);
     }
 
     // 4-wire utility cross-arms & insulators
@@ -862,14 +1212,31 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
 
   function setSubLayerVisibility(key, v) {
     if (key === 'walls_gates') grpWallsGates.visible = v;
-    else if (key === 'facade_details') grpFacades.visible = v;
-    else if (key === 'road_details') {
+    else if (key === 'facade_details') {
+      l4FacadesUserVisible = v;
+      grpFacades.visible = v;
+      syncHangarBVis();
+    } else if (key === 'road_details') {
       l4RoadsUserVisible = v;
       grpRoads.visible = v;
       syncVergesVis();
     }
     else if (key === 'gardens') grpGardens.visible = v;
     else if (key === 'specifics') grpSpecifics.visible = v;
+  }
+
+  function setHangarBCladdingHiddenByFacades(hidden) {
+    hangarBHiddenByFacades = Boolean(hidden);
+    syncHangarBVis();
+  }
+
+  function getFacadePack() {
+    return {
+      styles: data.facade_styles || {},
+      materials: facadeMaterials,
+      textureCount: Object.keys(facadeMaterials).length,
+      bumpCount: 4,
+    };
   }
 
   function setVergesHiddenByL5(hidden) {
@@ -888,8 +1255,10 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
 
   return {
     meta: data.meta,
+    getFacadePack,
     setVisible,
     setSubLayerVisibility,
+    setHangarBCladdingHiddenByFacades,
     setVergesHiddenByL5,
     setRoadSurfacesHiddenByOpaqueRef,
     refreshHeights,
