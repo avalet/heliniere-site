@@ -34,6 +34,8 @@ class VaelorGame {
     this.aimAssist = true;
     this.focusLock = false;
     this.showMinimap = true;
+    this.playerTrail = [];
+    this._trailTimer = 0;
     this._projGeo = new THREE.SphereGeometry(1, 6, 6);
     this._tracerGeo = new THREE.CylinderGeometry(0.032, 0.052, 1.0, 5);
     this._arrowShaftGeo = new THREE.CylinderGeometry(0.032, 0.032, 1.38, 5);
@@ -58,6 +60,8 @@ class VaelorGame {
     this.nextId = 1;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
+    this.playerTrail = [];
+    this._trailTimer = 0;
 
     this.camYaw = Math.PI * 0.25; // face diagonally across Mid lane from Blue Base toward Red Base!
     this.camPitch = 0.24;
@@ -615,6 +619,8 @@ class VaelorGame {
     this.waveTimer = 28.0;
     this.kills = { blue: 0, red: 0 };
     this.firstBloodDone = false;
+    this.playerTrail = [];
+    this._trailTimer = 0;
     this.currentAimTarget = null;
     this.focusLock = false;
     this.camYaw = -Math.PI * 0.25; // look toward (+x, -z) across Dawn Citadel out toward Mid lane
@@ -2847,6 +2853,27 @@ class VaelorGame {
       this._setHudWidth('rcf', this.dom.recallFill, `${(((3.5 - p.recallTimer) / 3.5) * 100).toFixed(0)}%`);
     }
 
+    // Record player breadcrumb trail for the minimap (clears on teleports/respawns)
+    if (p.alive) {
+      this._trailTimer -= dt;
+      if (this._trailTimer <= 0) {
+        this._trailTimer = 0.45;
+        const last = this.playerTrail[this.playerTrail.length - 1];
+        if (!last) {
+          this.playerTrail.push({ x: p.x, z: p.z });
+        } else {
+          const moved = Math.hypot(p.x - last.x, p.z - last.z);
+          if (moved > 32) {
+            // Reset trail cleanly after recall/portal warp/respawn
+            this.playerTrail = [{ x: p.x, z: p.z }];
+          } else if (moved >= 3.0) {
+            this.playerTrail.push({ x: p.x, z: p.z });
+            if (this.playerTrail.length > 56) this.playerTrail.shift();
+          }
+        }
+      }
+    }
+
     // Throttle minimap canvas redraw to 10 Hz
     if (this.showMinimap) {
       this._mmTimer -= dt;
@@ -2860,6 +2887,7 @@ class VaelorGame {
   _renderMinimap() {
     const ctx = this.mmCtx;
     const S = this.dom.minimap.width;
+    const u = S / 160; // scale factor relative to legacy 160px canvas
     const w2m = (v) => ((v + MAP_CONFIG.half) / MAP_CONFIG.size) * S;
 
     if (this.world.minimapBg) {
@@ -2870,7 +2898,7 @@ class VaelorGame {
 
       // River
       ctx.strokeStyle = '#0ea5e9';
-      ctx.lineWidth = 7;
+      ctx.lineWidth = 7 * u;
       ctx.beginPath();
       ctx.moveTo(w2m(-232), w2m(-232));
       ctx.lineTo(w2m(232), w2m(232));
@@ -2878,7 +2906,7 @@ class VaelorGame {
 
       // Lanes
       ctx.strokeStyle = '#b9a377';
-      ctx.lineWidth = 6.5;
+      ctx.lineWidth = 6.5 * u;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       Object.values(MAP_CONFIG.lanes).forEach((pts) => {
@@ -2899,11 +2927,15 @@ class VaelorGame {
       });
       ctx.fillStyle = 'rgba(203, 213, 225, 0.72)';
       MAP_CONFIG.citadelWalls.forEach((w) => {
-        const rw = Math.max(2, (w.w / MAP_CONFIG.size) * S);
-        const rd = Math.max(2, (w.d / MAP_CONFIG.size) * S);
+        const rw = Math.max(2 * u, (w.w / MAP_CONFIG.size) * S);
+        const rd = Math.max(2 * u, (w.d / MAP_CONFIG.size) * S);
         ctx.fillRect(w2m(w.x - w.w / 2), w2m(w.z - w.d / 2), rw, rd);
       });
     }
+
+    // Subtle dark vignette for crisp icon contrast
+    ctx.fillStyle = 'rgba(4, 10, 18, 0.14)';
+    ctx.fillRect(0, 0, S, S);
 
     // Subtle friendly hero vision circles
     ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
@@ -2914,60 +2946,177 @@ class VaelorGame {
       ctx.fill();
     });
 
-    // Towers & Nexuses
-    const drawDot = (x, z, r, fill, stroke = '') => {
+    // Stealth hiding bushes (subtle emerald pips so ambush routes read clearly)
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.42)';
+    for (const b of MAP_CONFIG.brushes) {
+      ctx.beginPath();
+      ctx.arc(w2m(b.x), w2m(b.z), Math.max(1.8 * u, (b.r / MAP_CONFIG.size) * S * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Player movement path trace (fading glowing trail)
+    if (this.playerTrail.length >= 2) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const n = this.playerTrail.length;
+      for (let i = 1; i < n; i++) {
+        const a = this.playerTrail[i - 1];
+        const b = this.playerTrail[i];
+        const frac = i / n;
+        ctx.strokeStyle = `rgba(253, 224, 71, ${(0.18 + frac * 0.65).toFixed(2)})`;
+        ctx.lineWidth = (1.1 + frac * 1.6) * u;
+        ctx.beginPath();
+        ctx.moveTo(w2m(a.x), w2m(a.z));
+        ctx.lineTo(w2m(b.x), w2m(b.z));
+        ctx.stroke();
+      }
+      if (this.player && this.player.alive) {
+        const last = this.playerTrail[n - 1];
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+        ctx.lineWidth = 2.6 * u;
+        ctx.beginPath();
+        ctx.moveTo(w2m(last.x), w2m(last.z));
+        ctx.lineTo(w2m(this.player.x), w2m(this.player.z));
+        ctx.stroke();
+      }
+    }
+
+    const drawDot = (x, z, r, fill, stroke = '', lw = 1.4) => {
       ctx.beginPath();
       ctx.arc(w2m(x), w2m(z), r, 0, Math.PI * 2);
       ctx.fillStyle = fill;
       ctx.fill();
       if (stroke) {
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.4;
+        ctx.lineWidth = lw * u;
         ctx.stroke();
       }
     };
-    this.world.towers.forEach((t) => {
-      if (t.alive) drawDot(t.x, t.z, 2.8, t.team === 'blue' ? '#38bdf8' : '#f87171', '#0f172a');
-      else if (t.state === 'building') drawDot(t.x, t.z, 2.6, '#fbbf24', t.team === 'blue' ? '#38bdf8' : '#f87171');
-    });
-    if (this.world.nexuses.blue.alive) drawDot(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 4.8, '#0ea5e9', '#fff');
-    if (this.world.nexuses.red.alive) drawDot(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 4.8, '#ef4444', '#fff');
 
-    // Golems (visible or epic river camps always marked subtly)
-    this.golems.forEach((g) => {
-      if (!g.alive) return;
-      if (g.isEpic || this._isVisibleToBlue(g)) {
-        drawDot(g.x, g.z, g.isEpic ? 3.2 : 2.2, g.isEpic ? '#fde047' : '#fbbf24', '#000');
+    const drawDiamond = (x, z, r, fill, stroke = '', lw = 1.4) => {
+      const mx = w2m(x);
+      const mz = w2m(z);
+      ctx.beginPath();
+      ctx.moveTo(mx, mz - r);
+      ctx.lineTo(mx + r, mz);
+      ctx.lineTo(mx, mz + r);
+      ctx.lineTo(mx - r, mz);
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lw * u;
+        ctx.stroke();
+      }
+    };
+
+    // Lane Castles (tourelles) — bold camp-colored square keep icons
+    const pulse = 0.5 + 0.5 * Math.sin(this.matchTime * 6.5);
+    this.world.towers.forEach((t) => {
+      const mx = w2m(t.x);
+      const mz = w2m(t.z);
+      const isBlue = t.team === 'blue';
+      const fill = isBlue ? '#0ea5e9' : '#ef4444';
+      const hs = 3.9 * u;
+      if (t.alive) {
+        ctx.fillStyle = '#090f1a';
+        ctx.fillRect(mx - hs - 1.0 * u, mz - hs - 1.0 * u, (hs + 1.0 * u) * 2, (hs + 1.0 * u) * 2);
+        ctx.fillStyle = fill;
+        ctx.fillRect(mx - hs, mz - hs, hs * 2, hs * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(mx - hs * 0.36, mz - hs * 0.36, hs * 0.72, hs * 0.72);
+      } else if (t.state === 'building' || t.state === 'falling') {
+        const ringR = (5.0 + pulse * 1.8) * u;
+        ctx.strokeStyle = t.state === 'building' ? '#fbbf24' : '#f97316';
+        ctx.lineWidth = 1.8 * u;
+        ctx.beginPath();
+        ctx.arc(mx, mz, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = fill;
+        ctx.fillRect(mx - hs * 0.75, mz - hs * 0.75, hs * 1.5, hs * 1.5);
       }
     });
 
-    // Minions (only friendly or currently spotted enemies)
+    // Base Kings (large bold diamond beacons)
+    if (this.world.nexuses.blue.alive) drawDiamond(MAP_CONFIG.blueBase.x, MAP_CONFIG.blueBase.z, 7.2 * u, '#0284c7', '#fef08a', 1.8);
+    if (this.world.nexuses.red.alive) drawDiamond(MAP_CONFIG.redBase.x, MAP_CONFIG.redBase.z, 7.2 * u, '#dc2626', '#fef08a', 1.8);
+
+    // Big Jungle Monsters / Ogres (epic river bosses always marked; buffs shown when spotted)
+    this.golems.forEach((g) => {
+      if (!g.alive) return;
+      if (g.isEpic) {
+        drawDiamond(g.x, g.z, 4.8 * u, '#fde047', '#0f172a', 1.5);
+      } else if (this._isVisibleToBlue(g)) {
+        drawDiamond(g.x, g.z, (g.isMinor ? 2.5 : 3.7) * u, '#fb923c', '#0f172a', 1.2);
+      }
+    });
+
+    // Minions (friendly or currently spotted enemies)
     this.minions.forEach((m) => {
       if (!m.alive) return;
       if (m.team === 'blue' || this._isVisibleToBlue(m)) {
-        drawDot(m.x, m.z, 1.35, m.team === 'blue' ? '#93c5fd' : '#fca5a5');
+        drawDot(m.x, m.z, 1.45 * u, m.team === 'blue' ? '#93c5fd' : '#fca5a5');
       }
     });
 
-    // Heroes (fog-of-war enforced)
+    // Heroes (spotted big enemies get pulsing ring + role initial!)
+    const roleChar = { sword: 'K', auto: 'C', sniper: 'M', ranger: 'A' };
+    ctx.font = `900 ${Math.round(5.6 * u)}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
     this.heroes.forEach((h) => {
-      if (!h.alive) return;
+      if (!h.alive || h.isPlayer) return;
       if (h.team === 'red' && !this._isVisibleToBlue(h)) return;
-      drawDot(h.x, h.z, h.isPlayer ? 4.2 : 3.0, h.isPlayer ? '#fde047' : h.team === 'blue' ? '#38bdf8' : '#ef4444', '#000');
+      const mx = w2m(h.x);
+      const mz = w2m(h.z);
+      if (h.team === 'red') {
+        ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + pulse * 0.5).toFixed(2)})`;
+        ctx.lineWidth = 1.8 * u;
+        ctx.beginPath();
+        ctx.arc(mx, mz, (6.2 + pulse * 2.2) * u, 0, Math.PI * 2);
+        ctx.stroke();
+        drawDot(h.x, h.z, 4.7 * u, '#dc2626', '#ffffff', 1.4);
+      } else {
+        drawDot(h.x, h.z, 4.0 * u, '#38bdf8', '#090f1a', 1.2);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(roleChar[h.classId] || '?', mx, mz + 0.3 * u);
     });
 
-    // Player camera cone
+    // Player camera FOV cone + crisp directional arrow showing exact facing & position
     if (this.player) {
       const px = w2m(this.player.x);
       const pz = w2m(this.player.z);
       const fwd = this._getForwardVector(this.camYaw);
       const ang = Math.atan2(fwd.z, fwd.x);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.25)';
+      const coneR = 27 * u;
+      const grad = ctx.createRadialGradient(px, pz, 2 * u, px, pz, coneR);
+      grad.addColorStop(0, 'rgba(253, 224, 71, 0.52)');
+      grad.addColorStop(1, 'rgba(253, 224, 71, 0.04)');
+      ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.moveTo(px, pz);
-      ctx.arc(px, pz, 14, ang - 0.5, ang + 0.5);
+      ctx.arc(px, pz, coneR, ang - 0.52, ang + 0.52);
       ctx.closePath();
       ctx.fill();
+
+      // Crisp player chevron pointing along camera look direction
+      ctx.save();
+      ctx.translate(px, pz);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(6.6 * u, 0);
+      ctx.lineTo(-4.6 * u, -4.6 * u);
+      ctx.lineTo(-2.4 * u, 0);
+      ctx.lineTo(-4.6 * u, 4.6 * u);
+      ctx.closePath();
+      ctx.fillStyle = '#fde047';
+      ctx.fill();
+      ctx.strokeStyle = '#090f1a';
+      ctx.lineWidth = 1.6 * u;
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

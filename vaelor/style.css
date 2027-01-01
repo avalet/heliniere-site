@@ -375,24 +375,24 @@ body.show-labels .ring-label {
 }
 
 .minimap-wrap {
-  width: 74px;
-  height: 74px;
-  border-radius: 10px;
+  width: 128px;
+  height: 128px;
+  border-radius: 12px;
   overflow: hidden;
-  border: 1.5px solid rgba(148, 197, 255, 0.48);
-  background: rgba(8, 15, 28, 0.88);
+  border: 2px solid rgba(251, 191, 36, 0.58);
+  background: rgba(8, 15, 28, 0.9);
   flex-shrink: 0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.55);
   pointer-events: auto;
   cursor: pointer;
   transition: width 0.16s ease, height 0.16s ease, box-shadow 0.16s ease;
 }
 
 .minimap-wrap.expanded {
-  width: 152px;
-  height: 152px;
+  width: 224px;
+  height: 224px;
   border-color: var(--gold);
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.72);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.78);
   z-index: 35;
 }
 
@@ -1336,8 +1336,8 @@ body.show-labels .ring-label {
     top: calc(35px + var(--safe-t));
     left: 50%;
     transform: translateX(-50%);
-    width: min(220px, calc(100vw - 410px));
-    min-width: 155px;
+    width: min(200px, calc(100vw - 426px));
+    min-width: 138px;
     padding: 2px 7px;
   }
   .hero-status-row {
@@ -1355,15 +1355,15 @@ body.show-labels .ring-label {
   .minimap-wrap {
     position: absolute;
     top: calc(8px + var(--safe-t));
-    right: calc(76px + var(--safe-r));
-    width: 58px;
-    height: 58px;
+    right: calc(74px + var(--safe-r));
+    width: 112px;
+    height: 112px;
     pointer-events: auto;
   }
   .minimap-wrap.expanded {
-    width: 148px;
-    height: 148px;
-    z-index: 30;
+    width: 196px;
+    height: 196px;
+    z-index: 35;
   }
   .skill-cd-strip {
     position: absolute;
@@ -1516,8 +1516,8 @@ body.show-labels .ring-label {
     width: 320px;
   }
   .minimap-wrap {
-    width: 82px;
-    height: 82px;
+    width: 148px;
+    height: 148px;
   }
 }
 
