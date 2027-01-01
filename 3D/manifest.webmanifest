@@ -4,8 +4,8 @@
   "description": "Exploration 3D progressive par couches autour de La Hélinière (53170 Villiers-Charlemagne).",
   "start_url": "/3D/",
   "scope": "/3D/",
-  "display": "fullscreen",
-  "orientation": "landscape",
+  "display": "standalone",
+  "orientation": "any",
   "background_color": "#0f1612",
   "theme_color": "#0f1612",
   "icons": [
