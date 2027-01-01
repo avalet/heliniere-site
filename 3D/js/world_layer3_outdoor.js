@@ -304,6 +304,115 @@ function makeSentierAncienTex(seed = 5202) {
   return finishTex(c);
 }
 
+function makeBocageHedgeTex(seed = 5301) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Dense Mayenne hawthorn/blackthorn/oak foliage with deep interior shadows & sunlit leaf tips
+  ctx.fillStyle = '#2d471e'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1400; i++) {
+    const lum = rng();
+    if (lum > 0.72) ctx.fillStyle = `rgba(${86 + Math.floor(rng() * 30)},${126 + Math.floor(rng() * 34)},${46 + Math.floor(rng() * 18)},0.82)`;
+    else if (lum > 0.30) ctx.fillStyle = `rgba(${54 + Math.floor(rng() * 24)},${88 + Math.floor(rng() * 26)},${32 + Math.floor(rng() * 14)},0.86)`;
+    else ctx.fillStyle = `rgba(${28 + Math.floor(rng() * 16)},${48 + Math.floor(rng() * 18)},${18 + Math.floor(rng() * 10)},0.88)`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * S, rng() * S, 4 + rng() * 8, 3 + rng() * 6, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finishTex(c);
+}
+
+function makeFosseTex(seed = 5302) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Cross-sectional roadside drainage ditch texture (v=0..1 across width):
+  // grassy shoulder edges -> dark shaded earth banks -> deep muddy-olive recessed bottom channel!
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0.00, '#5d7c3e');
+  g.addColorStop(0.18, '#4a6230');
+  g.addColorStop(0.32, '#413524');
+  g.addColorStop(0.50, '#2a2216');
+  g.addColorStop(0.68, '#413524');
+  g.addColorStop(0.82, '#4a6230');
+  g.addColorStop(1.00, '#5d7c3e');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, S, S);
+  // Subtle damp earth pebbles, grass tufts & recessed shadow grain
+  for (let i = 0; i < 2400; i++) {
+    const y = rng() * S;
+    const isEdge = y < S * 0.22 || y > S * 0.78;
+    const v = Math.floor(rng() * 28);
+    ctx.fillStyle = isEdge
+      ? `rgba(${78 + v},${110 + v},${48 + Math.floor(v * 0.6)},0.45)`
+      : `rgba(${46 + v},${38 + v},${26 + Math.floor(v * 0.6)},0.45)`;
+    ctx.fillRect(rng() * S, y, 2 + rng() * 4, 2);
+  }
+  // Faint dark center water/mud streak
+  ctx.fillStyle = 'rgba(20,26,22,0.45)';
+  ctx.fillRect(0, S * 0.46, S, S * 0.08);
+  return finishTex(c);
+}
+
+function buildFosseProfileGeo(pts, width, heightFn, uvScale = 0.22) {
+  if (!pts || pts.length < 2) return null;
+  const dense = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(1, Math.ceil(L / 6.0));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      dense.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+  dense.push(pts[pts.length - 1]);
+  if (dense.length < 2) return null;
+
+  // 5-vertex cross-section (relative to terrain heightFn):
+  // outer grassy lip -> raised bank lip -> recessed muddy center -> inner bank lip -> outer grassy lip
+  const prof = [
+    [-0.78, 0.03, 0.00],
+    [-0.46, 0.17, 0.22],
+    [ 0.00, 0.02, 0.50],
+    [ 0.46, 0.17, 0.78],
+    [ 0.78, 0.03, 1.00],
+  ];
+  const np = prof.length;
+  const pos = [];
+  const uvs = [];
+  const idx = [];
+  let accum = 0;
+
+  for (let i = 0; i < dense.length; i++) {
+    const [x, z] = dense[i];
+    if (i > 0) accum += Math.hypot(x - dense[i - 1][0], z - dense[i - 1][1]);
+    const prev = dense[Math.max(0, i - 1)];
+    const next = dense[Math.min(dense.length - 1, i + 1)];
+    let tx = next[0] - prev[0], tz = next[1] - prev[1];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const nx = -tz, nz = tx;
+
+    for (let k = 0; k < np; k++) {
+      const [wf, yf, vf] = prof[k];
+      const wx = x + nx * width * wf;
+      const wz = z + nz * width * wf;
+      pos.push(wx, heightFn(wx, wz) + yf, wz);
+      uvs.push(accum * uvScale, vf);
+    }
+    if (i < dense.length - 1) {
+      for (let k = 0; k < np - 1; k++) {
+        const a = i * np + k, b = a + 1, c = a + np, d = c + 1;
+        idx.push(a, b, c, b, d, c);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 function buildRibbonGeo(pts, width, heightFn, yOff, uvScale = 0.14) {
   if (!pts || pts.length < 2) return null;
   const dense = [];
@@ -349,11 +458,12 @@ function buildRibbonGeo(pts, width, heightFn, yOff, uvScale = 0.14) {
 }
 
 export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
-  const [data, histData] = await Promise.all([
+  const [data, histData, hfData] = await Promise.all([
     fetch('./data/layer3_outdoor_1km.json?v=3d13').then(r => (r.ok ? r.json() : null)).catch(() => null),
     fetch('./data/layer3_historic_paths_1km.json?v=3d15').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('./data/layer3_hedges_fosses_1km.json?v=3d16').then(r => (r.ok ? r.json() : null)).catch(() => null),
   ]);
-  if (!data && !histData) {
+  if (!data && !histData && !hfData) {
     return {
       meta: null,
       refreshHeights() {},
@@ -367,8 +477,10 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
   const farmPropsGroup = new THREE.Group(); farmPropsGroup.name = 'Layer3_Yards_Props_Solar';
   const crops3dGroup = new THREE.Group(); crops3dGroup.name = 'Layer3_Crops_3D_LOD';
   const historicPathsGroup = new THREE.Group(); historicPathsGroup.name = 'Layer3_Historic_Paths';
+  const lidarVegGroup = new THREE.Group(); lidarVegGroup.name = 'Layer3_LiDAR_Hedges_Trees';
+  const fossesGroup = new THREE.Group(); fossesGroup.name = 'Layer3_Fosses';
   crops3dGroup.visible = false; // Auto-enabled by updateLOD when zoomed < 340 m
-  layer3Group.add(utilitiesGroup, bocageGroup, farmPropsGroup, crops3dGroup, historicPathsGroup);
+  layer3Group.add(utilitiesGroup, bocageGroup, farmPropsGroup, crops3dGroup, historicPathsGroup, lidarVegGroup, fossesGroup);
 
   let crops3dUserEnabled = true;
 
@@ -402,6 +514,10 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
     sunflowerMat: new THREE.MeshStandardMaterial({ map: makeSunflowerPlantTex(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 }),
     cheminCreuxMat: new THREE.MeshStandardMaterial({ map: makeCheminCreuxTex(), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     sentierAncienMat: new THREE.MeshStandardMaterial({ map: makeSentierAncienTex(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    bocageHedgeMat: new THREE.MeshStandardMaterial({ map: makeBocageHedgeTex(), roughness: 0.92, metalness: 0.0 }),
+    lidarTreeBroadMat: new THREE.MeshStandardMaterial({ map: makeBocageHedgeTex(5311), roughness: 0.90, metalness: 0.0 }),
+    lidarTreeConifMat: new THREE.MeshStandardMaterial({ color: 0x365432, roughness: 0.92, metalness: 0.0 }),
+    fosseMat: new THREE.MeshStandardMaterial({ map: makeFosseTex(), roughness: 0.96, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
 
   function addMerged(parent, geoms, mat, castShadow = true) {
@@ -868,6 +984,134 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
     addMerged(historicPathsGroup, ancienGeos, mats.sentierAncienMat, false);
   }
 
+  function buildLidarVeg(heightFn) {
+    clearGroup(lidarVegGroup);
+    if (!hfData) return;
+    const dummy = new THREE.Object3D();
+    const tmpCol = new THREE.Color();
+
+    // 1. Missing continuous LiDAR HD hedgerow clumps (1 ultra-fast InstancedMesh draw call!)
+    const hedges = hfData.lidar_hedges || [];
+    if (hedges.length) {
+      const hGeo = new THREE.IcosahedronGeometry(0.55, 1);
+      hGeo.translate(0, 0.34, 0);
+      const hInst = new THREE.InstancedMesh(hGeo, mats.bocageHedgeMat, hedges.length);
+      const rng = mulberry32(6011);
+      for (let i = 0; i < hedges.length; i++) {
+        const [x, z, h, w, yaw] = hedges[i];
+        dummy.position.set(x, heightFn(x, z) - 0.12, z);
+        dummy.rotation.set(0, -yaw, 0);
+        dummy.scale.set(w * 1.18, h * 0.98, w * 0.86);
+        dummy.updateMatrix();
+        hInst.setMatrixAt(i, dummy.matrix);
+        const shade = 0.84 + rng() * 0.32;
+        tmpCol.setRGB(shade * (0.94 + rng() * 0.12), shade, shade * (0.86 + rng() * 0.10));
+        hInst.setColorAt(i, tmpCol);
+      }
+      hInst.instanceMatrix.needsUpdate = true;
+      if (hInst.instanceColor) hInst.instanceColor.needsUpdate = true;
+      hInst.castShadow = true;
+      hInst.receiveShadow = true;
+      lidarVegGroup.add(hInst);
+    }
+
+    // 2. Missing LiDAR HD tall trees (trunks + broadleaf / conifer crowns)
+    const trees = hfData.lidar_trees || [];
+    if (trees.length) {
+      const broad = [], conif = [];
+      for (const tr of trees) {
+        if (tr[4] === 1) conif.push(tr);
+        else broad.push(tr);
+      }
+      const trunkGeo = new THREE.CylinderGeometry(0.18, 0.30, 1.0, 6);
+      trunkGeo.translate(0, 0.5, 0);
+      const tInst = new THREE.InstancedMesh(trunkGeo, mats.woodPole, trees.length);
+      for (let i = 0; i < trees.length; i++) {
+        const [x, z, h, r, kind] = trees[i];
+        const th = h * (kind === 1 ? 0.38 : 0.44);
+        dummy.position.set(x, heightFn(x, z) - 0.25, z);
+        dummy.rotation.set(0, i * 1.1, 0);
+        dummy.scale.set(Math.max(0.7, r * 0.22), th + 0.3, Math.max(0.7, r * 0.22));
+        dummy.updateMatrix();
+        tInst.setMatrixAt(i, dummy.matrix);
+      }
+      tInst.instanceMatrix.needsUpdate = true;
+      tInst.castShadow = true;
+      lidarVegGroup.add(tInst);
+
+      if (broad.length) {
+        const bGeo = new THREE.IcosahedronGeometry(1.0, 1);
+        const bInst = new THREE.InstancedMesh(bGeo, mats.lidarTreeBroadMat, broad.length);
+        const rng = mulberry32(6022);
+        for (let i = 0; i < broad.length; i++) {
+          const [x, z, h, r] = broad[i];
+          const ch = h * 0.62;
+          dummy.position.set(x, heightFn(x, z) + h * 0.56, z);
+          dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          dummy.scale.set(r, ch * 0.56, r * (0.9 + rng() * 0.2));
+          dummy.updateMatrix();
+          bInst.setMatrixAt(i, dummy.matrix);
+          const sh = 0.85 + rng() * 0.30;
+          tmpCol.setRGB(sh * (0.92 + rng() * 0.14), sh, sh * (0.85 + rng() * 0.10));
+          bInst.setColorAt(i, tmpCol);
+        }
+        bInst.instanceMatrix.needsUpdate = true;
+        if (bInst.instanceColor) bInst.instanceColor.needsUpdate = true;
+        bInst.castShadow = true;
+        bInst.receiveShadow = true;
+        lidarVegGroup.add(bInst);
+      }
+
+      if (conif.length) {
+        const cGeo = new THREE.ConeGeometry(1.0, 1.0, 7);
+        cGeo.translate(0, 0.5, 0);
+        const cInst = new THREE.InstancedMesh(cGeo, mats.lidarTreeConifMat, conif.length);
+        const rng = mulberry32(6033);
+        for (let i = 0; i < conif.length; i++) {
+          const [x, z, h, r] = conif[i];
+          dummy.position.set(x, heightFn(x, z) + h * 0.24, z);
+          dummy.rotation.set(0, rng() * Math.PI * 2, 0);
+          dummy.scale.set(r * 0.72, h * 0.76, r * 0.72);
+          dummy.updateMatrix();
+          cInst.setMatrixAt(i, dummy.matrix);
+        }
+        cInst.instanceMatrix.needsUpdate = true;
+        cInst.castShadow = true;
+        cInst.receiveShadow = true;
+        lidarVegGroup.add(cInst);
+      }
+    }
+  }
+
+  function buildFosses(heightFn) {
+    clearGroup(fossesGroup);
+    if (!hfData) return;
+    const fGeos = [];
+    for (const fs of (hfData.fosses || [])) {
+      const g = buildFosseProfileGeo(fs.pts, fs.w || 1.45, heightFn, 0.22);
+      if (g) fGeos.push(g);
+    }
+    addMerged(fossesGroup, fGeos, mats.fosseMat, false);
+
+    // Concrete culvert pipes (buses en béton) + small concrete headwalls at driveways/gates
+    const pipeGeos = [];
+    for (const cv of (hfData.culverts || [])) {
+      const gy = heightFn(cv.x, cv.z);
+      const pipe = new THREE.CylinderGeometry(0.28, 0.28, cv.len || 4.8, 10);
+      pipe.rotateZ(Math.PI * 0.5);
+      pipe.translate(0, gy + 0.16, 0);
+      xformGeo(pipe, cv.x, cv.z, cv.yaw);
+      pipeGeos.push(pipe);
+      for (const s of [-1, 1]) {
+        const hw = new THREE.BoxGeometry(0.22, 0.62, 1.35);
+        hw.translate(s * ((cv.len || 4.8) * 0.5 - 0.08), gy + 0.22, 0);
+        xformGeo(hw, cv.x, cv.z, cv.yaw);
+        pipeGeos.push(hw);
+      }
+    }
+    addMerged(fossesGroup, pipeGeos, mats.concretePole, true);
+  }
+
   function rebuildAll(heightFn) {
     if (data) {
       buildUtilities(heightFn);
@@ -876,18 +1120,22 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
       buildCrops3D(heightFn);
     }
     buildHistoricPaths(heightFn);
+    buildLidarVeg(heightFn);
+    buildFosses(heightFn);
   }
 
   rebuildAll(getTerrainHeight);
 
   return {
-    meta: { ...(data?.meta || {}), historic_paths: histData?.meta || null },
+    meta: { ...(data?.meta || {}), historic_paths: histData?.meta || null, hedges_fosses: hfData?.meta || null },
     refreshHeights: rebuildAll,
     setSubLayerVisibility(key, v) {
       if (key === 'utilities') utilitiesGroup.visible = v;
       else if (key === 'bocage') bocageGroup.visible = v;
       else if (key === 'props') farmPropsGroup.visible = v;
       else if (key === 'histpaths') historicPathsGroup.visible = v;
+      else if (key === 'lidarveg') lidarVegGroup.visible = v;
+      else if (key === 'fosses') fossesGroup.visible = v;
       else if (key === 'crops3d') {
         crops3dUserEnabled = v;
         if (!v) crops3dGroup.visible = false;
