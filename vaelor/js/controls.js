@@ -52,7 +52,9 @@ export class ControlsManager {
     this.sensitivity = 1.0;
     this.scopeSensMult = 1.0;
     this.panMode = 'hybrid'; // 'hybrid' | 'distance' | 'speed' | 'linear'
-    this.panBoost = 1.0;     // 0.5 .. 2.0 ramp strength
+    this.panMin = 0.42;      // 0.10 .. 1.00 slow-aim floor
+    this.panBoost = 1.0;     // 0.20 .. 3.00 ramp strength
+    this.pitchScale = 0.76;  // 0.20 .. 1.60 vertical speed ratio vs yaw
 
     // Active pointer tracking
     this.movePointerId = null;
@@ -78,7 +80,7 @@ export class ControlsManager {
   }
 
   setSensitivity(val) {
-    this.sensitivity = Math.max(0.2, Math.min(3.0, Number(val) || 1.0));
+    this.sensitivity = Math.max(0.1, Math.min(3.0, Number(val) || 1.0));
   }
 
   setPanMode(mode) {
@@ -86,8 +88,16 @@ export class ControlsManager {
     this.panMode = allowed.includes(mode) ? mode : 'hybrid';
   }
 
+  setPanMin(val) {
+    this.panMin = Math.max(0.1, Math.min(1.0, Number(val) || 0.42));
+  }
+
   setPanBoost(val) {
-    this.panBoost = Math.max(0.5, Math.min(2.0, Number(val) || 1.0));
+    this.panBoost = Math.max(0.2, Math.min(3.0, Number(val) || 1.0));
+  }
+
+  setPitchScale(val) {
+    this.pitchScale = Math.max(0.2, Math.min(1.6, Number(val) || 0.76));
   }
 
   _computePanGain(clientX, clientY, dx, dy, now) {
@@ -96,27 +106,29 @@ export class ControlsManager {
     this.camStart.emaSpeed = this.camStart.emaSpeed * 0.55 + instSpeed * 0.45;
     this.camStart.lastT = now;
 
-    if (this.panMode === 'linear') return { yaw: 1.0, pitch: 1.0 };
+    const pitchRatio = this.pitchScale / 0.76;
+    if (this.panMode === 'linear') return { yaw: 1.0, pitch: pitchRatio };
 
+    const floor = this.panMin;
     const refSpan = Math.max(240, window.innerWidth * 0.42);
     const netDist = Math.hypot(clientX - this.camStart.x, clientY - this.camStart.y);
     const td = Math.min(1, netDist / refSpan);
-    const distGain = 0.42 + 3.45 * Math.pow(td, 1.85); // ~0.52× micro, ~180° full drag
+    const distGain = floor + 3.45 * Math.pow(td, 1.85); // smooth micro-aim -> ~180° full drag
 
     const ts = Math.max(0, Math.min(1, (this.camStart.emaSpeed - 0.14) / 1.25));
-    const speedGain = 0.42 + 2.85 * Math.pow(ts, 1.35); // ~0.42× slow, ~3.27× fast flick
+    const speedGain = floor + 2.85 * Math.pow(ts, 1.35);
 
     let raw = 1.0;
     if (this.panMode === 'distance') raw = distGain;
     else if (this.panMode === 'speed') raw = speedGain;
     else raw = Math.max(distGain, speedGain) * 0.72 + (distGain + speedGain) * 0.14; // hybrid
 
-    // Apply user ramp boost smoothly around 1.0 so slow precision stays steady
+    // Apply turn acceleration around 1.0 so slow-aim floor stays ultra-calm
     const yaw = raw >= 1.0
       ? 1.0 + (raw - 1.0) * this.panBoost
-      : Math.max(0.28, raw);
-    // Keep vertical pitch gentler so fast 180° horizontal turns don't whip skyward
-    const pitch = Math.min(1.55, yaw);
+      : Math.max(floor * 0.7, raw);
+    // Keep vertical pitch gentler & independently tunable
+    const pitch = Math.min(1.55, yaw) * pitchRatio;
     return { yaw, pitch };
   }
 

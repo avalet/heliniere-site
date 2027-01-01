@@ -12,7 +12,7 @@
   <link rel="manifest" href="/vaelor/manifest.json" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/vaelor/style.css?v=14" />
+  <link rel="stylesheet" href="/vaelor/style.css?v=15" />
   <script type="importmap">
   {
     "imports": {
@@ -423,15 +423,53 @@
             <option value="linear">Linear (Fixed constant)</option>
           </select>
         </div>
-        <div class="setting-row">
-          <label for="opt-sens">Camera Sensitivity</label>
-          <input type="range" id="opt-sens" min="0.2" max="3.0" step="0.1" value="1.0" />
-          <span id="opt-sens-val">1.0×</span>
+        <div class="setting-slider-row">
+          <div class="setting-slider-head">
+            <label for="opt-sens">Camera Sensitivity</label>
+            <div class="setting-nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="opt-sens" data-delta="-0.02" aria-label="Decrease sensitivity">−</button>
+              <span class="nudge-val" id="opt-sens-val">1.00×</span>
+              <button type="button" class="nudge-btn" data-nudge="opt-sens" data-delta="0.02" aria-label="Increase sensitivity">+</button>
+            </div>
+          </div>
+          <input type="range" id="opt-sens" min="0.10" max="3.00" step="0.01" value="1.00" />
+        </div>
+        <div class="setting-slider-row">
+          <div class="setting-slider-head">
+            <label for="opt-pan-min">Slow-Aim Floor</label>
+            <div class="setting-nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="opt-pan-min" data-delta="-0.02" aria-label="Decrease slow-aim floor">−</button>
+              <span class="nudge-val" id="opt-pan-min-val">0.42×</span>
+              <button type="button" class="nudge-btn" data-nudge="opt-pan-min" data-delta="0.02" aria-label="Increase slow-aim floor">+</button>
+            </div>
+          </div>
+          <input type="range" id="opt-pan-min" min="0.10" max="1.00" step="0.01" value="0.42" />
+        </div>
+        <div class="setting-slider-row">
+          <div class="setting-slider-head">
+            <label for="opt-pan-boost">Turn Acceleration</label>
+            <div class="setting-nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="opt-pan-boost" data-delta="-0.02" aria-label="Decrease turn acceleration">−</button>
+              <span class="nudge-val" id="opt-pan-boost-val">1.00×</span>
+              <button type="button" class="nudge-btn" data-nudge="opt-pan-boost" data-delta="0.02" aria-label="Increase turn acceleration">+</button>
+            </div>
+          </div>
+          <input type="range" id="opt-pan-boost" min="0.20" max="3.00" step="0.01" value="1.00" />
+        </div>
+        <div class="setting-slider-row">
+          <div class="setting-slider-head">
+            <label for="opt-pitch-scale">Vertical Pitch Speed</label>
+            <div class="setting-nudge-group">
+              <button type="button" class="nudge-btn" data-nudge="opt-pitch-scale" data-delta="-0.02" aria-label="Decrease vertical pitch">−</button>
+              <span class="nudge-val" id="opt-pitch-scale-val">0.76×</span>
+              <button type="button" class="nudge-btn" data-nudge="opt-pitch-scale" data-delta="0.02" aria-label="Increase vertical pitch">+</button>
+            </div>
+          </div>
+          <input type="range" id="opt-pitch-scale" min="0.20" max="1.60" step="0.01" value="0.76" />
         </div>
         <div class="setting-row">
-          <label for="opt-pan-boost">Turn Acceleration</label>
-          <input type="range" id="opt-pan-boost" min="0.5" max="2.0" step="0.1" value="1.0" />
-          <span id="opt-pan-boost-val">1.0×</span>
+          <span style="opacity:0.75;font-size:12px;">Tap <b>− / +</b> for exact 0.02× tuning</span>
+          <button type="button" class="btn-secondary btn-xs" id="btn-cam-reset">Reset Camera</button>
         </div>
         <div class="setting-row">
           <label for="opt-aim">Aim Assist</label>
@@ -490,6 +528,6 @@
     </div>
   </div>
 
-  <script type="module" src="/vaelor/js/game.js?v=29"></script>
+  <script type="module" src="/vaelor/js/game.js?v=30"></script>
 </body>
 </html>
