@@ -1,4 +1,4 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=19';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=20';
 import { createMinionMesh } from './entities.js?v=15';
 
 export function getActiveLanes(mode) {
@@ -265,11 +265,14 @@ export function updateMinions(game, dt) {
 export function updateAiHero(game, hero, dt) {
   if (!hero.alive) return;
 
-  // Auto-buy upgrades when AI has enough gold
+  const diff = hero.aiDiff || null;
+
+  // Auto-buy Armory upgrades (lower skill AIs delay spending gold like beginners)
   const order = ['blade', 'boots', 'armor'];
   const pick = order[(hero.upgrades.blade + hero.upgrades.boots + hero.upgrades.armor) % order.length];
   const cost = getUpgradeCost(pick, hero.upgrades[pick]);
-  if (hero.gold >= cost) {
+  const goldBuffer = diff ? (diff.upgradeDelay || 0) : 0;
+  if (hero.gold >= cost + goldBuffer) {
     game.buyUpgrade(hero, pick, true);
   }
 
@@ -289,38 +292,53 @@ export function updateAiHero(game, hero, dt) {
   let attackTarget = null;
 
   // 1) Retreat when low HP or tanking tower shot without safety
-  const diff = hero.aiDiff || null;
   const retreatHp = diff ? diff.retreatHp : 0.28;
   if (hero.hp / hero.maxHp < retreatHp || dangerousTower) {
     moveTx = fountain.x;
     moveTz = fountain.z;
     run = true;
-    // Use heal spell if available
-    if (hero.hp / hero.maxHp < retreatHp + 0.1 && hero.spellCooldowns.right <= 0) {
+    // Use heal spell if available (beginners forget clutch Heal)
+    if ((!diff || diff.useHealSpell) && hero.hp / hero.maxHp < retreatHp + 0.1 && hero.spellCooldowns.right <= 0) {
       game.castSpell(hero, 'right');
     }
   } else {
-    // 2) Seek nearby combat target
-    const enemies = getAllEnemiesFor(game, hero.team).filter((e) => {
-      if (e.kind === 'hero' && e.inBrush) return false;
-      // Don't dive enemy castle/King alone unless friendly minions are close enough to tank
-      if (e.isNexus || e.turretOrigin) {
-        const tankRadius = e.isNexus ? e.range + 4.0 : e.range - 1.5;
-        const allyMinionsNear = game.minions.some(
-          (m) => m.alive && m.team === hero.team && Math.hypot(m.x - e.x, m.z - e.z) < tankRadius
-        );
-        return allyMinionsNear || e.hp < e.maxHp * (e.isNexus ? 0.4 : 0.25);
-      }
-      return true;
-    });
-    attackTarget = findClosestInRange(hero.x, hero.z, enemies, hero.attackRange + 11.0);
+    // 2) Seek nearby combat target (paced by AI reaction interval & awareness range)
+    const reactIv = diff ? (diff.reactInterval || 0) : 0;
+    const awareMult = diff ? (diff.visionAwareness || 1.0) : 1.0;
+    const scanDist = (hero.attackRange + 11.0) * awareMult;
+
+    hero._aiReactTimer = (hero._aiReactTimer ?? 0) - dt;
+    const cached = hero._aiTarget;
+    const cachedValid = cached && cached.alive && !(cached.kind === 'hero' && cached.inBrush)
+      && Math.hypot(cached.x - hero.x, cached.z - hero.z) <= scanDist + 2.0;
+
+    if (reactIv > 0 && hero._aiReactTimer > 0 && cachedValid) {
+      attackTarget = cached;
+    } else {
+      hero._aiReactTimer = reactIv;
+      const enemies = getAllEnemiesFor(game, hero.team).filter((e) => {
+        if (e.kind === 'hero' && e.inBrush) return false;
+        // Don't dive enemy castle/King alone unless friendly minions are close enough to tank
+        if (e.isNexus || e.turretOrigin) {
+          const tankRadius = e.isNexus ? e.range + 4.0 : e.range - 1.5;
+          const allyMinionsNear = game.minions.some(
+            (m) => m.alive && m.team === hero.team && Math.hypot(m.x - e.x, m.z - e.z) < tankRadius
+          );
+          return allyMinionsNear || e.hp < e.maxHp * (e.isNexus ? 0.4 : 0.25);
+        }
+        return true;
+      });
+      attackTarget = findClosestInRange(hero.x, hero.z, enemies, scanDist);
+      hero._aiTarget = attackTarget;
+    }
 
     if (attackTarget) {
       const dist = Math.hypot(attackTarget.x - hero.x, attackTarget.z - hero.z);
       const isSword = hero.classId === 'sword';
       const isSniper = hero.classId === 'sniper';
       const desiredRange = isSword ? 4.2 : isSniper ? 26.5 : hero.attackRange * 0.82;
-      const kiteDist = isSniper ? 13.5 : isSword ? 0 : hero.attackRange * 0.42;
+      const canKite = !diff || diff.canKite !== false;
+      const kiteDist = !canKite ? 0 : (isSniper ? 13.5 : isSword ? 0 : hero.attackRange * 0.42);
 
       if (dist > desiredRange) {
         moveTx = attackTarget.x;
@@ -506,7 +524,7 @@ export function updateAiHero(game, hero, dt) {
       hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
     }
 
-    const allowCenter = !diff || diff.useCenterSkill;
+    const allowCenter = !diff || (diff.useCenterSkill && Math.random() < (diff.centerChance ?? 1));
     if (allowCenter && hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
       if (hero.centerCooldown <= 0) game.castCenterSkill(hero);
     }
@@ -521,16 +539,23 @@ export function updateAiHero(game, hero, dt) {
     }
 
     if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {
-      if (diff && diff.missChance > 0 && hero.attackCooldown <= 0 && Math.random() < diff.missChance) {
-        // Human-like brief hesitation / missed volley on lower difficulties
-        hero.attackCooldown = hero.attackInterval * 0.65;
-      } else {
-        game.tryBasicAttack(hero, attackTarget);
+      if (hero.attackCooldown <= 0) {
+        if (diff && diff.aimMissChance > 0 && Math.random() < diff.aimMissChance) {
+          // Beginner hesitation / missed opening (same damage & cooldown stats as player)
+          hero.attackCooldown = hero.attackInterval * 0.65 + (diff.attackDelay || 0);
+        } else {
+          game.tryBasicAttack(hero, attackTarget);
+          if (diff && diff.attackDelay > 0) {
+            hero.attackCooldown += diff.attackDelay * (0.6 + Math.random() * 0.8);
+          }
+        }
       }
-      if (attackTarget.kind === 'hero' && (!diff || Math.random() > diff.skillHesitation)) {
-        if (hero.skillCooldowns.left <= 0 && hero.mana >= 100 && attackTarget.hp / attackTarget.maxHp < 0.75) {
+      if (attackTarget.kind === 'hero') {
+        const skillChance = diff ? (diff.skillChance ?? 1) : 1;
+        const allowUlt = !diff || diff.useUlt !== false;
+        if (allowUlt && hero.skillCooldowns.left <= 0 && hero.mana >= 100 && attackTarget.hp / attackTarget.maxHp < 0.75 && Math.random() < skillChance) {
           game.castSkill(hero, 'left', attackTarget);
-        } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45) {
+        } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45 && Math.random() < skillChance) {
           game.castSkill(hero, 'up', attackTarget);
         }
       }

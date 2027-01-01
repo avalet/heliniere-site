@@ -529,46 +529,56 @@ export const MODE_TEAM_SIZE = {
   '5v5': 5,
 };
 
-// Opponent AI champion difficulties (applies ONLY to enemy heroes — never allies, minions, castles, or ogres)
+// AI champion tactical skill levels (applies equally to BOTH teams' AI champions;
+// 100% identical damage, HP, speed & cooldowns to the human player — purely strategy & decision skill!)
 export const AI_DIFFICULTIES = {
   easy: {
     id: 'easy',
     label: 'Easy',
-    dmgMult: 0.55,
-    hpMult: 0.78,
-    speedMult: 0.86,
-    attackCooldownMult: 1.38,
-    skillCdMult: 1.65,
-    useCenterSkill: false,
-    retreatHp: 0.42,
-    skillHesitation: 0.35,
-    missChance: 0.24,
+    reactInterval: 0.55,    // slower target acquisition & reaction time
+    visionAwareness: 0.72,  // smaller aggro awareness bubble
+    canKite: false,         // stands & trades instead of expert strafe-kiting
+    useCenterSkill: false,  // doesn't combo scope / hand cannon / charge
+    centerChance: 0.0,
+    useUlt: false,          // doesn't drop ultimates in duels
+    skillChance: 0.35,      // casts primary skill only occasionally
+    useHealSpell: false,    // forgets to pop clutch Heal when low
+    retreatHp: 0.18,        // overstays longer before backing off
+    upgradeDelay: 220,      // sits on extra gold before buying Armory upgrades
+    aimMissChance: 0.26,    // occasional human-like aim hesitation/whiff
+    attackDelay: 0.28,      // brief human follow-up delay between volleys
   },
   normal: {
     id: 'normal',
     label: 'Normal',
-    dmgMult: 0.78,
-    hpMult: 0.92,
-    speedMult: 0.95,
-    attackCooldownMult: 1.15,
-    skillCdMult: 1.25,
+    reactInterval: 0.22,
+    visionAwareness: 0.88,
+    canKite: true,
     useCenterSkill: true,
-    retreatHp: 0.33,
-    skillHesitation: 0.14,
-    missChance: 0.1,
+    centerChance: 0.45,
+    useUlt: true,
+    skillChance: 0.65,
+    useHealSpell: true,
+    retreatHp: 0.25,
+    upgradeDelay: 80,
+    aimMissChance: 0.1,
+    attackDelay: 0.1,
   },
   hard: {
     id: 'hard',
     label: 'Hard',
-    dmgMult: 1.0,
-    hpMult: 1.0,
-    speedMult: 1.0,
-    attackCooldownMult: 1.0,
-    skillCdMult: 1.0,
+    reactInterval: 0.0,
+    visionAwareness: 1.0,
+    canKite: true,
     useCenterSkill: true,
-    retreatHp: 0.28,
-    skillHesitation: 0.0,
-    missChance: 0.0,
+    centerChance: 1.0,
+    useUlt: true,
+    skillChance: 1.0,
+    useHealSpell: true,
+    retreatHp: 0.30,
+    upgradeDelay: 0,
+    aimMissChance: 0.0,
+    attackDelay: 0.0,
   },
 };
 

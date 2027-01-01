@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js?v=19';
+import { MAP_CONFIG } from './config.js?v=20';
 import { buildMedievalPropMesh, MEDIEVAL_BY_ID } from './medievalProps.js?v=1';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';

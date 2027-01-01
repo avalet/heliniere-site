@@ -9,13 +9,13 @@ import {
   MODE_TEAM_SIZE,
   AI_DIFFICULTIES,
   getUpgradeCost,
-} from './config.js?v=19';
+} from './config.js?v=20';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=22';
+import { createWorld } from './world.js?v=23';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js?v=3';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=21';
-import { BalanceStatsTracker } from './stats.js?v=19';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=22';
+import { BalanceStatsTracker } from './stats.js?v=20';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -616,11 +616,10 @@ class VaelorGame {
 
   _createHero(opts) {
     const cls = HERO_CLASSES[opts.classId];
-    // Apply opponent difficulty scaling ONLY to enemy AI champions (big players only)
-    const aiDiff = (!opts.isPlayer && opts.team === 'red')
+    // Apply AI skill level equally to BOTH teams' AI champions — identical stats to the player (strategy/tactics only!)
+    const aiDiff = !opts.isPlayer
       ? (AI_DIFFICULTIES[this.aiDifficulty] || AI_DIFFICULTIES.easy)
       : null;
-    const initMaxHp = Math.round(cls.maxHp * (aiDiff ? aiDiff.hpMult : 1));
     const visual = createHeroMesh(opts.team, opts.classId, opts.isPlayer);
     const spawnY = this.world.getGroundY(opts.x, opts.z);
     visual.root.position.set(opts.x, spawnY, opts.z);
@@ -648,15 +647,15 @@ class VaelorGame {
       xpNext: 120,
       gold: 160,
       totalGold: 160,
-      hp: initMaxHp,
-      maxHp: initMaxHp,
+      hp: cls.maxHp,
+      maxHp: cls.maxHp,
       mana: cls.maxMana,
       maxMana: cls.maxMana,
       attackDamage: cls.attackDamage,
       attackRange: cls.attackRange,
-      attackInterval: cls.attackInterval * (aiDiff ? aiDiff.attackCooldownMult : 1),
-      walkSpeed: cls.walkSpeed * (aiDiff ? aiDiff.speedMult : 1),
-      runSpeed: cls.runSpeed * (aiDiff ? aiDiff.speedMult : 1),
+      attackInterval: cls.attackInterval,
+      walkSpeed: cls.walkSpeed,
+      runSpeed: cls.runSpeed,
       cdr: 0,
       hpRegen: 6,
       manaRegen: 14,
@@ -1402,7 +1401,7 @@ class VaelorGame {
       const dirZ = dz / dl;
 
       hero.mana -= s.mana;
-      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
       hero.recallTimer = 0;
       hero.homeguardTimer = 0;
       hero.cloudRide = null;
@@ -1489,7 +1488,7 @@ class VaelorGame {
       const bnx = bdx / bl;
       const bnz = bdz / bl;
       hero.mana -= s.mana;
-      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
       hero.recallTimer = 0;
       hero.homeguardTimer = 0;
       hero.cloudRide = null;
@@ -1539,7 +1538,7 @@ class VaelorGame {
     }
 
     hero.mana -= s.mana;
-    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
+    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
     hero.recallTimer = 0;
     hero.homeguardTimer = 0;
     hero.cloudRide = null;
@@ -1810,8 +1809,7 @@ class VaelorGame {
 
   applyDamage(target, rawDmg, attacker, isSkill = false) {
     if (!target || !target.alive) return;
-    const diffDmgMult = (attacker && attacker.kind === 'hero' && attacker.aiDiff) ? attacker.aiDiff.dmgMult : 1;
-    let dmg = Math.max(1, Math.round(rawDmg * diffDmgMult));
+    let dmg = Math.max(1, Math.round(rawDmg));
 
     if (target.kind === 'golem' && attacker && (attacker.kind === 'hero' || attacker.kind === 'minion')) {
       target.target = attacker;
