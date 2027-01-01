@@ -390,7 +390,7 @@ function drawDoor(ctx, x, y, w, h, color = '#4c3e32', surroundCol = null) {
   ctx.beginPath(); ctx.arc(x + w - 12, y + h * 0.55, 3.5, 0, Math.PI * 2); ctx.fill();
 }
 
-function buildFacadeBumpMaps() {
+function buildAllBumpMaps() {
   const S = 512;
   const make = (fn) => {
     const c = document.createElement('canvas'); c.width = c.height = S;
@@ -402,6 +402,7 @@ function buildFacadeBumpMaps() {
     return t;
   };
   return {
+    // 4 Wall PBR Bump Maps
     bump_rubble: make((ctx) => drawRubbleMasonry(ctx, S, mulberry32(4701), [185, 185, 185], '#585858')),
     bump_render: make((ctx) => fillFacadeNoise(ctx, S, 4702, [132, 132, 132], [44, 44, 44], 26)),
     bump_bardage: make((ctx) => {
@@ -413,17 +414,240 @@ function buildFacadeBumpMaps() {
       drawParpaingBlocks(ctx, S, mulberry32(4703), 130, '#444444', 168);
     }),
     bump_parpaing: make((ctx) => drawParpaingBlocks(ctx, S, mulberry32(4704), 165, '#464646', S)),
+    // 4 Roof PBR Bump Maps
+    bump_slate: make((ctx) => {
+      ctx.fillStyle = '#b4b4b4'; ctx.fillRect(0, 0, S, S);
+      const rows = 16, cols = 12, rh = S / rows, cw = S / cols;
+      for (let r = 0; r < rows; r++) {
+        const sh = (r % 2) * cw * 0.5;
+        for (let col = -1; col <= cols; col++) {
+          ctx.fillStyle = '#dcdcdc'; ctx.fillRect(col * cw + sh + 2, r * rh + 2, cw - 4, rh - 4);
+          ctx.fillStyle = '#3c3c3c'; ctx.fillRect(col * cw + sh, (r + 1) * rh - 3, cw, 3);
+        }
+      }
+    }),
+    bump_terracotta: make((ctx) => {
+      ctx.fillStyle = '#505050'; ctx.fillRect(0, 0, S, S);
+      const cols = 16, rows = 10, cw = S / cols, rh = S / rows;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const g = ctx.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
+          g.addColorStop(0, '#4a4a4a'); g.addColorStop(0.5, '#e8e8e8'); g.addColorStop(1, '#4a4a4a');
+          ctx.fillStyle = g; ctx.fillRect(c * cw, r * rh + 1, cw, rh - 3);
+        }
+      }
+    }),
+    bump_ribbed_metal: make((ctx) => {
+      ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 16) {
+        ctx.fillStyle = '#e0e0e0'; ctx.fillRect(x, 0, 5, S);
+        ctx.fillStyle = '#404040'; ctx.fillRect(x + 8, 0, 6, S);
+      }
+    }),
+    bump_fibre_cement: make((ctx) => {
+      ctx.fillStyle = '#888888'; ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 24) {
+        const g = ctx.createLinearGradient(x, 0, x + 24, 0);
+        g.addColorStop(0, '#484848'); g.addColorStop(0.5, '#d8d8d8'); g.addColorStop(1, '#484848');
+        ctx.fillStyle = g; ctx.fillRect(x, 0, 24, S);
+      }
+    }),
   };
 }
 
-function buildStreetViewFacadeMaterials() {
-  const S = 512;
-  const bumps = buildFacadeBumpMaps();
-  const makeMat = (seed, bumpKey, bScale, rough, metal, drawFn) => {
+function rgbStr(arr, alpha = 1.0) {
+  return alpha >= 1.0
+    ? `rgb(${arr[0]|0},${arr[1]|0},${arr[2]|0})`
+    : `rgba(${arr[0]|0},${arr[1]|0},${arr[2]|0},${alpha})`;
+}
+
+// Fast reusable 256x256 tileable noise buffer (~10 ms once for all 136 procedural textures!)
+function makeFastNoise256(seed) {
+  const S = 256;
+  const n1 = makeFacadeNoise(seed + 11, 8);
+  const n2 = makeFacadeNoise(seed + 29, 24);
+  const out = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      out[y * S + x] = sampleFacadeNoise(n1, x / S, v) * 0.62 + sampleFacadeNoise(n2, x / S, v) * 0.38 - 0.5;
+    }
+  }
+  return out;
+}
+
+function paintFastBase256(ctx, noise, baseRGB, varAmp, rng) {
+  const S = 256;
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  const br = baseRGB[0], bg = baseRGB[1], bb = baseRGB[2];
+  for (let i = 0; i < S * S; i++) {
+    const f = noise[i] * varAmp + (rng() - 0.5) * 11;
+    const o = i * 4;
+    d[o] = Math.max(0, Math.min(255, br + f));
+    d[o + 1] = Math.max(0, Math.min(255, bg + f * 0.96));
+    d[o + 2] = Math.max(0, Math.min(255, bb + f * 0.92));
+    d[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function build100WallMaterials(wallRecipes, bumps) {
+  const S = 256; // crisp 256x256 * 100 variants -> fast load & mobile-safe VRAM!
+  const noisePool = [makeFastNoise256(7101), makeFastNoise256(7202), makeFastNoise256(7303), makeFastNoise256(7404)];
+  const mats = {};
+
+  for (const [wid, rec] of Object.entries(wallRecipes || {})) {
     const c = document.createElement('canvas'); c.width = c.height = S;
-    drawFn(c.getContext('2d'), mulberry32(seed));
+    const ctx = c.getContext('2d');
+    const rng = mulberry32(rec.sd || 6001);
+    const arch = rec.a;
+    const base = rec.b || [210, 198, 174];
+    const trim = rec.t || [236, 230, 216];
+    const shut = rec.s || [92, 76, 60];
+    const bay = rec.bay ?? 2;
+    const pl = Math.round((rec.pl ?? 40) * 0.5);
+    const fl = rec.fl || 0;
+    const nBuf = noisePool[(rec.sd || 0) % noisePool.length];
+    const trimHex = rgbStr(trim);
+    const shutHex = rgbStr(shut);
+
+    let bumpKey = 'bump_render', bScale = 0.09, rough = 0.87, metal = 0.02;
+
+    if (arch === 'rubble_brick') {
+      bumpKey = 'bump_rubble'; bScale = 0.22; rough = 0.91;
+      drawRubbleMasonry(ctx, S, rng, base, '#c0b49b');
+      if (fl & 4) drawBrickQuoins(ctx, S, trimHex, rgbStr([trim[0] * 0.88, trim[1] * 0.88, trim[2] * 0.88]));
+      if (pl > 0) { ctx.fillStyle = 'rgba(82,76,66,0.32)'; ctx.fillRect(0, S - pl, S, pl); }
+      const xs = bay === 3 ? [28, 110, 192] : [38, 182];
+      for (const wx of xs) {
+        drawWindow(ctx, wx, 48, 34, 44, { frame: '#2c3238', surround: trimHex, shutter: (fl & 1) ? shutHex : null });
+        if (wx !== 110) drawWindow(ctx, wx, 150, 34, 48, { frame: '#2c3238', surround: trimHex, shutter: (fl & 1) ? shutHex : null });
+      }
+      drawDoor(ctx, 110, 172, 34, 84, '#3a342e', trimHex);
+      if (fl & 2) {
+        ctx.fillStyle = trimHex; ctx.beginPath(); ctx.arc(128, 32, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2d4456'; ctx.beginPath(); ctx.arc(128, 32, 8, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (arch === 'render_traditional') {
+      bumpKey = 'bump_render'; bScale = 0.10; rough = 0.88;
+      paintFastBase256(ctx, nBuf, base, 26, rng);
+      if (pl > 0) { ctx.fillStyle = 'rgba(130,122,108,0.68)'; ctx.fillRect(0, S - pl, S, pl); }
+      if (fl & 4) drawBrickQuoins(ctx, S, trimHex, rgbStr([trim[0] * 0.92, trim[1] * 0.92, trim[2] * 0.92]));
+      const xs = bay === 3 ? [30, 112, 192] : [44, 176];
+      for (const wx of xs) {
+        drawWindow(ctx, wx, 48, 34, 42, { frame: '#f4f0e6', shutter: shutHex });
+        if (wx !== 112) {
+          drawWindow(ctx, wx, 146, 34, 48, { frame: '#f4f0e6', shutter: shutHex });
+          if (fl & 1) { ctx.fillStyle = '#8b4634'; ctx.fillRect(wx + 2, 196, 30, 6); ctx.fillStyle = '#4c8036'; ctx.fillRect(wx + 4, 191, 26, 6); }
+        }
+      }
+      drawDoor(ctx, 112, 170, 34, 86, shutHex, trimHex);
+    } else if (arch === 'pavilion_plinth') {
+      bumpKey = 'bump_render'; bScale = 0.11; rough = 0.87;
+      paintFastBase256(ctx, nBuf, base, 22, rng);
+      const pH = Math.max(30, pl);
+      ctx.fillStyle = '#8f8676'; ctx.fillRect(0, S - pH, S, pH);
+      for (let x = 0; x < S; x += 22) {
+        const v = 104 + Math.floor(rng() * 44);
+        ctx.fillStyle = `rgb(${v},${v - 5},${v - 11})`;
+        ctx.fillRect(x + 1, S - pH + 3, 20, 16);
+        ctx.fillRect((x + 10) % S, S - pH + 22, 18, Math.max(10, pH - 24));
+      }
+      const xs = bay === 3 ? [26, 110, 194] : [38, 182];
+      for (const wx of xs) {
+        if (wx !== 110) {
+          drawWindow(ctx, wx, 82, 36, 46, { frame: trimHex, shutter: shutHex });
+          if (fl & 16) { ctx.fillStyle = '#b4b2aa'; ctx.fillRect(wx - 2, 74, 40, 8); }
+        }
+      }
+      drawDoor(ctx, 110, 144, 34, S - pH - 144, shutHex, '#d6cbb8');
+    } else if (arch === 'modern_lotissement') {
+      bumpKey = 'bump_render'; bScale = 0.06; rough = 0.80; metal = 0.04;
+      paintFastBase256(ctx, nBuf, base, 14, rng);
+      ctx.fillStyle = 'rgba(140,144,148,0.45)'; ctx.fillRect(0, S - Math.max(14, pl), S, Math.max(14, pl));
+      if (fl & 4) { ctx.fillStyle = '#f2f2ee'; ctx.fillRect(0, 0, 14, S); ctx.fillRect(S - 14, 0, 14, S); }
+      if (fl & 8) { ctx.fillStyle = '#f2f2ee'; ctx.fillRect(0, 116, S, 10); }
+      drawWindow(ctx, 32, 46, 48, 38, { frame: trimHex });
+      drawWindow(ctx, 174, 46, 48, 38, { frame: trimHex });
+      drawWindow(ctx, 30, 152, 92, 86, { frame: trimHex, sill: '#9aa0a6' });
+      drawDoor(ctx, 146, 166, 32, 90, trimHex);
+      drawWindow(ctx, 194, 152, 32, 46, { frame: trimHex });
+      if (fl & 16) {
+        ctx.fillStyle = 'rgba(60,64,68,0.45)';
+        ctx.fillRect(30, 40, 52, 6); ctx.fillRect(172, 40, 52, 6);
+      }
+    } else if (arch === 'bardage_parpaing') {
+      bumpKey = 'bump_bardage'; bScale = 0.20; rough = 0.62; metal = 0.28;
+      ctx.fillStyle = rgbStr(base); ctx.fillRect(0, 0, S, S - pl);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 2, S - pl);
+        ctx.fillStyle = 'rgba(10,18,12,0.30)'; ctx.fillRect(x + 4, 0, 3, S - pl);
+      }
+      ctx.fillStyle = trimHex; ctx.fillRect(0, S - pl - 6, S, 8);
+      drawParpaingBlocks(ctx, S, rng, shut[0], '#7a7e80', pl);
+    } else if (arch === 'fibre_cement') {
+      bumpKey = 'bump_bardage'; bScale = 0.16; rough = 0.80; metal = 0.14;
+      ctx.fillStyle = rgbStr(base); ctx.fillRect(0, 0, S, S - pl);
+      for (let x = 0; x < S; x += 10) {
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x, 0, 2, S - pl);
+        ctx.fillStyle = 'rgba(35,40,44,0.22)'; ctx.fillRect(x + 5, 0, 3, S - pl);
+      }
+      ctx.fillStyle = trimHex; ctx.fillRect(0, 28, S, 32);
+      for (let x = 0; x < S; x += 8) { ctx.fillStyle = 'rgba(26,18,12,0.56)'; ctx.fillRect(x, 28, 2, 32); }
+      drawParpaingBlocks(ctx, S, rng, 142, '#727678', pl);
+    } else if (arch === 'stone_barn') {
+      bumpKey = 'bump_rubble'; bScale = 0.26; rough = 0.92;
+      drawRubbleMasonry(ctx, S, rng, base, '#b4a88f');
+      if (fl & 4) drawBrickQuoins(ctx, S, trimHex, rgbStr([trim[0] * 0.86, trim[1] * 0.86, trim[2] * 0.86]));
+      drawDoor(ctx, 106, 30, 44, 46, shutHex, trimHex);
+      ctx.fillStyle = shutHex; ctx.fillRect(66, 118, 124, 138);
+      for (let x = 66; x < 190; x += 10) { ctx.fillStyle = 'rgba(18,12,6,0.34)'; ctx.fillRect(x, 118, 2, 138); }
+      ctx.strokeStyle = 'rgba(28,18,10,0.65)'; ctx.lineWidth = 5;
+      ctx.strokeRect(68, 120, 120, 134);
+      ctx.beginPath();
+      ctx.moveTo(68, 120); ctx.lineTo(128, 254); ctx.moveTo(128, 120); ctx.lineTo(68, 254);
+      ctx.moveTo(128, 120); ctx.lineTo(188, 254); ctx.moveTo(188, 120); ctx.lineTo(128, 254);
+      ctx.stroke();
+      ctx.fillStyle = '#303438'; ctx.fillRect(54, 112, 148, 6);
+    } else if (arch === 'rust_iron') {
+      bumpKey = 'bump_bardage'; bScale = 0.19; rough = 0.72; metal = 0.34;
+      paintFastBase256(ctx, nBuf, base, 30, rng);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 2, S);
+        ctx.fillStyle = 'rgba(28,22,18,0.28)'; ctx.fillRect(x + 4, 0, 3, S);
+      }
+      for (let i = 0; i < 24; i++) {
+        ctx.fillStyle = rgbStr(trim, 0.28);
+        ctx.fillRect(rng() * S, rng() * 180, 4 + rng() * 10, 28 + rng() * 80);
+      }
+      drawWindow(ctx, 42, 92, 46, 32, { frame: '#44484c' });
+      drawWindow(ctx, 168, 92, 46, 32, { frame: '#44484c' });
+      ctx.fillStyle = '#787a7c'; ctx.fillRect(0, S - pl, S, pl);
+    } else if (arch === 'annex_parpaing') {
+      bumpKey = 'bump_parpaing'; bScale = 0.20; rough = 0.92;
+      drawParpaingBlocks(ctx, S, rng, base[0], '#74787c', S);
+      drawWindow(ctx, 46, 92, 34, 28, { frame: '#464a4e' });
+      drawDoor(ctx, 148, 144, 56, 112, shutHex, '#888c90');
+    } else if (arch === 'annex_stone') {
+      bumpKey = 'bump_rubble'; bScale = 0.22; rough = 0.92;
+      drawRubbleMasonry(ctx, S, rng, base, '#beb29c');
+      drawDoor(ctx, 138, 146, 56, 110, shutHex, trimHex);
+      drawWindow(ctx, 48, 94, 34, 32, { frame: '#3b352e', surround: trimHex });
+    } else {
+      // annex_metal
+      bumpKey = 'bump_bardage'; bScale = 0.18; rough = 0.65; metal = 0.36;
+      ctx.fillStyle = rgbStr(base); ctx.fillRect(0, 0, S, S - pl);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x, 0, 2, S - pl);
+        ctx.fillStyle = 'rgba(24,28,32,0.28)'; ctx.fillRect(x + 4, 0, 3, S - pl);
+      }
+      drawDoor(ctx, 136, 128, 66, 128, shutHex, '#484c50');
+      if (pl > 0) { ctx.fillStyle = '#84888a'; ctx.fillRect(0, S - pl, S, pl); }
+    }
+
     const tex = finishTex(c, true);
-    return new THREE.MeshStandardMaterial({
+    mats[wid] = new THREE.MeshStandardMaterial({
       map: tex,
       bumpMap: bumps[bumpKey],
       bumpScale: bScale,
@@ -431,162 +655,155 @@ function buildStreetViewFacadeMaterials() {
       metalness: metal,
       side: THREE.DoubleSide,
     });
-  };
+  }
+  return mats;
+}
 
-  return {
-    mayenne_rubble_brick_quoins: makeMat(4801, 'bump_rubble', 0.22, 0.90, 0.02, (ctx, rng) => {
-      drawRubbleMasonry(ctx, S, rng, [136, 108, 78], '#c4b89e');
-      drawBrickQuoins(ctx, S, '#a95136', '#924028');
-      drawWindow(ctx, 76, 104, 68, 86, { frame: '#2d3338', surround: '#a84e34' });
-      drawWindow(ctx, 368, 104, 68, 86, { frame: '#2d3338', surround: '#a84e34' });
-      drawWindow(ctx, 76, 304, 68, 92, { frame: '#2d3338', surround: '#a84e34' });
-      drawDoor(ctx, 224, 344, 68, 168, '#384046', '#a84e34');
-      drawWindow(ctx, 368, 304, 68, 92, { frame: '#2d3338', surround: '#a84e34' });
-    }),
-    ochre_cream_render_blue_shutters: makeMat(4802, 'bump_render', 0.09, 0.87, 0.02, (ctx) => {
-      fillFacadeNoise(ctx, S, 4802, [232, 224, 214], [18, 16, 16], 12);
-      ctx.fillStyle = '#c4baaa'; ctx.fillRect(0, 466, S, 46);
-      drawWindow(ctx, 88, 92, 68, 88, { frame: '#f6f6f2', shutter: '#88b0cb' });
-      drawWindow(ctx, 356, 92, 68, 88, { frame: '#f6f6f2', shutter: '#88b0cb' });
-      drawWindow(ctx, 88, 296, 68, 96, { frame: '#f6f6f2', shutter: '#88b0cb' });
-      drawDoor(ctx, 224, 346, 68, 166, '#7ba2bd', '#eeeae0');
-      drawWindow(ctx, 356, 296, 68, 96, { frame: '#f6f6f2', shutter: '#88b0cb' });
-    }),
-    warm_ochre_farmhouse_wood_shutters: makeMat(4803, 'bump_render', 0.11, 0.88, 0.02, (ctx) => {
-      fillFacadeNoise(ctx, S, 4803, [224, 198, 146], [24, 22, 18], 14);
-      // Limestone plinth & painted cream quoins (2 La Heliniere July 2026)
-      ctx.fillStyle = '#aba08a'; ctx.fillRect(0, 462, S, 50);
-      drawBrickQuoins(ctx, S, '#ebe2cf', '#dfd5bf');
-      drawWindow(ctx, 90, 96, 68, 84, { frame: '#f3eee2', shutter: '#76583c' });
-      drawWindow(ctx, 354, 96, 68, 84, { frame: '#f3eee2', shutter: '#76583c' });
-      drawWindow(ctx, 90, 292, 68, 94, { frame: '#f3eee2', shutter: '#76583c' });
-      drawDoor(ctx, 224, 342, 68, 170, '#6a4f36', '#eee6d4');
-      drawWindow(ctx, 354, 292, 68, 94, { frame: '#f3eee2', shutter: '#76583c' });
-    }),
-    pavilion_beige_stone_plinth: makeMat(4804, 'bump_render', 0.10, 0.87, 0.02, (ctx, rng) => {
-      fillFacadeNoise(ctx, S, 4804, [212, 196, 172], [20, 18, 16], 12);
-      // Prominent rough stone foundation plinth (La Miziere July 2026)
-      drawRubbleMasonry(ctx, 92, rng, [122, 114, 102], '#948b7a');
-      ctx.drawImage(ctx.canvas, 0, 0, 92, 92, 0, 420, 512, 92);
-      fillFacadeNoise(ctx, S, 4814, [212, 196, 172], [20, 18, 16], 12);
-      ctx.fillStyle = '#9c9282'; ctx.fillRect(0, 434, S, 78);
-      for (let x = 0; x < S; x += 36) {
-        const v = 112 + Math.floor(rng() * 44);
-        ctx.fillStyle = `rgb(${v},${v - 5},${v - 12})`;
-        ctx.fillRect(x + 2, 442, 32, 30);
-        ctx.fillRect(((x + 18) % S) + 2, 476, 30, 32);
+function build36RoofMaterials(roofRecipes, bumps) {
+  const S = 256;
+  const mats = {};
+  for (const [rid, rec] of Object.entries(roofRecipes || {})) {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const ctx = c.getContext('2d');
+    const rng = mulberry32(rec.sd || 8001);
+    const arch = rec.a;
+    const b = rec.b || [64, 72, 86];
+    const ac = rec.c || [42, 48, 58];
+    const moss = rec.m || 0.15;
+
+    let bumpKey = 'bump_slate', bScale = 0.14, rough = 0.72, metal = 0.08;
+
+    if (arch.startsWith('slate_')) {
+      bumpKey = 'bump_slate'; bScale = 0.15; rough = 0.72; metal = 0.09;
+      ctx.fillStyle = rgbStr(ac); ctx.fillRect(0, 0, S, S);
+      const rows = 14, cols = 10, rh = S / rows, cw = S / cols;
+      for (let r = 0; r < rows; r++) {
+        const sh = (r % 2) * cw * 0.5;
+        for (let col = -1; col <= cols; col++) {
+          const dv = Math.floor((rng() - 0.5) * 26);
+          ctx.fillStyle = rgbStr([b[0] + dv, b[1] + dv, b[2] + dv]);
+          ctx.fillRect(col * cw + sh + 1, r * rh + 1, cw - 2, rh - 1.5);
+          ctx.fillStyle = 'rgba(12,16,22,0.44)';
+          ctx.fillRect(col * cw + sh, (r + 1) * rh - 2, cw, 2);
+          if (arch === 'slate_diamond' && ((r + col) % 3 === 0)) {
+            ctx.fillStyle = 'rgba(205,212,220,0.22)';
+            ctx.fillRect(col * cw + sh + 5, r * rh + 4, cw - 10, rh - 8);
+          }
+        }
       }
-      drawWindow(ctx, 76, 164, 72, 92, { frame: '#f0ece2', shutter: '#6e5138' });
-      drawDoor(ctx, 224, 286, 68, 148, '#61462e', '#d6cbb8');
-      drawWindow(ctx, 364, 164, 72, 92, { frame: '#f0ece2', shutter: '#6e5138' });
-    }),
-    modern_white_anthracite_trim: makeMat(4805, 'bump_render', 0.06, 0.80, 0.04, (ctx) => {
-      fillFacadeNoise(ctx, S, 4805, [238, 240, 242], [10, 10, 10], 8);
-      ctx.fillStyle = '#b4b8bc'; ctx.fillRect(0, 482, S, 30);
-      drawWindow(ctx, 64, 90, 96, 76, { frame: '#2a3036', mullions: true });
-      drawWindow(ctx, 344, 90, 104, 76, { frame: '#2a3036', mullions: true });
-      // Wide modern sliding bay window
-      drawWindow(ctx, 64, 302, 186, 178, { frame: '#2a3036', mullions: true, sill: '#9ea4aa' });
-      drawDoor(ctx, 294, 332, 64, 180, '#2a3036');
-      drawWindow(ctx, 390, 302, 64, 92, { frame: '#2a3036' });
-    }),
-    modern_pale_grey_render: makeMat(4806, 'bump_render', 0.07, 0.82, 0.03, (ctx) => {
-      fillFacadeNoise(ctx, S, 4806, [186, 190, 192], [16, 16, 16], 10);
-      drawBrickQuoins(ctx, S, '#eff0ee', '#e4e6e4');
-      ctx.fillStyle = '#9aa0a4'; ctx.fillRect(0, 478, S, 34);
-      drawWindow(ctx, 78, 102, 82, 82, { frame: '#f6f7f5' });
-      drawWindow(ctx, 352, 102, 82, 82, { frame: '#f6f7f5' });
-      drawWindow(ctx, 78, 306, 136, 130, { frame: '#f6f7f5' });
-      drawDoor(ctx, 256, 336, 66, 176, '#485058', '#f0f1ef');
-      drawWindow(ctx, 360, 306, 78, 96, { frame: '#f6f7f5' });
-    }),
-    modern_two_tone_beige_white: makeMat(4807, 'bump_render', 0.07, 0.83, 0.02, (ctx) => {
-      fillFacadeNoise(ctx, S, 4807, [224, 212, 190], [16, 14, 14], 10);
-      // Crisp white painted corner pilasters & mid-band (panoramax_sample_1)
-      ctx.fillStyle = '#f2f1ec';
-      ctx.fillRect(0, 0, 30, S); ctx.fillRect(S - 30, 0, 30, S);
-      ctx.fillRect(0, 232, S, 20);
-      ctx.fillStyle = '#b4b0a6'; ctx.fillRect(0, 474, S, 38);
-      drawWindow(ctx, 88, 96, 72, 82, { frame: '#f6f6f2', shutter: '#4f5862' });
-      drawWindow(ctx, 352, 96, 72, 82, { frame: '#f6f6f2', shutter: '#4f5862' });
-      drawWindow(ctx, 88, 304, 72, 96, { frame: '#f6f6f2', shutter: '#4f5862' });
-      drawDoor(ctx, 224, 342, 68, 170, '#3a4248', '#f2f1ec');
-      drawWindow(ctx, 352, 304, 72, 96, { frame: '#f6f6f2', shutter: '#4f5862' });
-    }),
-    farm_green_bardage_parpaing: makeMat(4808, 'bump_bardage', 0.20, 0.62, 0.28, (ctx, rng) => {
-      // Upper forest-green vertical corrugated steel bardage (Hangar B July 2026)
-      ctx.fillStyle = '#3d6442'; ctx.fillRect(0, 0, S, 344);
+      if (moss > 0.08) {
+        const nM = Math.floor(moss * 160);
+        for (let i = 0; i < nM; i++) {
+          ctx.fillStyle = rng() < 0.5 ? 'rgba(126,138,76,0.34)' : 'rgba(92,108,58,0.28)';
+          ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 2 + rng() * 6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      if (arch === 'slate_velux') {
+        // Subtle blue-glass skylight Velux windows
+        ctx.fillStyle = '#22282e'; ctx.fillRect(96, 84, 48, 56);
+        ctx.fillStyle = '#5c829e'; ctx.fillRect(102, 90, 36, 44);
+        ctx.fillStyle = 'rgba(220,238,255,0.28)'; ctx.fillRect(102, 90, 14, 44);
+      }
+    } else if (arch.startsWith('terra_')) {
+      bumpKey = 'bump_terracotta'; bScale = 0.22; rough = 0.82; metal = 0.04;
+      ctx.fillStyle = rgbStr(ac); ctx.fillRect(0, 0, S, S);
+      const rows = 10, cols = 14, rh = S / rows, cw = S / cols;
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const dv = Math.floor((rng() - 0.5) * (arch === 'terra_variegated' ? 54 : 30));
+          ctx.fillStyle = rgbStr([b[0] + dv, b[1] + dv * 0.6, b[2] + dv * 0.45]);
+          ctx.fillRect(col * cw + 1, r * rh + 1, cw - 2, rh - 2);
+          ctx.fillStyle = 'rgba(38,14,8,0.34)';
+          ctx.fillRect(col * cw, r * rh, 2, rh);
+          ctx.fillRect(col * cw, (r + 1) * rh - 2, cw, 2);
+        }
+      }
+      if (moss > 0.20) {
+        for (let i = 0; i < Math.floor(moss * 110); i++) {
+          ctx.fillStyle = 'rgba(98,104,54,0.34)';
+          ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 2 + rng() * 5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else if (arch === 'metal_fibrecement') {
+      bumpKey = 'bump_fibre_cement'; bScale = 0.16; rough = 0.82; metal = 0.10;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
       for (let x = 0; x < S; x += 12) {
-        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 3, 344);
-        ctx.fillStyle = 'rgba(10,24,12,0.32)'; ctx.fillRect(x + 6, 0, 4, 344);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x, 0, 4, S);
+        ctx.fillStyle = 'rgba(32,36,34,0.24)'; ctx.fillRect(x + 6, 0, 4, S);
       }
-      // Red-oxide structural header beam
-      ctx.fillStyle = '#8b3a2e'; ctx.fillRect(0, 336, S, 14);
-      // Lower raw grey concrete block wall (parpaing)
-      drawParpaingBlocks(ctx, S, rng, 152, '#7d8284', 162);
-    }),
-    farm_fibre_cement_weathered: makeMat(4809, 'bump_bardage', 0.16, 0.80, 0.14, (ctx, rng) => {
-      // Weathered pale-grey corrugated farm barn cladding + timber vent slats (La Gaucherie)
-      ctx.fillStyle = '#a8aeb0'; ctx.fillRect(0, 0, S, 352);
-      for (let x = 0; x < S; x += 16) {
-        ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x, 0, 4, 352);
-        ctx.fillStyle = 'rgba(40,46,50,0.22)'; ctx.fillRect(x + 8, 0, 5, 352);
+      for (let i = 0; i < Math.floor(moss * 150); i++) {
+        ctx.fillStyle = 'rgba(116,124,72,0.26)';
+        ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 3 + rng() * 7, 0, Math.PI * 2); ctx.fill();
       }
-      // Timber ventilation band near top
-      ctx.fillStyle = '#7b5f42'; ctx.fillRect(0, 52, S, 64);
-      for (let x = 0; x < S; x += 14) {
-        ctx.fillStyle = 'rgba(30,22,14,0.58)'; ctx.fillRect(x, 52, 4, 64);
+    } else if (arch === 'metal_skylight') {
+      bumpKey = 'bump_ribbed_metal'; bScale = 0.14; rough = 0.42; metal = 0.45;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fillRect(x, 0, 2, S);
+        ctx.fillStyle = 'rgba(35,42,48,0.22)'; ctx.fillRect(x + 4, 0, 2, S);
       }
-      drawParpaingBlocks(ctx, S, rng, 140, '#727678', 160);
-    }),
-    farm_old_stone_barn_timber: makeMat(4810, 'bump_rubble', 0.26, 0.92, 0.02, (ctx, rng) => {
-      drawRubbleMasonry(ctx, S, rng, [126, 102, 76], '#b4a88f');
-      // Loft hay-hatch
-      drawDoor(ctx, 212, 62, 88, 92, '#5c3f26', '#9e4c32');
-      // Wide weathered dark oak sliding barn door with cross bracing
-      ctx.fillStyle = '#583e26'; ctx.fillRect(132, 232, 248, 280);
-      for (let x = 132; x < 380; x += 18) {
-        ctx.fillStyle = 'rgba(20,14,8,0.34)'; ctx.fillRect(x, 232, 3, 280);
+      // Translucent fiberglass skylight strips (plaques translucides)
+      for (const sx of [44, 156]) {
+        ctx.fillStyle = rgbStr(ac, 0.82);
+        ctx.fillRect(sx, 0, 28, S);
       }
-      ctx.strokeStyle = '#3c2918'; ctx.lineWidth = 10;
-      ctx.strokeRect(136, 236, 240, 272);
-      ctx.beginPath();
-      ctx.moveTo(136, 236); ctx.lineTo(256, 508); ctx.moveTo(256, 236); ctx.lineTo(136, 508);
-      ctx.moveTo(256, 236); ctx.lineTo(376, 508); ctx.moveTo(376, 236); ctx.lineTo(256, 508);
-      ctx.stroke();
-      ctx.fillStyle = '#33363a'; ctx.fillRect(110, 220, 292, 12); // steel track
-    }),
-    farm_rust_corrugated_steel: makeMat(4811, 'bump_bardage', 0.19, 0.72, 0.34, (ctx, rng) => {
-      fillFacadeNoise(ctx, S, 4811, [142, 134, 126], [38, 30, 24], 16);
-      for (let x = 0; x < S; x += 12) {
-        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 3, S);
-        ctx.fillStyle = 'rgba(30,24,20,0.28)'; ctx.fillRect(x + 6, 0, 4, S);
+    } else if (arch === 'metal_rust') {
+      bumpKey = 'bump_ribbed_metal'; bScale = 0.16; rough = 0.74; metal = 0.32;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fillRect(x, 0, 2, S);
+        ctx.fillStyle = 'rgba(30,22,18,0.28)'; ctx.fillRect(x + 4, 0, 3, S);
       }
-      // Subtle weathered rust streaks
-      for (let i = 0; i < 42; i++) {
-        ctx.fillStyle = 'rgba(138,68,36,0.28)';
-        ctx.fillRect(rng() * S, rng() * 380, 6 + rng() * 14, 40 + rng() * 140);
+      for (let i = 0; i < 60; i++) {
+        ctx.fillStyle = rgbStr(ac, 0.34);
+        ctx.fillRect(rng() * S, rng() * S, 8 + rng() * 18, 22 + rng() * 72);
       }
-      drawWindow(ctx, 84, 190, 92, 62, { frame: '#44484c', mullions: true });
-      drawWindow(ctx, 336, 190, 92, 62, { frame: '#44484c', mullions: true });
-      ctx.fillStyle = '#7c7e80'; ctx.fillRect(0, 456, S, 56);
-    }),
-    annex_raw_parpaing_wood_door: makeMat(4812, 'bump_parpaing', 0.20, 0.92, 0.02, (ctx, rng) => {
-      drawParpaingBlocks(ctx, S, rng, 146, '#767b7e', S);
-      // Small barred shed window & weathered wooden plank door
-      drawWindow(ctx, 96, 186, 68, 56, { frame: '#4a4e52', mullions: true });
-      drawDoor(ctx, 296, 292, 112, 220, '#6f5236', '#8c9094');
-    }),
-  };
+    } else if (arch === 'flat_gravel') {
+      bumpKey = 'bump_parpaing'; bScale = 0.12; rough = 0.92; metal = 0.02;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
+      for (let i = 0; i < 2400; i++) {
+        ctx.fillStyle = rng() < 0.5 ? rgbStr(ac, 0.45) : 'rgba(210,206,196,0.45)';
+        ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 3, 2 + rng() * 2);
+      }
+    } else if (arch === 'flat_epdm') {
+      bumpKey = 'bump_render'; bScale = 0.06; rough = 0.78; metal = 0.06;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
+      ctx.strokeStyle = rgbStr(ac, 0.65); ctx.lineWidth = 3;
+      for (let y = 0; y < S; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+    } else {
+      // metal_galv / metal_colored
+      bumpKey = 'bump_ribbed_metal'; bScale = 0.14; rough = 0.46; metal = 0.50;
+      ctx.fillStyle = rgbStr(b); ctx.fillRect(0, 0, S, S);
+      for (let x = 0; x < S; x += 8) {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(x, 0, 2, S);
+        ctx.fillStyle = rgbStr(ac, 0.34); ctx.fillRect(x + 4, 0, 3, S);
+      }
+      ctx.fillStyle = 'rgba(28,32,36,0.25)';
+      ctx.fillRect(0, 128, S, 2);
+    }
+
+    const tex = finishTex(c, true);
+    mats[rid] = new THREE.MeshStandardMaterial({
+      map: tex,
+      bumpMap: bumps[bumpKey],
+      bumpScale: bScale,
+      roughness: rough,
+      metalness: metal,
+      side: THREE.DoubleSide,
+    });
+  }
+  return mats;
 }
 
 export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgress = () => {}) {
-  onProgress?.('Chargement Layer 4 (Street View & 12 façades PBR)…', 92);
-  const data = await fetch('./data/layer4_1km.json?v=3d20').then((r) => {
+  onProgress?.('Chargement Layer 4 (100 façades + 36 toits PBR)…', 92);
+  const data = await fetch('./data/layer4_1km.json?v=3d21').then((r) => {
     if (!r.ok) throw new Error('layer4_1km.json ' + r.status);
     return r.json();
   });
-  const facadeMaterials = buildStreetViewFacadeMaterials();
+  const bumps = buildAllBumpMaps();
+  const wallMaterials = build100WallMaterials(data.wall_recipes || {}, bumps);
+  const roofMaterials = build36RoofMaterials(data.roof_recipes || {}, bumps);
 
   // 5 cleanly separated toggleable sub-groups!
   const grpWallsGates = new THREE.Group(); grpWallsGates.name = 'L4_WallsAndGates';
@@ -1233,9 +1450,13 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   function getFacadePack() {
     return {
       styles: data.facade_styles || {},
-      materials: facadeMaterials,
-      textureCount: Object.keys(facadeMaterials).length,
-      bumpCount: 4,
+      materials: wallMaterials,
+      roofStyles: data.roof_styles || {},
+      roofMaterials,
+      wallTextureCount: Object.keys(wallMaterials).length,
+      roofTextureCount: Object.keys(roofMaterials).length,
+      bumpCount: Object.keys(bumps).length,
+      totalBuildingTextures: Object.keys(wallMaterials).length + Object.keys(roofMaterials).length + Object.keys(bumps).length,
     };
   }
 

@@ -5,8 +5,8 @@ import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d19';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d19';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d20';
-import { loadAndBuildLayer4 } from './world_layer4.js?v=3d20';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d21';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d21';
 import { loadAndBuildLayer5 } from './world_layer5.js?v=3d19';
 
 const params = { ...DEFAULT_PARAMS };
@@ -133,7 +133,7 @@ loadAndBuildLayer1(env.scene, setProgress)
             const c4 = (l4.meta && l4.meta.counts) || {};
             const elL4 = document.getElementById('stat-l4-details');
             if (elL4) {
-              elL4.textContent = `${fp ? fp.textureCount + ' façades PBR · ' : ''}${(c4.village_walls ?? 0) + (c4.brandes_walls ?? 0)} murs · ${c4.brick_chimneys ?? 0} chem. · ${c4.guardrails ?? 0} gliss.`;
+              elL4.textContent = `${fp ? `${fp.wallTextureCount} façades · ${fp.roofTextureCount} toits · ${fp.bumpCount} PBR · ` : ''}${(c4.village_walls ?? 0) + (c4.brandes_walls ?? 0)} murs`;
             }
             syncSurfacePriority();
             updateStatusPill();
