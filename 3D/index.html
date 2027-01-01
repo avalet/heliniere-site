@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f1612" />
-  <title>La Hélinière 3D — Couches 1 &amp; 2 : Carte, Bâtiments &amp; Végétation (1 km)</title>
-  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 &amp; 2 : relief RGE ALTI, routes, étangs, bâtiments IGN, arbres LiDAR HD, buissons, rochers et plantes." />
-  <link rel="manifest" href="./manifest.webmanifest?v=3d7" />
+  <title>La Hélinière 3D — Couches 1, 2 &amp; 3 : Relief, Végétation &amp; Bâtiments 3D (1 km)</title>
+  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1, 2 &amp; 3 : relief LiDAR HD, sentiers OSM/Cadastre, végétation, bâtiments à toits LiDAR, silos et repères locaux." />
+  <link rel="manifest" href="./manifest.webmanifest?v=3d8" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3d7" />
+  <link rel="stylesheet" href="./style.css?v=3d8" />
   <script type="importmap">
   {
     "imports": {
@@ -51,7 +51,7 @@
       <div class="brand-badge">🗺️</div>
       <div class="brand-text">
         <h1>La Hélinière 3D</h1>
-        <p>Rayon 1 km · Couches 1 &amp; 2 : Carte, Bâtiments &amp; Végétation</p>
+        <p>Rayon 1 km · Couches 1, 2 &amp; 3 : Relief, Végétation &amp; Bâtiments 3D</p>
       </div>
     </div>
 
@@ -152,6 +152,54 @@
             <input type="range" id="inp-osm-opacity" min="10" max="100" step="5" value="90" />
           </div>
         </div>
+
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>📡 IGN LiDAR HD (Hauteur)</strong>
+              <span class="layer-sub">MNS − MNT (1 m/px) · Canopée &amp; toits</span>
+            </div>
+            <input type="checkbox" id="chk-layer-lidar" />
+          </label>
+          <div id="lidar-opacity-row" class="opacity-row hidden">
+            <label>Opacité LiDAR <span id="val-lidar-opacity">90%</span></label>
+            <input type="range" id="inp-lidar-opacity" min="10" max="100" step="5" value="90" />
+          </div>
+        </div>
+
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>🏗️ Types de bâtiments (Couleurs)</strong>
+              <span class="layer-sub">IGN BD TOPO + Cadastre Etalab</span>
+            </div>
+            <input type="checkbox" id="chk-layer-bldtypes" />
+          </label>
+          <div class="bld-legend-row">
+            <span><i class="bld-dot" style="background:#2e86de"></i>Résid.</span>
+            <span><i class="bld-dot" style="background:#e05a2b"></i>Agricole</span>
+            <span><i class="bld-dot" style="background:#eab308"></i>Annexe</span>
+            <span><i class="bld-dot" style="background:#14b8c4"></i>Serre</span>
+          </div>
+          <div id="bldtypes-opacity-row" class="opacity-row hidden">
+            <label>Opacité Types <span id="val-bldtypes-opacity">90%</span></label>
+            <input type="range" id="inp-bldtypes-opacity" min="10" max="100" step="5" value="90" />
+          </div>
+        </div>
+
+        <div class="layer-card">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>⛰️ Relief IGN LiDAR (Élévation)</strong>
+              <span class="layer-sub">60–108 m · Courbes 2.5 / 10 m</span>
+            </div>
+            <input type="checkbox" id="chk-layer-elev" />
+          </label>
+          <div id="elev-opacity-row" class="opacity-row hidden">
+            <label>Opacité Relief <span id="val-elev-opacity">90%</span></label>
+            <input type="range" id="inp-elev-opacity" min="10" max="100" step="5" value="90" />
+          </div>
+        </div>
       </div>
 
       <div class="drawer-section">
@@ -189,15 +237,24 @@
             <label class="chip-toggle"><input type="checkbox" id="chk-sub-plants" checked /><span>Plantes</span></label>
             <label class="chip-toggle"><input type="checkbox" id="chk-sub-walkways" checked /><span>Sentiers</span></label>
           </div>
+          <div class="relief-mini-ctrl">
+            <label for="inp-relief-scale">⛰️ Relief 3D (LiDAR MNT) <span id="val-relief-scale">1.0× (Réel)</span></label>
+            <input type="range" id="inp-relief-scale" min="0" max="3" step="0.25" value="1" />
+          </div>
         </div>
 
-        <div class="layer-card roadmap">
-          <div class="layer-toggle-row">
+        <div class="layer-card active-step">
+          <label class="layer-toggle-row">
             <div class="layer-info">
-              <strong>Layer 3 · Bâtiments détaillés</strong>
-              <span class="layer-sub">Toitures, façades, fenêtres &amp; textures générées</span>
+              <strong>Layer 3 · Bâtiments détaillés &amp; Repères</strong>
+              <span class="layer-sub">Toits LiDAR (pignons/croupes), façades, silos &amp; repères</span>
             </div>
-            <span class="step-badge">Étape 3</span>
+            <input type="checkbox" id="chk-layer-3" checked />
+          </label>
+          <div class="sublayer-chips">
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l3-buildings" checked /><span>Bâtiments 3D</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l3-farm" checked /><span>Silos &amp; Fermes</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l3-landmarks" checked /><span>Repères</span></label>
           </div>
         </div>
 
@@ -296,6 +353,8 @@
           <div><span>Buissons :</span> <strong id="stat-bushes">—</strong></div>
           <div><span>Rochers / Plantes :</span> <strong id="stat-rocks-plants">—</strong></div>
           <div><span>Sentiers &amp; chemins :</span> <strong id="stat-walkways">—</strong></div>
+          <div><span>Toits Layer 3 :</span> <strong id="stat-l3-roofs">—</strong></div>
+          <div><span>Silos / Repères :</span> <strong id="stat-l3-landmarks">—</strong></div>
         </div>
         <p class="hint-text" style="margin-bottom:0">
           Textures 3D générées procéduralement (aucune image satellite collée sur les surfaces 3D). Sources : IGN BD TOPO V3, RGE ALTI, Cadastre Etalab &amp; dossier Drive.
@@ -687,6 +746,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3d7"></script>
+  <script type="module" src="./js/main.js?v=3d8"></script>
 </body>
 </html>

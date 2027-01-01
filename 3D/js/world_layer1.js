@@ -266,7 +266,7 @@ function makeCardSprite(text, bg = 'rgba(14,22,18,0.88)', border = 'rgba(234,179
 export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   onProgress('Chargement des données IGN (rayon 1 km)…', 20);
   const [terrainData, worldData] = await Promise.all([
-    fetch('./data/terrain_1km.json?v=3d1').then(r => { if (!r.ok) throw new Error('terrain_1km.json ' + r.status); return r.json(); }),
+    fetch('./data/terrain_1km.json?v=3d8').then(r => { if (!r.ok) throw new Error('terrain_1km.json ' + r.status); return r.json(); }),
     fetch('./data/world_1km.json?v=3d1').then(r => { if (!r.ok) throw new Error('world_1km.json ' + r.status); return r.json(); }),
   ]);
 
@@ -291,10 +291,12 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
     loadTex('./data/landcover_1km.png?v=3d1', true, false),
   ]);
 
-  // Lazy-load high-res reference maps (IGN, Satellite & OSM) only when user toggles them ON
-  const refTexCache = { ign: null, sat: null, osm: null };
-  let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90 };
-  let flatMode = false;
+  // Lazy-load high-res reference maps only when user toggles them ON
+  const refTexCache = { ign: null, sat: null, osm: null, lidar: null, bldtypes: null, elev: null };
+  let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90, lidar: 0.90, bldtypes: 0.90, elev: 0.90 };
+  let reliefScale = 1.0;
+  let layer3Active = false;
+  let l1BuildingsUserVisible = true;
 
   const { grid_min, grid_max, nx, nz, heights_y } = terrainData;
   const gridSpan = grid_max - grid_min;
@@ -313,7 +315,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   }
 
   function getTerrainHeight(x, z) {
-    return flatMode ? 0 : sampleRawElev(x, z);
+    return sampleRawElev(x, z) * reliefScale;
   }
 
   // Precompute water polygon bounds & constant perimeter elevation for smooth zero-z-fight ponds
@@ -326,12 +328,12 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   });
 
   function sampleTerrainWithPonds(x, z) {
-    let y = flatMode ? 0 : sampleRawElev(x, z);
+    let y = sampleRawElev(x, z) * reliefScale;
     for (const w of waterInfos) {
       const b = w.bounds;
       if (x >= b.minX - 2 && x <= b.maxX + 2 && z >= b.minZ - 2 && z <= b.maxZ + 2) {
         if (pointInRings(x, z, w.rings)) {
-          const pondY = flatMode ? -0.10 : w.levelY;
+          const pondY = reliefScale <= 0.001 ? -0.10 : w.levelY * reliefScale;
           y = Math.min(y, pondY - 0.85);
           break;
         }
@@ -367,6 +369,18 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   refOsmGroup.name = 'Reference_OpenStreetMap';
   refOsmGroup.visible = false;
 
+  const refLidarGroup = new THREE.Group();
+  refLidarGroup.name = 'Reference_LiDAR_HD';
+  refLidarGroup.visible = false;
+
+  const refBldTypesGroup = new THREE.Group();
+  refBldTypesGroup.name = 'Reference_Building_Types';
+  refBldTypesGroup.visible = false;
+
+  const refElevGroup = new THREE.Group();
+  refElevGroup.name = 'Reference_Elevation_MNT';
+  refElevGroup.visible = false;
+
   // Future Step Hooks (ready for Steps 2, 3, 9, 10)
   const layer2Group = new THREE.Group(); layer2Group.name = 'Layer2_VegetationAndRocks'; layer2Group.visible = false;
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
@@ -377,7 +391,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refBldTypesGroup, refElevGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -472,6 +486,33 @@ diffuseColor.rgb *= blended;`);
     polygonOffsetFactor: -6,
     polygonOffsetUnits: -6,
   });
+  const refLidarMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: refOpacity.lidar,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -7,
+    polygonOffsetUnits: -7,
+  });
+  const refBldTypesMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: refOpacity.bldtypes,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -8,
+    polygonOffsetUnits: -8,
+  });
+  const refElevMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: refOpacity.elev,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -9,
+    polygonOffsetUnits: -9,
+  });
 
   // Precompute building metadata + bounding boxes for instant clicking
   const buildingMeta = (worldData.buildings || []).map((b) => {
@@ -489,6 +530,9 @@ diffuseColor.rgb *= blended;`);
   let refIgnMesh = null;
   let refSatMesh = null;
   let refOsmMesh = null;
+  let refLidarMesh = null;
+  let refBldTypesMesh = null;
+  let refElevMesh = null;
 
   function clearGroup(grp) {
     while (grp.children.length) {
@@ -507,18 +551,21 @@ diffuseColor.rgb *= blended;`);
     clearGroup(refIgnGroup);
     clearGroup(refSatGroup);
     clearGroup(refOsmGroup);
+    clearGroup(refLidarGroup);
+    clearGroup(refBldTypesGroup);
+    clearGroup(refElevGroup);
 
-    // 1. Terrain disk + diorama rim skirt
-    const terrainGeo = buildTerrainDiskGeometry(160, sampleTerrainWithPonds);
+    // 1. Terrain disk (192 segs -> crisp 10m LiDAR HD MNT relief!) + diorama rim skirt
+    const terrainGeo = buildTerrainDiskGeometry(192, sampleTerrainWithPonds);
     const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
     terrainMesh.receiveShadow = true;
     terrainGroup.add(terrainMesh);
 
-    const minWorldElev = flatMode ? 0 : (worldData.meta.elev_min_m - worldData.meta.base_elev_m);
+    const minWorldElev = (worldData.meta.elev_min_m - worldData.meta.base_elev_m) * reliefScale;
     const skirtGeo = buildDioramaSkirtGeometry(128, minWorldElev - 14, sampleTerrainWithPonds);
     terrainGroup.add(new THREE.Mesh(skirtGeo, skirtMat));
 
-    // 2. Draped Reference Map Meshes (IGN + Satellite)
+    // 2. Draped Reference Map Meshes
     const refGeoIgn = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.45);
     refIgnMesh = new THREE.Mesh(refGeoIgn, refIgnMat);
     refIgnMesh.renderOrder = 2;
@@ -533,6 +580,21 @@ diffuseColor.rgb *= blended;`);
     refOsmMesh = new THREE.Mesh(refGeoOsm, refOsmMat);
     refOsmMesh.renderOrder = 4;
     refOsmGroup.add(refOsmMesh);
+
+    const refGeoLidar = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.66);
+    refLidarMesh = new THREE.Mesh(refGeoLidar, refLidarMat);
+    refLidarMesh.renderOrder = 5;
+    refLidarGroup.add(refLidarMesh);
+
+    const refGeoBldTypes = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.70);
+    refBldTypesMesh = new THREE.Mesh(refGeoBldTypes, refBldTypesMat);
+    refBldTypesMesh.renderOrder = 6;
+    refBldTypesGroup.add(refBldTypesMesh);
+
+    const refGeoElev = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.74);
+    refElevMesh = new THREE.Mesh(refGeoElev, refElevMat);
+    refElevMesh.renderOrder = 7;
+    refElevGroup.add(refElevMesh);
 
     // 3. Roads (merged per tier for minimal draw calls!)
     const tierBuckets = { dept: [], local: [], track: [], path: [] };
@@ -561,7 +623,7 @@ diffuseColor.rgb *= blended;`);
         const shape = makeShapeFromRings(w.rings);
         const pGeo = new THREE.ShapeGeometry(shape, 1);
         pGeo.rotateX(-Math.PI / 2);
-        const py = flatMode ? 0.06 : w.levelY;
+        const py = reliefScale <= 0.001 ? 0.06 : w.levelY * reliefScale;
         pGeo.translate(0, py, 0);
         pondGeos.push(pGeo);
 
@@ -601,8 +663,8 @@ diffuseColor.rgb *= blended;`);
     for (const b of buildingMeta) {
       try {
         const cat = CAT_PALETTE[b.cat] ? b.cat : 'residential';
-        const botY = flatMode ? -0.4 : b.botRelY;
-        const topY = flatMode ? (b.h || 5.0) : b.topRelY;
+        const botY = b.minY * reliefScale - 2.8;
+        const topY = Math.max(b.maxY * reliefScale + 2.2, b.medY * reliefScale + (b.h || 5.0));
         const depth = Math.max(1.5, topY - botY);
         const shape = makeShapeFromRings(b.rings);
 
@@ -722,28 +784,36 @@ diffuseColor.rgb *= blended;`);
 
   function ensureRefLoaded(which) {
     if (refTexCache[which]) return Promise.resolve(refTexCache[which]);
-    const url = which === 'ign'
-      ? './assets/maps/ign_plan_1km.jpg?v=3d1'
-      : (which === 'sat' ? './assets/maps/satellite_1km.jpg?v=3d1' : './assets/maps/osm_1km.jpg?v=3d6');
+    const urls = {
+      ign: './assets/maps/ign_plan_1km.jpg?v=3d1',
+      sat: './assets/maps/satellite_1km.jpg?v=3d1',
+      osm: './assets/maps/osm_1km.jpg?v=3d6',
+      lidar: './assets/maps/lidar_hd_1km.jpg?v=3d8',
+      bldtypes: './assets/maps/building_types_1km.jpg?v=3d8',
+      elev: './assets/maps/elevation_mnt_1km.jpg?v=3d8',
+    };
+    const mats = {
+      ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
+      lidar: refLidarMat, bldtypes: refBldTypesMat, elev: refElevMat,
+    };
+    const url = urls[which];
+    if (!url) return Promise.resolve(null);
     return loadTex(url, false, false).then((tex) => {
       if (!tex) return null;
       refTexCache[which] = tex;
-      if (which === 'ign') {
-        refIgnMat.map = tex;
-        refIgnMat.needsUpdate = true;
-      } else if (which === 'sat') {
-        refSatMat.map = tex;
-        refSatMat.needsUpdate = true;
-      } else {
-        refOsmMat.map = tex;
-        refOsmMat.needsUpdate = true;
-      }
+      mats[which].map = tex;
+      mats[which].needsUpdate = true;
       return tex;
     });
   }
 
   function setReferenceVisible(which, visible) {
-    const grp = which === 'ign' ? refIgnGroup : (which === 'sat' ? refSatGroup : refOsmGroup);
+    const grps = {
+      ign: refIgnGroup, sat: refSatGroup, osm: refOsmGroup,
+      lidar: refLidarGroup, bldtypes: refBldTypesGroup, elev: refElevGroup,
+    };
+    const grp = grps[which];
+    if (!grp) return;
     if (visible) {
       ensureRefLoaded(which).then(() => { grp.visible = true; });
     } else {
@@ -753,10 +823,18 @@ diffuseColor.rgb *= blended;`);
 
   function setReferenceOpacity(which, opacity) {
     const val = Math.max(0.05, Math.min(1, opacity));
+    const mats = {
+      ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
+      lidar: refLidarMat, bldtypes: refBldTypesMat, elev: refElevMat,
+    };
     refOpacity[which] = val;
-    if (which === 'ign') refIgnMat.opacity = val;
-    else if (which === 'sat') refSatMat.opacity = val;
-    else refOsmMat.opacity = val;
+    if (mats[which]) mats[which].opacity = val;
+  }
+
+  function syncBuildingsVisibility() {
+    const showL1 = l1BuildingsUserVisible && !layer3Active;
+    buildingsGroup.visible = showL1;
+    simOverlapBuildingsGroup.visible = showL1 && !simOverlapBuildingsGroup.userData.hiddenBySim;
   }
 
   function setSubLayerVisibility(key, visible) {
@@ -764,24 +842,33 @@ diffuseColor.rgb *= blended;`);
     else if (key === 'roads') roadsGroup.visible = visible;
     else if (key === 'water') waterGroup.visible = visible;
     else if (key === 'buildings') {
-      buildingsGroup.visible = visible;
-      if (!simOverlapBuildingsGroup.userData.hiddenBySim) {
-        simOverlapBuildingsGroup.visible = visible;
-      }
+      l1BuildingsUserVisible = visible;
+      syncBuildingsVisibility();
     } else if (key === 'boundary') boundaryGroup.visible = visible;
     else if (key === 'layer1') layer1Group.visible = visible;
   }
 
+  function setLayer3Active(active) {
+    layer3Active = active;
+    syncBuildingsVisibility();
+  }
+
   function setFarmSimActive(active) {
     simOverlapBuildingsGroup.userData.hiddenBySim = active;
-    simOverlapBuildingsGroup.visible = active ? false : buildingsGroup.visible;
+    syncBuildingsVisibility();
+  }
+
+  function setReliefScale(scale) {
+    const clamped = Math.max(0, Math.min(3, Number(scale)));
+    if (Math.abs(reliefScale - clamped) < 0.001) return;
+    reliefScale = clamped;
+    buildAllGeometry();
+    syncBuildingsVisibility();
+    clearHighlight();
   }
 
   function setFlatMode(flat) {
-    if (flatMode === flat) return;
-    flatMode = flat;
-    buildAllGeometry();
-    clearHighlight();
+    setReliefScale(flat ? 0 : 1);
   }
 
   function clearHighlight() {
@@ -791,7 +878,7 @@ diffuseColor.rgb *= blended;`);
   function highlightBuilding(b) {
     clearHighlight();
     if (!b) return;
-    const topY = (flatMode ? (b.h || 5.0) : b.topRelY) + 0.35;
+    const topY = Math.max(b.maxY * reliefScale + 2.2, b.medY * reliefScale + (b.h || 5.0)) + 0.55;
     const pts = b.rings[0].map(([x, z]) => new THREE.Vector3(x, topY, z));
     highlightGroup.add(new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
@@ -836,7 +923,10 @@ diffuseColor.rgb *= blended;`);
     setReferenceOpacity,
     setSubLayerVisibility,
     setFarmSimActive,
+    setLayer3Active,
+    setReliefScale,
     setFlatMode,
+    getReliefScale: () => reliefScale,
     pickBuildingAtRay,
     highlightBuilding,
     clearHighlight,
@@ -852,6 +942,9 @@ diffuseColor.rgb *= blended;`);
       refIgnGroup,
       refSatGroup,
       refOsmGroup,
+      refLidarGroup,
+      refBldTypesGroup,
+      refElevGroup,
       layer2Group,
       layer3Group,
       layer9Group,

@@ -3,8 +3,9 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d6';
-import { loadAndBuildLayer2 } from './world_layer2.js?v=3d7';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d8';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d8';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -17,6 +18,7 @@ let farmSimActive = false;
 let showWorldLabels = true;
 let layer1 = null;
 let layer2 = null;
+let layer3 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -97,6 +99,26 @@ loadAndBuildLayer1(env.scene, setProgress)
       .catch((err2) => {
         console.error('Layer 2 load error:', err2);
       })
+      .then(() => {
+        // Load Layer 3 (LiDAR pitched buildings, procedural Mayenne facades, silos & local landmarks)
+        return loadAndBuildLayer3(l1.groups.layer3Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+          .then((l3) => {
+            layer3 = l3;
+            if (document.getElementById('chk-layer-3')?.checked) {
+              l1.setLayer3Active(true);
+            }
+            const rm = (l3.meta && l3.meta.roof_materials) || {};
+            const c3 = (l3.meta && l3.meta.counts) || {};
+            const elR = document.getElementById('stat-l3-roofs');
+            const elL = document.getElementById('stat-l3-landmarks');
+            if (elR) elR.textContent = `${rm.slate ?? 0} ard. · ${rm.terracotta ?? 0} tuile · ${rm.metal ?? 0} tôle`;
+            if (elL) elL.textContent = `${c3.farm_structures ?? 0} silos · ${c3.bridges ?? 0} ponts · ${c3.pontoons ?? 0} pontons`;
+            updateStatusPill();
+          })
+          .catch((err3) => {
+            console.error('Layer 3 load error:', err3);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -114,9 +136,13 @@ function updateStatusPill() {
   const parts = [];
   if (document.getElementById('chk-layer-1')?.checked) parts.push('Layer 1');
   if (layer2 && document.getElementById('chk-layer-2')?.checked) parts.push('Layer 2');
+  if (layer3 && document.getElementById('chk-layer-3')?.checked) parts.push('Layer 3');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
+  if (document.getElementById('chk-layer-lidar')?.checked) parts.push('LiDAR');
+  if (document.getElementById('chk-layer-bldtypes')?.checked) parts.push('Types');
+  if (document.getElementById('chk-layer-elev')?.checked) parts.push('Relief');
   if (farmSimActive) parts.push('Simulation Ferme');
   worldStatusText.textContent = `${parts.length ? parts.join(' + ') : 'Aucune couche'} · Rayon 1 km`;
 }
@@ -202,6 +228,23 @@ inpOsmOpacity.addEventListener('input', () => {
   layer1?.setReferenceOpacity('osm', v / 100);
 });
 
+['lidar', 'bldtypes', 'elev'].forEach((key) => {
+  const chk = document.getElementById(`chk-layer-${key}`);
+  const row = document.getElementById(`${key}-opacity-row`);
+  const inp = document.getElementById(`inp-${key}-opacity`);
+  const val = document.getElementById(`val-${key}-opacity`);
+  chk?.addEventListener('change', () => {
+    layer1?.setReferenceVisible(key, chk.checked);
+    row?.classList.toggle('hidden', !chk.checked);
+    updateStatusPill();
+  });
+  inp?.addEventListener('input', () => {
+    const v = parseInt(inp.value, 10);
+    if (val) val.textContent = `${v}%`;
+    layer1?.setReferenceOpacity(key, v / 100);
+  });
+});
+
 document.getElementById('chk-layer-1').addEventListener('change', (e) => {
   layer1?.setSubLayerVisibility('layer1', e.target.checked);
   updateStatusPill();
@@ -219,6 +262,21 @@ document.getElementById('chk-layer-2').addEventListener('change', (e) => {
 ['trees', 'bushes', 'rocks', 'plants', 'walkways'].forEach((sub) => {
   document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
     layer2?.setSubLayerVisibility(sub, e.target.checked);
+  });
+});
+
+document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
+  layer3?.setVisible(e.target.checked);
+  layer1?.setLayer3Active(e.target.checked);
+  updateStatusPill();
+});
+[
+  ['chk-sub-l3-buildings', 'buildings'],
+  ['chk-sub-l3-farm', 'farm'],
+  ['chk-sub-l3-landmarks', 'landmarks'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer3?.setSubLayerVisibility(key, e.target.checked);
   });
 });
 
@@ -244,6 +302,7 @@ function setFarmSimEnabled(enabled) {
   env.setFarmSimVisible(enabled);
   layer1?.setFarmSimActive(enabled);
   layer2?.setFarmSimActive(enabled);
+  layer3?.setFarmSimActive(enabled);
 
   farmToolbar.classList.toggle('farm-hidden', !enabled);
   guideFab.classList.toggle('farm-hidden', !enabled);
@@ -300,10 +359,22 @@ inpAdvSun.addEventListener('input', () => {
   env.setSunHour(v);
 });
 
-document.getElementById('chk-adv-relief').addEventListener('change', (e) => {
-  layer1?.setFlatMode(!e.target.checked);
+const inpReliefScale = document.getElementById('inp-relief-scale');
+const valReliefScale = document.getElementById('val-relief-scale');
+const chkAdvRelief = document.getElementById('chk-adv-relief');
+
+function applyReliefScale(scale) {
+  const s = Math.max(0, Math.min(3, Number(scale)));
+  layer1?.setReliefScale(s);
   if (layer1 && layer2) layer2.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
-});
+  if (layer1 && layer3) layer3.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (inpReliefScale) inpReliefScale.value = String(s);
+  if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
+  if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;
+}
+
+inpReliefScale?.addEventListener('input', () => applyReliefScale(parseFloat(inpReliefScale.value)));
+chkAdvRelief?.addEventListener('change', (e) => applyReliefScale(e.target.checked ? 1.0 : 0.0));
 document.getElementById('chk-adv-boundary').addEventListener('change', (e) => {
   layer1?.setSubLayerVisibility('boundary', e.target.checked);
 });

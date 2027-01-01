@@ -1519,6 +1519,48 @@ html, body {
 }
 
 /* ==================== MOBILE LANDSCAPE & ROTATE PROMPT ==================== */
+.bld-legend-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.bld-legend-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bld-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.relief-mini-ctrl {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.relief-mini-ctrl label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #dce4da;
+}
+.relief-mini-ctrl label span {
+  color: var(--gold);
+  font-weight: 700;
+}
+.relief-mini-ctrl input[type="range"] {
+  width: 100%;
+  accent-color: var(--gold);
+}
+
 .hdr-icon-only {
   padding: 7px 10px;
   font-size: 14px;
