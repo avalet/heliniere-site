@@ -876,7 +876,7 @@ function animate(now) {
   if (farmSimActive) env.updateAtmosphere(rawDt);
 
   camCtrl.update(rawDt);
-  layer3?.updateLOD?.(env.camera.position, camCtrl.controls.target);
+  layer3?.updateLOD?.(env.camera.position, camCtrl.target);
   env.renderer.render(env.scene, env.camera);
   updateWorldLabels();
   updateLabels();
