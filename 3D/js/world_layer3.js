@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d13';
+import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d15';
 
 function mulberry32(a) {
   return function () {
@@ -1300,7 +1300,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
       } else if (key === 'fields') fieldsGroup.visible = v;
       else if (key === 'farm') farmStructuresGroup.visible = v;
       else if (key === 'landmarks') landmarksGroup.visible = v;
-      else if (key === 'utilities' || key === 'bocage' || key === 'props' || key === 'crops3d') {
+      else if (key === 'utilities' || key === 'bocage' || key === 'props' || key === 'crops3d' || key === 'histpaths') {
         outdoor.setSubLayerVisibility(key, v);
       }
     },

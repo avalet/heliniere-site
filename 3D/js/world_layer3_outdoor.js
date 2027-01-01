@@ -256,11 +256,104 @@ function clearGroup(grp) {
   }
 }
 
+function makeCheminCreuxTex(seed = 5201) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Dark damp woodland earth with mossy shoulders & subtle historic cart-track ruts
+  ctx.fillStyle = '#5a4a37'; ctx.fillRect(0, 0, S, S);
+  const gEdge = ctx.createLinearGradient(0, 0, 0, S);
+  gEdge.addColorStop(0.0, 'rgba(66,86,44,0.85)');
+  gEdge.addColorStop(0.20, 'rgba(66,86,44,0.18)');
+  gEdge.addColorStop(0.80, 'rgba(66,86,44,0.18)');
+  gEdge.addColorStop(1.0, 'rgba(66,86,44,0.85)');
+  ctx.fillStyle = gEdge; ctx.fillRect(0, 0, S, S);
+  // Subtle wheel ruts
+  ctx.fillStyle = 'rgba(42,34,24,0.42)';
+  ctx.fillRect(0, 68, S, 36);
+  ctx.fillRect(0, 152, S, 36);
+  // Damp earth grains + fallen autumn leaves
+  for (let i = 0; i < 2200; i++) {
+    const v = Math.floor(rng() * 34);
+    ctx.fillStyle = `rgba(${78 + v},${64 + v},${44 + v},0.42)`;
+    ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 3, 2);
+  }
+  for (let i = 0; i < 280; i++) {
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(138,94,46,0.52)' : 'rgba(108,76,38,0.48)';
+    ctx.beginPath(); ctx.ellipse(rng() * S, rng() * S, 2.5 + rng() * 2.5, 1.5, rng() * Math.PI, 0, Math.PI * 2); ctx.fill();
+  }
+  return finishTex(c);
+}
+
+function makeSentierAncienTex(seed = 5202) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Weathered mossy-grass & pale clay twin-track historic rural footpath
+  ctx.fillStyle = '#757853'; ctx.fillRect(0, 0, S, S);
+  // Pale weathered clay twin tracks
+  ctx.fillStyle = 'rgba(166,154,126,0.58)';
+  ctx.fillRect(0, 56, S, 48);
+  ctx.fillRect(0, 152, S, 48);
+  // Subtle grassy center strip
+  ctx.fillStyle = 'rgba(92,114,58,0.55)';
+  ctx.fillRect(0, 108, S, 40);
+  for (let i = 0; i < 2000; i++) {
+    const v = Math.floor(rng() * 36);
+    ctx.fillStyle = `rgba(${110 + v},${106 + v},${78 + v},0.36)`;
+    ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 3, 2);
+  }
+  return finishTex(c);
+}
+
+function buildRibbonGeo(pts, width, heightFn, yOff, uvScale = 0.14) {
+  if (!pts || pts.length < 2) return null;
+  const dense = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    const steps = Math.max(1, Math.ceil(L / 6.0));
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      dense.push([x0 + (x1 - x0) * t, z0 + (z1 - z0) * t]);
+    }
+  }
+  dense.push(pts[pts.length - 1]);
+  if (dense.length < 2) return null;
+
+  const pos = [];
+  const uvs = [];
+  const idx = [];
+  let accum = 0;
+  for (let i = 0; i < dense.length; i++) {
+    const [x, z] = dense[i];
+    if (i > 0) accum += Math.hypot(x - dense[i - 1][0], z - dense[i - 1][1]);
+    const prev = dense[Math.max(0, i - 1)];
+    const next = dense[Math.min(dense.length - 1, i + 1)];
+    let tx = next[0] - prev[0], tz = next[1] - prev[1];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const nx = -tz * (width * 0.5), nz = tx * (width * 0.5);
+    const lx = x - nx, lz = z - nz, rx = x + nx, rz = z + nz;
+    pos.push(lx, heightFn(lx, lz) + yOff, lz, rx, heightFn(rx, rz) + yOff, rz);
+    uvs.push(accum * uvScale, 0, accum * uvScale, 1);
+    if (i < dense.length - 1) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
-  const data = await fetch('./data/layer3_outdoor_1km.json?v=3d13')
-    .then(r => (r.ok ? r.json() : null))
-    .catch(() => null);
-  if (!data) {
+  const [data, histData] = await Promise.all([
+    fetch('./data/layer3_outdoor_1km.json?v=3d13').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('./data/layer3_historic_paths_1km.json?v=3d15').then(r => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+  if (!data && !histData) {
     return {
       meta: null,
       refreshHeights() {},
@@ -273,8 +366,9 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
   const bocageGroup = new THREE.Group(); bocageGroup.name = 'Layer3_Bocage_Boundaries';
   const farmPropsGroup = new THREE.Group(); farmPropsGroup.name = 'Layer3_Yards_Props_Solar';
   const crops3dGroup = new THREE.Group(); crops3dGroup.name = 'Layer3_Crops_3D_LOD';
-  crops3dGroup.visible = false; // Auto-enabled by updateLOD when zoomed < 320 m
-  layer3Group.add(utilitiesGroup, bocageGroup, farmPropsGroup, crops3dGroup);
+  const historicPathsGroup = new THREE.Group(); historicPathsGroup.name = 'Layer3_Historic_Paths';
+  crops3dGroup.visible = false; // Auto-enabled by updateLOD when zoomed < 340 m
+  layer3Group.add(utilitiesGroup, bocageGroup, farmPropsGroup, crops3dGroup, historicPathsGroup);
 
   let crops3dUserEnabled = true;
 
@@ -306,6 +400,8 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
     tobaccoMat: new THREE.MeshStandardMaterial({ map: makeTobaccoPlantTex(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 }),
     maizeMat: new THREE.MeshStandardMaterial({ map: makeMaizePlantTex(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.88 }),
     sunflowerMat: new THREE.MeshStandardMaterial({ map: makeSunflowerPlantTex(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.85 }),
+    cheminCreuxMat: new THREE.MeshStandardMaterial({ map: makeCheminCreuxTex(), roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    sentierAncienMat: new THREE.MeshStandardMaterial({ map: makeSentierAncienTex(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
   };
 
   function addMerged(parent, geoms, mat, castShadow = true) {
@@ -757,22 +853,41 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
     }
   }
 
+  function buildHistoricPaths(heightFn) {
+    clearGroup(historicPathsGroup);
+    const list = (histData && histData.paths) || [];
+    if (!list.length) return;
+    const creuxGeos = [], ancienGeos = [];
+    for (const p of list) {
+      const g = buildRibbonGeo(p.pts, p.w || 2.5, heightFn, 0.14, 0.12);
+      if (!g) continue;
+      if (p.k === 'chemin_creux') creuxGeos.push(g);
+      else ancienGeos.push(g);
+    }
+    addMerged(historicPathsGroup, creuxGeos, mats.cheminCreuxMat, false);
+    addMerged(historicPathsGroup, ancienGeos, mats.sentierAncienMat, false);
+  }
+
   function rebuildAll(heightFn) {
-    buildUtilities(heightFn);
-    buildBocage(heightFn);
-    buildFarmProps(heightFn);
-    buildCrops3D(heightFn);
+    if (data) {
+      buildUtilities(heightFn);
+      buildBocage(heightFn);
+      buildFarmProps(heightFn);
+      buildCrops3D(heightFn);
+    }
+    buildHistoricPaths(heightFn);
   }
 
   rebuildAll(getTerrainHeight);
 
   return {
-    meta: data.meta,
+    meta: { ...(data?.meta || {}), historic_paths: histData?.meta || null },
     refreshHeights: rebuildAll,
     setSubLayerVisibility(key, v) {
       if (key === 'utilities') utilitiesGroup.visible = v;
       else if (key === 'bocage') bocageGroup.visible = v;
       else if (key === 'props') farmPropsGroup.visible = v;
+      else if (key === 'histpaths') historicPathsGroup.visible = v;
       else if (key === 'crops3d') {
         crops3dUserEnabled = v;
         if (!v) crops3dGroup.visible = false;
