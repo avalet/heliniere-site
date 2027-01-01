@@ -302,46 +302,83 @@ function makeDirtTrackTexture(seed = 911) {
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
   const rng = mulberry32(seed);
-  // Warm Mayenne ochre-beige compacted dirt base
-  ctx.fillStyle = '#b7a17d';
+  // Crisp warm cream-ochre compacted earth (readable from aerial views!)
+  ctx.fillStyle = '#d6c096';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle greener grassy shoulders (V = 0 and V = 1 edges)
-  const gTop = ctx.createLinearGradient(0, 0, 0, 56);
-  gTop.addColorStop(0, 'rgba(92, 114, 58, 0.72)');
-  gTop.addColorStop(1, 'rgba(130, 128, 76, 0.0)');
+  // Warm tan subtle shoulders (no muddy green fade that vanishes into pastures)
+  const gTop = ctx.createLinearGradient(0, 0, 0, 32);
+  gTop.addColorStop(0, 'rgba(164, 134, 92, 0.55)');
+  gTop.addColorStop(1, 'rgba(164, 134, 92, 0.0)');
   ctx.fillStyle = gTop;
-  ctx.fillRect(0, 0, 256, 56);
+  ctx.fillRect(0, 0, 256, 32);
 
-  const gBot = ctx.createLinearGradient(0, 256, 0, 200);
-  gBot.addColorStop(0, 'rgba(92, 114, 58, 0.72)');
-  gBot.addColorStop(1, 'rgba(130, 128, 76, 0.0)');
+  const gBot = ctx.createLinearGradient(0, 256, 0, 224);
+  gBot.addColorStop(0, 'rgba(164, 134, 92, 0.55)');
+  gBot.addColorStop(1, 'rgba(164, 134, 92, 0.0)');
   ctx.fillStyle = gBot;
-  ctx.fillRect(0, 200, 256, 56);
+  ctx.fillRect(0, 224, 256, 32);
 
-  // Subtle darker compacted twin wheel/foot ruts
-  for (const ry of [84, 172]) {
-    const gr = ctx.createLinearGradient(0, ry - 24, 0, ry + 24);
-    gr.addColorStop(0, 'rgba(116, 94, 66, 0.0)');
-    gr.addColorStop(0.5, 'rgba(116, 94, 66, 0.36)');
-    gr.addColorStop(1, 'rgba(116, 94, 66, 0.0)');
+  // Darker compacted twin wheel ruts
+  for (const ry of [82, 174]) {
+    const gr = ctx.createLinearGradient(0, ry - 26, 0, ry + 26);
+    gr.addColorStop(0, 'rgba(155, 125, 82, 0.0)');
+    gr.addColorStop(0.5, 'rgba(155, 125, 82, 0.52)');
+    gr.addColorStop(1, 'rgba(155, 125, 82, 0.0)');
     ctx.fillStyle = gr;
-    ctx.fillRect(0, ry - 24, 256, 48);
+    ctx.fillRect(0, ry - 26, 256, 52);
   }
-
-  // Slight green center strip hint (grass tuft along middle of rural tracks)
-  const gMid = ctx.createLinearGradient(0, 112, 0, 144);
-  gMid.addColorStop(0, 'rgba(104, 122, 62, 0.0)');
-  gMid.addColorStop(0.5, 'rgba(104, 122, 62, 0.28)');
-  gMid.addColorStop(1, 'rgba(104, 122, 62, 0.0)');
-  ctx.fillStyle = gMid;
-  ctx.fillRect(0, 112, 256, 32);
 
   // Organic grit & tiny stone specks
   for (let i = 0; i < 2400; i++) {
     const x = rng() * 256, y = rng() * 256;
     const pick = rng();
-    ctx.fillStyle = pick < 0.45 ? 'rgba(92,76,54,0.28)' : (pick < 0.85 ? 'rgba(218,204,174,0.32)' : 'rgba(102,118,64,0.26)');
+    ctx.fillStyle = pick < 0.45 ? 'rgba(128,98,62,0.30)' : (pick < 0.88 ? 'rgba(238,224,196,0.36)' : 'rgba(156,132,88,0.28)');
+    const sz = 1 + rng() * 2.2;
+    ctx.fillRect(x, y, sz, sz);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeHikePathTexture(seed = 944) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(seed);
+  // Rich warm Mayenne sandy-ochre / terracotta hiking footpath base
+  ctx.fillStyle = '#c99c62';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Crisp subtle warm-tan edges (NO muddy green edge fade!)
+  const gTop = ctx.createLinearGradient(0, 0, 0, 30);
+  gTop.addColorStop(0, 'rgba(181, 140, 86, 0.65)');
+  gTop.addColorStop(1, 'rgba(181, 140, 86, 0.0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, 256, 30);
+
+  const gBot = ctx.createLinearGradient(0, 256, 0, 226);
+  gBot.addColorStop(0, 'rgba(181, 140, 86, 0.65)');
+  gBot.addColorStop(1, 'rgba(181, 140, 86, 0.0)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 226, 256, 30);
+
+  // Darker compacted center footpath tread
+  const gMid = ctx.createLinearGradient(0, 76, 0, 180);
+  gMid.addColorStop(0, 'rgba(138, 97, 54, 0.0)');
+  gMid.addColorStop(0.5, 'rgba(138, 97, 54, 0.56)');
+  gMid.addColorStop(1, 'rgba(138, 97, 54, 0.0)');
+  ctx.fillStyle = gMid;
+  ctx.fillRect(0, 76, 256, 104);
+
+  // Fine compacted earth & pebble grain
+  for (let i = 0; i < 2800; i++) {
+    const x = rng() * 256, y = rng() * 256;
+    const pick = rng();
+    ctx.fillStyle = pick < 0.45 ? 'rgba(116,78,42,0.34)' : (pick < 0.85 ? 'rgba(226,192,138,0.34)' : 'rgba(162,118,68,0.28)');
     const sz = 1 + rng() * 2.2;
     ctx.fillRect(x, y, sz, sz);
   }
@@ -357,27 +394,27 @@ function makeGravelLaneTexture(seed = 922) {
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
   const rng = mulberry32(seed);
-  // Pale limestone/cream garden & farmyard gravel
-  ctx.fillStyle = '#cfc7b5';
+  // Crisp bright pale limestone gravel (promenade & garden walkways)
+  ctx.fillStyle = '#e3dccb';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Softly worn edges
-  const gTop = ctx.createLinearGradient(0, 0, 0, 28);
-  gTop.addColorStop(0, 'rgba(118, 122, 86, 0.45)');
-  gTop.addColorStop(1, 'rgba(118, 122, 86, 0.0)');
+  // Softly worn warm limestone edges
+  const gTop = ctx.createLinearGradient(0, 0, 0, 26);
+  gTop.addColorStop(0, 'rgba(176, 166, 142, 0.52)');
+  gTop.addColorStop(1, 'rgba(176, 166, 142, 0.0)');
   ctx.fillStyle = gTop;
-  ctx.fillRect(0, 0, 256, 28);
-  const gBot = ctx.createLinearGradient(0, 256, 0, 228);
-  gBot.addColorStop(0, 'rgba(118, 122, 86, 0.45)');
-  gBot.addColorStop(1, 'rgba(118, 122, 86, 0.0)');
+  ctx.fillRect(0, 0, 256, 26);
+  const gBot = ctx.createLinearGradient(0, 256, 0, 230);
+  gBot.addColorStop(0, 'rgba(176, 166, 142, 0.52)');
+  gBot.addColorStop(1, 'rgba(176, 166, 142, 0.0)');
   ctx.fillStyle = gBot;
-  ctx.fillRect(0, 228, 256, 28);
+  ctx.fillRect(0, 230, 256, 26);
 
   // Fine crushed limestone pebbles
   for (let i = 0; i < 3600; i++) {
     const x = rng() * 256, y = rng() * 256;
-    const v = 148 + Math.floor(rng() * 88);
-    ctx.fillStyle = `rgba(${v},${v - 5},${v - 16},0.46)`;
+    const v = 172 + Math.floor(rng() * 78);
+    ctx.fillStyle = `rgba(${v},${v - 6},${v - 16},0.46)`;
     const sz = 1 + rng() * 2.4;
     ctx.fillRect(x, y, sz, sz);
   }
@@ -393,27 +430,23 @@ function makeWoodlandTrailTexture(seed = 933) {
   c.width = c.height = 256;
   const ctx = c.getContext('2d');
   const rng = mulberry32(seed);
-  // Earthy humus-brown forest trail
-  ctx.fillStyle = '#755c42';
+  // Warm humus-ochre woodland earth (readable under green canopies!)
+  ctx.fillStyle = '#9c764e';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Mossy soft shoulders
-  const gTop = ctx.createLinearGradient(0, 0, 0, 46);
-  gTop.addColorStop(0, 'rgba(66, 84, 42, 0.65)');
-  gTop.addColorStop(1, 'rgba(66, 84, 42, 0.0)');
-  ctx.fillStyle = gTop;
-  ctx.fillRect(0, 0, 256, 46);
-  const gBot = ctx.createLinearGradient(0, 256, 0, 210);
-  gBot.addColorStop(0, 'rgba(66, 84, 42, 0.65)');
-  gBot.addColorStop(1, 'rgba(66, 84, 42, 0.0)');
-  ctx.fillStyle = gBot;
-  ctx.fillRect(0, 210, 256, 46);
+  // Darker worn center path
+  const gMid = ctx.createLinearGradient(0, 84, 0, 172);
+  gMid.addColorStop(0, 'rgba(112, 78, 46, 0.0)');
+  gMid.addColorStop(0.5, 'rgba(112, 78, 46, 0.48)');
+  gMid.addColorStop(1, 'rgba(112, 78, 46, 0.0)');
+  ctx.fillStyle = gMid;
+  ctx.fillRect(0, 84, 256, 88);
 
   // Subtle leaf litter & soil speckles
   for (let i = 0; i < 2200; i++) {
     const x = rng() * 256, y = rng() * 256;
     const pick = rng();
-    ctx.fillStyle = pick < 0.4 ? 'rgba(68,48,32,0.38)' : (pick < 0.78 ? 'rgba(142,108,68,0.32)' : 'rgba(92,102,48,0.28)');
+    ctx.fillStyle = pick < 0.4 ? 'rgba(92,64,38,0.36)' : (pick < 0.8 ? 'rgba(196,154,104,0.34)' : 'rgba(128,116,66,0.26)');
     const w = 1.5 + rng() * 3.0;
     const h = 1 + rng() * 2.0;
     ctx.fillRect(x, y, w, h);
@@ -425,7 +458,7 @@ function makeWoodlandTrailTexture(seed = 933) {
   return tex;
 }
 
-function resamplePolyline(pts, maxStep = 5.0) {
+function resamplePolyline(pts, maxStep = 3.5) {
   const out = [];
   for (let i = 0; i < pts.length - 1; i++) {
     const [x0, z0] = pts[i];
@@ -442,7 +475,7 @@ function resamplePolyline(pts, maxStep = 5.0) {
 }
 
 function buildWalkwayRibbonGeo(pts, width, yFn, uvScale = 0.14) {
-  const dense = resamplePolyline(pts, 5.0);
+  const dense = resamplePolyline(pts, 3.5);
   if (dense.length < 2) return null;
   const positions = [];
   const uvs = [];
@@ -640,7 +673,7 @@ function loadOakGlb() {
 export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgress = () => {}) {
   onProgress('Chargement Layer 2 (arbres LiDAR, buissons, rochers, plantes, sentiers)…', 86);
   const [data, oakAsset] = await Promise.all([
-    fetch('./data/layer2_1km.json?v=3d6').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
+    fetch('./data/layer2_1km.json?v=3d7').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
     loadOakGlb(),
   ]);
 
@@ -692,6 +725,10 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
   });
   const dirtTrackMat = new THREE.MeshStandardMaterial({
     map: makeDirtTrackTexture(911), roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const hikePathMat = new THREE.MeshStandardMaterial({
+    map: makeHikePathTexture(944), roughness: 0.95, metalness: 0.0, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   const gravelLaneMat = new THREE.MeshStandardMaterial({
@@ -808,18 +845,26 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
       if (c.geometry) c.geometry.dispose();
     }
     if (!walkwayItems.length) return;
-    const buckets = { dirt: [], gravel: [], woodland: [] };
+    const buckets = { dirt: [], hike: [], gravel: [], woodland: [] };
+    const safeWalkY = (x, z) => {
+      const c = heightFn(x, z);
+      const avg = 0.25 * (heightFn(x - 4, z) + heightFn(x + 4, z) + heightFn(x, z - 4) + heightFn(x, z + 4));
+      return Math.max(c, avg) + 0.34;
+    };
     for (const w of walkwayItems) {
       if (!w.pts || w.pts.length < 2) continue;
-      const effWidth = Math.max(w.k === 'footpath' ? 1.9 : 2.0, w.w || 2.0);
-      const g = buildWalkwayRibbonGeo(w.pts, effWidth, (x, z) => heightFn(x, z) + 0.29, 0.14);
+      const minW = w.k === 'farm_track' ? 3.0 : (w.k === 'rural_lane' ? 2.8 : (w.k === 'garden_path' ? 2.6 : 2.4));
+      const effWidth = Math.max(minW, w.w || minW);
+      const g = buildWalkwayRibbonGeo(w.pts, effWidth, safeWalkY, 0.14);
       if (!g) continue;
       if (w.k === 'garden_path') buckets.gravel.push(g);
       else if (w.k === 'woodland_path') buckets.woodland.push(g);
+      else if (w.k === 'footpath' || w.k === 'rural_lane') buckets.hike.push(g);
       else buckets.dirt.push(g);
     }
     [
       [buckets.woodland, woodlandTrailMat],
+      [buckets.hike, hikePathMat],
       [buckets.dirt, dirtTrackMat],
       [buckets.gravel, gravelLaneMat],
     ].forEach(([geoms, mat]) => {
