@@ -392,6 +392,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   // Future Step Hooks (ready for Steps 2, 3, 9, 10)
   const layer2Group = new THREE.Group(); layer2Group.name = 'Layer2_VegetationAndRocks'; layer2Group.visible = false;
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
+  const layer4Group = new THREE.Group(); layer4Group.name = 'Layer4_StreetViewDetails'; layer4Group.visible = false;
   const layer9Group = new THREE.Group(); layer9Group.name = 'Layer9_NPCsAndAnimals'; layer9Group.visible = false;
   const layer10Group = new THREE.Group(); layer10Group.name = 'Layer10_Photorealistic'; layer10Group.visible = false;
 
@@ -399,7 +400,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -991,6 +992,7 @@ diffuseColor.rgb *= blended;`);
       refFieldsGroup,
       layer2Group,
       layer3Group,
+      layer4Group,
       layer9Group,
       layer10Group,
     },

@@ -1,0 +1,871 @@
+import * as THREE from 'three';
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function finishTex(c, rep = true) {
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = rep ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// ==================== 100% REGENERATED PROCEDURAL LAYER 4 TEXTURES ====================
+function makeWovenBrandesTex(seed = 4101) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#3c3024'; ctx.fillRect(0, 0, S, S);
+  // Dense vertical willow/hazel twigs
+  for (let x = 0; x < S; x += 3) {
+    const sh = 62 + Math.floor(rng() * 58);
+    ctx.fillStyle = `rgb(${sh + 14},${sh},${sh - 18})`;
+    ctx.fillRect(x, 0, 2 + Math.floor(rng() * 2), S);
+  }
+  // Horizontal binding wires
+  for (const y of [42, 128, 214]) {
+    ctx.fillStyle = 'rgba(28,24,20,0.65)';
+    ctx.fillRect(0, y, S, 3);
+  }
+  for (let i = 0; i < 650; i++) {
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(130,108,82,0.22)' : 'rgba(24,18,14,0.28)';
+    ctx.fillRect(rng() * S, rng() * S, 2, 10 + rng() * 18);
+  }
+  return finishTex(c);
+}
+
+function makeCreamRenderTex(seed = 4102) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#dfd2b8'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2400; i++) {
+    const v = 198 + Math.floor(rng() * 34);
+    ctx.fillStyle = `rgba(${v},${v - 12},${v - 32},0.35)`;
+    ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 4, 2 + rng() * 3);
+  }
+  return finishTex(c);
+}
+
+function makeBlockWallTex(seed = 4103) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#9aa0a2'; ctx.fillRect(0, 0, S, S);
+  const rh = 32, cw = 64;
+  for (let r = 0; r < S / rh; r++) {
+    const ox = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= S / cw; col++) {
+      const sh = 132 + Math.floor(rng() * 32);
+      ctx.fillStyle = `rgb(${sh},${sh + 2},${sh + 1})`;
+      ctx.fillRect(col * cw + ox + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+  return finishTex(c);
+}
+
+function makeAnthraciteGateTex() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#2d3339'; ctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 24) {
+    ctx.fillStyle = '#3b4249'; ctx.fillRect(0, y + 2, S, 18);
+    ctx.fillStyle = '#1d2226'; ctx.fillRect(0, y + 20, S, 4);
+  }
+  ctx.strokeStyle = '#23282d'; ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, S - 10, S - 10);
+  return finishTex(c, false);
+}
+
+function makeWhiteGarageTex() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#eceee9'; ctx.fillRect(0, 0, S, S);
+  for (let y = 0; y < S; y += 42) {
+    ctx.fillStyle = '#f5f6f3'; ctx.fillRect(8, y + 4, S - 16, 32);
+    ctx.fillStyle = '#c9cdc7'; ctx.fillRect(0, y + 39, S, 3);
+  }
+  ctx.strokeStyle = '#b4b8b2'; ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, S - 6, S - 6);
+  return finishTex(c, false);
+}
+
+function makeGreenBardageTex() {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#3d6342'; ctx.fillRect(0, 0, S, S);
+  for (let x = 0; x < S; x += 10) {
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(x, 0, 3, S);
+    ctx.fillStyle = 'rgba(12,26,14,0.28)'; ctx.fillRect(x + 5, 0, 4, S);
+  }
+  return finishTex(c);
+}
+
+function makeLimestoneVergeTex(seed = 4107) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#cfc3a7'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 4200; i++) {
+    const v = 175 + Math.floor(rng() * 68);
+    ctx.fillStyle = `rgba(${v},${v - 10},${v - 28},0.55)`;
+    const r = 1 + rng() * 2.5;
+    ctx.fillRect(rng() * S, rng() * S, r, r);
+  }
+  // Subtle grassy lip blend at edges
+  const grad = ctx.createLinearGradient(0, 0, 0, S);
+  grad.addColorStop(0, 'rgba(104,122,68,0.45)');
+  grad.addColorStop(0.18, 'rgba(104,122,68,0)');
+  grad.addColorStop(0.82, 'rgba(104,122,68,0)');
+  grad.addColorStop(1, 'rgba(104,122,68,0.45)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, S, S);
+  return finishTex(c);
+}
+
+function makeLaurelHedgeTex(seed = 4108) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#254222'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 2200; i++) {
+    const g = 55 + Math.floor(rng() * 72);
+    ctx.fillStyle = `rgb(${Math.floor(g * 0.56)},${g + 16},${Math.floor(g * 0.44)})`;
+    ctx.beginPath();
+    ctx.ellipse(rng() * S, rng() * S, 2 + rng() * 5, 1.5 + rng() * 3.5, rng() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return finishTex(c);
+}
+
+function makeTerracottaBrickTex(seed = 4109) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#c8bfb0'; ctx.fillRect(0, 0, S, S);
+  const rh = 24, cw = 48;
+  for (let r = 0; r < Math.ceil(S / rh); r++) {
+    const ox = (r % 2) * (cw * 0.5);
+    for (let col = -1; col <= Math.ceil(S / cw); col++) {
+      const sh = Math.floor(rng() * 36);
+      ctx.fillStyle = `rgb(${156 + sh},${74 + Math.floor(sh * 0.55)},${48 + Math.floor(sh * 0.4)})`;
+      ctx.fillRect(col * cw + ox + 2, r * rh + 2, cw - 4, rh - 4);
+    }
+  }
+  return finishTex(c);
+}
+
+function makeDrainGrateTex() {
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#484a4c'; ctx.fillRect(0, 0, S, S);
+  ctx.fillStyle = '#202224';
+  for (let y = 14; y < S - 10; y += 14) {
+    ctx.fillRect(14, y, S - 28, 7);
+  }
+  ctx.strokeStyle = '#626669'; ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, S - 8, S - 8);
+  return finishTex(c, false);
+}
+
+function makeRibbon(pts, width, yFn, yOff, uvScale = 0.25) {
+  if (!pts || pts.length < 2) return null;
+  const positions = [], uvs = [], indices = [];
+  let acc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x, z] = pts[i];
+    if (i > 0) acc += Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]);
+    const prev = pts[Math.max(0, i - 1)];
+    const next = pts[Math.min(pts.length - 1, i + 1)];
+    let tx = next[0] - prev[0], tz = next[1] - prev[1];
+    const tl = Math.hypot(tx, tz) || 1;
+    tx /= tl; tz /= tl;
+    const nx = -tz * (width * 0.5), nz = tx * (width * 0.5);
+    const lx = x - nx, lz = z - nz;
+    const rx = x + nx, rz = z + nz;
+    positions.push(lx, yFn(lx, lz) + yOff, lz);
+    positions.push(rx, yFn(rx, rz) + yOff, rz);
+    uvs.push(acc * uvScale, 0, acc * uvScale, 1);
+    if (i < pts.length - 1) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildAgaveGroup(scale = 1.0) {
+  const grp = new THREE.Group();
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5c847a, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.8 });
+  // 18 sculpted curved dagger leaves in 3 concentric tiers
+  const tiers = [
+    { n: 7, len: 1.55, w: 0.30, tilt: 0.96, y0: 0.14 },
+    { n: 6, len: 1.25, w: 0.25, tilt: 0.62, y0: 0.18 },
+    { n: 5, len: 0.92, w: 0.20, tilt: 0.28, y0: 0.22 },
+  ];
+  let seed = 0;
+  for (const t of tiers) {
+    for (let i = 0; i < t.n; i++) {
+      const ang = (i / t.n) * Math.PI * 2 + seed * 0.42;
+      const g = new THREE.ConeGeometry(t.w * 0.5, t.len, 4);
+      g.scale(1.0, 1.0, 0.28);
+      g.translate(0, t.len * 0.5, 0);
+      const leaf = new THREE.Mesh(g, leafMat);
+      leaf.position.y = t.y0;
+      leaf.rotation.y = ang;
+      leaf.rotation.z = t.tilt;
+      leaf.castShadow = true;
+      grp.add(leaf);
+    }
+    seed++;
+  }
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.68, 5), leafMat);
+  core.position.y = 0.52;
+  grp.add(core);
+  // Subtle dark spine base
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 0.18, 7), tipMat);
+  base.position.y = 0.08;
+  grp.add(base);
+  grp.scale.setScalar(scale);
+  return grp;
+}
+
+export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgress = () => {}) {
+  onProgress?.('Chargement Layer 4 (Street View & Panoramax)…', 92);
+  const data = await fetch('./data/layer4_1km.json?v=3d17').then((r) => {
+    if (!r.ok) throw new Error('layer4_1km.json ' + r.status);
+    return r.json();
+  });
+
+  // 5 cleanly separated toggleable sub-groups!
+  const grpWallsGates = new THREE.Group(); grpWallsGates.name = 'L4_WallsAndGates';
+  const grpFacades = new THREE.Group(); grpFacades.name = 'L4_FacadeDetails';
+  const grpRoads = new THREE.Group(); grpRoads.name = 'L4_RoadDetails';
+  const grpGardens = new THREE.Group(); grpGardens.name = 'L4_GardensAndHedges';
+  // SEPARATE toggleable group for very specific real-world details!
+  const grpSpecifics = new THREE.Group(); grpSpecifics.name = 'L4_LocalSpecifics';
+
+  parentGroup.add(grpWallsGates, grpFacades, grpRoads, grpGardens, grpSpecifics);
+  parentGroup.visible = true;
+
+  // Shared Procedural Materials (100% regenerated!)
+  const matBrandes = new THREE.MeshStandardMaterial({ map: makeWovenBrandesTex(), roughness: 0.94 });
+  const matCreamWall = new THREE.MeshStandardMaterial({ map: makeCreamRenderTex(), roughness: 0.88 });
+  const matBlockWall = new THREE.MeshStandardMaterial({ map: makeBlockWallTex(), roughness: 0.92 });
+  const matCapWhite = new THREE.MeshStandardMaterial({ color: 0xeee9dd, roughness: 0.82 });
+  const matWoodGate = new THREE.MeshStandardMaterial({ color: 0x7b654c, roughness: 0.88 });
+  const matAnthGate = new THREE.MeshStandardMaterial({ map: makeAnthraciteGateTex(), roughness: 0.55, metalness: 0.35 });
+  const matCarport = new THREE.MeshStandardMaterial({ color: 0x3a4046, roughness: 0.52, metalness: 0.42 });
+  const matWhiteGarage = new THREE.MeshStandardMaterial({ map: makeWhiteGarageTex(), roughness: 0.58, metalness: 0.12 });
+  const matZinc = new THREE.MeshStandardMaterial({ color: 0x9aa4ac, roughness: 0.42, metalness: 0.65 });
+  const matBrick = new THREE.MeshStandardMaterial({ map: makeTerracottaBrickTex(), roughness: 0.88 });
+  const matClayPot = new THREE.MeshStandardMaterial({ color: 0xb6623d, roughness: 0.82 });
+  const matGreenBardage = new THREE.MeshStandardMaterial({ map: makeGreenBardageTex(), roughness: 0.62, metalness: 0.35, side: THREE.DoubleSide });
+  const matVerge = new THREE.MeshStandardMaterial({ map: makeLimestoneVergeTex(), roughness: 0.94, polygonOffset: true, polygonOffsetFactor: -2 });
+  const matGuardrail = new THREE.MeshStandardMaterial({ color: 0xc2c8cc, roughness: 0.46, metalness: 0.68, side: THREE.DoubleSide });
+  const matGuardPost = new THREE.MeshStandardMaterial({ color: 0x868c90, roughness: 0.58, metalness: 0.55 });
+  const matWhiteLine = new THREE.MeshBasicMaterial({ color: 0xf4f2ea, transparent: true, opacity: 0.88, polygonOffset: true, polygonOffsetFactor: -5 });
+  const matPatch = new THREE.MeshStandardMaterial({ color: 0x2b2d30, roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -4 });
+  const matLampPole = new THREE.MeshStandardMaterial({ color: 0x626a70, roughness: 0.48, metalness: 0.6 });
+  const matLampHead = new THREE.MeshStandardMaterial({ color: 0xeaf0f4, emissive: 0x282c2f, roughness: 0.35 });
+  const matDrain = new THREE.MeshStandardMaterial({ map: makeDrainGrateTex(), roughness: 0.68, metalness: 0.45, polygonOffset: true, polygonOffsetFactor: -5 });
+  const matManhole = new THREE.MeshStandardMaterial({ color: 0x3b3d3f, roughness: 0.65, metalness: 0.55, polygonOffset: true, polygonOffsetFactor: -5 });
+  const matLaurel = new THREE.MeshStandardMaterial({ map: makeLaurelHedgeTex(), roughness: 0.92 });
+  const matShrubG = new THREE.MeshStandardMaterial({ color: 0x3b632d, roughness: 0.92 });
+  const matShrubFlower = [
+    new THREE.MeshStandardMaterial({ color: 0xd9a8b8, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0xefe7c2, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0xa4c472, roughness: 0.88 }),
+  ];
+  const matWildflower = new THREE.MeshStandardMaterial({ color: 0xf3f2e8, roughness: 0.9 });
+  const matCypress = new THREE.MeshStandardMaterial({ color: 0x244028, roughness: 0.92 });
+  const matPergolaRed = new THREE.MeshStandardMaterial({ color: 0x9b2c25, roughness: 0.55, metalness: 0.25 });
+  const matGreenShed = new THREE.MeshStandardMaterial({ color: 0x3c5d41, roughness: 0.62, metalness: 0.3 });
+  const matWoodShed = new THREE.MeshStandardMaterial({ color: 0x765536, roughness: 0.9 });
+  const matTarpBlack = new THREE.MeshStandardMaterial({ color: 0x1b1e21, roughness: 0.72, metalness: 0.08 });
+  const matTire = new THREE.MeshStandardMaterial({ color: 0x242628, roughness: 0.95 });
+  const matHoopBoard = new THREE.MeshStandardMaterial({ color: 0xf2f2ef, roughness: 0.4 });
+  const matHoopRim = new THREE.MeshStandardMaterial({ color: 0xe25822, roughness: 0.45, metalness: 0.3 });
+  const matAntenna = new THREE.MeshStandardMaterial({ color: 0xbfc6cc, roughness: 0.4, metalness: 0.7 });
+  const matCrossWood = new THREE.MeshStandardMaterial({ color: 0x5c4c3c, roughness: 0.92 });
+  const matMailColors = {
+    green: new THREE.MeshStandardMaterial({ color: 0x325b3b, roughness: 0.55, metalness: 0.25 }),
+    cream: new THREE.MeshStandardMaterial({ color: 0xe3dac6, roughness: 0.6, metalness: 0.15 }),
+    grey: new THREE.MeshStandardMaterial({ color: 0x6c7276, roughness: 0.52, metalness: 0.3 }),
+  };
+
+  function clearGroup(g) {
+    while (g.children.length) {
+      const ch = g.children.pop();
+      if (ch.geometry) ch.geometry.dispose();
+    }
+  }
+
+  function buildAll(hFn) {
+    [grpWallsGates, grpFacades, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
+
+    const wg = data.walls_gates || {};
+    const fd = data.facade_details || {};
+    const rd = data.road_details || {};
+    const gd = data.gardens || {};
+    const sp = data.specifics || {};
+
+    // ==================== 1. WALLS & GATES ====================
+    // 2 La Heliniere exact cream limestone wall + woven brandes screen + capped pillars + wooden gate
+    for (const w of wg.brandes_walls || []) {
+      const y = hFn(w.x, w.z);
+      const grp = new THREE.Group();
+      grp.position.set(w.x, y, w.z);
+      grp.rotation.y = -w.yaw;
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w.len, w.wall_h + 0.3, 0.32), matCreamWall);
+      base.position.y = (w.wall_h - 0.3) * 0.5;
+      base.castShadow = base.receiveShadow = true;
+      grp.add(base);
+
+      // Brandes screen split around pedestrian gate
+      const gx = w.len * (w.gate_pos - 0.5);
+      const gateW = 1.15;
+      const leftLen = Math.max(0.5, (gx - gateW * 0.5) - (-w.len * 0.5));
+      const rightLen = Math.max(0.5, (w.len * 0.5) - (gx + gateW * 0.5));
+      const scrL = new THREE.Mesh(new THREE.BoxGeometry(leftLen, w.screen_h, 0.14), matBrandes);
+      scrL.position.set(-w.len * 0.5 + leftLen * 0.5, w.wall_h + w.screen_h * 0.5, 0);
+      scrL.castShadow = true;
+      grp.add(scrL);
+
+      const scrR = new THREE.Mesh(new THREE.BoxGeometry(rightLen, w.screen_h, 0.14), matBrandes);
+      scrR.position.set(w.len * 0.5 - rightLen * 0.5, w.wall_h + w.screen_h * 0.5, 0);
+      scrR.castShadow = true;
+      grp.add(scrR);
+
+      // Wooden pedestrian gate
+      const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, 1.55, 0.08), matWoodGate);
+      gate.position.set(gx, 0.78, 0);
+      gate.castShadow = true;
+      grp.add(gate);
+
+      // White-capped limestone pillars
+      for (const px of [-w.len * 0.5, gx - gateW * 0.5 - 0.18, gx + gateW * 0.5 + 0.18, w.len * 0.5]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, w.wall_h + w.screen_h + 0.15, 0.42), matCreamWall);
+        pil.position.set(px, (w.wall_h + w.screen_h) * 0.5, 0);
+        pil.castShadow = true;
+        grp.add(pil);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.09, 0.5), matCapWhite);
+        cap.position.set(px, w.wall_h + w.screen_h + 0.12, 0);
+        grp.add(cap);
+      }
+      grpWallsGates.add(grp);
+    }
+
+    // Village cream & concrete-block garden walls
+    for (const w of wg.village_walls || []) {
+      const y = hFn(w.x, w.z);
+      const grp = new THREE.Group();
+      grp.position.set(w.x, y, w.z);
+      grp.rotation.y = -w.yaw;
+      const wall = new THREE.Mesh(
+        new THREE.BoxGeometry(w.len, w.h + 0.25, 0.24),
+        w.kind === 'block' ? matBlockWall : matCreamWall
+      );
+      wall.position.y = (w.h - 0.25) * 0.5;
+      wall.castShadow = wall.receiveShadow = true;
+      grp.add(wall);
+      const coping = new THREE.Mesh(new THREE.BoxGeometry(w.len + 0.1, 0.07, 0.30), matCapWhite);
+      coping.position.y = w.h + 0.02;
+      grp.add(coping);
+      grpWallsGates.add(grp);
+    }
+
+    // Anthracite horizontal-slat sliding gates
+    for (const g of wg.sliding_gates || []) {
+      const y = hFn(g.x, g.z);
+      const grp = new THREE.Group();
+      grp.position.set(g.x, y, g.z);
+      grp.rotation.y = -g.yaw;
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(g.w, g.h, 0.09), matAnthGate);
+      leaf.position.y = g.h * 0.5 + 0.04;
+      leaf.castShadow = true;
+      grp.add(leaf);
+      for (const px of [-g.w * 0.5 - 0.18, g.w * 0.5 + 0.18]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.36, g.h + 0.25, 0.36), matCreamWall);
+        pil.position.set(px, (g.h + 0.25) * 0.5 - 0.1, 0);
+        grp.add(pil);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), matCapWhite);
+        cap.position.set(px, g.h + 0.18, 0);
+        grp.add(cap);
+      }
+      grpWallsGates.add(grp);
+    }
+
+    // Flat-roof residential carports
+    for (const cp of wg.carports || []) {
+      const y = hFn(cp.x, cp.z);
+      const grp = new THREE.Group();
+      grp.position.set(cp.x, y, cp.z);
+      grp.rotation.y = -cp.yaw;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(cp.len, 0.16, cp.wid), matCarport);
+      roof.position.y = cp.h;
+      roof.castShadow = roof.receiveShadow = true;
+      grp.add(roof);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, cp.h + 0.2, 0.14), matCarport);
+          post.position.set(sx * (cp.len * 0.5 - 0.2), (cp.h - 0.2) * 0.5, sz * (cp.wid * 0.5 - 0.2));
+          grp.add(post);
+        }
+      }
+      grpWallsGates.add(grp);
+    }
+
+    // ==================== 2. FACADE DETAILS ====================
+    // Zinc half-round gutters + vertical corner downspouts on residential/public wings
+    const gutDummy = new THREE.Object3D();
+    const gutters = fd.gutters || [];
+    if (gutters.length) {
+      const gutGeo = new THREE.CylinderGeometry(0.08, 0.08, 1.0, 6);
+      gutGeo.rotateZ(Math.PI * 0.5);
+      const gutIM = new THREE.InstancedMesh(gutGeo, matZinc, gutters.length * 2);
+      const dsGeo = new THREE.CylinderGeometry(0.055, 0.055, 1.0, 6);
+      const dsIM = new THREE.InstancedMesh(dsGeo, matZinc, gutters.length * 2);
+      let gi = 0, di = 0;
+      for (const gt of gutters) {
+        const yGround = hFn(gt.cx, gt.cz);
+        const ca = Math.cos(gt.yaw), sa = Math.sin(gt.yaw);
+        for (const side of [-1, 1]) {
+          const lz = side * (gt.wid * 0.5 + 0.18);
+          const wx = gt.cx - lz * sa;
+          const wz = gt.cz + lz * ca;
+          gutDummy.position.set(wx, yGround + gt.eave - 0.04, wz);
+          gutDummy.rotation.set(0, -gt.yaw, 0);
+          gutDummy.scale.set(gt.len + 0.15, 1, 1);
+          gutDummy.updateMatrix();
+          gutIM.setMatrixAt(gi++, gutDummy.matrix);
+
+          const dx = wx + ca * (gt.len * 0.46 * side);
+          const dz = wz + sa * (gt.len * 0.46 * side);
+          const dh = Math.max(1.5, gt.eave);
+          gutDummy.position.set(dx, yGround + dh * 0.5, dz);
+          gutDummy.rotation.set(0, 0, 0);
+          gutDummy.scale.set(1, dh, 1);
+          gutDummy.updateMatrix();
+          dsIM.setMatrixAt(di++, gutDummy.matrix);
+        }
+      }
+      gutIM.instanceMatrix.needsUpdate = true;
+      dsIM.instanceMatrix.needsUpdate = true;
+      grpFacades.add(gutIM, dsIM);
+    }
+
+    // Terracotta brick chimneys with clay chimney pots
+    const chims = fd.brick_chimneys || [];
+    if (chims.length) {
+      const chIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.86, 1.0, 0.62), matBrick, chims.length);
+      const capIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.12, 0.74), matCapWhite, chims.length);
+      const totalPots = chims.reduce((a, b) => a + (b.pots || 1), 0);
+      const potIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.13, 0.34, 8), matClayPot, totalPots);
+      let pi = 0;
+      chims.forEach((ch, idx) => {
+        const y0 = hFn(ch.x, ch.z) + ch.y_base;
+        gutDummy.position.set(ch.x, y0 + ch.h * 0.5, ch.z);
+        gutDummy.rotation.set(0, -ch.yaw, 0);
+        gutDummy.scale.set(1, ch.h, 1);
+        gutDummy.updateMatrix();
+        chIM.setMatrixAt(idx, gutDummy.matrix);
+
+        gutDummy.position.set(ch.x, y0 + ch.h + 0.04, ch.z);
+        gutDummy.scale.set(1, 1, 1);
+        gutDummy.updateMatrix();
+        capIM.setMatrixAt(idx, gutDummy.matrix);
+
+        const nP = ch.pots || 1;
+        const ca = Math.cos(ch.yaw), sa = Math.sin(ch.yaw);
+        for (let k = 0; k < nP; k++) {
+          const lx = nP === 1 ? 0 : (k === 0 ? -0.22 : 0.22);
+          gutDummy.position.set(ch.x + lx * ca, y0 + ch.h + 0.25, ch.z + lx * sa);
+          gutDummy.rotation.set(0, 0, 0);
+          gutDummy.scale.set(1, 1, 1);
+          gutDummy.updateMatrix();
+          potIM.setMatrixAt(pi++, gutDummy.matrix);
+        }
+      });
+      chIM.instanceMatrix.needsUpdate = capIM.instanceMatrix.needsUpdate = potIM.instanceMatrix.needsUpdate = true;
+      grpFacades.add(chIM, capIM, potIM);
+    }
+
+    // White sectional garage doors on village houses
+    for (const gdItem of fd.garage_doors || []) {
+      const y = hFn(gdItem.x, gdItem.z);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(gdItem.w, gdItem.h, 0.08), matWhiteGarage);
+      mesh.position.set(gdItem.x, y + gdItem.h * 0.5, gdItem.z);
+      mesh.rotation.y = -gdItem.yaw;
+      grpFacades.add(mesh);
+    }
+
+    // Hangar B authentic July 2026 cladding: green corrugated bardage (west half) + concrete block wall (east half)
+    for (const hb of fd.hangar_b_cladding || []) {
+      const y = hFn(hb.cx, hb.cz);
+      const grp = new THREE.Group();
+      grp.position.set(hb.cx, y, hb.cz);
+      grp.rotation.y = -hb.yaw;
+      // With yaw ~ pi, +lx is west half, -lx is east half; south facade is at lz = -wid/2 - 0.14
+      const westW = hb.len * 0.44;
+      const westPanel = new THREE.Mesh(new THREE.BoxGeometry(westW, hb.eave, 0.14), matGreenBardage);
+      westPanel.position.set(hb.len * 0.5 - westW * 0.5, hb.eave * 0.5, -hb.wid * 0.5 - 0.12);
+      westPanel.receiveShadow = true;
+      grp.add(westPanel);
+      // West gable end green bardage
+      const westEnd = new THREE.Mesh(new THREE.BoxGeometry(0.14, hb.eave, hb.wid), matGreenBardage);
+      westEnd.position.set(hb.len * 0.5 + 0.10, hb.eave * 0.5, 0);
+      grp.add(westEnd);
+      // East concrete-block lower wall (2.1 m tall)
+      const eastW = hb.len * 0.52;
+      const blockLower = new THREE.Mesh(new THREE.BoxGeometry(eastW, 2.1, 0.18), matBlockWall);
+      blockLower.position.set(-hb.len * 0.5 + eastW * 0.5, 1.05, -hb.wid * 0.5 - 0.12);
+      grp.add(blockLower);
+      grpFacades.add(grp);
+    }
+
+    // 4-wire utility cross-arms & insulators
+    const arms = fd.cross_arms || [];
+    if (arms.length) {
+      const armIM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.65, 0.09, 0.09), matCrossWood, arms.length);
+      const insIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.055, 0.14, 6), matCapWhite, arms.length * 4);
+      let ii = 0;
+      arms.forEach((a, idx) => {
+        const y0 = hFn(a.x, a.z) + 7.2;
+        gutDummy.position.set(a.x, y0, a.z);
+        gutDummy.rotation.set(0, -a.yaw + Math.PI * 0.5, 0);
+        gutDummy.scale.set(1, 1, 1);
+        gutDummy.updateMatrix();
+        armIM.setMatrixAt(idx, gutDummy.matrix);
+        const ca = Math.cos(a.yaw - Math.PI * 0.5), sa = Math.sin(a.yaw - Math.PI * 0.5);
+        for (const off of [-0.66, -0.22, 0.22, 0.66]) {
+          gutDummy.position.set(a.x + off * ca, y0 + 0.10, a.z + off * sa);
+          gutDummy.rotation.set(0, 0, 0);
+          gutDummy.updateMatrix();
+          insIM.setMatrixAt(ii++, gutDummy.matrix);
+        }
+      });
+      armIM.instanceMatrix.needsUpdate = insIM.instanceMatrix.needsUpdate = true;
+      grpFacades.add(armIM, insIM);
+    }
+
+    // ==================== 3. ROAD DETAILS ====================
+    // Pale crushed limestone gravel verges along rural lanes
+    for (const gv of rd.gravel_verges || []) {
+      const g = makeRibbon(gv.pts, gv.w || 1.15, hFn, 0.21, 0.22);
+      if (g) {
+        const m = new THREE.Mesh(g, matVerge);
+        m.receiveShadow = true;
+        grpRoads.add(m);
+      }
+    }
+
+    // D 962 solid white edge lines
+    for (const el of rd.d962_edge_lines || []) {
+      const g = makeRibbon(el.pts, 0.18, hFn, 0.40, 0.1);
+      if (g) grpRoads.add(new THREE.Mesh(g, matWhiteLine));
+    }
+
+    // D 962 dark asphalt repair patches
+    for (const pt of rd.asphalt_patches || []) {
+      const y = hFn(pt.x, pt.z) + 0.39;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pt.len, pt.wid), matPatch);
+      m.rotation.x = -Math.PI * 0.5;
+      m.rotation.z = -pt.yaw;
+      m.position.set(pt.x, y, pt.z);
+      grpRoads.add(m);
+    }
+
+    // D 962 corrugated W-beam steel crash guardrails + posts + sloped anchor ends
+    for (const gr of rd.guardrails || []) {
+      const pts = gr.pts;
+      if (!pts || pts.length < 2) continue;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        if (len < 0.5) continue;
+        const y0 = hFn(x0, z0), y1 = hFn(x1, z1);
+        const mx = (x0 + x1) * 0.5, mz = (z0 + z1) * 0.5;
+        const my = (y0 + y1) * 0.5 + 0.68;
+        const yaw = Math.atan2(z1 - z0, x1 - x0);
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(len + 0.08, 0.28, 0.08), matGuardrail);
+        beam.position.set(mx, my, mz);
+        beam.rotation.y = -yaw;
+        // Tilt lightly for slope
+        const pitch = Math.atan2(y1 - y0, len);
+        beam.rotation.z = pitch;
+        grpRoads.add(beam);
+        // Post every segment joint
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.92, 0.10), matGuardPost);
+        post.position.set(x0, y0 + 0.40, z0);
+        grpRoads.add(post);
+      }
+      // Last post
+      const [lx, lz] = pts[pts.length - 1];
+      const lp = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.92, 0.10), matGuardPost);
+      lp.position.set(lx, hFn(lx, lz) + 0.40, lz);
+      grpRoads.add(lp);
+    }
+
+    // Village streetlamps
+    for (const lmp of rd.streetlamps || []) {
+      const y = hFn(lmp.x, lmp.z);
+      const grp = new THREE.Group();
+      grp.position.set(lmp.x, y, lmp.z);
+      grp.rotation.y = -lmp.yaw;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 5.2, 6), matLampPole);
+      pole.position.y = 2.6;
+      pole.castShadow = true;
+      grp.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.07, 0.08), matLampPole);
+      arm.position.set(0.5, 5.25, 0);
+      arm.rotation.z = 0.16;
+      grp.add(arm);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.22), matLampHead);
+      head.position.set(1.02, 5.32, 0);
+      grp.add(head);
+      grpRoads.add(grp);
+    }
+
+    // Storm drain grates & cast-iron manhole covers
+    for (const dr of rd.drain_grates || []) {
+      const y = hFn(dr.x, dr.z) + 0.35;
+      if (dr.kind === 'manhole') {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(0.36, 12), matManhole);
+        m.rotation.x = -Math.PI * 0.5;
+        m.position.set(dr.x, y, dr.z);
+        grpRoads.add(m);
+      } else {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.38), matDrain);
+        m.rotation.x = -Math.PI * 0.5;
+        m.rotation.z = -dr.yaw;
+        m.position.set(dr.x, y, dr.z);
+        grpRoads.add(m);
+      }
+    }
+
+    // ==================== 4. GARDENS & TRIMMED HEDGES ====================
+    for (const lh of gd.laurel_hedges || []) {
+      const y = hFn(lh.x, lh.z);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(lh.len, lh.h, 1.05), matLaurel);
+      m.position.set(lh.x, y + lh.h * 0.5 - 0.1, lh.z);
+      m.rotation.y = -lh.yaw;
+      m.castShadow = m.receiveShadow = true;
+      grpGardens.add(m);
+    }
+
+    for (const fs of gd.flowering_shrubs || []) {
+      const y = hFn(fs.x, fs.z);
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(fs.r, 0), matShrubG);
+      bush.scale.set(1.0, fs.h / (fs.r * 1.65), 1.0);
+      bush.position.set(fs.x, y + fs.h * 0.5, fs.z);
+      bush.castShadow = true;
+      grpGardens.add(bush);
+      const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(fs.r * 0.58, 0), matShrubFlower[fs.hue % 3]);
+      crown.position.set(fs.x + 0.15, y + fs.h * 0.78, fs.z - 0.1);
+      grpGardens.add(crown);
+    }
+
+    for (const cy of gd.cypress_trees || []) {
+      const y = hFn(cy.x, cy.z);
+      const grp = new THREE.Group();
+      grp.position.set(cy.x, y, cy.z);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.8, 6), matCrossWood);
+      trunk.position.y = 0.8;
+      grp.add(trunk);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(cy.r, cy.h, 7), matCypress);
+      cone.position.y = cy.h * 0.5 + 0.8;
+      cone.castShadow = true;
+      grp.add(cone);
+      grpGardens.add(grp);
+    }
+
+    const wfs = gd.wildflowers || [];
+    if (wfs.length) {
+      const wfIM = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.18, 0.16, 6), matWildflower, wfs.length * 3);
+      let wi = 0;
+      const rngWf = mulberry32(4499);
+      for (const wf of wfs) {
+        const y0 = hFn(wf.x, wf.z) + 0.42;
+        for (let k = 0; k < 3; k++) {
+          const ox = (rngWf() - 0.5) * wf.r * 1.6;
+          const oz = (rngWf() - 0.5) * wf.r * 1.6;
+          gutDummy.position.set(wf.x + ox, y0 + (rngWf() * 0.18), wf.z + oz);
+          gutDummy.rotation.set(0, rngWf() * Math.PI, 0);
+          const sc = 0.65 + rngWf() * 0.8;
+          gutDummy.scale.set(sc, sc, sc);
+          gutDummy.updateMatrix();
+          wfIM.setMatrixAt(wi++, gutDummy.matrix);
+        }
+      }
+      wfIM.instanceMatrix.needsUpdate = true;
+      grpGardens.add(wfIM);
+    }
+
+    // ==================== 5. LOCAL SPECIFICS (SEPARATE TOGGLE!) ====================
+    // Sculpted 18-leaf blue-green Agave outside 2 La Heliniere
+    for (const ag of sp.agave_plants || []) {
+      const agGrp = buildAgaveGroup(ag.scale || 1.15);
+      agGrp.position.set(ag.x, hFn(ag.x, ag.z), ag.z);
+      agGrp.rotation.y = ag.yaw || 0;
+      grpSpecifics.add(agGrp);
+    }
+
+    // Red-metal courtyard pergola / awning
+    for (const pg of sp.pergolas || []) {
+      const y = hFn(pg.x, pg.z);
+      const grp = new THREE.Group();
+      grp.position.set(pg.x, y, pg.z);
+      grp.rotation.y = -pg.yaw;
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, pg.h + 0.15, 0.10), matPergolaRed);
+          post.position.set(sx * (pg.len * 0.5 - 0.15), pg.h * 0.5, sz * (pg.wid * 0.5 - 0.15));
+          post.castShadow = true;
+          grp.add(post);
+        }
+      }
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(pg.len, 0.12, pg.wid), matPergolaRed);
+      frame.position.y = pg.h;
+      frame.castShadow = true;
+      grp.add(frame);
+      for (let rx = -pg.len * 0.42; rx <= pg.len * 0.43; rx += 0.55) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, pg.wid + 0.16), matPergolaRed);
+        rib.position.set(rx, pg.h + 0.08, 0);
+        grp.add(rib);
+      }
+      grpSpecifics.add(grp);
+    }
+
+    // Rooftop Yagi TV antennas
+    for (const ant of sp.tv_antennas || []) {
+      const y = hFn(ant.x, ant.z) + ant.y_base;
+      const grp = new THREE.Group();
+      grp.position.set(ant.x, y, ant.z);
+      grp.rotation.y = -ant.yaw;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.55, 5), matAntenna);
+      mast.position.y = 0.72;
+      grp.add(mast);
+      const boom = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.035, 0.035), matAntenna);
+      boom.position.y = 1.42;
+      grp.add(boom);
+      for (const ex of [-0.46, -0.18, 0.08, 0.30, 0.50]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.58 - ex * 0.35), matAntenna);
+        bar.position.set(ex, 1.42, 0);
+        grp.add(bar);
+      }
+      grpSpecifics.add(grp);
+    }
+
+    // Backyard green corrugated metal & brown wooden garden sheds
+    for (const sh of sp.garden_sheds || []) {
+      const y = hFn(sh.x, sh.z);
+      const grp = new THREE.Group();
+      grp.position.set(sh.x, y, sh.z);
+      grp.rotation.y = -sh.yaw;
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(sh.len, sh.h, sh.wid),
+        sh.mat === 'green_metal' ? matGreenShed : matWoodShed
+      );
+      body.position.y = sh.h * 0.5;
+      body.castShadow = body.receiveShadow = true;
+      grp.add(body);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(sh.len + 0.2, 0.14, sh.wid + 0.25), matCarport);
+      roof.position.y = sh.h + 0.08;
+      roof.rotation.x = 0.12;
+      grp.add(roof);
+      grpSpecifics.add(grp);
+    }
+
+    // Backyard basketball hoops
+    for (const hp of sp.basketball_hoops || []) {
+      const y = hFn(hp.x, hp.z);
+      const grp = new THREE.Group();
+      grp.position.set(hp.x, y, hp.z);
+      grp.rotation.y = -hp.yaw;
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 3.2, 6), matLampPole);
+      pole.position.y = 1.6;
+      grp.add(pole);
+      const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.78, 0.05), matHoopBoard);
+      board.position.set(0, 3.05, 0.25);
+      grp.add(board);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 6, 12), matHoopRim);
+      rim.rotation.x = Math.PI * 0.5;
+      rim.position.set(0, 2.75, 0.50);
+      grp.add(rim);
+      grpSpecifics.add(grp);
+    }
+
+    // French roadside mailboxes
+    for (const mb of sp.mailboxes || []) {
+      const y = hFn(mb.x, mb.z);
+      const grp = new THREE.Group();
+      grp.position.set(mb.x, y, mb.z);
+      grp.rotation.y = -mb.yaw;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 0.12), matCapWhite);
+      post.position.y = 0.52;
+      grp.add(post);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.30, 0.42), matMailColors[mb.color] || matMailColors.green);
+      box.position.y = 1.15;
+      grp.add(box);
+      grpSpecifics.add(grp);
+    }
+
+    // Hangar B July 2026 black plastic silage tarp & stacked rubber tires
+    for (const st of sp.silage_tarp_tires || []) {
+      const y = hFn(st.x, st.z);
+      const grp = new THREE.Group();
+      grp.position.set(st.x, y, st.z);
+      grp.rotation.y = -st.yaw;
+      const mound = new THREE.Mesh(new THREE.SphereGeometry(1.0, 12, 8), matTarpBlack);
+      mound.scale.set(st.len * 0.52, st.h * 0.65, st.wid * 0.52);
+      mound.position.y = st.h * 0.25;
+      mound.castShadow = mound.receiveShadow = true;
+      grp.add(mound);
+      // Scatter 14 rubber weighting tires on top of the tarp
+      const rngT = mulberry32(4888);
+      for (let i = 0; i < 14; i++) {
+        const tx = (rngT() - 0.5) * st.len * 0.72;
+        const tz = (rngT() - 0.5) * st.wid * 0.62;
+        const tire = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.10, 6, 10), matTire);
+        tire.rotation.x = Math.PI * 0.5 + (rngT() - 0.5) * 0.3;
+        tire.position.set(tx, st.h * 0.68, tz);
+        grp.add(tire);
+      }
+      grpSpecifics.add(grp);
+    }
+  }
+
+  buildAll(initialHeightFn);
+
+  function setVisible(v) {
+    parentGroup.visible = v;
+  }
+
+  function setSubLayerVisibility(key, v) {
+    if (key === 'walls_gates') grpWallsGates.visible = v;
+    else if (key === 'facade_details') grpFacades.visible = v;
+    else if (key === 'road_details') grpRoads.visible = v;
+    else if (key === 'gardens') grpGardens.visible = v;
+    else if (key === 'specifics') grpSpecifics.visible = v;
+  }
+
+  function refreshHeights(heightFn) {
+    buildAll(heightFn);
+  }
+
+  return {
+    meta: data.meta,
+    setVisible,
+    setSubLayerVisibility,
+    refreshHeights,
+  };
+}

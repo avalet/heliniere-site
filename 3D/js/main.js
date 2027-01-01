@@ -3,9 +3,10 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d11';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d17';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d16';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d17';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -19,6 +20,7 @@ let showWorldLabels = true;
 let layer1 = null;
 let layer2 = null;
 let layer3 = null;
+let layer4 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -119,6 +121,22 @@ loadAndBuildLayer1(env.scene, setProgress)
             console.error('Layer 3 load error:', err3);
           });
       })
+      .then(() => {
+        // Load Layer 4 (IGN Panoramax + Google Street View micro-details, 100% procedural)
+        return loadAndBuildLayer4(l1.groups.layer4Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+          .then((l4) => {
+            layer4 = l4;
+            const c4 = (l4.meta && l4.meta.counts) || {};
+            const elL4 = document.getElementById('stat-l4-details');
+            if (elL4) {
+              elL4.textContent = `${(c4.village_walls ?? 0) + (c4.brandes_walls ?? 0)} murs · ${c4.brick_chimneys ?? 0} chem. · ${c4.guardrails ?? 0} gliss. · ${c4.streetlamps ?? 0} lamp.`;
+            }
+            updateStatusPill();
+          })
+          .catch((err4) => {
+            console.error('Layer 4 load error:', err4);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -137,6 +155,7 @@ function updateStatusPill() {
   if (document.getElementById('chk-layer-1')?.checked) parts.push('Layer 1');
   if (layer2 && document.getElementById('chk-layer-2')?.checked) parts.push('Layer 2');
   if (layer3 && document.getElementById('chk-layer-3')?.checked) parts.push('Layer 3');
+  if (layer4 && document.getElementById('chk-layer-4')?.checked) parts.push('Layer 4');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
@@ -290,6 +309,22 @@ document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
   });
 });
 
+document.getElementById('chk-layer-4')?.addEventListener('change', (e) => {
+  layer4?.setVisible(e.target.checked);
+  updateStatusPill();
+});
+[
+  ['chk-sub-l4-walls', 'walls_gates'],
+  ['chk-sub-l4-facades', 'facade_details'],
+  ['chk-sub-l4-roads', 'road_details'],
+  ['chk-sub-l4-gardens', 'gardens'],
+  ['chk-sub-l4-specifics', 'specifics'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer4?.setSubLayerVisibility(key, e.target.checked);
+  });
+});
+
 const chkSubLabels = document.getElementById('chk-sub-labels');
 const chkAdvLabels = document.getElementById('chk-adv-labels');
 function setWorldLabelsVisible(v) {
@@ -378,6 +413,7 @@ function applyReliefScale(scale) {
   layer1?.setReliefScale(s);
   if (layer1 && layer2) layer2.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer3) layer3.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (layer1 && layer4) layer4.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (inpReliefScale) inpReliefScale.value = String(s);
   if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
   if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;
