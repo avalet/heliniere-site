@@ -81,25 +81,25 @@ function makeWheatClusterTex(seed = 6501) {
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
   // Dense golden multi-stalk wheat bundle with nodding bearded ears
-  for (let i = 0; i < 24; i++) {
-    const bx = 14 + rng() * 100;
+  for (let i = 0; i < 28; i++) {
+    const bx = 10 + rng() * 108;
     const lean = (rng() - 0.5) * 26;
-    const topY = 8 + rng() * 34;
-    ctx.strokeStyle = i % 3 === 0 ? '#a88f38' : (i % 3 === 1 ? '#c2a646' : '#8d7a32');
-    ctx.lineWidth = 2.0 + rng() * 1.4;
+    const topY = 6 + rng() * 32;
+    ctx.strokeStyle = i % 3 === 0 ? '#a88f38' : (i % 3 === 1 ? '#c8aa46' : '#8d7a32');
+    ctx.lineWidth = 3.2 + rng() * 1.8;
     ctx.beginPath();
     ctx.moveTo(bx, S);
     ctx.quadraticCurveTo(bx + lean * 0.45, S * 0.55, bx + lean, topY);
     ctx.stroke();
     // Wheat ear head (épi)
     const ex = bx + lean, ey = topY + 6;
-    ctx.fillStyle = i % 2 === 0 ? '#e3c45c' : '#d2ad44';
+    ctx.fillStyle = i % 2 === 0 ? '#ebc95a' : '#d8b244';
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(lean * 0.015);
-    ctx.beginPath(); ctx.ellipse(0, 0, 3.6, 10 + rng() * 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, 4.8, 12 + rng() * 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     // Subtle awns/whiskers
-    ctx.strokeStyle = 'rgba(244,226,144,0.72)'; ctx.lineWidth = 0.8;
-    ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + lean * 0.14, ey - 17); ctx.stroke();
+    ctx.strokeStyle = 'rgba(248,230,148,0.82)'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + lean * 0.14, ey - 18); ctx.stroke();
   }
   return finishTex(c, false);
 }
@@ -111,23 +111,23 @@ function makeMaizeClusterTex(seed = 6502) {
   // 2 tall maize stalks per card for lush continuous cornfield walls
   for (const sx of [42, 86]) {
     const lean = (rng() - 0.5) * 8;
-    ctx.strokeStyle = '#3f6922'; ctx.lineWidth = 5.5;
+    ctx.strokeStyle = '#3f6922'; ctx.lineWidth = 7.0;
     ctx.beginPath(); ctx.moveTo(sx, S); ctx.lineTo(sx + lean, 16); ctx.stroke();
     // Long arching blade leaves
     for (let li = 0; li < 7; li++) {
       const ly = 28 + li * 13;
       const side = (li + (sx > 64 ? 1 : 0)) % 2 === 0 ? -1 : 1;
-      ctx.strokeStyle = li < 3 ? '#5e8c2c' : '#407024';
-      ctx.lineWidth = 5.2; ctx.lineCap = 'round';
+      ctx.strokeStyle = li < 3 ? '#62922e' : '#407024';
+      ctx.lineWidth = 6.8; ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sx + lean * 0.6, ly);
       ctx.quadraticCurveTo(sx + side * 24, ly - 10, sx + side * (32 + rng() * 14), ly + 16);
       ctx.stroke();
     }
     // Golden ear husk peek + top pale tassel
-    ctx.fillStyle = '#c8ae4c';
-    ctx.beginPath(); ctx.ellipse(sx + 6, 70, 4, 11, 0.25, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#bfa254'; ctx.lineWidth = 1.6;
+    ctx.fillStyle = '#d2b64e';
+    ctx.beginPath(); ctx.ellipse(sx + 6, 70, 5, 12, 0.25, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#cbb05a'; ctx.lineWidth = 2.4;
     for (let t = -2; t <= 2; t++) {
       ctx.beginPath(); ctx.moveTo(sx + lean, 20); ctx.lineTo(sx + lean + t * 4.5, 4 + Math.abs(t) * 2); ctx.stroke();
     }
@@ -143,10 +143,10 @@ function makeTobaccoClusterTex(seed = 6503) {
   ctx.fillStyle = '#2d5c28'; ctx.fillRect(60, 26, 8, 102);
   // Broad Virginia tobacco leaf rosettes (tiered bottom-wide to top-young)
   const leaves = [
-    [32, 92, 24, 34, -0.58, '#4a8e32'], [96, 92, 24, 34, 0.58, '#42842d'],
-    [38, 68, 22, 30, -0.42, '#3d8f34'], [90, 68, 22, 30, 0.42, '#499838'],
-    [48, 46, 18, 24, -0.25, '#59a63c'], [80, 46, 18, 24, 0.25, '#54a03a'],
-    [64, 36, 16, 22, 0.0, '#6bb648'],
+    [32, 92, 26, 36, -0.58, '#4a8e32'], [96, 92, 26, 36, 0.58, '#42842d'],
+    [38, 68, 24, 32, -0.42, '#3d8f34'], [90, 68, 24, 32, 0.42, '#499838'],
+    [48, 46, 20, 26, -0.25, '#59a63c'], [80, 46, 20, 26, 0.25, '#54a03a'],
+    [64, 36, 18, 24, 0.0, '#6bb648'],
   ];
   for (const [lx, ly, rx, ry, rot, col] of leaves) {
     ctx.save(); ctx.translate(lx, ly); ctx.rotate(rot);
@@ -170,19 +170,19 @@ function makeSunflowerClusterTex(seed = 6504) {
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
   for (const [sx, ty] of [[42, 34], [86, 24]]) {
-    ctx.fillStyle = '#365f24'; ctx.fillRect(sx - 3, ty + 8, 6, S - ty);
+    ctx.fillStyle = '#365f24'; ctx.fillRect(sx - 4, ty + 8, 8, S - ty);
     // Broad heart-shaped leaves
     ctx.fillStyle = '#4a7f2e';
-    ctx.beginPath(); ctx.ellipse(sx - 14, ty + 48, 16, 9, -0.45, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(sx + 14, ty + 38, 16, 9, 0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sx - 14, ty + 48, 18, 11, -0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(sx + 14, ty + 38, 18, 11, 0.45, 0, Math.PI * 2); ctx.fill();
     // Bright golden sunflower head
-    ctx.fillStyle = '#f6c822';
+    ctx.fillStyle = '#f8cc24';
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + rng() * 0.1;
-      ctx.beginPath(); ctx.ellipse(sx + Math.cos(a) * 14, ty + Math.sin(a) * 14, 6.5, 3.8, a, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx + Math.cos(a) * 15, ty + Math.sin(a) * 15, 7.5, 4.5, a, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = '#462d14';
-    ctx.beginPath(); ctx.arc(sx, ty, 9.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx, ty, 10.5, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -191,18 +191,18 @@ function makeRapeseedClusterTex(seed = 6505) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 16; i++) {
-    const bx = 18 + rng() * 92;
+  for (let i = 0; i < 18; i++) {
+    const bx = 14 + rng() * 100;
     const tx = bx + (rng() - 0.5) * 28;
-    ctx.strokeStyle = '#3f6c28'; ctx.lineWidth = 3;
+    ctx.strokeStyle = '#3f6c28'; ctx.lineWidth = 4.5;
     ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 22 + rng() * 28); ctx.stroke();
   }
   // Dense vivid canary-yellow rapeseed blossom canopy (colza)
-  for (let i = 0; i < 90; i++) {
-    const x = 14 + rng() * 100;
-    const y = 12 + rng() * 56;
+  for (let i = 0; i < 110; i++) {
+    const x = 12 + rng() * 104;
+    const y = 10 + rng() * 58;
     ctx.fillStyle = rng() < 0.65 ? '#e8c920' : (rng() < 0.85 ? '#f5de42' : '#96a828');
-    ctx.beginPath(); ctx.arc(x, y, 3.2 + rng() * 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 4.0 + rng() * 4.8, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -211,14 +211,14 @@ function makeLegumeClusterTex(seed = 6506) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 18; i++) {
-    const bx = 18 + rng() * 92;
+  for (let i = 0; i < 20; i++) {
+    const bx = 14 + rng() * 100;
     const tx = bx + (rng() - 0.5) * 24;
-    ctx.strokeStyle = '#2d5c32'; ctx.lineWidth = 3.2;
-    ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 26 + rng() * 34); ctx.stroke();
+    ctx.strokeStyle = '#2d5c32'; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 24 + rng() * 34); ctx.stroke();
     for (let li = 0; li < 4; li++) {
       ctx.fillStyle = li % 2 === 0 ? '#3f7c3c' : '#4e8f48';
-      ctx.beginPath(); ctx.ellipse(bx + (rng() - 0.5) * 18, 42 + li * 20, 7, 4, rng() * Math.PI, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(bx + (rng() - 0.5) * 18, 42 + li * 20, 8.5, 5.2, rng() * Math.PI, 0, Math.PI * 2); ctx.fill();
     }
   }
   // Small pale white-purple bean/pea blossoms
@@ -233,12 +233,12 @@ function makePastureGrassTex(seed = 6507) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 36; i++) {
-    const bx = 10 + rng() * 108;
+  for (let i = 0; i < 40; i++) {
+    const bx = 8 + rng() * 112;
     const lean = (rng() - 0.5) * 28;
-    const ty = 18 + rng() * 62;
+    const ty = 14 + rng() * 58;
     ctx.strokeStyle = i % 3 === 0 ? '#4d7c30' : (i % 3 === 1 ? '#64923c' : '#3d6626');
-    ctx.lineWidth = 2.6 + rng() * 1.4;
+    ctx.lineWidth = 3.8 + rng() * 1.8;
     ctx.beginPath(); ctx.moveTo(bx, S); ctx.quadraticCurveTo(bx + lean * 0.4, (S + ty) * 0.55, bx + lean, ty); ctx.stroke();
   }
   for (let i = 0; i < 8; i++) {
@@ -299,16 +299,16 @@ function makeStarClusterGeo(w, h) {
   return mergeGeos(planes);
 }
 
-// ==================== CAMERA-CENTERED DENSE 3D FIELD CROP STREAMER ====================
+// ==================== CAMERA-CENTERED 2-RING CONCENTRIC DENSE 3D CROP STREAMER ====================
 const CROP_SPECS = {
-  maize:        { h: 2.25, w: 1.05, rowSp: 0.78, colSp: 0.72, radius: 108, maxInst: 4800, texFn: makeMaizeClusterTex,     tint: 0xffffff },
-  sunflower:    { h: 1.80, w: 0.96, rowSp: 0.85, colSp: 0.82, radius: 104, maxInst: 2800, texFn: makeSunflowerClusterTex, tint: 0xffffff },
-  tobacco:      { h: 1.22, w: 1.15, rowSp: 1.00, colSp: 0.76, radius: 112, maxInst: 3600, texFn: makeTobaccoClusterTex,   tint: 0xffffff },
-  rapeseed:     { h: 1.25, w: 1.08, rowSp: 0.92, colSp: 0.88, radius: 102, maxInst: 3000, texFn: makeRapeseedClusterTex,  tint: 0xffffff },
-  wheat:        { h: 0.98, w: 1.02, rowSp: 0.85, colSp: 0.82, radius: 98,  maxInst: 5200, texFn: makeWheatClusterTex,     tint: 0xffffff },
-  legume_mixed: { h: 0.82, w: 0.95, rowSp: 0.88, colSp: 0.82, radius: 95,  maxInst: 2800, texFn: makeLegumeClusterTex,    tint: 0xffffff },
-  pasture_temp: { h: 0.44, w: 1.12, rowSp: 1.25, colSp: 1.18, radius: 76,  maxInst: 2600, texFn: makePastureGrassTex,     tint: 0xdff0c6 },
-  pasture_perm: { h: 0.36, w: 1.12, rowSp: 1.38, colSp: 1.32, radius: 72,  maxInst: 3200, texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
+  maize:        { h: 2.25, w: 1.15, rowSp: 0.85, colSp: 0.85, outerSp: 2.4, maxInst: 7500, texFn: makeMaizeClusterTex,     tint: 0xffffff },
+  sunflower:    { h: 1.80, w: 1.05, rowSp: 0.90, colSp: 0.90, outerSp: 2.4, maxInst: 4000, texFn: makeSunflowerClusterTex, tint: 0xffffff },
+  tobacco:      { h: 1.22, w: 1.25, rowSp: 1.00, colSp: 0.85, outerSp: 2.3, maxInst: 5500, texFn: makeTobaccoClusterTex,   tint: 0xffffff },
+  rapeseed:     { h: 1.25, w: 1.15, rowSp: 0.95, colSp: 0.95, outerSp: 2.4, maxInst: 4500, texFn: makeRapeseedClusterTex,  tint: 0xffffff },
+  wheat:        { h: 0.98, w: 1.14, rowSp: 0.88, colSp: 0.88, outerSp: 2.3, maxInst: 8500, texFn: makeWheatClusterTex,     tint: 0xffffff },
+  legume_mixed: { h: 0.82, w: 1.05, rowSp: 0.92, colSp: 0.92, outerSp: 2.4, maxInst: 4500, texFn: makeLegumeClusterTex,    tint: 0xffffff },
+  pasture_temp: { h: 0.46, w: 1.22, rowSp: 1.18, colSp: 1.18, outerSp: 2.7, maxInst: 4500, texFn: makePastureGrassTex,     tint: 0xdff0c6 },
+  pasture_perm: { h: 0.38, w: 1.22, rowSp: 1.25, colSp: 1.25, outerSp: 2.8, maxInst: 6500, texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
 };
 
 function pointInTri(px, pz, ax, az, bx, bz, cx, cz) {
@@ -354,7 +354,7 @@ function buildFieldIndex(fieldsData) {
 
 export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsData, onProgress = () => {}) {
   onProgress('Chargement Layer 6 (Modélisation 3D & Cultures denses)…', 96);
-  const data = await fetch('./data/layer6_1km.json?v=3d22').then(r => {
+  const data = await fetch('./data/layer6_1km.json?v=3d23').then(r => {
     if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
     return r.json();
   });
@@ -362,6 +362,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
   const layer6Group = new THREE.Group();
   layer6Group.name = 'Layer6_Basic3DModels';
   parentGroup.add(layer6Group);
+  parentGroup.visible = true;
 
   const facadesGroup = new THREE.Group(); facadesGroup.name = 'L6_SculptedFacades';
   const cropsGroup = new THREE.Group(); cropsGroup.name = 'L6_DenseCrops3D';
@@ -438,19 +439,19 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
         arr.push(g);
       };
 
-      // (1) Alternating 3D stone/brick corner quoins protruding +0.07m off all 4 corners
+      // (1) Alternating 3D stone/brick corner quoins protruding +0.09m off all 4 corners
       if (bits & 1) {
         const qArr = w.is ? quoinBrickGeos : quoinStoneGeos;
         const nRows = Math.max(3, Math.min(12, Math.floor(w.eave / 0.52)));
         const rowH = w.eave / nRows;
         for (let r = 0; r < nRows; r++) {
           const isWide = r % 2 === 0;
-          const qx = isWide ? 0.52 : 0.34;
-          const qz = isWide ? 0.34 : 0.52;
+          const qx = isWide ? 0.56 : 0.36;
+          const qz = isWide ? 0.36 : 0.56;
           const qy = baseY + (r + 0.5) * rowH;
           for (const sx of [-1, 1]) {
             for (const sz of [-1, 1]) {
-              pushLocalBox(qArr, sx * (hl - qx * 0.35), qy, sz * (hw - qz * 0.35), qx, rowH * 0.86, qz);
+              pushLocalBox(qArr, sx * (hl - qx * 0.32 + 0.09), qy, sz * (hw - qz * 0.32 + 0.09), qx, rowH * 0.86, qz);
             }
           }
         }
@@ -470,49 +471,49 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
               const fy = baseY + (w.st === 1 ? Math.min(2.15, w.eave * 0.52) : (fl === 0 ? 1.85 : Math.min(w.eave - 1.15, 4.35)));
               if (fy + 0.85 > yEave) continue;
               const ww = 1.18, wh = 1.38;
-              const off = halfDepth + 0.06;
+              const off = halfDepth + 0.10;
               if (longAlongX) {
                 // Dark recessed pane + stone sill + stone lintel
-                pushLocalBox(winGeos, u, fy, side * (halfDepth + 0.02), ww, wh, 0.06);
-                pushLocalBox(sillGeos, u, fy - wh * 0.5 - 0.08, side * (off + 0.05), ww + 0.24, 0.14, 0.22);
-                pushLocalBox(sillGeos, u, fy + wh * 0.5 + 0.09, side * (off + 0.02), ww + 0.22, 0.16, 0.15);
+                pushLocalBox(winGeos, u, fy, side * (halfDepth + 0.04), ww, wh, 0.08);
+                pushLocalBox(sillGeos, u, fy - wh * 0.5 - 0.08, side * (off + 0.06), ww + 0.28, 0.16, 0.26);
+                pushLocalBox(sillGeos, u, fy + wh * 0.5 + 0.09, side * (off + 0.03), ww + 0.24, 0.18, 0.18);
                 if (bits & 2) {
                   for (const sSide of [-1, 1]) {
                     shutterMats.push({
-                      wx: w.cx + (u + sSide * (ww * 0.5 + 0.28)) * cy - (side * (off + 0.04)) * sy,
-                      wz: w.cz + (u + sSide * (ww * 0.5 + 0.28)) * sy + (side * (off + 0.04)) * cy,
+                      wx: w.cx + (u + sSide * (ww * 0.5 + 0.28)) * cy - (side * (off + 0.05)) * sy,
+                      wz: w.cz + (u + sSide * (ww * 0.5 + 0.28)) * sy + (side * (off + 0.05)) * cy,
                       wy: fy,
-                      yaw: -w.yaw + sSide * side * 0.16,
-                      sx: 0.48, sy: wh * 0.96, sz: 0.05, col: shCol,
+                      yaw: -w.yaw + sSide * side * 0.18,
+                      sx: 0.50, sy: wh * 0.96, sz: 0.06, col: shCol,
                     });
                   }
                 }
                 // Upper-floor wrought-iron Juliet balcony / railing
                 if ((bits & 4) && fl === 1 && bi % 2 === 0) {
-                  pushLocalBox(ironGeos, u, fy - wh * 0.5 + 0.10, side * (off + 0.24), ww + 0.42, 0.06, 0.36);
-                  pushLocalBox(ironGeos, u, fy - wh * 0.5 + 0.88, side * (off + 0.40), ww + 0.42, 0.05, 0.05);
+                  pushLocalBox(ironGeos, u, fy - wh * 0.5 + 0.10, side * (off + 0.26), ww + 0.44, 0.07, 0.42);
+                  pushLocalBox(ironGeos, u, fy - wh * 0.5 + 0.88, side * (off + 0.44), ww + 0.44, 0.06, 0.06);
                   for (let k = -2; k <= 2; k++) {
-                    pushLocalBox(ironGeos, u + k * 0.34, fy - wh * 0.5 + 0.48, side * (off + 0.40), 0.035, 0.78, 0.035);
+                    pushLocalBox(ironGeos, u + k * 0.34, fy - wh * 0.5 + 0.48, side * (off + 0.44), 0.04, 0.78, 0.04);
                   }
                 }
               } else {
-                pushLocalBox(winGeos, side * (halfDepth + 0.02), fy, u, 0.06, wh, ww);
-                pushLocalBox(sillGeos, side * (off + 0.05), fy - wh * 0.5 - 0.08, u, 0.22, 0.14, ww + 0.24);
-                pushLocalBox(sillGeos, side * (off + 0.02), fy + wh * 0.5 + 0.09, u, 0.15, 0.16, ww + 0.22);
+                pushLocalBox(winGeos, side * (halfDepth + 0.04), fy, u, 0.08, wh, ww);
+                pushLocalBox(sillGeos, side * (off + 0.06), fy - wh * 0.5 - 0.08, u, 0.26, 0.16, ww + 0.28);
+                pushLocalBox(sillGeos, side * (off + 0.03), fy + wh * 0.5 + 0.09, u, 0.18, 0.18, ww + 0.24);
                 if (bits & 2) {
                   for (const sSide of [-1, 1]) {
                     shutterMats.push({
-                      wx: w.cx + (side * (off + 0.04)) * cy - (u + sSide * (ww * 0.5 + 0.28)) * sy,
-                      wz: w.cz + (side * (off + 0.04)) * sy + (u + sSide * (ww * 0.5 + 0.28)) * cy,
+                      wx: w.cx + (side * (off + 0.05)) * cy - (u + sSide * (ww * 0.5 + 0.28)) * sy,
+                      wz: w.cz + (side * (off + 0.05)) * sy + (u + sSide * (ww * 0.5 + 0.28)) * cy,
                       wy: fy,
-                      yaw: -w.yaw + Math.PI * 0.5 + sSide * side * 0.16,
-                      sx: 0.48, sy: wh * 0.96, sz: 0.05, col: shCol,
+                      yaw: -w.yaw + Math.PI * 0.5 + sSide * side * 0.18,
+                      sx: 0.50, sy: wh * 0.96, sz: 0.06, col: shCol,
                     });
                   }
                 }
                 if ((bits & 4) && fl === 1 && bi % 2 === 0) {
-                  pushLocalBox(ironGeos, side * (off + 0.24), fy - wh * 0.5 + 0.10, u, 0.36, 0.06, ww + 0.42);
-                  pushLocalBox(ironGeos, side * (off + 0.40), fy - wh * 0.5 + 0.88, u, 0.05, 0.05, ww + 0.42);
+                  pushLocalBox(ironGeos, side * (off + 0.26), fy - wh * 0.5 + 0.10, u, 0.42, 0.07, ww + 0.44);
+                  pushLocalBox(ironGeos, side * (off + 0.44), fy - wh * 0.5 + 0.88, u, 0.06, 0.06, ww + 0.44);
                 }
               }
             }
@@ -900,7 +901,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     }
   }
 
-  // ==================== 5. CAMERA-STREAMED DENSE REALISTIC 3D FIELD CROPS ====================
+  // ==================== 5. CAMERA-CENTERED 2-RING CONCENTRIC DENSE 3D FIELD CROPS ====================
   const fieldIndex = buildFieldIndex(fieldsData);
   const cropPools = {};
   for (const [crop, spec] of Object.entries(CROP_SPECS)) {
@@ -908,7 +909,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     const mat = new THREE.MeshStandardMaterial({
       map: spec.texFn(),
       color: spec.tint,
-      alphaTest: 0.42,
+      alphaTest: 0.28,
       side: THREE.DoubleSide,
       roughness: 0.88,
       metalness: 0.0,
@@ -925,88 +926,108 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
 
   let cropsUserEnabled = true;
   let lastStreamX = 1e9, lastStreamZ = 1e9, lastStreamRelief = -1;
+  let lastTargetX = 0, lastTargetZ = 0;
   let curHeightFn = getTerrainHeight;
   let lastCamDist = 999;
 
+  function pointInFieldTris(wx, wz, tris) {
+    for (let ti = 0; ti < tris.length; ti++) {
+      const tr = tris[ti];
+      if (wx < tr[6] || wx > tr[7] || wz < tr[8] || wz > tr[9]) continue;
+      if (pointInTri(wx, wz, tr[0], tr[1], tr[2], tr[3], tr[4], tr[5])) return true;
+    }
+    return false;
+  }
+
   function repopulateCrops(cx, cz, force = false) {
     if (!cropsUserEnabled || !fieldIndex.length) return;
-    if (!force && Math.hypot(cx - lastStreamX, cz - lastStreamZ) < 12.0) return;
+    if (!force && Math.hypot(cx - lastStreamX, cz - lastStreamZ) < 10.0) return;
     lastStreamX = cx;
     lastStreamZ = cz;
+    lastTargetX = cx;
+    lastTargetZ = cz;
 
     for (const pool of Object.values(cropPools)) pool.count = 0;
 
-    // Prioritize fields whose bounding box overlaps our crop streaming window
-    const maxR = 114.0;
+    const INNER_R = 52.0;
+    const OUTER_R = 165.0;
+    const INNER_SQ = INNER_R * INNER_R;
+
+    const overlapping = [];
+    for (const f of fieldIndex) {
+      if (f.maxX < cx - OUTER_R || f.minX > cx + OUTER_R || f.maxZ < cz - OUTER_R || f.minZ > cz + OUTER_R) continue;
+      const fx = Math.max(f.minX, Math.min(cx, f.maxX));
+      const fz = Math.max(f.minZ, Math.min(cz, f.maxZ));
+      const dSq = (fx - cx) * (fx - cx) + (fz - cz) * (fz - cz);
+      overlapping.push({ f, dSq });
+    }
+    overlapping.sort((a, b) => a.dSq - b.dSq);
+
     const rng = mulberry32(6801);
 
-    for (const f of fieldIndex) {
-      const pool = cropPools[f.crop];
-      if (!pool || pool.count >= pool.spec.maxInst) continue;
-      const spec = pool.spec;
-      const rad = spec.radius;
-      if (f.maxX < cx - rad || f.minX > cx + rad || f.maxZ < cz - rad || f.minZ > cz + rad) continue;
+    const fillRing = (rMax, useOuter) => {
+      const rMaxSq = rMax * rMax;
+      for (const { f, dSq } of overlapping) {
+        if (!useOuter && dSq > INNER_SQ) continue;
+        const pool = cropPools[f.crop];
+        if (!pool || pool.count >= pool.spec.maxInst) continue;
+        const spec = pool.spec;
+        const inst = pool.inst;
+        const maxInst = spec.maxInst;
+        const isShort = spec.h < 0.6;
+        const rowSp = useOuter ? spec.outerSp : spec.rowSp;
+        const colSp = useOuter ? spec.outerSp : spec.colSp;
+        const cosY = Math.cos(f.yaw), sinY = Math.sin(f.yaw);
 
-      const radSq = rad * rad;
-      const rowSp = spec.rowSp;
-      const colSp = spec.colSp;
-      const cosY = Math.cos(f.yaw), sinY = Math.sin(f.yaw);
+        const uC = cx * cosY + cz * sinY;
+        const vC = -cx * sinY + cz * cosY;
+        const maxStepsV = Math.ceil(rMax / rowSp) + 1;
+        const maxStepsU = Math.ceil(rMax / colSp) + 1;
+        const baseV = Math.round(vC / rowSp) * rowSp;
+        const baseU = Math.round(uC / colSp) * colSp;
+        const wMul = useOuter ? 1.65 : 1.0;
 
-      // Clip local row-aligned sampling box tightly around camera target intersection with field bbox
-      const bMinX = Math.max(f.minX, cx - rad), bMaxX = Math.min(f.maxX, cx + rad);
-      const bMinZ = Math.max(f.minZ, cz - rad), bMaxZ = Math.min(f.maxZ, cz + rad);
-      let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
-      for (const px of [bMinX, bMaxX]) {
-        for (const pz of [bMinZ, bMaxZ]) {
-          const u = px * cosY + pz * sinY;
-          const v = -px * sinY + pz * cosY;
-          if (u < uMin) uMin = u; if (u > uMax) uMax = u;
-          if (v < vMin) vMin = v; if (v > vMax) vMax = v;
-        }
-      }
+        for (let dv = 0; dv <= maxStepsV && pool.count < maxInst; dv++) {
+          const vSigns = dv === 0 ? [0] : [dv, -dv];
+          for (const sv of vSigns) {
+            const v = baseV + sv * rowSp;
+            if (Math.abs(v - vC) > rMax) continue;
+            for (let du = 0; du <= maxStepsU && pool.count < maxInst; du++) {
+              const uSigns = du === 0 ? [0] : [du, -du];
+              for (const su of uSigns) {
+                const u = baseU + su * colSp;
+                const wx = u * cosY - v * sinY + (rng() - 0.5) * colSp * 0.26;
+                const wz = u * sinY + v * cosY + (rng() - 0.5) * rowSp * 0.16;
+                const distSq = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
+                if (distSq > rMaxSq) continue;
+                if (useOuter && distSq <= INNER_SQ) continue;
+                if (wx < f.minX || wx > f.maxX || wz < f.minZ || wz > f.maxZ) continue;
+                if (!pointInFieldTris(wx, wz, f.tris)) continue;
 
-      const inst = pool.inst;
-      const maxInst = spec.maxInst;
-      const isShort = spec.h < 0.6;
-      const startU = Math.floor(uMin / colSp) * colSp;
-      const startV = Math.floor(vMin / rowSp) * rowSp;
-
-      for (let v = startV; v <= vMax && pool.count < maxInst; v += rowSp) {
-        for (let u = startU; u <= uMax && pool.count < maxInst; u += colSp) {
-          const wx = u * cosY - v * sinY + (rng() - 0.5) * colSp * 0.28;
-          const wz = u * sinY + v * cosY + (rng() - 0.5) * rowSp * 0.16;
-          const dSq = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
-          if (dSq > radSq) continue;
-
-          // Inside-field triangle test (with bbox early reject)
-          let inside = false;
-          const tris = f.tris;
-          for (let ti = 0; ti < tris.length; ti++) {
-            const tr = tris[ti];
-            if (wx < tr[6] || wx > tr[7] || wz < tr[8] || wz > tr[9]) continue;
-            if (pointInTri(wx, wz, tr[0], tr[1], tr[2], tr[3], tr[4], tr[5])) {
-              inside = true;
-              break;
+                const hScale = (0.86 + rng() * 0.26);
+                const wScale = (0.92 + rng() * 0.22) * wMul;
+                dummy.position.set(wx, curHeightFn(wx, wz) + (isShort ? 0.04 : 0.06), wz);
+                dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.65, 0);
+                dummy.scale.set(wScale, hScale, wScale);
+                dummy.updateMatrix();
+                inst.setMatrixAt(pool.count++, dummy.matrix);
+                if (pool.count >= maxInst) break;
+              }
+              if (pool.count >= maxInst) break;
             }
+            if (pool.count >= maxInst) break;
           }
-          if (!inside) continue;
-
-          const hScale = (0.86 + rng() * 0.26);
-          const wScale = (0.90 + rng() * 0.22);
-          dummy.position.set(wx, curHeightFn(wx, wz) + (isShort ? 0.04 : 0.06), wz);
-          dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.65, 0);
-          dummy.scale.set(wScale, hScale, wScale);
-          dummy.updateMatrix();
-          inst.setMatrixAt(pool.count++, dummy.matrix);
         }
       }
-    }
+    };
+
+    fillRing(INNER_R, false);
+    fillRing(OUTER_R, true);
 
     for (const pool of Object.values(cropPools)) {
       pool.inst.count = pool.count;
       pool.inst.instanceMatrix.needsUpdate = true;
     }
-    void maxR;
   }
 
   function rebuildAll(heightFn) {
@@ -1018,18 +1039,21 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     lastStreamX = 1e9;
     lastStreamZ = 1e9;
     lastStreamRelief = -1;
-    if (lastCamDist < 420.0) repopulateCrops(0, 0, true);
+    if (lastCamDist < 780.0) repopulateCrops(lastTargetX, lastTargetZ, true);
   }
 
   rebuildAll(getTerrainHeight);
   layer6Group.visible = true;
-  cropsGroup.visible = false; // toggled automatically by updateStreaming when zoomed in < 420m
+  cropsGroup.visible = false; // toggled automatically by updateStreaming when zoomed in < 780m
 
   return {
     meta: data.meta,
     refreshHeights: rebuildAll,
     setVisible(v) {
-      layer6Group.visible = v;
+      const vis = Boolean(v);
+      parentGroup.visible = vis;
+      layer6Group.visible = vis;
+      if (vis) lastStreamX = 1e9;
     },
     setSubLayerVisibility(key, v) {
       if (key === 'facades') facadesGroup.visible = v;
@@ -1042,13 +1066,13 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       else if (key === 'nature3d') natureGroup.visible = v;
     },
     updateStreaming(camPos, targetPos) {
-      if (!layer6Group.visible || !cropsUserEnabled || !camPos || !targetPos) {
+      if (!parentGroup.visible || !layer6Group.visible || !cropsUserEnabled || !camPos || !targetPos) {
         cropsGroup.visible = false;
         return;
       }
       const dist = camPos.distanceTo(targetPos);
       lastCamDist = dist;
-      const show = dist < 420.0;
+      const show = dist < 780.0;
       cropsGroup.visible = show;
       if (show) {
         repopulateCrops(targetPos.x, targetPos.z, lastStreamRelief === -1);
@@ -1056,7 +1080,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       }
     },
     isDenseCropsActive() {
-      return layer6Group.visible && cropsUserEnabled;
+      return parentGroup.visible && layer6Group.visible && cropsUserEnabled;
     },
     groups: { layer6Group, facadesGroup, cropsGroup, roads3dGroup, propsGroup, natureGroup },
   };
