@@ -1,4 +1,4 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=17';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=18';
 import { createMinionMesh } from './entities.js?v=15';
 
 export function getActiveLanes(mode) {
@@ -218,12 +218,14 @@ export function updateAiHero(game, hero, dt) {
   let attackTarget = null;
 
   // 1) Retreat when low HP or tanking tower shot without safety
-  if (hero.hp / hero.maxHp < 0.28 || dangerousTower) {
+  const diff = hero.aiDiff || null;
+  const retreatHp = diff ? diff.retreatHp : 0.28;
+  if (hero.hp / hero.maxHp < retreatHp || dangerousTower) {
     moveTx = fountain.x;
     moveTz = fountain.z;
     run = true;
     // Use heal spell if available
-    if (hero.hp / hero.maxHp < 0.38 && hero.spellCooldowns.right <= 0) {
+    if (hero.hp / hero.maxHp < retreatHp + 0.1 && hero.spellCooldowns.right <= 0) {
       game.castSpell(hero, 'right');
     }
   } else {
@@ -433,22 +435,28 @@ export function updateAiHero(game, hero, dt) {
       hero.yaw = Math.atan2(-(tx - hero.x), -(tz - hero.z));
     }
 
-    if (hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
+    const allowCenter = !diff || diff.useCenterSkill;
+    if (allowCenter && hero.classId === 'sword' && attackTarget.kind === 'hero' && dist > 7.5 && dist < 15.5) {
       if (hero.centerCooldown <= 0) game.castCenterSkill(hero);
     }
-    if (hero.classId === 'auto' && attackTarget.kind === 'hero' && dist < 12.0 && hero.centerCooldown <= 0) {
+    if (allowCenter && hero.classId === 'auto' && attackTarget.kind === 'hero' && dist < 12.0 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
-    if (hero.classId === 'sniper' && hero.scopeTimer > 0 && (dist < 14.0 || hero.hp / hero.maxHp < 0.28)) {
+    if (hero.classId === 'sniper' && hero.scopeTimer > 0 && (dist < 14.0 || hero.hp / hero.maxHp < retreatHp)) {
       hero.scopeTimer = 0;
     }
-    if (hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 18.0 && dist < 38.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
+    if (allowCenter && hero.classId === 'sniper' && attackTarget.kind === 'hero' && dist > 18.0 && dist < 38.0 && hero.scopeTimer <= 0 && hero.centerCooldown <= 0) {
       game.castCenterSkill(hero);
     }
 
     if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {
-      game.tryBasicAttack(hero, attackTarget);
-      if (attackTarget.kind === 'hero') {
+      if (diff && diff.missChance > 0 && hero.attackCooldown <= 0 && Math.random() < diff.missChance) {
+        // Human-like brief hesitation / missed volley on lower difficulties
+        hero.attackCooldown = hero.attackInterval * 0.65;
+      } else {
+        game.tryBasicAttack(hero, attackTarget);
+      }
+      if (attackTarget.kind === 'hero' && (!diff || Math.random() > diff.skillHesitation)) {
         if (hero.skillCooldowns.left <= 0 && hero.mana >= 100 && attackTarget.hp / attackTarget.maxHp < 0.75) {
           game.castSkill(hero, 'left', attackTarget);
         } else if (hero.skillCooldowns.up <= 0 && hero.mana >= 45) {

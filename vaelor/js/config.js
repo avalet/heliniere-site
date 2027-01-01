@@ -521,6 +521,49 @@ export const MODE_TEAM_SIZE = {
   '5v5': 5,
 };
 
+// Opponent AI champion difficulties (applies ONLY to enemy heroes — never allies, minions, castles, or ogres)
+export const AI_DIFFICULTIES = {
+  easy: {
+    id: 'easy',
+    label: 'Easy',
+    dmgMult: 0.55,
+    hpMult: 0.78,
+    speedMult: 0.86,
+    attackCooldownMult: 1.38,
+    skillCdMult: 1.65,
+    useCenterSkill: false,
+    retreatHp: 0.42,
+    skillHesitation: 0.35,
+    missChance: 0.24,
+  },
+  normal: {
+    id: 'normal',
+    label: 'Normal',
+    dmgMult: 0.78,
+    hpMult: 0.92,
+    speedMult: 0.95,
+    attackCooldownMult: 1.15,
+    skillCdMult: 1.25,
+    useCenterSkill: true,
+    retreatHp: 0.33,
+    skillHesitation: 0.14,
+    missChance: 0.1,
+  },
+  hard: {
+    id: 'hard',
+    label: 'Hard',
+    dmgMult: 1.0,
+    hpMult: 1.0,
+    speedMult: 1.0,
+    attackCooldownMult: 1.0,
+    skillCdMult: 1.0,
+    useCenterSkill: true,
+    retreatHp: 0.28,
+    skillHesitation: 0.0,
+    missChance: 0.0,
+  },
+};
+
 export function getUpgradeCost(itemKey, currentTier) {
   const def = Object.values(WHEEL_G_ACTIONS).find((a) => a.id === itemKey);
   if (!def || def.maxTier <= 0 || currentTier >= def.maxTier) return Infinity;

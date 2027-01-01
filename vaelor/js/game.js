@@ -7,14 +7,15 @@ import {
   WHEEL_E_SPELLS,
   WHEEL_G_ACTIONS,
   MODE_TEAM_SIZE,
+  AI_DIFFICULTIES,
   getUpgradeCost,
-} from './config.js?v=17';
+} from './config.js?v=18';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=20';
+import { createWorld } from './world.js?v=21';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=19';
-import { BalanceStatsTracker } from './stats.js?v=17';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=20';
+import { BalanceStatsTracker } from './stats.js?v=18';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -30,6 +31,14 @@ class VaelorGame {
     this.selectedHero = 'sword';
     this.cloudsAnnounced = false;
     this.mode = '3v3';
+    this.aiDifficulty = (() => {
+      try {
+        const saved = localStorage.getItem('vaelor_ai_diff');
+        return AI_DIFFICULTIES[saved] ? saved : 'easy';
+      } catch {
+        return 'easy';
+      }
+    })();
     this.quality = 'medium';
     this.aimAssist = true;
     this.focusLock = false;
@@ -279,6 +288,12 @@ class VaelorGame {
         btn.classList.toggle('active', btn.dataset.mode === this.mode);
       });
     };
+    const syncDiffPills = () => {
+      document.querySelectorAll('[data-diff]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.diff === this.aiDifficulty);
+      });
+    };
+    syncDiffPills();
 
     document.querySelectorAll('#hero-selector [data-hero]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -294,6 +309,15 @@ class VaelorGame {
         this.audio.playUiClick();
         this.mode = btn.dataset.mode;
         syncModePills();
+      });
+    });
+    document.querySelectorAll('#difficulty-selector [data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.audio.unlock();
+        this.audio.playUiClick();
+        this.aiDifficulty = btn.dataset.diff;
+        try { localStorage.setItem('vaelor_ai_diff', this.aiDifficulty); } catch {}
+        syncDiffPills();
       });
     });
 
@@ -355,6 +379,14 @@ class VaelorGame {
       btn.addEventListener('click', () => {
         this.mode = btn.dataset.mode;
         syncModePills();
+        this.startMatch();
+      });
+    });
+    document.querySelectorAll('#menu-difficulty-selector [data-diff]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.aiDifficulty = btn.dataset.diff;
+        try { localStorage.setItem('vaelor_ai_diff', this.aiDifficulty); } catch {}
+        syncDiffPills();
         this.startMatch();
       });
     });
@@ -483,6 +515,7 @@ class VaelorGame {
     this.controls.setEnabled(false);
     document.querySelectorAll('[data-hero]').forEach((b) => b.classList.toggle('active', b.dataset.hero === this.selectedHero));
     document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b.dataset.mode === this.mode));
+    document.querySelectorAll('[data-diff]').forEach((b) => b.classList.toggle('active', b.dataset.diff === this.aiDifficulty));
     if (which === 'menu') {
       this.dom.menuModal.classList.remove('hidden');
     } else {
@@ -518,6 +551,11 @@ class VaelorGame {
 
   _createHero(opts) {
     const cls = HERO_CLASSES[opts.classId];
+    // Apply opponent difficulty scaling ONLY to enemy AI champions (big players only)
+    const aiDiff = (!opts.isPlayer && opts.team === 'red')
+      ? (AI_DIFFICULTIES[this.aiDifficulty] || AI_DIFFICULTIES.easy)
+      : null;
+    const initMaxHp = Math.round(cls.maxHp * (aiDiff ? aiDiff.hpMult : 1));
     const visual = createHeroMesh(opts.team, opts.classId, opts.isPlayer);
     const spawnY = this.world.getGroundY(opts.x, opts.z);
     visual.root.position.set(opts.x, spawnY, opts.z);
@@ -530,6 +568,7 @@ class VaelorGame {
       team: opts.team,
       classId: opts.classId,
       cls,
+      aiDiff,
       isPlayer: Boolean(opts.isPlayer),
       lane: opts.lane || 'mid',
       wpIndex: 1,
@@ -544,15 +583,15 @@ class VaelorGame {
       xpNext: 120,
       gold: 160,
       totalGold: 160,
-      hp: cls.maxHp,
-      maxHp: cls.maxHp,
+      hp: initMaxHp,
+      maxHp: initMaxHp,
       mana: cls.maxMana,
       maxMana: cls.maxMana,
       attackDamage: cls.attackDamage,
       attackRange: cls.attackRange,
-      attackInterval: cls.attackInterval,
-      walkSpeed: cls.walkSpeed,
-      runSpeed: cls.runSpeed,
+      attackInterval: cls.attackInterval * (aiDiff ? aiDiff.attackCooldownMult : 1),
+      walkSpeed: cls.walkSpeed * (aiDiff ? aiDiff.speedMult : 1),
+      runSpeed: cls.runSpeed * (aiDiff ? aiDiff.speedMult : 1),
       cdr: 0,
       hpRegen: 6,
       manaRegen: 14,
@@ -1295,7 +1334,7 @@ class VaelorGame {
       const dirZ = dz / dl;
 
       hero.mana -= s.mana;
-      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
       hero.recallTimer = 0;
       hero.homeguardTimer = 0;
       hero.cloudRide = null;
@@ -1382,7 +1421,7 @@ class VaelorGame {
       const bnx = bdx / bl;
       const bnz = bdz / bl;
       hero.mana -= s.mana;
-      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+      hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
       hero.recallTimer = 0;
       hero.homeguardTimer = 0;
       hero.cloudRide = null;
@@ -1432,7 +1471,7 @@ class VaelorGame {
     }
 
     hero.mana -= s.mana;
-    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr);
+    hero.skillCooldowns[slot] = s.cd * (1 - hero.cdr) * (hero.aiDiff ? hero.aiDiff.skillCdMult : 1);
     hero.recallTimer = 0;
     hero.homeguardTimer = 0;
     hero.cloudRide = null;
@@ -1703,7 +1742,8 @@ class VaelorGame {
 
   applyDamage(target, rawDmg, attacker, isSkill = false) {
     if (!target || !target.alive) return;
-    let dmg = Math.max(1, Math.round(rawDmg));
+    const diffDmgMult = (attacker && attacker.kind === 'hero' && attacker.aiDiff) ? attacker.aiDiff.dmgMult : 1;
+    let dmg = Math.max(1, Math.round(rawDmg * diffDmgMult));
 
     if (target.kind === 'golem' && attacker && (attacker.kind === 'hero' || attacker.kind === 'minion')) {
       target.target = attacker;
