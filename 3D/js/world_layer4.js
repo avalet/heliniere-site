@@ -281,23 +281,52 @@ function fillFacadeNoise(ctx, S, seed, baseRGB, varRGB, grainAmp = 14) {
 }
 
 function drawRubbleMasonry(ctx, S, rng, tint = [138, 118, 92], mortar = '#b9ae98') {
+  // Subtle lime-mortar grain background
   ctx.fillStyle = mortar;
   ctx.fillRect(0, 0, S, S);
-  let y = 4;
+  for (let i = 0; i < 600; i++) {
+    const v = 148 + Math.floor(rng() * 50);
+    ctx.fillStyle = `rgba(${v},${v - 9},${v - 22},0.35)`;
+    ctx.fillRect(rng() * S, rng() * S, 2, 2);
+  }
+  const scale = S / 512;
+  let y = 3 * scale;
   while (y < S) {
-    const rh = 20 + Math.floor(rng() * 18);
-    let x = -Math.floor(rng() * 20);
+    const rh = (18 + Math.floor(rng() * 20)) * scale;
+    let x = -Math.floor(rng() * 24) * scale;
     while (x < S) {
-      const sw = 26 + Math.floor(rng() * 44);
-      const v = (rng() - 0.5) * 48;
-      const warm = rng() < 0.25 ? 18 : 0;
-      const r = Math.max(45, Math.min(220, tint[0] + v + warm));
-      const g = Math.max(40, Math.min(210, tint[1] + v * 0.9 + warm * 0.4));
-      const b = Math.max(35, Math.min(195, tint[2] + v * 0.78));
+      const sw = (24 + Math.floor(rng() * 48)) * scale;
+      const v = (rng() - 0.5) * 52;
+      const warm = rng() < 0.30 ? 20 : (rng() < 0.55 ? 8 : -6);
+      const r = Math.max(42, Math.min(224, tint[0] + v + warm));
+      const g = Math.max(38, Math.min(212, tint[1] + v * 0.90 + warm * 0.48));
+      const b = Math.max(32, Math.min(198, tint[2] + v * 0.78 - warm * 0.12));
+      const pad = Math.max(1.2, 2.2 * scale);
+      const rad = Math.max(1.5, 4.0 * scale);
+      const sx = x + pad, sy = y + pad, w = Math.max(3, sw - pad * 2), h = Math.max(3, rh - pad * 2);
+      // Recessed mortar drop-shadow along stone underside
+      ctx.fillStyle = 'rgba(28,22,16,0.34)';
+      ctx.beginPath();
+      ctx.roundRect(sx + 0.6 * scale, sy + 1.4 * scale, w, h, rad);
+      ctx.fill();
+      // Main irregular stone face
       ctx.fillStyle = `rgb(${r|0},${g|0},${b|0})`;
       ctx.beginPath();
-      ctx.roundRect(x + 2, y + 2, sw - 4, rh - 4, 4);
+      ctx.roundRect(sx, sy, w, h, rad);
       ctx.fill();
+      // Sunlit top bevel highlight
+      ctx.fillStyle = 'rgba(255,248,232,0.18)';
+      ctx.fillRect(sx + rad * 0.6, sy + 0.8 * scale, Math.max(1, w - rad * 1.2), Math.max(1, 2.2 * scale));
+      // Shaded lower edge
+      ctx.fillStyle = 'rgba(24,18,12,0.20)';
+      ctx.fillRect(sx + rad * 0.5, sy + h - Math.max(1, 2.2 * scale), Math.max(1, w - rad), Math.max(1, 2.2 * scale));
+      // Subtle mineral speckle inside stone
+      if (rng() < 0.65) {
+        ctx.fillStyle = rng() < 0.5 ? 'rgba(62,54,44,0.18)' : 'rgba(220,210,188,0.16)';
+        ctx.beginPath();
+        ctx.ellipse(sx + w * (0.25 + rng() * 0.5), sy + h * (0.3 + rng() * 0.4), w * 0.22, h * 0.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       x += sw;
     }
     y += rh;
@@ -307,26 +336,74 @@ function drawRubbleMasonry(ctx, S, rng, tint = [138, 118, 92], mortar = '#b9ae98
 function drawParpaingBlocks(ctx, S, rng, base = 148, mortar = '#7c8184', maxY = 512) {
   ctx.fillStyle = mortar;
   ctx.fillRect(0, S - maxY, S, maxY);
-  const rh = 28, cw = 64;
+  const rh = S >= 512 ? 28 : 16;
+  const cw = S >= 512 ? 64 : 36;
   const rows = Math.ceil(maxY / rh);
   for (let r = 0; r < rows; r++) {
     const y = S - (r + 1) * rh;
     const ox = (r % 2) * (cw * 0.5);
     for (let col = -1; col <= Math.ceil(S / cw); col++) {
       const sh = base - 16 + Math.floor(rng() * 30);
+      const bx = col * cw + ox + 1.5, by = y + 1.5, bw = cw - 3, bh = rh - 3;
       ctx.fillStyle = `rgb(${sh},${sh + 2},${sh + 3})`;
-      ctx.fillRect(col * cw + ox + 2, y + 2, cw - 4, rh - 4);
+      ctx.fillRect(bx, by, bw, bh);
+      // Fine concrete pore highlight & bottom joint shadow
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(bx, by, bw, 1.5);
+      ctx.fillStyle = 'rgba(20,24,26,0.22)';
+      ctx.fillRect(bx, by + bh - 1.5, bw, 1.5);
     }
   }
 }
 
 function drawBrickQuoins(ctx, S, col = '#a95136', alt = '#96442c') {
-  const bh = 28;
+  const sc = S / 512;
+  const bh = Math.max(10, Math.round(26 * sc));
   for (let r = 0; r < Math.ceil(S / bh); r++) {
-    const w = (r % 2 === 0) ? 38 : 24;
-    ctx.fillStyle = (r % 2 === 0) ? col : alt;
-    ctx.fillRect(0, r * bh + 1, w, bh - 2);
-    ctx.fillRect(S - w, r * bh + 1, w, bh - 2);
+    const w = Math.round(((r % 2 === 0) ? 40 : 25) * sc);
+    const ry = r * bh + 1, rh = bh - 2;
+    const fill = (r % 2 === 0) ? col : alt;
+    // Left corner quoin + soft cast shadow
+    ctx.fillStyle = 'rgba(22,18,14,0.24)';
+    ctx.fillRect(0, ry + 1, w + 2, rh);
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, ry, w, rh);
+    ctx.fillStyle = 'rgba(255,244,228,0.16)';
+    ctx.fillRect(0, ry, w, 1.5);
+    // Right corner quoin + soft cast shadow
+    ctx.fillStyle = 'rgba(22,18,14,0.24)';
+    ctx.fillRect(S - w - 2, ry + 1, w + 2, rh);
+    ctx.fillStyle = fill;
+    ctx.fillRect(S - w, ry, w, rh);
+    ctx.fillStyle = 'rgba(255,244,228,0.16)';
+    ctx.fillRect(S - w, ry, w, 1.5);
+  }
+}
+
+function applyFacadeWeathering(ctx, S, rng, plH = 22) {
+  // 1. Soft ambient occlusion band under roof eaves
+  const topAO = ctx.createLinearGradient(0, 0, 0, S * 0.14);
+  topAO.addColorStop(0, 'rgba(22,20,16,0.34)');
+  topAO.addColorStop(0.45, 'rgba(28,24,20,0.12)');
+  topAO.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = topAO;
+  ctx.fillRect(0, 0, S, S * 0.14);
+  // 2. Damp capillary base darkening & subtle green lichen/moss splash near ground
+  const botStart = Math.max(0, S - plH - 34);
+  const botAO = ctx.createLinearGradient(0, botStart, 0, S);
+  botAO.addColorStop(0, 'rgba(0,0,0,0)');
+  botAO.addColorStop(0.65, 'rgba(42,40,30,0.18)');
+  botAO.addColorStop(1, 'rgba(30,32,22,0.38)');
+  ctx.fillStyle = botAO;
+  ctx.fillRect(0, botStart, S, S - botStart);
+  // 3. Subtle vertical rain-weathering streaks
+  for (let i = 0; i < 16; i++) {
+    const sx = rng() * S;
+    const sw = 2 + rng() * 6;
+    const sh = 16 + rng() * 64;
+    const sy = rng() < 0.55 ? 0 : (S - sh - plH * 0.3);
+    ctx.fillStyle = rng() < 0.35 ? 'rgba(68,74,48,0.10)' : 'rgba(54,48,40,0.08)';
+    ctx.fillRect(sx, sy, sw, sh);
   }
 }
 
@@ -335,59 +412,138 @@ function drawWindow(ctx, x, y, w, h, opts = {}) {
   const shutterCol = opts.shutter || null;
   const surroundCol = opts.surround || null;
   const mullions = opts.mullions !== false;
+  const isUpper = y < 110;
+
+  // Soft rain drip streaks below sill
+  ctx.fillStyle = 'rgba(44,40,34,0.11)';
+  ctx.fillRect(x - 1, y + h + 6, 3, 14);
+  ctx.fillRect(x + w - 2, y + h + 6, 3, 16);
+
   if (surroundCol) {
+    // Dressed Mayenne tufa / brick surround with subtle chamfer shadow
+    ctx.fillStyle = 'rgba(20,18,14,0.28)';
+    ctx.fillRect(x - 7, y - 6, w + 16, h + 15);
     ctx.fillStyle = surroundCol;
-    ctx.fillRect(x - 10, y - 10, w + 20, h + 18);
+    ctx.fillRect(x - 8, y - 8, w + 16, h + 14);
+    ctx.fillStyle = 'rgba(255,248,236,0.22)';
+    ctx.fillRect(x - 8, y - 8, w + 16, 2);
   }
+
+  // Open wooden louvered shutters + cast shadow + iron strap hinges
   if (shutterCol) {
-    const sw = Math.max(16, Math.round(w * 0.42));
-    for (const sx of [x - sw - 3, x + w + 3]) {
+    const sw = Math.max(11, Math.round(w * 0.42));
+    for (const [sx, side] of [[x - sw - 2, -1], [x + w + 2, 1]]) {
+      // Cast shadow on wall behind open shutter
+      ctx.fillStyle = 'rgba(18,16,14,0.28)';
+      ctx.fillRect(sx + 2, y + 2, sw, h);
       ctx.fillStyle = shutterCol;
       ctx.fillRect(sx, y, sw, h);
-      ctx.fillStyle = 'rgba(0,0,0,0.20)';
-      for (let ly = y + 6; ly < y + h - 4; ly += 8) ctx.fillRect(sx + 2, ly, sw - 4, 2);
-      ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 2;
-      ctx.strokeRect(sx, y, sw, h);
+      // Horizontal shutter slats (persiennes) with highlight/shadow pair
+      for (let ly = y + 4; ly < y + h - 4; ly += 5) {
+        ctx.fillStyle = 'rgba(0,0,0,0.26)'; ctx.fillRect(sx + 2, ly, sw - 4, 1.5);
+        ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(sx + 2, ly + 1.5, sw - 4, 1);
+      }
+      // Frame border & iron hinges (pentures)
+      ctx.strokeStyle = 'rgba(0,0,0,0.34)'; ctx.lineWidth = 1.2;
+      ctx.strokeRect(sx + 0.5, y + 0.5, sw - 1, h - 1);
+      ctx.fillStyle = '#1f2226';
+      const hx = side < 0 ? sx + sw - 5 : sx;
+      ctx.fillRect(hx, y + h * 0.22, 5, 2.2);
+      ctx.fillRect(hx, y + h * 0.74, 5, 2.2);
     }
   }
-  // Frame & recessed glass with soft sky reflection
+
+  // Deep masonry reveal ambient occlusion around window opening
+  ctx.fillStyle = 'rgba(16,16,18,0.42)';
+  ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+  // Crisp outer window frame
   ctx.fillStyle = frameCol;
-  ctx.fillRect(x - 4, y - 4, w + 8, h + 8);
-  const grd = ctx.createLinearGradient(x, y, x + w, y + h);
-  grd.addColorStop(0, '#6a8ca4');
-  grd.addColorStop(0.45, '#3b566b');
-  grd.addColorStop(1, '#223342');
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+
+  // Dark realistic interior depth (instead of flat bright blue rectangle)
+  const grd = ctx.createLinearGradient(x, y, x, y + h);
+  grd.addColorStop(0.0, '#1e2c38');
+  grd.addColorStop(0.45, '#131d26');
+  grd.addColorStop(1.0, '#0c1218');
   ctx.fillStyle = grd;
   ctx.fillRect(x, y, w, h);
-  // Reflection slash
-  ctx.fillStyle = 'rgba(220,238,255,0.22)';
+
+  // Subtle sheer linen curtain suggestion inside side panes
+  const curW = Math.max(4, w * 0.24);
+  ctx.fillStyle = 'rgba(232,226,214,0.22)';
+  ctx.fillRect(x + 1, y + 1, curW, h - 2);
+  ctx.fillRect(x + w - curW - 1, y + 1, curW, h - 2);
+  ctx.fillStyle = 'rgba(244,240,232,0.14)';
+  ctx.fillRect(x + 2, y + 1, curW * 0.45, h - 2);
+  ctx.fillRect(x + w - curW * 0.45 - 2, y + 1, curW * 0.45, h - 2);
+
+  // Soft sky reflection veil angled across top glass
+  ctx.fillStyle = 'rgba(166,198,224,0.16)';
   ctx.beginPath();
-  ctx.moveTo(x + w * 0.1, y + h); ctx.lineTo(x + w * 0.42, y); ctx.lineTo(x + w * 0.62, y); ctx.lineTo(x + w * 0.3, y + h);
+  ctx.moveTo(x + w * 0.08, y + h * 0.78);
+  ctx.lineTo(x + w * 0.46, y);
+  ctx.lineTo(x + w * 0.72, y);
+  ctx.lineTo(x + w * 0.30, y + h * 0.78);
   ctx.fill();
+
+  // Inner French mullion bars (petits-bois)
   if (mullions) {
     ctx.fillStyle = frameCol;
-    ctx.fillRect(x + w * 0.5 - 2, y, 4, h);
-    ctx.fillRect(x, y + h * 0.5 - 2, w, 4);
+    ctx.fillRect(x + w * 0.5 - 1.2, y, 2.4, h);
+    ctx.fillRect(x, y + h * 0.38 - 1.0, w, 2.0);
+    ctx.fillRect(x, y + h * 0.70 - 1.0, w, 2.0);
   }
-  // Sill
-  ctx.fillStyle = opts.sill || '#c8c2b4';
-  ctx.fillRect(x - 6, y + h + 2, w + 12, 7);
+
+  // Subtle wrought-iron window guardrail on upper floor windows
+  if (isUpper && w >= 28 && !opts.noRail) {
+    ctx.strokeStyle = 'rgba(24,26,30,0.68)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h - 8); ctx.lineTo(x + w, y + h - 8);
+    for (let rx = x + 4; rx < x + w; rx += 6) {
+      ctx.moveTo(rx, y + h - 8); ctx.lineTo(rx, y + h + 1);
+    }
+    ctx.stroke();
+  }
+
+  // Deep shadow under projecting stone sill + beveled sill block
+  ctx.fillStyle = 'rgba(20,18,14,0.34)';
+  ctx.fillRect(x - 4, y + h + 5, w + 8, 3);
+  ctx.fillStyle = opts.sill || '#ccc6b8';
+  ctx.fillRect(x - 4, y + h + 1, w + 8, 5);
+  ctx.fillStyle = 'rgba(255,250,240,0.32)';
+  ctx.fillRect(x - 4, y + h + 1, w + 8, 1.5);
 }
 
 function drawDoor(ctx, x, y, w, h, color = '#4c3e32', surroundCol = null) {
   if (surroundCol) {
+    ctx.fillStyle = 'rgba(20,18,14,0.28)';
+    ctx.fillRect(x - 6, y - 6, w + 14, h + 7);
     ctx.fillStyle = surroundCol;
-    ctx.fillRect(x - 10, y - 10, w + 20, h + 10);
+    ctx.fillRect(x - 7, y - 7, w + 14, h + 7);
   }
+  // Recessed reveal shadow
+  ctx.fillStyle = 'rgba(14,12,10,0.45)';
+  ctx.fillRect(x - 2, y - 2, w + 4, h + 2);
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(0,0,0,0.32)'; ctx.lineWidth = 3;
-  ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
-  for (let px = x + 12; px < x + w - 4; px += 14) {
-    ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fillRect(px, y + 3, 2, h - 6);
+  // Subtle wood vertical planks & raised upper glazed transom
+  for (let px = x + 7; px < x + w - 3; px += 7) {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fillRect(px, y + 2, 1.5, h - 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(px + 1.5, y + 2, 1, h - 4);
   }
+  // Small frosted glass pane near upper door
+  ctx.fillStyle = '#1b2832';
+  ctx.fillRect(x + w * 0.24, y + 7, w * 0.52, h * 0.22);
+  ctx.fillStyle = 'rgba(208,224,238,0.18)';
+  ctx.fillRect(x + w * 0.24, y + 7, w * 0.24, h * 0.22);
+  ctx.strokeStyle = 'rgba(0,0,0,0.34)'; ctx.lineWidth = 1.6;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // Brass handle + stone threshold step
   ctx.fillStyle = '#d4b464';
-  ctx.beginPath(); ctx.arc(x + w - 12, y + h * 0.55, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + w - 8, y + h * 0.54, 2.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#c4beb2';
+  ctx.fillRect(x - 5, y + h - 3, w + 10, 4);
 }
 
 function buildAllBumpMaps() {
@@ -646,6 +802,13 @@ function build100WallMaterials(wallRecipes, bumps) {
       if (pl > 0) { ctx.fillStyle = '#84888a'; ctx.fillRect(0, S - pl, S, pl); }
     }
 
+    if (pl > 0 && arch !== 'annex_parpaing' && arch !== 'stone_barn') {
+      // Subtle plinth top coping highlight & weathering shadow
+      ctx.fillStyle = 'rgba(255,250,238,0.16)';
+      ctx.fillRect(0, S - pl - 1, S, 2);
+    }
+    applyFacadeWeathering(ctx, S, rng, pl);
+
     const tex = finishTex(c, true);
     mats[wid] = new THREE.MeshStandardMaterial({
       map: tex,
@@ -674,53 +837,69 @@ function build36RoofMaterials(roofRecipes, bumps) {
     let bumpKey = 'bump_slate', bScale = 0.14, rough = 0.72, metal = 0.08;
 
     if (arch.startsWith('slate_')) {
-      bumpKey = 'bump_slate'; bScale = 0.15; rough = 0.72; metal = 0.09;
+      bumpKey = 'bump_slate'; bScale = 0.16; rough = 0.70; metal = 0.10;
       ctx.fillStyle = rgbStr(ac); ctx.fillRect(0, 0, S, S);
       const rows = 14, cols = 10, rh = S / rows, cw = S / cols;
       for (let r = 0; r < rows; r++) {
         const sh = (r % 2) * cw * 0.5;
         for (let col = -1; col <= cols; col++) {
-          const dv = Math.floor((rng() - 0.5) * 26);
+          const dv = Math.floor((rng() - 0.5) * 28);
           ctx.fillStyle = rgbStr([b[0] + dv, b[1] + dv, b[2] + dv]);
           ctx.fillRect(col * cw + sh + 1, r * rh + 1, cw - 2, rh - 1.5);
-          ctx.fillStyle = 'rgba(12,16,22,0.44)';
-          ctx.fillRect(col * cw + sh, (r + 1) * rh - 2, cw, 2);
+          // Crisp overlapping tile highlight + deep lower shadow edge
+          ctx.fillStyle = 'rgba(220,232,248,0.08)';
+          ctx.fillRect(col * cw + sh + 1, r * rh + 1, cw - 2, 1.5);
+          ctx.fillStyle = 'rgba(10,14,20,0.52)';
+          ctx.fillRect(col * cw + sh, (r + 1) * rh - 2.2, cw, 2.2);
           if (arch === 'slate_diamond' && ((r + col) % 3 === 0)) {
             ctx.fillStyle = 'rgba(205,212,220,0.22)';
             ctx.fillRect(col * cw + sh + 5, r * rh + 4, cw - 10, rh - 8);
           }
         }
       }
+      // Subtle vertical rain & ridge weathering gradient
+      const rg = ctx.createLinearGradient(0, 0, 0, S);
+      rg.addColorStop(0, 'rgba(16,20,28,0.26)'); rg.addColorStop(0.25, 'rgba(0,0,0,0)');
+      rg.addColorStop(0.85, 'rgba(0,0,0,0)'); rg.addColorStop(1, 'rgba(18,22,18,0.22)');
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, S, S);
       if (moss > 0.08) {
-        const nM = Math.floor(moss * 160);
+        const nM = Math.floor(moss * 190);
         for (let i = 0; i < nM; i++) {
-          ctx.fillStyle = rng() < 0.5 ? 'rgba(126,138,76,0.34)' : 'rgba(92,108,58,0.28)';
-          ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 2 + rng() * 6, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = rng() < 0.55 ? 'rgba(128,138,72,0.34)' : 'rgba(92,108,54,0.30)';
+          ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 1.5 + rng() * 5.5, 0, Math.PI * 2); ctx.fill();
         }
       }
       if (arch === 'slate_velux') {
-        // Subtle blue-glass skylight Velux windows
+        // Crisp flashing & sky-reflected skylight Velux windows
+        ctx.fillStyle = 'rgba(12,14,18,0.45)'; ctx.fillRect(94, 86, 52, 58);
         ctx.fillStyle = '#22282e'; ctx.fillRect(96, 84, 48, 56);
-        ctx.fillStyle = '#5c829e'; ctx.fillRect(102, 90, 36, 44);
-        ctx.fillStyle = 'rgba(220,238,255,0.28)'; ctx.fillRect(102, 90, 14, 44);
+        ctx.fillStyle = '#203242'; ctx.fillRect(102, 90, 36, 44);
+        ctx.fillStyle = 'rgba(200,224,248,0.24)'; ctx.fillRect(102, 90, 14, 44);
+        ctx.strokeStyle = '#626a72'; ctx.lineWidth = 2; ctx.strokeRect(101, 89, 38, 46);
       }
     } else if (arch.startsWith('terra_')) {
-      bumpKey = 'bump_terracotta'; bScale = 0.22; rough = 0.82; metal = 0.04;
+      bumpKey = 'bump_terracotta'; bScale = 0.24; rough = 0.80; metal = 0.04;
       ctx.fillStyle = rgbStr(ac); ctx.fillRect(0, 0, S, S);
       const rows = 10, cols = 14, rh = S / rows, cw = S / cols;
       for (let r = 0; r < rows; r++) {
         for (let col = 0; col < cols; col++) {
-          const dv = Math.floor((rng() - 0.5) * (arch === 'terra_variegated' ? 54 : 30));
-          ctx.fillStyle = rgbStr([b[0] + dv, b[1] + dv * 0.6, b[2] + dv * 0.45]);
+          const dv = Math.floor((rng() - 0.5) * (arch === 'terra_variegated' ? 58 : 34));
+          ctx.fillStyle = rgbStr([b[0] + dv, b[1] + dv * 0.62, b[2] + dv * 0.45]);
           ctx.fillRect(col * cw + 1, r * rh + 1, cw - 2, rh - 2);
-          ctx.fillStyle = 'rgba(38,14,8,0.34)';
+          ctx.fillStyle = 'rgba(255,228,196,0.12)';
+          ctx.fillRect(col * cw + cw * 0.25, r * rh + 1, cw * 0.35, rh - 2);
+          ctx.fillStyle = 'rgba(34,12,6,0.42)';
           ctx.fillRect(col * cw, r * rh, 2, rh);
-          ctx.fillRect(col * cw, (r + 1) * rh - 2, cw, 2);
+          ctx.fillRect(col * cw, (r + 1) * rh - 2.2, cw, 2.2);
         }
       }
+      const tg = ctx.createLinearGradient(0, 0, 0, S);
+      tg.addColorStop(0, 'rgba(36,16,10,0.22)'); tg.addColorStop(0.28, 'rgba(0,0,0,0)');
+      tg.addColorStop(1, 'rgba(28,22,12,0.18)');
+      ctx.fillStyle = tg; ctx.fillRect(0, 0, S, S);
       if (moss > 0.20) {
-        for (let i = 0; i < Math.floor(moss * 110); i++) {
-          ctx.fillStyle = 'rgba(98,104,54,0.34)';
+        for (let i = 0; i < Math.floor(moss * 130); i++) {
+          ctx.fillStyle = 'rgba(98,104,50,0.34)';
           ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 2 + rng() * 5, 0, Math.PI * 2); ctx.fill();
         }
       }

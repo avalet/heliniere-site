@@ -3,11 +3,12 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d19';
-import { loadAndBuildLayer2 } from './world_layer2.js?v=3d19';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d21';
-import { loadAndBuildLayer4 } from './world_layer4.js?v=3d21';
-import { loadAndBuildLayer5 } from './world_layer5.js?v=3d19';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d22';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d22';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d22';
+import { loadAndBuildLayer5 } from './world_layer5.js?v=3d22';
+import { loadAndBuildLayer6 } from './world_layer6.js?v=3d22';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -23,6 +24,7 @@ let layer2 = null;
 let layer3 = null;
 let layer4 = null;
 let layer5 = null;
+let layer6 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -164,6 +166,25 @@ loadAndBuildLayer1(env.scene, setProgress)
             console.error('Layer 5 load error:', err5);
           });
       })
+      .then(() => {
+        // Load Layer 6 (Sculpted 3D facades, camera-streamed dense 3D crops, bridges/curbs, farm/cemetery/lake & micro-nature)
+        return loadAndBuildLayer6(l1.groups.layer6Group, (x, z) => l1.getTerrainHeight(x, z), layer3?.getFieldsData?.(), setProgress)
+          .then((l6) => {
+            layer6 = l6;
+            const l6On = Boolean(document.getElementById('chk-layer-6')?.checked);
+            l6.setVisible(l6On);
+            const elL6 = document.getElementById('stat-l6-models');
+            if (elL6 && l6.meta?.counts) {
+              const c6 = l6.meta.counts;
+              elL6.textContent = `${c6.sculpt_wings} façades · ${c6.shutters_3d} volets · ${c6.headstones} tombes · ${c6.ferns} foug.`;
+            }
+            syncSurfacePriority();
+            updateStatusPill();
+          })
+          .catch((err6) => {
+            console.error('Layer 6 load error:', err6);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -184,6 +205,7 @@ function updateStatusPill() {
   if (layer3 && document.getElementById('chk-layer-3')?.checked) parts.push('Layer 3');
   if (layer4 && document.getElementById('chk-layer-4')?.checked) parts.push('Layer 4');
   if (layer5 && document.getElementById('chk-layer-5')?.checked) parts.push('Layer 5');
+  if (layer6 && document.getElementById('chk-layer-6')?.checked) parts.push('Layer 6');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
@@ -400,6 +422,8 @@ function syncSurfacePriority() {
   layer3?.setYardsHiddenByL5?.(l5GardensOn);
   layer3?.setUseLayer4Facades?.(l4WallsOn);
   layer4?.setHangarBCladdingHiddenByFacades?.(l4WallsOn);
+  const l6CropsOn = Boolean(layer6 && document.getElementById('chk-layer-6')?.checked && document.getElementById('chk-sub-l6-crops')?.checked);
+  layer3?.setCrops3dHiddenByL6?.(l6CropsOn);
 }
 
 document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {
@@ -415,6 +439,24 @@ document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer5?.setSubLayerVisibility(key, e.target.checked);
+    syncSurfacePriority();
+  });
+});
+
+document.getElementById('chk-layer-6')?.addEventListener('change', (e) => {
+  layer6?.setVisible(e.target.checked);
+  syncSurfacePriority();
+  updateStatusPill();
+});
+[
+  ['chk-sub-l6-facades', 'facades'],
+  ['chk-sub-l6-crops', 'crops3d_hd'],
+  ['chk-sub-l6-roads', 'roads3d'],
+  ['chk-sub-l6-props', 'rural_props'],
+  ['chk-sub-l6-nature', 'nature3d'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer6?.setSubLayerVisibility(key, e.target.checked);
     syncSurfacePriority();
   });
 });
@@ -509,6 +551,7 @@ function applyReliefScale(scale) {
   if (layer1 && layer3) layer3.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer4) layer4.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer5) layer5.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (layer1 && layer6) layer6.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (inpReliefScale) inpReliefScale.value = String(s);
   if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
   if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;
@@ -1011,6 +1054,7 @@ function animate(now) {
 
   camCtrl.update(rawDt);
   layer3?.updateLOD?.(env.camera.position, camCtrl.target);
+  layer6?.updateStreaming?.(env.camera.position, camCtrl.target);
   env.renderer.render(env.scene, env.camera);
   updateWorldLabels();
   updateLabels();

@@ -224,8 +224,9 @@ const SURFACE_DEFS = {
       ctx.fillRect(0, 14, 512, 12);
       ctx.fillRect(0, 486, 512, 12);
       for (let x = 24; x < 512; x += 128) ctx.fillRect(x, 250, 72, 11);
-      // Subtle aggregate & occasional dark tar patch
-      drawPebbles(ctx, rng, 1800, 0.8, 1.8, (r) => { const v = 56 + Math.floor(r() * 58); return `rgba(${v},${v + 2},${v + 5},0.35)`; });
+      // Subtle aggregate & occasional dark tar patch + feather dust onto road shoulders
+      drawPebbles(ctx, rng, 2400, 0.8, 1.9, (r) => { const v = 56 + Math.floor(r() * 64); return `rgba(${v},${v + 2},${v + 5},0.38)`; });
+      drawEdgeGradient(ctx, [[0.0, 'rgba(138,132,114,0.22)'], [0.05, 'rgba(0,0,0,0)'], [0.95, 'rgba(0,0,0,0)'], [1.0, 'rgba(138,132,114,0.22)']]);
       ctx.fillStyle = 'rgba(42,44,48,0.28)';
       ctx.fillRect(88, 304, 110, 82);
     },
@@ -235,10 +236,10 @@ const SURFACE_DEFS = {
     draw(ctx, rng) {
       fillNoiseBase(ctx, 5002, [106, 108, 112], [32, 30, 28], 26);
       drawEdgeGradient(ctx, [
-        [0.0, 'rgba(136,128,104,0.42)'], [0.10, 'rgba(106,108,112,0)'],
-        [0.50, 'rgba(72,74,78,0.16)'], [0.90, 'rgba(106,108,112,0)'], [1.0, 'rgba(136,128,104,0.42)'],
+        [0.0, 'rgba(136,128,104,0.48)'], [0.12, 'rgba(106,108,112,0)'],
+        [0.50, 'rgba(68,70,74,0.20)'], [0.88, 'rgba(106,108,112,0)'], [1.0, 'rgba(136,128,104,0.48)'],
       ]);
-      drawPebbles(ctx, rng, 3400, 1.0, 2.2, (r) => { const v = 78 + Math.floor(r() * 82); return `rgba(${v},${v - 2},${v - 4},0.42)`; });
+      drawPebbles(ctx, rng, 4200, 0.9, 2.2, (r) => { const v = 74 + Math.floor(r() * 88); return `rgba(${v},${v - 2},${v - 4},0.46)`; });
       ctx.fillStyle = 'rgba(232,230,220,0.58)';
       for (let x = 20; x < 512; x += 128) ctx.fillRect(x, 251, 56, 8);
       drawCracks(ctx, rng, 6, 'rgba(38,38,40,0.40)');

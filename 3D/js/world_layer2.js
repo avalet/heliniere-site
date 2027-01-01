@@ -54,13 +54,18 @@ function makeBarkTexture(baseHex = '#594737', darkHex = '#2e2219', seed = 101) {
     ctx.fillRect(x, 0, w, 256);
   }
   ctx.globalAlpha = 1;
-  // Subtle lichen patches
-  for (let i = 0; i < 28; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(116,136,92,0.24)' : 'rgba(160,158,136,0.18)';
+  // Subtle lichen patches + deep vertical bark fissures
+  for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = rng() > 0.45 ? 'rgba(108,132,80,0.28)' : 'rgba(162,158,136,0.22)';
     ctx.beginPath();
-    ctx.ellipse(rng() * 256, rng() * 256, 4 + rng() * 9, 6 + rng() * 14, 0, 0, Math.PI * 2);
+    ctx.ellipse(rng() * 256, rng() * 256, 4 + rng() * 10, 6 + rng() * 16, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  const barkGrad = ctx.createLinearGradient(0, 200, 0, 256);
+  barkGrad.addColorStop(0, 'rgba(32,40,20,0)');
+  barkGrad.addColorStop(1, 'rgba(38,52,24,0.42)');
+  ctx.fillStyle = barkGrad;
+  ctx.fillRect(0, 200, 256, 56);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -85,20 +90,21 @@ function makeBroadleafSprigTexture(palette, seed = 202, addBlossoms = false) {
   ctx.moveTo(128, 108); ctx.lineTo(176, 62);
   ctx.stroke();
 
-  // Layered leaves (dark underside bottom-right, sunlit olive-green top-left)
-  for (let i = 0; i < 310; i++) {
+  // Layered leaves (richer inner occlusion shadow bottom-right, warmer sunlit olive-green crown top-left)
+  for (let i = 0; i < 380; i++) {
     const ang = rng() * Math.PI * 2;
-    const rad = Math.pow(rng(), 0.56) * 108;
+    const rad = Math.pow(rng(), 0.56) * 110;
     const x = 128 + Math.cos(ang) * rad;
     const y = 126 + Math.sin(ang) * rad * 0.94;
-    const sunBias = ((256 - y) / 256) * 0.6 + ((256 - x) / 256) * 0.25 + (rng() - 0.35) * 0.35;
+    const radialAO = 1.0 - Math.min(1.0, (1.0 - rad / 110) * 0.25);
+    const sunBias = (((256 - y) / 256) * 0.62 + ((256 - x) / 256) * 0.26 + (rng() - 0.36) * 0.34) * radialAO;
     const idx = Math.max(0, Math.min(palette.length - 1, Math.floor(sunBias * palette.length)));
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(rng() * Math.PI * 2);
     ctx.fillStyle = palette[idx];
     ctx.beginPath();
-    ctx.ellipse(0, 0, 8 + rng() * 11, 4.5 + rng() * 6, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 7.5 + rng() * 11.5, 4.2 + rng() * 6.0, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -201,11 +207,18 @@ function makeMossyRockTexture(seed = 505) {
     ctx.fillStyle = pick < 0.36 ? 'rgba(92,88,80,0.42)' : (pick < 0.72 ? 'rgba(148,144,132,0.34)' : 'rgba(84,104,60,0.30)');
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
-  for (let i = 0; i < 2600; i++) {
-    const v = 70 + Math.floor(rng() * 110);
-    ctx.fillStyle = `rgba(${v},${v - 2},${v - 8},0.28)`;
+  for (let i = 0; i < 3600; i++) {
+    const v = 64 + Math.floor(rng() * 118);
+    ctx.fillStyle = `rgba(${v},${v - 2},${v - 9},0.34)`;
     ctx.fillRect(rng() * 256, rng() * 256, 2, 2);
   }
+  // Subtle mossy top highlight for natural shaded rock silhouette
+  const rg = ctx.createLinearGradient(0, 0, 0, 256);
+  rg.addColorStop(0, 'rgba(92,116,62,0.28)');
+  rg.addColorStop(0.45, 'rgba(0,0,0,0)');
+  rg.addColorStop(1, 'rgba(28,26,22,0.24)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;

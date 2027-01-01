@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d19';
+import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d22';
 
 function mulberry32(a) {
   return function () {
@@ -1412,6 +1412,12 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     },
     setYardsHiddenByL5(hidden) {
       outdoor.setYardsHiddenByL5?.(hidden);
+    },
+    setCrops3dHiddenByL6(hidden) {
+      outdoor.setCrops3dHiddenByL6?.(hidden);
+    },
+    getFieldsData() {
+      return fieldsData;
     },
     setGroundHiddenByOpaqueRef(hidden) {
       fieldsHiddenByOpaqueRef = Boolean(hidden);

@@ -489,6 +489,14 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
   layer3Group.add(utilitiesGroup, bocageGroup, yardsGroup, farmPropsGroup, crops3dGroup, historicPathsGroup, lidarVegGroup, fossesGroup);
 
   let crops3dUserEnabled = true;
+  let crops3dHiddenByL6 = false;
+  function syncCrops3dVis(dist) {
+    if (!crops3dUserEnabled || crops3dHiddenByL6) {
+      crops3dGroup.visible = false;
+      return;
+    }
+    if (typeof dist === 'number') crops3dGroup.visible = dist < 340.0;
+  }
   let propsUserVisible = true;
   let histUserVisible = true;
   let fossesUserVisible = true;
@@ -1165,6 +1173,10 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
         if (!v) crops3dGroup.visible = false;
       }
     },
+    setCrops3dHiddenByL6(hidden) {
+      crops3dHiddenByL6 = Boolean(hidden);
+      if (crops3dHiddenByL6) crops3dGroup.visible = false;
+    },
     setYardsHiddenByL5(hidden) {
       yardsHiddenByL5 = Boolean(hidden);
       syncGroundVis();
@@ -1174,7 +1186,7 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
       syncGroundVis();
     },
     updateLOD(camPos, targetPos) {
-      if (!crops3dUserEnabled || !camPos || !targetPos) {
+      if (!crops3dUserEnabled || crops3dHiddenByL6 || !camPos || !targetPos) {
         crops3dGroup.visible = false;
         return;
       }

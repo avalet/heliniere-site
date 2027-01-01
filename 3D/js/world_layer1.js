@@ -408,6 +408,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
   const layer4Group = new THREE.Group(); layer4Group.name = 'Layer4_StreetViewDetails'; layer4Group.visible = false;
   const layer5Group = new THREE.Group(); layer5Group.name = 'Layer5_DetailedSurfaces'; layer5Group.visible = false;
+  const layer6Group = new THREE.Group(); layer6Group.name = 'Layer6_Basic3DModels'; layer6Group.visible = false;
   const layer9Group = new THREE.Group(); layer9Group.name = 'Layer9_NPCsAndAnimals'; layer9Group.visible = false;
   const layer10Group = new THREE.Group(); layer10Group.name = 'Layer10_Photorealistic'; layer10Group.visible = false;
 
@@ -415,7 +416,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer5Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer5Group, layer6Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -489,9 +490,33 @@ diffuseColor.rgb *= blended;`);
   const roadMatPath = new THREE.MeshStandardMaterial({ map: gravelTex, color: 0xb69c74, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -1 });
   if (roadTex) { roadTex.repeat.set(1, 1); }
 
-  const waterMat = new THREE.MeshStandardMaterial({ color: 0x3b8eb8, roughness: 0.22, metalness: 0.16, polygonOffset: true, polygonOffsetFactor: -1 });
-  const bankMat = new THREE.MeshStandardMaterial({ color: 0x827b5e, roughness: 0.95 });
-  const streamMat = new THREE.MeshStandardMaterial({ color: 0x4298c4, roughness: 0.24, metalness: 0.15, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  // Subtle procedural water ripple bump texture for crisp pond/lake/stream light play
+  const waterBumpC = document.createElement('canvas');
+  waterBumpC.width = waterBumpC.height = 128;
+  const wbCtx = waterBumpC.getContext('2d');
+  wbCtx.fillStyle = '#808080'; wbCtx.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 2) {
+    const wave = Math.sin(y * 0.25) * 28 + Math.cos(y * 0.12) * 18;
+    const v = Math.max(0, Math.min(255, Math.round(128 + wave)));
+    wbCtx.fillStyle = `rgb(${v},${v},${v})`;
+    wbCtx.fillRect(0, y, 128, 2);
+  }
+  const waterBumpTex = new THREE.CanvasTexture(waterBumpC);
+  waterBumpTex.wrapS = waterBumpTex.wrapT = THREE.RepeatWrapping;
+  waterBumpTex.repeat.set(8, 8);
+  waterBumpTex.colorSpace = THREE.NoColorSpace;
+
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: 0x2f7ea8, roughness: 0.18, metalness: 0.24,
+    bumpMap: waterBumpTex, bumpScale: 0.08,
+    polygonOffset: true, polygonOffsetFactor: -1,
+  });
+  const bankMat = new THREE.MeshStandardMaterial({ color: 0x766c50, roughness: 0.96 });
+  const streamMat = new THREE.MeshStandardMaterial({
+    color: 0x3a8eb8, roughness: 0.20, metalness: 0.20,
+    bumpMap: waterBumpTex, bumpScale: 0.06,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2,
+  });
 
   const edgeLineMat = new THREE.LineBasicMaterial({ color: 0x2a3136, transparent: true, opacity: 0.48 });
   const overlapEdgeMat = new THREE.LineBasicMaterial({ color: 0x6b4b1e, transparent: true, opacity: 0.6 });
@@ -1085,6 +1110,7 @@ diffuseColor.rgb *= blended;`);
       layer3Group,
       layer4Group,
       layer5Group,
+      layer6Group,
       layer9Group,
       layer10Group,
     },

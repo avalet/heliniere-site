@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f1612" />
-  <title>La Hélinière 3D — Couches 1 à 5 : Relief, Végétation, Bâtiments, Street View &amp; Textures HD (1 km)</title>
-  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 à 5 : relief LiDAR HD, sentiers, végétation, bâtiments à toits LiDAR, détails Street View et 40 textures procédurales PBR." />
-  <link rel="manifest" href="./manifest.webmanifest?v=3d21" />
+  <title>La Hélinière 3D — Couches 1 à 6 : Relief, Végétation, Bâtiments, Street View, Textures &amp; Modélisation 3D (1 km)</title>
+  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 à 6 : relief LiDAR HD, sentiers, végétation, bâtiments à toits LiDAR, détails Street View, textures procédurales PBR, façades sculptées et cultures 3D denses." />
+  <link rel="manifest" href="./manifest.webmanifest?v=3d22" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3d21" />
+  <link rel="stylesheet" href="./style.css?v=3d22" />
   <script type="importmap">
   {
     "imports": {
@@ -51,7 +51,7 @@
       <div class="brand-badge">🗺️</div>
       <div class="brand-text">
         <h1>La Hélinière 3D</h1>
-        <p>Rayon 1 km · Couches 1 à 5 : Relief, Végétation, Bâtiments, Street View &amp; Textures HD</p>
+        <p>Rayon 1 km · Couches 1 à 6 : Relief, Végétation, Bâtiments, Street View, Textures &amp; Modèles 3D</p>
       </div>
     </div>
 
@@ -338,6 +338,23 @@
           </div>
         </div>
 
+        <div class="layer-card active-step">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 6 · Modélisation 3D &amp; Cultures denses</strong>
+              <span class="layer-sub">Façades sculptées, volets/balcons, cultures 3D denses, ponts, ferme &amp; berges</span>
+            </div>
+            <input type="checkbox" id="chk-layer-6" checked />
+          </label>
+          <div class="sublayer-chips">
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l6-facades" checked /><span>Façades sculptées 3D</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l6-crops" checked /><span>Cultures 3D denses</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l6-roads" checked /><span>Ponts &amp; Bordures 3D</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l6-props" checked /><span>Ferme, Cimetière &amp; Lac</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l6-nature" checked /><span>Nature &amp; Berges 3D</span></label>
+          </div>
+        </div>
+
         <div class="layer-card roadmap">
           <div class="layer-toggle-row">
             <div class="layer-info">
@@ -437,6 +454,7 @@
           <div><span>Silos / Repères :</span> <strong id="stat-l3-landmarks">—</strong></div>
           <div><span>Détails Layer 4 :</span> <strong id="stat-l4-details">—</strong></div>
           <div><span>Textures Layer 5 :</span> <strong id="stat-l5-textures">—</strong></div>
+          <div><span>Modèles Layer 6 :</span> <strong id="stat-l6-models">—</strong></div>
         </div>
         <p class="hint-text" style="margin-bottom:0">
           Textures 3D générées procéduralement (aucune image satellite collée sur les surfaces 3D). Sources : IGN BD TOPO V3, RGE ALTI, Cadastre Etalab &amp; dossier Drive.
@@ -811,6 +829,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3d21"></script>
+  <script type="module" src="./js/main.js?v=3d22"></script>
 </body>
 </html>
