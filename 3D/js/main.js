@@ -3,9 +3,9 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d9';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d11';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d10';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d11';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -144,6 +144,7 @@ function updateStatusPill() {
   if (document.getElementById('chk-layer-sursol')?.checked) parts.push('Sursol HD');
   if (document.getElementById('chk-layer-bldtypes')?.checked) parts.push('Types');
   if (document.getElementById('chk-layer-elev')?.checked) parts.push('Relief');
+  if (document.getElementById('chk-layer-fields')?.checked) parts.push('Parcelles');
   if (farmSimActive) parts.push('Simulation Ferme');
   worldStatusText.textContent = `${parts.length ? parts.join(' + ') : 'Aucune couche'} · Rayon 1 km`;
 }
@@ -229,7 +230,7 @@ inpOsmOpacity.addEventListener('input', () => {
   layer1?.setReferenceOpacity('osm', v / 100);
 });
 
-['lidar', 'sursol', 'bldtypes', 'elev'].forEach((key) => {
+['lidar', 'sursol', 'bldtypes', 'elev', 'fields'].forEach((key) => {
   const chk = document.getElementById(`chk-layer-${key}`);
   const row = document.getElementById(`${key}-opacity-row`);
   const inp = document.getElementById(`inp-${key}-opacity`);
@@ -273,6 +274,7 @@ document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
 });
 [
   ['chk-sub-l3-buildings', 'buildings'],
+  ['chk-sub-l3-fields', 'fields'],
   ['chk-sub-l3-farm', 'farm'],
   ['chk-sub-l3-landmarks', 'landmarks'],
 ].forEach(([elId, key]) => {

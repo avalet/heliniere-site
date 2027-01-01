@@ -292,8 +292,8 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   ]);
 
   // Lazy-load high-res reference maps only when user toggles them ON
-  const refTexCache = { ign: null, sat: null, osm: null, lidar: null, sursol: null, bldtypes: null, elev: null };
-  let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90, lidar: 0.90, sursol: 0.90, bldtypes: 0.90, elev: 0.90 };
+  const refTexCache = { ign: null, sat: null, osm: null, lidar: null, sursol: null, bldtypes: null, elev: null, fields: null };
+  let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90, lidar: 0.90, sursol: 0.90, bldtypes: 0.90, elev: 0.90, fields: 0.90 };
   let reliefScale = 1.0;
   let layer3Active = false;
   let l1BuildingsUserVisible = true;
@@ -385,6 +385,10 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   refElevGroup.name = 'Reference_Elevation_MNT';
   refElevGroup.visible = false;
 
+  const refFieldsGroup = new THREE.Group();
+  refFieldsGroup.name = 'Reference_Fields_Crops';
+  refFieldsGroup.visible = false;
+
   // Future Step Hooks (ready for Steps 2, 3, 9, 10)
   const layer2Group = new THREE.Group(); layer2Group.name = 'Layer2_VegetationAndRocks'; layer2Group.visible = false;
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
@@ -395,7 +399,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -526,6 +530,15 @@ diffuseColor.rgb *= blended;`);
     polygonOffsetFactor: -9,
     polygonOffsetUnits: -9,
   });
+  const refFieldsMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: refOpacity.fields,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -10,
+    polygonOffsetUnits: -10,
+  });
 
   // Precompute building metadata + bounding boxes for instant clicking
   const buildingMeta = (worldData.buildings || []).map((b) => {
@@ -547,6 +560,7 @@ diffuseColor.rgb *= blended;`);
   let refSursolMesh = null;
   let refBldTypesMesh = null;
   let refElevMesh = null;
+  let refFieldsMesh = null;
 
   function clearGroup(grp) {
     while (grp.children.length) {
@@ -569,6 +583,7 @@ diffuseColor.rgb *= blended;`);
     clearGroup(refSursolGroup);
     clearGroup(refBldTypesGroup);
     clearGroup(refElevGroup);
+    clearGroup(refFieldsGroup);
 
     // 1. Terrain disk (192 segs -> crisp 10m LiDAR HD MNT relief!) + diorama rim skirt
     const terrainGeo = buildTerrainDiskGeometry(192, sampleTerrainWithPonds);
@@ -615,6 +630,11 @@ diffuseColor.rgb *= blended;`);
     refElevMesh = new THREE.Mesh(refGeoElev, refElevMat);
     refElevMesh.renderOrder = 7;
     refElevGroup.add(refElevMesh);
+
+    const refGeoFields = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.78);
+    refFieldsMesh = new THREE.Mesh(refGeoFields, refFieldsMat);
+    refFieldsMesh.renderOrder = 8;
+    refFieldsGroup.add(refFieldsMesh);
 
     // 3. Roads (merged per tier for minimal draw calls!)
     const tierBuckets = { dept: [], local: [], track: [], path: [] };
@@ -812,10 +832,11 @@ diffuseColor.rgb *= blended;`);
       sursol: './assets/maps/lidar_mns_shadow_1km.jpg?v=3d9',
       bldtypes: './assets/maps/building_types_1km.jpg?v=3d8',
       elev: './assets/maps/elevation_mnt_1km.jpg?v=3d8',
+      fields: './assets/maps/fields_crops_1km.jpg?v=3d11',
     };
     const mats = {
       ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
-      lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat,
+      lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat, fields: refFieldsMat,
     };
     const url = urls[which];
     if (!url) return Promise.resolve(null);
@@ -831,7 +852,7 @@ diffuseColor.rgb *= blended;`);
   function setReferenceVisible(which, visible) {
     const grps = {
       ign: refIgnGroup, sat: refSatGroup, osm: refOsmGroup,
-      lidar: refLidarGroup, sursol: refSursolGroup, bldtypes: refBldTypesGroup, elev: refElevGroup,
+      lidar: refLidarGroup, sursol: refSursolGroup, bldtypes: refBldTypesGroup, elev: refElevGroup, fields: refFieldsGroup,
     };
     const grp = grps[which];
     if (!grp) return;
@@ -846,7 +867,7 @@ diffuseColor.rgb *= blended;`);
     const val = Math.max(0.05, Math.min(1, opacity));
     const mats = {
       ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
-      lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat,
+      lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat, fields: refFieldsMat,
     };
     refOpacity[which] = val;
     if (mats[which]) mats[which].opacity = val;
@@ -967,6 +988,7 @@ diffuseColor.rgb *= blended;`);
       refSursolGroup,
       refBldTypesGroup,
       refElevGroup,
+      refFieldsGroup,
       layer2Group,
       layer3Group,
       layer9Group,

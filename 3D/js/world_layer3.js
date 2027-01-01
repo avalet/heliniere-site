@@ -280,6 +280,258 @@ function makeWoodTex(seed = 3302) {
   return tex;
 }
 
+// ==================== 100% REGENERATED PROCEDURAL CROP FIELD TEXTURES (512x512) ====================
+function finishFieldTex(c) {
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+function makeTobaccoFieldTex(seed = 4101) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Warm tilled Mayenne loam soil between emerald broad-leaf tobacco rows
+  ctx.fillStyle = '#6c5a3f'; ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 3200; i++) {
+    const v = Math.floor(rng() * 28);
+    ctx.fillStyle = `rgba(${96 + v},${80 + v},${52 + v},0.35)`;
+    ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 3, 2);
+  }
+  const rows = 16, pitch = S / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * pitch + pitch * 0.5;
+    // Soft row shadow
+    ctx.fillStyle = 'rgba(26,38,18,0.42)';
+    ctx.fillRect(0, y + pitch * 0.16, S, pitch * 0.24);
+    // Broad lush emerald-green tobacco leaf rosettes along each row
+    for (let x = 0; x < S; x += 14) {
+      const jy = (rng() - 0.5) * 3.0;
+      const rad = pitch * (0.28 + rng() * 0.08);
+      const g = 138 + Math.floor(rng() * 38);
+      ctx.fillStyle = `rgb(${54 + Math.floor(rng() * 20)},${g},${48 + Math.floor(rng() * 18)})`;
+      ctx.beginPath(); ctx.ellipse(x + 7, y + jy, rad * 1.15, rad * 0.85, rng() * 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(148,218,98,${0.32 + rng() * 0.2})`;
+      ctx.beginPath(); ctx.arc(x + 6 + (rng() - 0.5) * 4, y + jy - 2, rad * 0.42, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Subtle irrigation boom tracks
+  for (const ty of [128, 384]) {
+    ctx.fillStyle = 'rgba(72,62,44,0.34)';
+    ctx.fillRect(0, ty - 2, S, 4);
+  }
+  return finishFieldTex(c);
+}
+
+function makeWheatFieldTex(seed = 4102) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#c8aa66'; ctx.fillRect(0, 0, S, S);
+  // Wide combine harvester alternating golden/pale straw swath bands
+  const bands = 8, bh = S / bands;
+  for (let b = 0; b < bands; b++) {
+    ctx.fillStyle = b % 2 === 0 ? 'rgba(222,196,126,0.42)' : 'rgba(176,146,82,0.32)';
+    ctx.fillRect(0, b * bh, S, bh);
+  }
+  // Fine parallel stubble lines
+  for (let y = 0; y < S; y += 4) {
+    const shade = Math.floor(rng() * 34);
+    ctx.fillStyle = `rgba(${186 + shade},${156 + Math.floor(shade * 0.82)},${88 + Math.floor(shade * 0.5)},0.38)`;
+    ctx.fillRect(0, y, S, 2);
+  }
+  // Scattered golden chaff flecks
+  for (let i = 0; i < 4200; i++) {
+    const l = Math.floor(rng() * 44);
+    ctx.fillStyle = `rgba(${198 + l},${170 + Math.floor(l * 0.8)},${96 + Math.floor(l * 0.55)},0.36)`;
+    ctx.fillRect(rng() * S, rng() * S, 4 + rng() * 6, 1.5);
+  }
+  // Tractor tramlines
+  for (const ty of [118, 134, 374, 390]) {
+    ctx.fillStyle = 'rgba(130,104,58,0.46)';
+    ctx.fillRect(0, ty, S, 3.5);
+  }
+  return finishFieldTex(c);
+}
+
+function makeMaizeFieldTex(seed = 4103) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Dark shadowed soil between tall dense maize rows
+  ctx.fillStyle = '#3b3727'; ctx.fillRect(0, 0, S, S);
+  const rows = 24, pitch = S / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * pitch + pitch * 0.5;
+    ctx.fillStyle = 'rgba(16,24,14,0.45)';
+    ctx.fillRect(0, y + 3, S, pitch * 0.34);
+    for (let x = 0; x < S; x += 12) {
+      const g = 74 + Math.floor(rng() * 34);
+      ctx.fillStyle = `rgb(${44 + Math.floor(rng() * 18)},${g},${36 + Math.floor(rng() * 14)})`;
+      ctx.beginPath(); ctx.ellipse(x + 6, y + (rng() - 0.5) * 2.5, 8.5, pitch * 0.30, (rng() - 0.5) * 0.4, 0, Math.PI * 2); ctx.fill();
+      if (rng() > 0.45) {
+        ctx.fillStyle = `rgba(118,144,64,0.34)`;
+        ctx.fillRect(x + 3, y - 1, 5, 2.5);
+      }
+    }
+  }
+  // Subtle planter pass contrast bands
+  for (let b = 0; b < 4; b++) {
+    ctx.fillStyle = b % 2 === 0 ? 'rgba(255,245,200,0.05)' : 'rgba(12,20,10,0.07)';
+    ctx.fillRect(0, b * 128, S, 128);
+  }
+  return finishFieldTex(c);
+}
+
+function makeRapeseedFieldTex(seed = 4104) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Olive-bronze ripening colza canopy with subtle mustard speckles
+  ctx.fillStyle = '#8b8338'; ctx.fillRect(0, 0, S, S);
+  for (let b = 0; b < 6; b++) {
+    ctx.fillStyle = b % 2 === 0 ? 'rgba(182,162,48,0.18)' : 'rgba(98,94,38,0.16)';
+    ctx.fillRect(0, b * (S / 6), S, S / 6);
+  }
+  for (let i = 0; i < 4800; i++) {
+    const pick = rng();
+    if (pick > 0.72) ctx.fillStyle = `rgba(208,186,54,0.42)`;
+    else if (pick > 0.35) ctx.fillStyle = `rgba(132,126,48,0.42)`;
+    else ctx.fillStyle = `rgba(88,88,36,0.38)`;
+    ctx.beginPath(); ctx.arc(rng() * S, rng() * S, 1.5 + rng() * 3.2, 0, Math.PI * 2); ctx.fill();
+  }
+  for (const ty of [162, 178, 418, 434]) {
+    ctx.fillStyle = 'rgba(72,62,32,0.42)';
+    ctx.fillRect(0, ty, S, 3.5);
+  }
+  return finishFieldTex(c);
+}
+
+function makeSunflowerFieldTex(seed = 4105) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#475c2f'; ctx.fillRect(0, 0, S, S);
+  const rows = 16, pitch = S / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * pitch + pitch * 0.5;
+    ctx.fillStyle = 'rgba(34,42,20,0.40)';
+    ctx.fillRect(0, y + 6, S, 7);
+    for (let x = 0; x < S; x += 22) {
+      const fx = x + 11 + (rng() - 0.5) * 4;
+      const fy = y + (rng() - 0.5) * 4;
+      ctx.fillStyle = '#3f6e2d';
+      ctx.beginPath(); ctx.arc(fx, fy, 9.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rng() > 0.15 ? '#f2c12e' : '#dfb022';
+      ctx.beginPath(); ctx.arc(fx, fy, 5.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4d3319';
+      ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  return finishFieldTex(c);
+}
+
+function makePasturePermTex(seed = 4106) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#5c7c48'; ctx.fillRect(0, 0, S, S);
+  // Organic bocage grazing mottling
+  for (let i = 0; i < 420; i++) {
+    const rad = 14 + rng() * 34;
+    ctx.fillStyle = rng() > 0.48 ? 'rgba(116,144,74,0.16)' : 'rgba(64,88,48,0.16)';
+    ctx.beginPath(); ctx.arc(rng() * S, rng() * S, rad, 0, Math.PI * 2); ctx.fill();
+  }
+  for (let i = 0; i < 3800; i++) {
+    const v = Math.floor(rng() * 30);
+    ctx.fillStyle = `rgba(${78 + v},${110 + v},${54 + Math.floor(v * 0.6)},0.42)`;
+    ctx.fillRect(rng() * S, rng() * S, 2 + rng() * 3, 2 + rng() * 2);
+  }
+  // Tiny clover specks
+  for (let i = 0; i < 240; i++) {
+    ctx.fillStyle = 'rgba(226,232,208,0.28)';
+    ctx.fillRect(rng() * S, rng() * S, 2, 2);
+  }
+  return finishFieldTex(c);
+}
+
+function makePastureTempTex(seed = 4107) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  ctx.fillStyle = '#73a349'; ctx.fillRect(0, 0, S, S);
+  // Crisp alternating light/dark mowed hayfield windrow stripes
+  const bands = 12, bh = S / bands;
+  for (let b = 0; b < bands; b++) {
+    ctx.fillStyle = b % 2 === 0 ? 'rgba(148,196,86,0.34)' : 'rgba(84,126,52,0.28)';
+    ctx.fillRect(0, b * bh, S, bh);
+    // Subtle dried hay ridge center line
+    ctx.fillStyle = 'rgba(176,184,102,0.20)';
+    ctx.fillRect(0, b * bh + bh * 0.45, S, 4);
+  }
+  for (let i = 0; i < 3000; i++) {
+    const v = Math.floor(rng() * 28);
+    ctx.fillStyle = `rgba(${104 + v},${148 + v},${62 + Math.floor(v * 0.6)},0.32)`;
+    ctx.fillRect(rng() * S, rng() * S, 4 + rng() * 4, 1.5);
+  }
+  return finishFieldTex(c);
+}
+
+function makeLegumeMixedTex(seed = 4108) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+  const ctx = c.getContext('2d'); const rng = mulberry32(seed);
+  // Sage-olive rowed legume / hemp / bean crop texture
+  ctx.fillStyle = '#5c6b4d'; ctx.fillRect(0, 0, S, S);
+  const rows = 20, pitch = S / rows;
+  for (let r = 0; r < rows; r++) {
+    const y = r * pitch + pitch * 0.5;
+    ctx.fillStyle = 'rgba(66,62,48,0.36)';
+    ctx.fillRect(0, y + 5, S, 6);
+    for (let x = 0; x < S; x += 14) {
+      const t = Math.floor(rng() * 26);
+      ctx.fillStyle = `rgb(${84 + t},${112 + t},${76 + Math.floor(t * 0.7)})`;
+      ctx.beginPath(); ctx.ellipse(x + 7, y + (rng() - 0.5) * 2.5, 8.5, pitch * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  for (const ty of [140, 154, 396, 410]) {
+    ctx.fillStyle = 'rgba(78,72,54,0.34)';
+    ctx.fillRect(0, ty, S, 3);
+  }
+  return finishFieldTex(c);
+}
+
+function mergeColoredGeos(geoms) {
+  if (!geoms.length) return null;
+  let total = 0;
+  for (const g of geoms) total += (g.index ? g.toNonIndexed() : g).attributes.position.count;
+  const positions = new Float32Array(total * 3);
+  const normals = new Float32Array(total * 3);
+  const uvs = new Float32Array(total * 2);
+  const colors = new Float32Array(total * 3);
+  let off = 0;
+  for (const g of geoms) {
+    const ng = g.index ? g.toNonIndexed() : g;
+    if (!ng.attributes.normal) ng.computeVertexNormals();
+    positions.set(ng.attributes.position.array, off * 3);
+    normals.set(ng.attributes.normal.array, off * 3);
+    if (ng.attributes.uv) uvs.set(ng.attributes.uv.array, off * 2);
+    if (ng.attributes.color) colors.set(ng.attributes.color.array, off * 3);
+    off += ng.attributes.position.count;
+    if (ng !== g) ng.dispose();
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  out.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return out;
+}
+
+function hashStrSeed(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 // ==================== LOCAL-FRAME BUILDING GEOMETRY HELPERS ====================
 function xformGeo(geo, cx, cz, yaw) {
   // Local frame: +X = lengthwise (along yaw), +Z = crosswise
@@ -557,17 +809,33 @@ function addArchitecturalBuildingGeometry(buckets, b, heightFn, isOverlap) {
 }
 
 export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgress = () => {}) {
-  onProgress('Chargement Layer 3 (toits architecturaux LiDAR HD)…', 92);
-  const data = await fetch('./data/layer3_1km.json?v=3d10').then(r => {
-    if (!r.ok) throw new Error('layer3_1km.json ' + r.status);
-    return r.json();
-  });
+  onProgress('Chargement Layer 3 (toits architecturaux & champs)…', 92);
+  const [data, fieldsData] = await Promise.all([
+    fetch('./data/layer3_1km.json?v=3d10').then(r => {
+      if (!r.ok) throw new Error('layer3_1km.json ' + r.status);
+      return r.json();
+    }),
+    fetch('./data/layer3_fields_1km.json?v=3d11').then(r => r.ok ? r.json() : { fields: [] }).catch(() => ({ fields: [] })),
+  ]);
 
+  const fieldsGroup = new THREE.Group(); fieldsGroup.name = 'Layer3_Fields';
   const buildings3dGroup = new THREE.Group(); buildings3dGroup.name = 'Layer3_Buildings';
   const overlapBuildings3dGroup = new THREE.Group(); overlapBuildings3dGroup.name = 'Layer3_Buildings_SimOverlap';
   const farmStructuresGroup = new THREE.Group(); farmStructuresGroup.name = 'Layer3_FarmStructures';
   const landmarksGroup = new THREE.Group(); landmarksGroup.name = 'Layer3_Landmarks';
-  layer3Group.add(buildings3dGroup, overlapBuildings3dGroup, farmStructuresGroup, landmarksGroup);
+  layer3Group.add(fieldsGroup, buildings3dGroup, overlapBuildings3dGroup, farmStructuresGroup, landmarksGroup);
+
+  const cropMats = {
+    tobacco:      new THREE.MeshStandardMaterial({ map: makeTobaccoFieldTex(), vertexColors: true, roughness: 0.92, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    wheat:        new THREE.MeshStandardMaterial({ map: makeWheatFieldTex(), vertexColors: true, roughness: 0.95, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    maize:        new THREE.MeshStandardMaterial({ map: makeMaizeFieldTex(), vertexColors: true, roughness: 0.92, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    rapeseed:     new THREE.MeshStandardMaterial({ map: makeRapeseedFieldTex(), vertexColors: true, roughness: 0.94, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    sunflower:    new THREE.MeshStandardMaterial({ map: makeSunflowerFieldTex(), vertexColors: true, roughness: 0.92, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    pasture_perm: new THREE.MeshStandardMaterial({ map: makePasturePermTex(), vertexColors: true, roughness: 0.95, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    pasture_temp: new THREE.MeshStandardMaterial({ map: makePastureTempTex(), vertexColors: true, roughness: 0.94, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    legume_mixed: new THREE.MeshStandardMaterial({ map: makeLegumeMixedTex(), vertexColors: true, roughness: 0.93, metalness: 0.0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+  };
+  const fieldBorderMat = new THREE.LineBasicMaterial({ color: 0x3b3528, transparent: true, opacity: 0.42 });
 
   // Materials (100% regenerated procedural canvas textures!)
   const roofMats = {
@@ -905,9 +1173,98 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     add(graniteGeos, detailMats.granite);
   }
 
+  function buildFields(heightFn) {
+    clearGroup(fieldsGroup);
+    const list = (fieldsData && fieldsData.fields) || [];
+    if (!list.length) return;
+    const buckets = {};
+    for (const k of Object.keys(cropMats)) buckets[k] = [];
+    const borderPos = [];
+    const uvScale = 0.045;
+
+    for (const f of list) {
+      const cropKey = cropMats[f.crop] ? f.crop : 'pasture_perm';
+      const v = f.v;
+      const t = f.t;
+      if (!v || !t || t.length < 3) continue;
+
+      const rng = mulberry32(hashStrSeed(f.id || f.name || 'fld'));
+      const lumShift = 0.94 + rng() * 0.12;
+      const cr = Math.min(1.0, lumShift * (0.98 + rng() * 0.04));
+      const cg = Math.min(1.0, lumShift * (0.98 + rng() * 0.04));
+      const cb = Math.min(1.0, lumShift * (0.97 + rng() * 0.04));
+
+      const yaw = f.yaw || 0;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const triCnt = Math.floor(t.length / 3);
+      const pos = new Float32Array(triCnt * 9);
+      const uvs = new Float32Array(triCnt * 6);
+      const col = new Float32Array(triCnt * 9);
+      let pOff = 0, uOff = 0, cOff = 0;
+
+      for (let i = 0; i < t.length; i += 3) {
+        const ia = t[i], ib = t[i + 1], ic = t[i + 2];
+        const ax = v[ia * 2], az = v[ia * 2 + 1], ay = heightFn(ax, az) + 0.075;
+        let bx = v[ib * 2], bz = v[ib * 2 + 1], by = heightFn(bx, bz) + 0.075;
+        let cx = v[ic * 2], cz = v[ic * 2 + 1], cy_v = heightFn(cx, cz) + 0.075;
+        // Enforce upward +Y winding
+        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+        if (ny < 0) {
+          const tx = bx, ty = by, tz = bz;
+          bx = cx; by = cy_v; bz = cz;
+          cx = tx; cy_v = ty; cz = tz;
+        }
+        pos[pOff++] = ax; pos[pOff++] = ay; pos[pOff++] = az;
+        pos[pOff++] = bx; pos[pOff++] = by; pos[pOff++] = bz;
+        pos[pOff++] = cx; pos[pOff++] = cy_v; pos[pOff++] = cz;
+
+        uvs[uOff++] = (ax * cy + az * sy) * uvScale; uvs[uOff++] = (-ax * sy + az * cy) * uvScale;
+        uvs[uOff++] = (bx * cy + bz * sy) * uvScale; uvs[uOff++] = (-bx * sy + bz * cy) * uvScale;
+        uvs[uOff++] = (cx * cy + cz * sy) * uvScale; uvs[uOff++] = (-cx * sy + cz * cy) * uvScale;
+
+        for (let k = 0; k < 3; k++) {
+          col[cOff++] = cr; col[cOff++] = cg; col[cOff++] = cb;
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      geo.computeVertexNormals();
+      buckets[cropKey].push(geo);
+
+      const br = f.b || [];
+      for (let i = 0; i < br.length; i += 4) {
+        const x0 = br[i], z0 = br[i + 1], x1 = br[i + 2], z1 = br[i + 3];
+        borderPos.push(x0, heightFn(x0, z0) + 0.095, z0, x1, heightFn(x1, z1) + 0.095, z1);
+      }
+    }
+
+    for (const [k, geoms] of Object.entries(buckets)) {
+      const mg = mergeColoredGeos(geoms);
+      if (mg) {
+        const mesh = new THREE.Mesh(mg, cropMats[k]);
+        mesh.receiveShadow = true;
+        mesh.castShadow = false;
+        mesh.renderOrder = 1;
+        fieldsGroup.add(mesh);
+      }
+    }
+    if (borderPos.length) {
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.Float32BufferAttribute(borderPos, 3));
+      const lines = new THREE.LineSegments(bg, fieldBorderMat);
+      lines.renderOrder = 1;
+      fieldsGroup.add(lines);
+    }
+  }
+
   function rebuildAll(heightFn) {
+    clearGroup(fieldsGroup);
     clearGroup(buildings3dGroup);
     clearGroup(overlapBuildings3dGroup);
+    buildFields(heightFn);
     const buckets = { main: makeBucket(), overlap: makeBucket() };
     for (const b of (data.buildings || [])) {
       addArchitecturalBuildingGeometry(buckets, b, heightFn, Boolean(b.simOverlap));
@@ -923,7 +1280,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
   onProgress('Layer 3 prêt !', 99);
 
   return {
-    meta: data.meta,
+    meta: { ...data.meta, fields: fieldsData.meta || null },
     refreshHeights: rebuildAll,
     setVisible(v) {
       layer3Group.visible = v;
@@ -934,13 +1291,14 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
         if (!overlapBuildings3dGroup.userData.hiddenBySim) {
           overlapBuildings3dGroup.visible = v;
         }
-      } else if (key === 'farm') farmStructuresGroup.visible = v;
+      } else if (key === 'fields') fieldsGroup.visible = v;
+      else if (key === 'farm') farmStructuresGroup.visible = v;
       else if (key === 'landmarks') landmarksGroup.visible = v;
     },
     setFarmSimActive(active) {
       overlapBuildings3dGroup.userData.hiddenBySim = active;
       overlapBuildings3dGroup.visible = active ? false : buildings3dGroup.visible;
     },
-    groups: { buildings3dGroup, overlapBuildings3dGroup, farmStructuresGroup, landmarksGroup },
+    groups: { fieldsGroup, buildings3dGroup, overlapBuildings3dGroup, farmStructuresGroup, landmarksGroup },
   };
 }
