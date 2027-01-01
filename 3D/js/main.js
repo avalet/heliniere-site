@@ -3,10 +3,11 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d17';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d18';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d16';
-import { loadAndBuildLayer4 } from './world_layer4.js?v=3d17';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d18';
+import { loadAndBuildLayer5 } from './world_layer5.js?v=3d18';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -21,6 +22,7 @@ let layer1 = null;
 let layer2 = null;
 let layer3 = null;
 let layer4 = null;
+let layer5 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -137,6 +139,27 @@ loadAndBuildLayer1(env.scene, setProgress)
             console.error('Layer 4 load error:', err4);
           });
       })
+      .then(() => {
+        // Load Layer 5 (34 procedural 512px non-field/non-building surface textures + 6 PBR bump maps)
+        return loadAndBuildLayer5(l1.groups.layer5Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+          .then((l5) => {
+            layer5 = l5;
+            const l5On = Boolean(document.getElementById('chk-layer-5')?.checked);
+            const rOn = Boolean(document.getElementById('chk-sub-l5-roads')?.checked);
+            const rsOn = Boolean(document.getElementById('chk-sub-l5-roadsides')?.checked);
+            l5.setVisible(l5On);
+            l1.setLayer5RoadsActive(l5On && rOn);
+            layer4?.setVergesHiddenByL5(l5On && rsOn);
+            const elL5 = document.getElementById('stat-l5-textures');
+            if (elL5 && l5.meta) {
+              elL5.textContent = `${l5.meta.surface_texture_count} surf. + ${l5.meta.bump_map_count} PBR = ${l5.meta.total_texture_count}`;
+            }
+            updateStatusPill();
+          })
+          .catch((err5) => {
+            console.error('Layer 5 load error:', err5);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -156,6 +179,7 @@ function updateStatusPill() {
   if (layer2 && document.getElementById('chk-layer-2')?.checked) parts.push('Layer 2');
   if (layer3 && document.getElementById('chk-layer-3')?.checked) parts.push('Layer 3');
   if (layer4 && document.getElementById('chk-layer-4')?.checked) parts.push('Layer 4');
+  if (layer5 && document.getElementById('chk-layer-5')?.checked) parts.push('Layer 5');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
@@ -325,6 +349,31 @@ document.getElementById('chk-layer-4')?.addEventListener('change', (e) => {
   });
 });
 
+function syncLayer5Overrides() {
+  const l5On = Boolean(layer5 && document.getElementById('chk-layer-5')?.checked);
+  const rOn = Boolean(document.getElementById('chk-sub-l5-roads')?.checked);
+  const rsOn = Boolean(document.getElementById('chk-sub-l5-roadsides')?.checked);
+  layer1?.setLayer5RoadsActive(l5On && rOn);
+  layer4?.setVergesHiddenByL5(l5On && rsOn);
+}
+
+document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {
+  layer5?.setVisible(e.target.checked);
+  syncLayer5Overrides();
+  updateStatusPill();
+});
+[
+  ['chk-sub-l5-roads', 'roads'],
+  ['chk-sub-l5-roadsides', 'roadsides'],
+  ['chk-sub-l5-gardens', 'gardens_yards'],
+  ['chk-sub-l5-natural', 'natural_ground'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer5?.setSubLayerVisibility(key, e.target.checked);
+    syncLayer5Overrides();
+  });
+});
+
 const chkSubLabels = document.getElementById('chk-sub-labels');
 const chkAdvLabels = document.getElementById('chk-adv-labels');
 function setWorldLabelsVisible(v) {
@@ -414,6 +463,7 @@ function applyReliefScale(scale) {
   if (layer1 && layer2) layer2.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer3) layer3.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer4) layer4.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (layer1 && layer5) layer5.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (inpReliefScale) inpReliefScale.value = String(s);
   if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
   if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;

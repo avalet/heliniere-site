@@ -248,11 +248,18 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   const grpWallsGates = new THREE.Group(); grpWallsGates.name = 'L4_WallsAndGates';
   const grpFacades = new THREE.Group(); grpFacades.name = 'L4_FacadeDetails';
   const grpRoads = new THREE.Group(); grpRoads.name = 'L4_RoadDetails';
+  const grpRoadVerges = new THREE.Group(); grpRoadVerges.name = 'L4_RoadVerges';
   const grpGardens = new THREE.Group(); grpGardens.name = 'L4_GardensAndHedges';
   // SEPARATE toggleable group for very specific real-world details!
   const grpSpecifics = new THREE.Group(); grpSpecifics.name = 'L4_LocalSpecifics';
 
-  parentGroup.add(grpWallsGates, grpFacades, grpRoads, grpGardens, grpSpecifics);
+  let l4RoadsUserVisible = true;
+  let vergesHiddenByL5 = false;
+  function syncVergesVis() {
+    grpRoadVerges.visible = l4RoadsUserVisible && !vergesHiddenByL5;
+  }
+
+  parentGroup.add(grpWallsGates, grpFacades, grpRoadVerges, grpRoads, grpGardens, grpSpecifics);
   parentGroup.visible = true;
 
   // Shared Procedural Materials (100% regenerated!)
@@ -309,7 +316,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   }
 
   function buildAll(hFn) {
-    [grpWallsGates, grpFacades, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
+    [grpWallsGates, grpFacades, grpRoadVerges, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
 
     const wg = data.walls_gates || {};
     const fd = data.facade_details || {};
@@ -558,13 +565,13 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
     }
 
     // ==================== 3. ROAD DETAILS ====================
-    // Pale crushed limestone gravel verges along rural lanes
+    // Pale crushed limestone gravel verges along rural lanes (hidden when Layer 5 7-texture verges are active)
     for (const gv of rd.gravel_verges || []) {
       const g = makeRibbon(gv.pts, gv.w || 1.15, hFn, 0.21, 0.22);
       if (g) {
         const m = new THREE.Mesh(g, matVerge);
         m.receiveShadow = true;
-        grpRoads.add(m);
+        grpRoadVerges.add(m);
       }
     }
 
@@ -853,9 +860,18 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   function setSubLayerVisibility(key, v) {
     if (key === 'walls_gates') grpWallsGates.visible = v;
     else if (key === 'facade_details') grpFacades.visible = v;
-    else if (key === 'road_details') grpRoads.visible = v;
+    else if (key === 'road_details') {
+      l4RoadsUserVisible = v;
+      grpRoads.visible = v;
+      syncVergesVis();
+    }
     else if (key === 'gardens') grpGardens.visible = v;
     else if (key === 'specifics') grpSpecifics.visible = v;
+  }
+
+  function setVergesHiddenByL5(hidden) {
+    vergesHiddenByL5 = hidden;
+    syncVergesVis();
   }
 
   function refreshHeights(heightFn) {
@@ -866,6 +882,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
     meta: data.meta,
     setVisible,
     setSubLayerVisibility,
+    setVergesHiddenByL5,
     refreshHeights,
   };
 }

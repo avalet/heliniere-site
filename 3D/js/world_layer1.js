@@ -297,6 +297,8 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   let reliefScale = 1.0;
   let layer3Active = false;
   let l1BuildingsUserVisible = true;
+  let layer5RoadsActive = false;
+  let l1RoadsUserVisible = true;
 
   const { grid_min, grid_max, nx, nz, heights_y } = terrainData;
   const gridSpan = grid_max - grid_min;
@@ -393,6 +395,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const layer2Group = new THREE.Group(); layer2Group.name = 'Layer2_VegetationAndRocks'; layer2Group.visible = false;
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
   const layer4Group = new THREE.Group(); layer4Group.name = 'Layer4_StreetViewDetails'; layer4Group.visible = false;
+  const layer5Group = new THREE.Group(); layer5Group.name = 'Layer5_DetailedSurfaces'; layer5Group.visible = false;
   const layer9Group = new THREE.Group(); layer9Group.name = 'Layer9_NPCsAndAnimals'; layer9Group.visible = false;
   const layer10Group = new THREE.Group(); layer10Group.name = 'Layer10_Photorealistic'; layer10Group.visible = false;
 
@@ -400,7 +403,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer5Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -880,10 +883,16 @@ diffuseColor.rgb *= blended;`);
     simOverlapBuildingsGroup.visible = showL1 && !simOverlapBuildingsGroup.userData.hiddenBySim;
   }
 
+  function syncRoadsVisibility() {
+    roadsGroup.visible = l1RoadsUserVisible && !layer5RoadsActive;
+  }
+
   function setSubLayerVisibility(key, visible) {
     if (key === 'terrain') terrainGroup.visible = visible;
-    else if (key === 'roads') roadsGroup.visible = visible;
-    else if (key === 'water') waterGroup.visible = visible;
+    else if (key === 'roads') {
+      l1RoadsUserVisible = visible;
+      syncRoadsVisibility();
+    } else if (key === 'water') waterGroup.visible = visible;
     else if (key === 'buildings') {
       l1BuildingsUserVisible = visible;
       syncBuildingsVisibility();
@@ -894,6 +903,11 @@ diffuseColor.rgb *= blended;`);
   function setLayer3Active(active) {
     layer3Active = active;
     syncBuildingsVisibility();
+  }
+
+  function setLayer5RoadsActive(active) {
+    layer5RoadsActive = active;
+    syncRoadsVisibility();
   }
 
   function setFarmSimActive(active) {
@@ -907,6 +921,7 @@ diffuseColor.rgb *= blended;`);
     reliefScale = clamped;
     buildAllGeometry();
     syncBuildingsVisibility();
+    syncRoadsVisibility();
     clearHighlight();
   }
 
@@ -967,6 +982,7 @@ diffuseColor.rgb *= blended;`);
     setSubLayerVisibility,
     setFarmSimActive,
     setLayer3Active,
+    setLayer5RoadsActive,
     setReliefScale,
     setFlatMode,
     getReliefScale: () => reliefScale,
@@ -993,6 +1009,7 @@ diffuseColor.rgb *= blended;`);
       layer2Group,
       layer3Group,
       layer4Group,
+      layer5Group,
       layer9Group,
       layer10Group,
     },
