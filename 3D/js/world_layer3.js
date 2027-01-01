@@ -312,192 +312,111 @@ function makeTriGeo(p0, p1, p2, u0 = 0, v0 = 0, u1 = 1, v1 = 0, u2 = 0.5, v2 = 1
   return g;
 }
 
-function addWingGeometry(buckets, b, wing, heightFn, isOverlap) {
-  const [wx, wz, len, wid, yaw] = wing;
-  const target = isOverlap ? buckets.overlap : buckets.main;
-  const hl = len * 0.5, hw = wid * 0.5;
-  const ca = Math.cos(yaw), sa = Math.sin(yaw);
+function addMnsBuildingGeometry(buckets, b, heightFn, isOverlap) {
+  const v = b.v;
+  const ring = b.ring;
+  const holes = b.holes || [];
+  const t = b.t;
+  if (!v || !ring || ring.length < 3 || !t || t.length < 3) return;
 
-  // Sample corners + center terrain height so buildings stay firmly seated on slopes
-  const cornerPts = [
-    [wx, wz],
-    [wx + hl * ca - hw * sa, wz + hl * sa + hw * ca],
-    [wx - hl * ca - hw * sa, wz - hl * sa + hw * ca],
-    [wx + hl * ca + hw * sa, wz + hl * sa - hw * ca],
-    [wx - hl * ca + hw * sa, wz - hl * sa - hw * ca],
-  ];
-  const elevs = cornerPts.map(([x, z]) => heightFn(x, z)).sort((a, c) => a - c);
-  const minY = elevs[0];
-  const medY = elevs[2];
-  const botY = minY - 2.6;
-  const eaveY = medY + (b.eave || 4.0);
-  const ridgeY = medY + (b.ridge || (b.eave || 4.0) + 1.8);
-  const rise = Math.max(0.4, ridgeY - eaveY);
-  const wallH = Math.max(1.2, eaveY - botY);
-  const wallKey = b.wall || 'stone';
+  const target = isOverlap ? buckets.overlap : buckets.main;
+  const wallKey = b.wall === 'greenhouse' ? 'concrete' : (b.wall || 'stone');
   const roofKey = b.mat || 'slate';
 
-  const ov = b.roof === 'arch' ? 0.0 : 0.38;
+  // Sample exact terrain elevations along building footprint perimeter
+  const elevs = [];
+  for (let i = 0; i < ring.length; i++) {
+    const idx = ring[i];
+    elevs.push(heightFn(v[idx * 3], v[idx * 3 + 1]));
+  }
+  elevs.sort((a, c) => a - c);
+  const minY = elevs[0] || 0;
+  const medY = elevs[Math.floor(elevs.length / 2)] || 0;
+  const botY = minY - 2.6;
 
-  if (b.roof === 'arch') {
-    // Arched translucent greenhouse tunnel + curved hoop ribs + concrete curb base
-    const curb = new THREE.BoxGeometry(len, 0.55 + (medY - botY), wid);
-    curb.translate(0, botY + (0.55 + (medY - botY)) * 0.5, 0);
-    xformGeo(curb, wx, wz, yaw);
-    target.walls.concrete.push(curb);
+  // 1. Exact Watertight Perimeter Walls (outer ring + any courtyard holes)
+  const allRings = [ring, ...holes];
+  for (const rg of allRings) {
+    if (!rg || rg.length < 3) continue;
+    const n = rg.length;
+    const pos = new Float32Array(n * 18);
+    const uvs = new Float32Array(n * 12);
+    let accumPerim = 0;
+    let pOff = 0;
+    let uOff = 0;
 
-    const segs = 12;
-    const archBaseY = medY + 0.55;
-    const archH = Math.max(2.6, (b.ridge || 4.4) - 0.55);
-    const pos = []; const uvs = []; const idx = [];
-    for (let i = 0; i <= segs; i++) {
-      const th = (i / segs) * Math.PI;
-      const z = Math.cos(th) * hw;
-      const y = archBaseY + Math.sin(th) * archH;
-      pos.push(-hl, y, z, hl, y, z);
-      uvs.push(0, (i / segs) * 2.0, len * 0.14, (i / segs) * 2.0);
-      if (i < segs) {
-        const a = i * 2, c = a + 2;
-        idx.push(a, a + 1, c, a + 1, c + 1, c);
-      }
+    for (let i = 0; i < n; i++) {
+      const ia = rg[i];
+      const ib = rg[(i + 1) % n];
+      const x0 = v[ia * 3], z0 = v[ia * 3 + 1], h0 = v[ia * 3 + 2];
+      const x1 = v[ib * 3], z1 = v[ib * 3 + 1], h1 = v[ib * 3 + 2];
+      const yTop0 = medY + (wallKey === 'concrete' ? Math.min(h0, 0.65) : h0);
+      const yTop1 = medY + (wallKey === 'concrete' ? Math.min(h1, 0.65) : h1);
+      const segLen = Math.hypot(x1 - x0, z1 - z0);
+      const u0 = accumPerim * 0.125;
+      accumPerim += segLen;
+      const u1 = accumPerim * 0.125;
+      const vTop0 = Math.max(0.2, (yTop0 - botY) / 6.2);
+      const vTop1 = Math.max(0.2, (yTop1 - botY) / 6.2);
+
+      // Quad (x0,botY,z0) -> (x1,botY,z1) -> (x1,yTop1,z1) -> (x0,yTop0,z0)
+      pos[pOff++] = x0; pos[pOff++] = botY;  pos[pOff++] = z0;
+      pos[pOff++] = x1; pos[pOff++] = botY;  pos[pOff++] = z1;
+      pos[pOff++] = x1; pos[pOff++] = yTop1; pos[pOff++] = z1;
+      pos[pOff++] = x0; pos[pOff++] = botY;  pos[pOff++] = z0;
+      pos[pOff++] = x1; pos[pOff++] = yTop1; pos[pOff++] = z1;
+      pos[pOff++] = x0; pos[pOff++] = yTop0; pos[pOff++] = z0;
+
+      uvs[uOff++] = u0; uvs[uOff++] = 0;
+      uvs[uOff++] = u1; uvs[uOff++] = 0;
+      uvs[uOff++] = u1; uvs[uOff++] = vTop1;
+      uvs[uOff++] = u0; uvs[uOff++] = 0;
+      uvs[uOff++] = u1; uvs[uOff++] = vTop1;
+      uvs[uOff++] = u0; uvs[uOff++] = vTop0;
     }
-    const ag = new THREE.BufferGeometry();
-    ag.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    ag.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    ag.setIndex(idx);
-    ag.computeVertexNormals();
-    xformGeo(ag, wx, wz, yaw);
-    target.roofs.greenhouse.push(ag);
-
-    // End caps
-    for (const sx of [-hl, hl]) {
-      const cap = new THREE.Shape();
-      cap.moveTo(-hw, 0);
-      for (let i = 0; i <= segs; i++) {
-        const th = (i / segs) * Math.PI;
-        cap.lineTo(Math.cos(th) * hw, Math.sin(th) * archH);
-      }
-      cap.closePath();
-      const cg = new THREE.ShapeGeometry(cap, 1);
-      cg.rotateY(sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-      cg.translate(sx, archBaseY, 0);
-      xformGeo(cg, wx, wz, yaw);
-      target.roofs.greenhouse.push(cg);
-    }
-
-    // Metallic hoop ribs every ~3.5 m
-    const ribCount = Math.max(3, Math.floor(len / 3.5) + 1);
-    for (let r = 0; r < ribCount; r++) {
-      const rx = -hl + (r / (ribCount - 1)) * len;
-      const pts = [];
-      for (let i = 0; i <= segs; i++) {
-        const th = (i / segs) * Math.PI;
-        pts.push(new THREE.Vector3(rx, archBaseY + Math.sin(th) * (archH + 0.04), Math.cos(th) * (hw + 0.04)));
-      }
-      const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = new THREE.TubeGeometry(curve, 12, 0.08, 4, false);
-      xformGeo(tube, wx, wz, yaw);
-      target.details.metalTrim.push(tube);
-    }
-    return;
+    const wg = new THREE.BufferGeometry();
+    wg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    wg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    wg.computeVertexNormals();
+    target.walls[wallKey].push(wg);
   }
 
-  // Standard 4 facade walls with world-scaled UVs (zero stretched windows!)
-  const uLen = Math.max(1, Math.round((len / 8.0) * 2) / 2);
-  const uWid = Math.max(1, Math.round((wid / 8.0) * 2) / 2);
-  const vWall = Math.max(0.8, Math.round((wallH / 6.2) * 2) / 2);
-  const wFaces = [
-    makeQuadGeo([-hl, botY, hw], [hl, botY, hw], [hl, eaveY, hw], [-hl, eaveY, hw], 0, 0, uLen, vWall),
-    makeQuadGeo([hl, botY, -hw], [-hl, botY, -hw], [-hl, eaveY, -hw], [hl, eaveY, -hw], 0, 0, uLen, vWall),
-    makeQuadGeo([hl, botY, hw], [hl, botY, -hw], [hl, eaveY, -hw], [hl, eaveY, hw], 0, 0, uWid, vWall),
-    makeQuadGeo([-hl, botY, -hw], [-hl, botY, hw], [-hl, eaveY, hw], [-hl, eaveY, -hw], 0, 0, uWid, vWall),
-  ];
-  for (const wf of wFaces) {
-    xformGeo(wf, wx, wz, yaw);
-    target.walls[wallKey].push(wf);
-  }
-
-  const rhl = hl + ov;
-  const rhw = hw + ov;
-  const ruLen = (len + ov * 2) * 0.18;
-  const rvSlope = Math.hypot(rhw, rise) * 0.22;
-
-  if (b.roof === 'hip') {
-    const ridgeHalf = Math.max(0.4, hl - hw * 0.72);
-    const ruRidge = (ridgeHalf * 2) * 0.18;
-    const f1 = makeQuadGeo([-rhl, eaveY, rhw], [rhl, eaveY, rhw], [ridgeHalf, ridgeY, 0], [-ridgeHalf, ridgeY, 0], 0, 0, ruLen, rvSlope);
-    const f2 = makeQuadGeo([rhl, eaveY, -rhw], [-rhl, eaveY, -rhw], [-ridgeHalf, ridgeY, 0], [ridgeHalf, ridgeY, 0], 0, 0, ruLen, rvSlope);
-    const e1 = makeTriGeo([rhl, eaveY, rhw], [rhl, eaveY, -rhw], [ridgeHalf, ridgeY, 0], 0, 0, ruLen * 0.5, 0, ruLen * 0.25, rvSlope);
-    const e2 = makeTriGeo([-rhl, eaveY, -rhw], [-rhl, eaveY, rhw], [-ridgeHalf, ridgeY, 0], 0, 0, ruLen * 0.5, 0, ruLen * 0.25, rvSlope);
-    for (const f of [f1, f2, e1, e2]) {
-      xformGeo(f, wx, wz, yaw);
-      target.roofs[roofKey].push(f);
+  // 2. Exact 0.5 m/px IGN MNS LiDAR HD Roof Surface (non-indexed for crisp facet normals!)
+  const triCount = Math.floor(t.length / 3);
+  const rPos = new Float32Array(triCount * 9);
+  const rUvs = new Float32Array(triCount * 6);
+  let rp = 0, ru = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    const ia = t[i], ib = t[i + 1], ic = t[i + 2];
+    const ax = v[ia * 3], az = v[ia * 3 + 1], ay = medY + v[ia * 3 + 2];
+    let bx = v[ib * 3], bz = v[ib * 3 + 1], by = medY + v[ib * 3 + 2];
+    let cx = v[ic * 3], cz = v[ic * 3 + 1], cy = medY + v[ic * 3 + 2];
+    // Guarantee upward (+Y) normal winding
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const ny = uz * vx - ux * vz;
+    if (ny < 0) {
+      const tx = bx, ty = by, tz = bz;
+      bx = cx; by = cy; bz = cz;
+      cx = tx; cy = ty; cz = tz;
     }
-    const rCap = new THREE.BoxGeometry(Math.max(0.6, ridgeHalf * 2 + 0.12), 0.18, 0.28);
-    rCap.translate(0, ridgeY + 0.05, 0);
-    xformGeo(rCap, wx, wz, yaw);
-    target.details.ridgeTrim.push(rCap);
-  } else if (b.roof === 'shed') {
-    const f1 = makeQuadGeo([-rhl, eaveY, rhw], [rhl, eaveY, rhw], [rhl, ridgeY, -rhw], [-rhl, ridgeY, -rhw], 0, 0, ruLen, rvSlope * 1.4);
-    xformGeo(f1, wx, wz, yaw);
-    target.roofs[roofKey].push(f1);
-    const t1 = makeTriGeo([hl, eaveY, hw], [hl, eaveY, -hw], [hl, ridgeY, -hw], 0, 0, uWid, 0, uWid, rise * 0.2);
-    const t2 = makeTriGeo([-hl, eaveY, -hw], [-hl, eaveY, hw], [-hl, ridgeY, -hw], 0, 0, uWid, 0, 0, rise * 0.2);
-    xformGeo(t1, wx, wz, yaw); xformGeo(t2, wx, wz, yaw);
-    target.walls[wallKey].push(t1, t2);
-  } else {
-    // True pitched gable roof + overhanging eaves + triangular gable end walls + ridge cap
-    const s1 = makeQuadGeo([-rhl, eaveY, rhw], [rhl, eaveY, rhw], [rhl, ridgeY, 0], [-rhl, ridgeY, 0], 0, 0, ruLen, rvSlope);
-    const s2 = makeQuadGeo([rhl, eaveY, -rhw], [-rhl, eaveY, -rhw], [-rhl, ridgeY, 0], [rhl, ridgeY, 0], 0, 0, ruLen, rvSlope);
-    xformGeo(s1, wx, wz, yaw); xformGeo(s2, wx, wz, yaw);
-    target.roofs[roofKey].push(s1, s2);
-
-    const g1 = makeTriGeo([hl, eaveY, hw], [hl, eaveY, -hw], [hl, ridgeY, 0], 0, 0, uWid, 0, uWid * 0.5, rise * 0.22);
-    const g2 = makeTriGeo([-hl, eaveY, -hw], [-hl, eaveY, hw], [-hl, ridgeY, 0], 0, 0, uWid, 0, uWid * 0.5, rise * 0.22);
-    xformGeo(g1, wx, wz, yaw); xformGeo(g2, wx, wz, yaw);
-    target.walls[wallKey].push(g1, g2);
-
-    const rCap = new THREE.BoxGeometry(rhl * 2, 0.18, 0.30);
-    rCap.translate(0, ridgeY + 0.05, 0);
-    xformGeo(rCap, wx, wz, yaw);
-    target.details.ridgeTrim.push(rCap);
+    rPos[rp++] = ax; rPos[rp++] = ay; rPos[rp++] = az;
+    rPos[rp++] = bx; rPos[rp++] = by; rPos[rp++] = bz;
+    rPos[rp++] = cx; rPos[rp++] = cy; rPos[rp++] = cz;
+    rUvs[ru++] = ax * 0.18; rUvs[ru++] = az * 0.18;
+    rUvs[ru++] = bx * 0.18; rUvs[ru++] = bz * 0.18;
+    rUvs[ru++] = cx * 0.18; rUvs[ru++] = cz * 0.18;
   }
-
-  // Chimneys (Mayenne stone/brick rectangular stacks protruding 1.1 m above ridge)
-  const chimN = b.chim || 0;
-  for (let i = 0; i < chimN; i++) {
-    const cxOff = chimN === 1 ? -hl * 0.45 : (i === 0 ? -hl * 0.55 : hl * 0.55);
-    const cg = new THREE.BoxGeometry(0.95, rise + 1.15, 0.72);
-    cg.translate(cxOff, ridgeY + 1.1 - (rise + 1.15) * 0.5, 0.1);
-    xformGeo(cg, wx, wz, yaw);
-    target.details.chimney.push(cg);
-    const capG = new THREE.BoxGeometry(1.15, 0.14, 0.90);
-    capG.translate(cxOff, ridgeY + 1.15, 0.1);
-    xformGeo(capG, wx, wz, yaw);
-    target.details.ridgeTrim.push(capG);
-  }
-
-  // Dormers (lucarnes) on slate residential gable roofs
-  const dormN = b.dorm || 0;
-  if (dormN > 0 && b.roof === 'gable') {
-    for (let i = 0; i < dormN; i++) {
-      const dxOff = dormN === 1 ? 0 : (i === 0 ? -hl * 0.36 : hl * 0.36);
-      const dyBase = eaveY + rise * 0.25;
-      const dBox = new THREE.BoxGeometry(1.55, 1.35, 1.75);
-      dBox.translate(dxOff, dyBase + 0.68, hw * 0.56);
-      xformGeo(dBox, wx, wz, yaw);
-      target.walls[wallKey].push(dBox);
-      const dRoofL = makeQuadGeo([dxOff - 0.9, dyBase + 1.35, hw * 0.56 + 0.98], [dxOff - 0.9, dyBase + 1.35, hw * 0.56 - 0.95], [dxOff, dyBase + 1.98, hw * 0.56 - 0.95], [dxOff, dyBase + 1.98, hw * 0.56 + 0.98], 0, 0, 0.5, 0.5);
-      const dRoofR = makeQuadGeo([dxOff + 0.9, dyBase + 1.35, hw * 0.56 - 0.95], [dxOff + 0.9, dyBase + 1.35, hw * 0.56 + 0.98], [dxOff, dyBase + 1.98, hw * 0.56 + 0.98], [dxOff, dyBase + 1.98, hw * 0.56 - 0.95], 0, 0, 0.5, 0.5);
-      xformGeo(dRoofL, wx, wz, yaw); xformGeo(dRoofR, wx, wz, yaw);
-      target.roofs.slate.push(dRoofL, dRoofR);
-    }
-  }
+  const rg = new THREE.BufferGeometry();
+  rg.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+  rg.setAttribute('uv', new THREE.BufferAttribute(rUvs, 2));
+  rg.computeVertexNormals();
+  target.roofs[roofKey].push(rg);
 }
 
 export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgress = () => {}) {
-  onProgress('Chargement Layer 3 (toits LiDAR, façades, silos & repères)…', 92);
-  const data = await fetch('./data/layer3_1km.json?v=3d8').then(r => {
+  onProgress('Chargement Layer 3 (emprises IGN exactes + MNS LiDAR HD 0.5 m)…', 92);
+  const data = await fetch('./data/layer3_1km.json?v=3d9').then(r => {
     if (!r.ok) throw new Error('layer3_1km.json ' + r.status);
     return r.json();
   });
@@ -849,11 +768,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     clearGroup(overlapBuildings3dGroup);
     const buckets = { main: makeBucket(), overlap: makeBucket() };
     for (const b of (data.buildings || [])) {
-      const wings = b.wings || [[b.cx, b.cz, b.len, b.wid, b.yaw]];
-      const isOv = Boolean(b.simOverlap);
-      for (const w of wings) {
-        addWingGeometry(buckets, b, w, heightFn, isOv);
-      }
+      addMnsBuildingGeometry(buckets, b, heightFn, Boolean(b.simOverlap));
     }
     flushBucket(buckets.main, buildings3dGroup);
     flushBucket(buckets.overlap, overlapBuildings3dGroup);

@@ -3,9 +3,9 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d8';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d9';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d8';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d9';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -111,7 +111,7 @@ loadAndBuildLayer1(env.scene, setProgress)
             const c3 = (l3.meta && l3.meta.counts) || {};
             const elR = document.getElementById('stat-l3-roofs');
             const elL = document.getElementById('stat-l3-landmarks');
-            if (elR) elR.textContent = `${rm.slate ?? 0} ard. · ${rm.terracotta ?? 0} tuile · ${rm.metal ?? 0} tôle`;
+            if (elR) elR.textContent = `${rm.slate ?? 0} ard. · ${rm.terracotta ?? 0} tuile · ${rm.metal ?? 0} tôle · MNS 0.5m`;
             if (elL) elL.textContent = `${c3.farm_structures ?? 0} silos · ${c3.bridges ?? 0} ponts · ${c3.pontoons ?? 0} pontons`;
             updateStatusPill();
           })
@@ -141,6 +141,7 @@ function updateStatusPill() {
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
   if (document.getElementById('chk-layer-lidar')?.checked) parts.push('LiDAR');
+  if (document.getElementById('chk-layer-sursol')?.checked) parts.push('Sursol HD');
   if (document.getElementById('chk-layer-bldtypes')?.checked) parts.push('Types');
   if (document.getElementById('chk-layer-elev')?.checked) parts.push('Relief');
   if (farmSimActive) parts.push('Simulation Ferme');
@@ -228,7 +229,7 @@ inpOsmOpacity.addEventListener('input', () => {
   layer1?.setReferenceOpacity('osm', v / 100);
 });
 
-['lidar', 'bldtypes', 'elev'].forEach((key) => {
+['lidar', 'sursol', 'bldtypes', 'elev'].forEach((key) => {
   const chk = document.getElementById(`chk-layer-${key}`);
   const row = document.getElementById(`${key}-opacity-row`);
   const inp = document.getElementById(`inp-${key}-opacity`);
