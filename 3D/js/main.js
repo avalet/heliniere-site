@@ -5,7 +5,7 @@ import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d9';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d9';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d10';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');

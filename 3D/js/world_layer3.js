@@ -312,111 +312,253 @@ function makeTriGeo(p0, p1, p2, u0 = 0, v0 = 0, u1 = 1, v1 = 0, u2 = 0.5, v2 = 1
   return g;
 }
 
-function addMnsBuildingGeometry(buckets, b, heightFn, isOverlap) {
-  const v = b.v;
-  const ring = b.ring;
-  const holes = b.holes || [];
-  const t = b.t;
-  if (!v || !ring || ring.length < 3 || !t || t.length < 3) return;
+function addArchitecturalBuildingGeometry(buckets, b, heightFn, isOverlap) {
+  const wings = b.wings;
+  if (!wings || !wings.length) return;
 
   const target = isOverlap ? buckets.overlap : buckets.main;
   const wallKey = b.wall === 'greenhouse' ? 'concrete' : (b.wall || 'stone');
   const roofKey = b.mat || 'slate';
 
-  // Sample exact terrain elevations along building footprint perimeter
+  // Sample shared terrain baseline across all wing corners so multi-wing buildings stay seamless
   const elevs = [];
-  for (let i = 0; i < ring.length; i++) {
-    const idx = ring[i];
-    elevs.push(heightFn(v[idx * 3], v[idx * 3 + 1]));
+  for (const w of wings) {
+    const hl = w.len * 0.5, hw = w.wid * 0.5;
+    const cy = Math.cos(w.yaw), sy = Math.sin(w.yaw);
+    for (const [xl, zl] of [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]]) {
+      elevs.push(heightFn(w.cx + xl * cy - zl * sy, w.cz + xl * sy + zl * cy));
+    }
   }
   elevs.sort((a, c) => a - c);
   const minY = elevs[0] || 0;
   const medY = elevs[Math.floor(elevs.length / 2)] || 0;
   const botY = minY - 2.6;
 
-  // 1. Exact Watertight Perimeter Walls (outer ring + any courtyard holes)
-  const allRings = [ring, ...holes];
-  for (const rg of allRings) {
-    if (!rg || rg.length < 3) continue;
-    const n = rg.length;
-    const pos = new Float32Array(n * 18);
-    const uvs = new Float32Array(n * 12);
-    let accumPerim = 0;
-    let pOff = 0;
-    let uOff = 0;
+  const pushW = (geo, w) => target.walls[wallKey].push(xformGeo(geo, w.cx, w.cz, w.yaw));
+  const pushR = (geo, w) => target.roofs[roofKey].push(xformGeo(geo, w.cx, w.cz, w.yaw));
+  const pushD = (k, geo, w) => target.details[k].push(xformGeo(geo, w.cx, w.cz, w.yaw));
 
-    for (let i = 0; i < n; i++) {
-      const ia = rg[i];
-      const ib = rg[(i + 1) % n];
-      const x0 = v[ia * 3], z0 = v[ia * 3 + 1], h0 = v[ia * 3 + 2];
-      const x1 = v[ib * 3], z1 = v[ib * 3 + 1], h1 = v[ib * 3 + 2];
-      const yTop0 = medY + (wallKey === 'concrete' ? Math.min(h0, 0.65) : h0);
-      const yTop1 = medY + (wallKey === 'concrete' ? Math.min(h1, 0.65) : h1);
-      const segLen = Math.hypot(x1 - x0, z1 - z0);
-      const u0 = accumPerim * 0.125;
-      accumPerim += segLen;
-      const u1 = accumPerim * 0.125;
-      const vTop0 = Math.max(0.2, (yTop0 - botY) / 6.2);
-      const vTop1 = Math.max(0.2, (yTop1 - botY) / 6.2);
+  for (const w of wings) {
+    const hl = w.len * 0.5;
+    const hw = w.wid * 0.5;
+    const eave = w.eave;
+    const ridge = Math.max(eave, w.ridge);
+    const valley = (w.valley !== undefined) ? w.valley : eave;
+    const yE = medY + eave;
+    const yR = medY + ridge;
+    const yV = medY + valley;
+    const hE = yE - botY;
+    const roof = w.roof || 'gable';
+    const uvLen = Math.max(0.5, w.len * 0.22);
+    const uvWid = Math.max(0.4, w.wid * 0.22);
 
-      // Quad (x0,botY,z0) -> (x1,botY,z1) -> (x1,yTop1,z1) -> (x0,yTop0,z0)
-      pos[pOff++] = x0; pos[pOff++] = botY;  pos[pOff++] = z0;
-      pos[pOff++] = x1; pos[pOff++] = botY;  pos[pOff++] = z1;
-      pos[pOff++] = x1; pos[pOff++] = yTop1; pos[pOff++] = z1;
-      pos[pOff++] = x0; pos[pOff++] = botY;  pos[pOff++] = z0;
-      pos[pOff++] = x1; pos[pOff++] = yTop1; pos[pOff++] = z1;
-      pos[pOff++] = x0; pos[pOff++] = yTop0; pos[pOff++] = z0;
+    const addBoxWalls = (topFront, topBack, topLeft, topRight) => {
+      // +Z side (from -hl to +hl), -Z side (from +hl to -hl), +X end (from +hw to -hw), -X end (from -hw to +hw)
+      const q1 = makeQuadGeo([-hl, botY, hw], [hl, botY, hw], [hl, topFront, hw], [-hl, topFront, hw], 0, 0, w.len / 8, (topFront - botY) / 6.2);
+      const q2 = makeQuadGeo([hl, botY, -hw], [-hl, botY, -hw], [-hl, topBack, -hw], [hl, topBack, -hw], 0, 0, w.len / 8, (topBack - botY) / 6.2);
+      const q3 = makeQuadGeo([hl, botY, hw], [hl, botY, -hw], [hl, topRight, -hw], [hl, topRight, hw], 0, 0, w.wid / 8, (topRight - botY) / 6.2);
+      const q4 = makeQuadGeo([-hl, botY, -hw], [-hl, botY, hw], [-hl, topLeft, hw], [-hl, topLeft, -hw], 0, 0, w.wid / 8, (topLeft - botY) / 6.2);
+      pushW(q1, w); pushW(q2, w); pushW(q3, w); pushW(q4, w);
+    };
 
-      uvs[uOff++] = u0; uvs[uOff++] = 0;
-      uvs[uOff++] = u1; uvs[uOff++] = 0;
-      uvs[uOff++] = u1; uvs[uOff++] = vTop1;
-      uvs[uOff++] = u0; uvs[uOff++] = 0;
-      uvs[uOff++] = u1; uvs[uOff++] = vTop1;
-      uvs[uOff++] = u0; uvs[uOff++] = vTop0;
+    if (roof === 'gable') {
+      addBoxWalls(yE, yE, yE, yE);
+      // Triangular gable end walls at x = ±hl
+      const gR = makeTriGeo([hl, yE, hw], [hl, yE, -hw], [hl, yR, 0], 0, 0, w.wid / 8, 0, w.wid / 16, Math.max(0.15, (yR - yE) / 6.2));
+      const gL = makeTriGeo([-hl, yE, -hw], [-hl, yE, hw], [-hl, yR, 0], 0, 0, w.wid / 8, 0, w.wid / 16, Math.max(0.15, (yR - yE) / 6.2));
+      pushW(gR, w); pushW(gL, w);
+
+      // Crisp 2-plane pitched roof with overhang
+      const ovL = 0.28, ovW = 0.35;
+      const slope = (ridge - eave) / Math.max(0.5, hw);
+      const yOv = yE - ovW * slope;
+      const sU = Math.max(0.4, (w.len + ovL * 2) * 0.22);
+      const sV = Math.max(0.3, Math.hypot(hw + ovW, ridge - eave + ovW * slope) * 0.26);
+      pushR(makeQuadGeo([-hl - ovL, yOv, -hw - ovW], [hl + ovL, yOv, -hw - ovW], [hl + ovL, yR, 0], [-hl - ovL, yR, 0], 0, 0, sU, sV), w);
+      pushR(makeQuadGeo([-hl - ovL, yR, 0], [hl + ovL, yR, 0], [hl + ovL, yOv, hw + ovW], [-hl - ovL, yOv, hw + ovW], 0, sV, sU, 0), w);
+
+      // Ridge cap beam
+      const cap = new THREE.BoxGeometry(w.len + ovL * 2 + 0.08, 0.16, 0.24);
+      cap.translate(0, yR + 0.04, 0);
+      pushD('ridgeTrim', cap, w);
+    } else if (roof === 'twin_gable') {
+      addBoxWalls(yE, yE, yE, yE);
+      const vPos = Math.max(-0.25, Math.min(0.25, w.valleyPos || 0));
+      const zv = vPos * hw;
+      const z1 = 0.5 * (-hw + zv);
+      const z2 = 0.5 * (hw + zv);
+      const wLeft = Math.max(0.5, zv - (-hw));
+      const wRight = Math.max(0.5, hw - zv);
+      const ovL = 0.28, ovW = 0.35;
+      const slopeL = (ridge - eave) / Math.max(0.5, wLeft * 0.5);
+      const slopeR = (ridge - eave) / Math.max(0.5, wRight * 0.5);
+      const yOvL = yE - ovW * slopeL;
+      const yOvR = yE - ovW * slopeR;
+
+      // Exact M-shaped twin-gable end walls at x = ±hl (zero gaps even when yV > yE or yV <= yE)
+      for (const sx of [1, -1]) {
+        const xe = sx * hl;
+        if (yV > yE + 0.02) {
+          // Fill lower triangles from yE up to valley height yV
+          const bl = sx > 0
+            ? makeTriGeo([xe, yE, -hw], [xe, yE, zv], [xe, yV, zv], 0, 0, wLeft / 8, 0, wLeft / 8, (yV - yE) / 6.2)
+            : makeTriGeo([xe, yE, zv], [xe, yE, -hw], [xe, yV, zv], 0, 0, wLeft / 8, 0, 0, (yV - yE) / 6.2);
+          const br = sx > 0
+            ? makeTriGeo([xe, yE, zv], [xe, yE, hw], [xe, yV, zv], 0, 0, wRight / 8, 0, 0, (yV - yE) / 6.2)
+            : makeTriGeo([xe, yE, hw], [xe, yE, zv], [xe, yV, zv], 0, 0, wRight / 8, 0, wRight / 8, (yV - yE) / 6.2);
+          pushW(bl, w); pushW(br, w);
+        }
+        const tL = sx > 0
+          ? makeTriGeo([xe, yV, zv], [xe, yE, -hw], [xe, yR, z1], 0, 0, wLeft / 8, 0, wLeft / 16, Math.max(0.15, (yR - yE) / 6.2))
+          : makeTriGeo([xe, yE, -hw], [xe, yV, zv], [xe, yR, z1], 0, 0, wLeft / 8, 0, wLeft / 16, Math.max(0.15, (yR - yE) / 6.2));
+        const tR = sx > 0
+          ? makeTriGeo([xe, yE, hw], [xe, yV, zv], [xe, yR, z2], 0, 0, wRight / 8, 0, wRight / 16, Math.max(0.15, (yR - yE) / 6.2))
+          : makeTriGeo([xe, yV, zv], [xe, yE, hw], [xe, yR, z2], 0, 0, wRight / 8, 0, wRight / 16, Math.max(0.15, (yR - yE) / 6.2));
+        pushW(tL, w); pushW(tR, w);
+      }
+
+      // 4 crisp flat sloped M-roof planes
+      const sU = Math.max(0.4, (w.len + ovL * 2) * 0.22);
+      const sV1 = Math.max(0.3, Math.hypot(wLeft * 0.5 + ovW, ridge - eave + ovW * slopeL) * 0.26);
+      const sV2 = Math.max(0.3, Math.hypot(wLeft * 0.5, ridge - valley) * 0.26);
+      const sV3 = Math.max(0.3, Math.hypot(wRight * 0.5, ridge - valley) * 0.26);
+      const sV4 = Math.max(0.3, Math.hypot(wRight * 0.5 + ovW, ridge - eave + ovW * slopeR) * 0.26);
+      pushR(makeQuadGeo([-hl - ovL, yOvL, -hw - ovW], [hl + ovL, yOvL, -hw - ovW], [hl + ovL, yR, z1], [-hl - ovL, yR, z1], 0, 0, sU, sV1), w);
+      pushR(makeQuadGeo([-hl - ovL, yR, z1], [hl + ovL, yR, z1], [hl + ovL, yV, zv], [-hl - ovL, yV, zv], 0, sV2, sU, 0), w);
+      pushR(makeQuadGeo([-hl - ovL, yV, zv], [hl + ovL, yV, zv], [hl + ovL, yR, z2], [-hl - ovL, yR, z2], 0, 0, sU, sV3), w);
+      pushR(makeQuadGeo([-hl - ovL, yR, z2], [hl + ovL, yR, z2], [hl + ovL, yOvR, hw + ovW], [-hl - ovL, yOvR, hw + ovW], 0, sV4, sU, 0), w);
+
+      // 2 parallel ridge caps + 1 central metal valley gutter
+      const cap1 = new THREE.BoxGeometry(w.len + ovL * 2 + 0.08, 0.16, 0.24); cap1.translate(0, yR + 0.04, z1); pushD('ridgeTrim', cap1, w);
+      const cap2 = new THREE.BoxGeometry(w.len + ovL * 2 + 0.08, 0.16, 0.24); cap2.translate(0, yR + 0.04, z2); pushD('ridgeTrim', cap2, w);
+      const gutter = new THREE.BoxGeometry(w.len + ovL * 2 + 0.06, 0.12, 0.30); gutter.translate(0, yV + 0.03, zv); pushD('metalTrim', gutter, w);
+    } else if (roof === 'hip') {
+      addBoxWalls(yE, yE, yE, yE);
+      const hipL = Math.max(0.4, hl - hw * 0.72);
+      const ov = 0.30;
+      const slope = (ridge - eave) / Math.max(0.5, hw);
+      const yOv = yE - ov * slope;
+      const sU = Math.max(0.4, (w.len + ov * 2) * 0.22);
+      const sV = Math.max(0.3, Math.hypot(hw + ov, ridge - eave + ov * slope) * 0.26);
+      // 2 side slopes
+      pushR(makeQuadGeo([-hl - ov, yOv, -hw - ov], [hl + ov, yOv, -hw - ov], [hipL, yR, 0], [-hipL, yR, 0], 0, 0, sU, sV), w);
+      pushR(makeQuadGeo([-hipL, yR, 0], [hipL, yR, 0], [hl + ov, yOv, hw + ov], [-hl - ov, yOv, hw + ov], 0, sV, sU, 0), w);
+      // 2 hip end slopes
+      pushR(makeTriGeo([-hl - ov, yOv, hw + ov], [-hl - ov, yOv, -hw - ov], [-hipL, yR, 0], 0, 0, uvWid, 0, uvWid * 0.5, sV), w);
+      pushR(makeTriGeo([hl + ov, yOv, -hw - ov], [hl + ov, yOv, hw + ov], [hipL, yR, 0], 0, 0, uvWid, 0, uvWid * 0.5, sV), w);
+      const cap = new THREE.BoxGeometry(hipL * 2 + 0.18, 0.16, 0.24);
+      cap.translate(0, yR + 0.04, 0);
+      pushD('ridgeTrim', cap, w);
+    } else if (roof === 'shed') {
+      const s = w.slopeDir >= 0 ? 1 : -1;
+      const zLo = -s * hw, zHi = s * hw;
+      const yLo = yE, yHi = yR;
+      // Low side wall & high side wall
+      const wLo = s > 0
+        ? makeQuadGeo([hl, botY, zLo], [-hl, botY, zLo], [-hl, yLo, zLo], [hl, yLo, zLo], 0, 0, w.len / 8, (yLo - botY) / 6.2)
+        : makeQuadGeo([-hl, botY, zLo], [hl, botY, zLo], [hl, yLo, zLo], [-hl, yLo, zLo], 0, 0, w.len / 8, (yLo - botY) / 6.2);
+      const wHi = s > 0
+        ? makeQuadGeo([-hl, botY, zHi], [hl, botY, zHi], [hl, yHi, zHi], [-hl, yHi, zHi], 0, 0, w.len / 8, (yHi - botY) / 6.2)
+        : makeQuadGeo([hl, botY, zHi], [-hl, botY, zHi], [-hl, yHi, zHi], [hl, yHi, zHi], 0, 0, w.len / 8, (yHi - botY) / 6.2);
+      pushW(wLo, w); pushW(wHi, w);
+      // 2 trapezoidal end walls at x = ±hl
+      const hLoU = (yLo - botY) / 6.2, hHiU = (yHi - botY) / 6.2;
+      pushW(makeQuadGeo([hl, botY, zLo], [hl, botY, zHi], [hl, yHi, zHi], [hl, yLo, zLo], 0, 0, w.wid / 8, Math.max(hLoU, hHiU)), w);
+      pushW(makeQuadGeo([-hl, botY, zHi], [-hl, botY, zLo], [-hl, yLo, zLo], [-hl, yHi, zHi], 0, 0, w.wid / 8, Math.max(hLoU, hHiU)), w);
+
+      // Single crisp tilted mono-pitch roof plane with overhang
+      const ovL = 0.30, ovW = 0.30;
+      const slope = (ridge - eave) / Math.max(0.5, w.wid);
+      const yOvLo = yLo - ovW * slope;
+      const yOvHi = yHi + ovW * slope;
+      const sU = Math.max(0.4, (w.len + ovL * 2) * 0.22);
+      const sV = Math.max(0.3, Math.hypot(w.wid + ovW * 2, yOvHi - yOvLo) * 0.24);
+      const z1 = zLo - s * ovW, z2 = zHi + s * ovW;
+      const rQuad = s > 0
+        ? makeQuadGeo([-hl - ovL, yOvLo, z1], [hl + ovL, yOvLo, z1], [hl + ovL, yOvHi, z2], [-hl - ovL, yOvHi, z2], 0, 0, sU, sV)
+        : makeQuadGeo([-hl - ovL, yOvHi, z2], [hl + ovL, yOvHi, z2], [hl + ovL, yOvLo, z1], [-hl - ovL, yOvLo, z1], 0, sV, sU, 0);
+      pushR(rQuad, w);
+      const hiTrim = new THREE.BoxGeometry(w.len + ovL * 2 + 0.06, 0.16, 0.18);
+      hiTrim.translate(0, yOvHi + 0.02, z2);
+      pushD('metalTrim', hiTrim, w);
+    } else if (roof === 'arch') {
+      // Greenhouse: low concrete stem walls + smooth 12-segment translucent curved tunnel + steel hoop ribs
+      const yStem = medY + 0.65;
+      addBoxWalls(yStem, yStem, yStem, yStem);
+      const segs = 12;
+      const archH = Math.max(2.0, ridge - 0.65);
+      for (let k = 0; k < segs; k++) {
+        const a0 = Math.PI * (k / segs);
+        const a1 = Math.PI * ((k + 1) / segs);
+        const z0 = -hw * Math.cos(a0), y0 = yStem + archH * Math.sin(a0);
+        const z1 = -hw * Math.cos(a1), y1 = yStem + archH * Math.sin(a1);
+        pushR(makeQuadGeo([-hl, y0, z0], [hl, y0, z0], [hl, y1, z1], [-hl, y1, z1], 0, k / segs, uvLen, (k + 1) / segs), w);
+        // Translucent arched end caps
+        pushR(makeTriGeo([hl, yStem, 0], [hl, y0, z0], [hl, y1, z1], 0.5, 0, 0, 0.5, 1, 0.5), w);
+        pushR(makeTriGeo([-hl, yStem, 0], [-hl, y1, z1], [-hl, y0, z0], 0.5, 0, 1, 0.5, 0, 0.5), w);
+      }
+      // Curved steel hoop ribs every 3.5 m
+      const nRibs = Math.max(3, Math.floor(w.len / 3.5) + 1);
+      for (let rIdx = 0; rIdx < nRibs; rIdx++) {
+        const rx = -hl + (rIdx / (nRibs - 1)) * w.len;
+        for (let k = 0; k < segs; k += 2) {
+          const a0 = Math.PI * (k / segs);
+          const a1 = Math.PI * (Math.min(segs, k + 2) / segs);
+          const z0 = -hw * Math.cos(a0), y0 = yStem + archH * Math.sin(a0);
+          const z1 = -hw * Math.cos(a1), y1 = yStem + archH * Math.sin(a1);
+          const segL = Math.hypot(z1 - z0, y1 - y0);
+          const rib = new THREE.BoxGeometry(0.10, 0.10, segL + 0.04);
+          rib.rotateX(-Math.atan2(y1 - y0, z1 - z0));
+          rib.translate(rx, 0.5 * (y0 + y1) + 0.02, 0.5 * (z0 + z1));
+          pushD('metalTrim', rib, w);
+        }
+      }
+    } else {
+      // Flat roof with crisp parapet wall + coping trim
+      const yPar = yE + 0.32;
+      addBoxWalls(yPar, yPar, yPar, yPar);
+      pushR(makeQuadGeo([-hl, yE, -hw], [hl, yE, -hw], [hl, yE, hw], [-hl, yE, hw], 0, 0, uvLen, uvWid), w);
+      const c1 = new THREE.BoxGeometry(w.len + 0.16, 0.14, 0.28); c1.translate(0, yPar + 0.04, hw); pushD('ridgeTrim', c1, w);
+      const c2 = new THREE.BoxGeometry(w.len + 0.16, 0.14, 0.28); c2.translate(0, yPar + 0.04, -hw); pushD('ridgeTrim', c2, w);
+      const c3 = new THREE.BoxGeometry(0.28, 0.14, w.wid + 0.16); c3.translate(hl, yPar + 0.04, 0); pushD('ridgeTrim', c3, w);
+      const c4 = new THREE.BoxGeometry(0.28, 0.14, w.wid + 0.16); c4.translate(-hl, yPar + 0.04, 0); pushD('ridgeTrim', c4, w);
     }
-    const wg = new THREE.BufferGeometry();
-    wg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    wg.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-    wg.computeVertexNormals();
-    target.walls[wallKey].push(wg);
-  }
 
-  // 2. Exact 0.5 m/px IGN MNS LiDAR HD Roof Surface (non-indexed for crisp facet normals!)
-  const triCount = Math.floor(t.length / 3);
-  const rPos = new Float32Array(triCount * 9);
-  const rUvs = new Float32Array(triCount * 6);
-  let rp = 0, ru = 0;
-  for (let i = 0; i < t.length; i += 3) {
-    const ia = t[i], ib = t[i + 1], ic = t[i + 2];
-    const ax = v[ia * 3], az = v[ia * 3 + 1], ay = medY + v[ia * 3 + 2];
-    let bx = v[ib * 3], bz = v[ib * 3 + 1], by = medY + v[ib * 3 + 2];
-    let cx = v[ic * 3], cz = v[ic * 3 + 1], cy = medY + v[ic * 3 + 2];
-    // Guarantee upward (+Y) normal winding
-    const ux = bx - ax, uy = by - ay, uz = bz - az;
-    const vx = cx - ax, vy = cy - ay, vz = cz - az;
-    const ny = uz * vx - ux * vz;
-    if (ny < 0) {
-      const tx = bx, ty = by, tz = bz;
-      bx = cx; by = cy; bz = cz;
-      cx = tx; cy = ty; cz = tz;
+    // Optional stone chimneys on slate residential gable/hip roofs
+    if (w.chim > 0 && (roof === 'gable' || roof === 'hip')) {
+      for (let ci = 0; ci < w.chim; ci++) {
+        const frac = w.chim === 1 ? -0.25 : (ci === 0 ? -0.34 : 0.34);
+        const cxL = frac * w.len;
+        const ch = new THREE.BoxGeometry(0.75, 1.45, 0.58);
+        ch.translate(cxL, yR + 0.32, hw * 0.14);
+        pushD('chimney', ch, w);
+        const capC = new THREE.BoxGeometry(0.90, 0.12, 0.72);
+        capC.translate(cxL, yR + 1.08, hw * 0.14);
+        pushD('ridgeTrim', capC, w);
+      }
     }
-    rPos[rp++] = ax; rPos[rp++] = ay; rPos[rp++] = az;
-    rPos[rp++] = bx; rPos[rp++] = by; rPos[rp++] = bz;
-    rPos[rp++] = cx; rPos[rp++] = cy; rPos[rp++] = cz;
-    rUvs[ru++] = ax * 0.18; rUvs[ru++] = az * 0.18;
-    rUvs[ru++] = bx * 0.18; rUvs[ru++] = bz * 0.18;
-    rUvs[ru++] = cx * 0.18; rUvs[ru++] = cz * 0.18;
+
+    // Optional small dormers (lucarnes) on larger slate residential roofs
+    if (w.dorm > 0 && roof === 'gable') {
+      const slope = (ridge - eave) / Math.max(0.5, hw);
+      for (let di = 0; di < w.dorm; di++) {
+        const dxL = ((di + 1) / (w.dorm + 1) - 0.5) * w.len * 0.8;
+        const dzL = hw * 0.58;
+        const dyL = yE + (hw - dzL) * slope;
+        const dBox = new THREE.BoxGeometry(1.35, 1.2, 1.25);
+        dBox.translate(dxL, dyL + 0.35, dzL);
+        pushW(dBox, w);
+        const dCap = new THREE.BoxGeometry(1.55, 0.14, 1.45);
+        dCap.translate(dxL, dyL + 1.0, dzL);
+        pushR(dCap, w);
+      }
+    }
   }
-  const rg = new THREE.BufferGeometry();
-  rg.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
-  rg.setAttribute('uv', new THREE.BufferAttribute(rUvs, 2));
-  rg.computeVertexNormals();
-  target.roofs[roofKey].push(rg);
 }
 
 export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgress = () => {}) {
-  onProgress('Chargement Layer 3 (emprises IGN exactes + MNS LiDAR HD 0.5 m)…', 92);
-  const data = await fetch('./data/layer3_1km.json?v=3d9').then(r => {
+  onProgress('Chargement Layer 3 (toits architecturaux LiDAR HD)…', 92);
+  const data = await fetch('./data/layer3_1km.json?v=3d10').then(r => {
     if (!r.ok) throw new Error('layer3_1km.json ' + r.status);
     return r.json();
   });
@@ -768,7 +910,7 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
     clearGroup(overlapBuildings3dGroup);
     const buckets = { main: makeBucket(), overlap: makeBucket() };
     for (const b of (data.buildings || [])) {
-      addMnsBuildingGeometry(buckets, b, heightFn, Boolean(b.simOverlap));
+      addArchitecturalBuildingGeometry(buckets, b, heightFn, Boolean(b.simOverlap));
     }
     flushBucket(buckets.main, buildings3dGroup);
     flushBucket(buckets.overlap, overlapBuildings3dGroup);
