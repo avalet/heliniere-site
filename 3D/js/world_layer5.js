@@ -681,44 +681,57 @@ function buildPolyGeo(item, hFn, uvScale) {
   if (!v || !t || t.length < 3) return null;
   const yOff = item.y ?? 0.082;
   const ca = Math.cos(item.yaw || 0), sa = Math.sin(item.yaw || 0);
-  const nv = v.length / 2;
-  const pos = new Float32Array(nv * 3);
-  const uvs = new Float32Array(nv * 2);
-  for (let i = 0; i < nv; i++) {
-    const x = v[i * 2], z = v[i * 2 + 1];
-    pos[i * 3] = x;
-    pos[i * 3 + 1] = hFn(x, z) + yOff;
-    pos[i * 3 + 2] = z;
-    const rx = x * ca + z * sa;
-    const rz = -x * sa + z * ca;
-    uvs[i * 2] = rx * uvScale;
-    uvs[i * 2 + 1] = rz * uvScale;
+  const subdivMaxSq = 16.0 * 16.0;
+  const triList = [];
+  function pushSubdiv(ax, az, bx, bz, cx, cz, depth) {
+    if (depth > 0) {
+      const d01 = (bx - ax) * (bx - ax) + (bz - az) * (bz - az);
+      const d12 = (cx - bx) * (cx - bx) + (cz - bz) * (cz - bz);
+      const d20 = (ax - cx) * (ax - cx) + (az - cz) * (az - cz);
+      if (Math.max(d01, d12, d20) > subdivMaxSq) {
+        const m01x = (ax + bx) * 0.5, m01z = (az + bz) * 0.5;
+        const m12x = (bx + cx) * 0.5, m12z = (bz + cz) * 0.5;
+        const m20x = (cx + ax) * 0.5, m20z = (cz + az) * 0.5;
+        pushSubdiv(ax, az, m01x, m01z, m20x, m20z, depth - 1);
+        pushSubdiv(m01x, m01z, bx, bz, m12x, m12z, depth - 1);
+        pushSubdiv(m20x, m20z, m12x, m12z, cx, cz, depth - 1);
+        pushSubdiv(m01x, m01z, m12x, m12z, m20x, m20z, depth - 1);
+        return;
+      }
+    }
+    triList.push([ax, az, bx, bz, cx, cz]);
+  }
+  for (let i = 0; i < t.length; i += 3) {
+    const a = t[i], b = t[i + 1], c = t[i + 2];
+    const ax = v[a * 2], az = v[a * 2 + 1];
+    let bx = v[b * 2], bz = v[b * 2 + 1];
+    let cx = v[c * 2], cz = v[c * 2 + 1];
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) {
+      const tx = bx, tz = bz; bx = cx; bz = cz; cx = tx; cz = tz;
+    }
+    pushSubdiv(ax, az, bx, bz, cx, cz, 2);
+  }
+  const pos = new Float32Array(triList.length * 9);
+  const uvs = new Float32Array(triList.length * 6);
+  let pOff = 0, uOff = 0;
+  for (const [ax, az, bx, bz, cx, cz] of triList) {
+    pos[pOff++] = ax; pos[pOff++] = hFn(ax, az) + yOff; pos[pOff++] = az;
+    pos[pOff++] = bx; pos[pOff++] = hFn(bx, bz) + yOff; pos[pOff++] = bz;
+    pos[pOff++] = cx; pos[pOff++] = hFn(cx, cz) + yOff; pos[pOff++] = cz;
+    uvs[uOff++] = (ax * ca + az * sa) * uvScale; uvs[uOff++] = (-ax * sa + az * ca) * uvScale;
+    uvs[uOff++] = (bx * ca + bz * sa) * uvScale; uvs[uOff++] = (-bx * sa + bz * ca) * uvScale;
+    uvs[uOff++] = (cx * ca + cz * sa) * uvScale; uvs[uOff++] = (-cx * sa + cz * ca) * uvScale;
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  // Ensure upward-facing winding (+Y normal) per triangle
-  const idx = new Uint32Array(t.length);
-  for (let i = 0; i < t.length; i += 3) {
-    const a = t[i], b = t[i + 1], c = t[i + 2];
-    const ax = v[a * 2], az = v[a * 2 + 1];
-    const bx = v[b * 2], bz = v[b * 2 + 1];
-    const cx = v[c * 2], cz = v[c * 2 + 1];
-    const crossY = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-    if (crossY >= 0) {
-      idx[i] = a; idx[i + 1] = b; idx[i + 2] = c;
-    } else {
-      idx[i] = a; idx[i + 1] = c; idx[i + 2] = b;
-    }
-  }
-  g.setIndex(new THREE.BufferAttribute(idx, 1));
   g.computeVertexNormals();
   return g;
 }
 
 export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgress = () => {}) {
   onProgress?.('Génération Layer 5 (34 textures procédurales + 6 PBR)…', 96);
-  const data = await fetch('./data/layer5_1km.json?v=3d18').then((r) => {
+  const data = await fetch('./data/layer5_1km.json?v=3d19').then((r) => {
     if (!r.ok) throw new Error('layer5_1km.json ' + r.status);
     return r.json();
   });
@@ -747,8 +760,18 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
   const grpRoadsides = new THREE.Group(); grpRoadsides.name = 'L5_Roadsides';
   const grpGardens = new THREE.Group(); grpGardens.name = 'L5_GardensAndYards';
   const grpNatural = new THREE.Group(); grpNatural.name = 'L5_NaturalGround';
+  grpNatural.renderOrder = 1;
+  grpGardens.renderOrder = 2;
+  grpRoadsides.renderOrder = 4;
+  grpRoads.renderOrder = 5;
   parentGroup.add(grpNatural, grpGardens, grpRoadsides, grpRoads);
   parentGroup.visible = true;
+
+  let l5UserVisible = true;
+  let l5HiddenByOpaqueRef = false;
+  function syncL5Vis() {
+    parentGroup.visible = l5UserVisible && !l5HiddenByOpaqueRef;
+  }
 
   function clearGroup(g) {
     while (g.children.length) {
@@ -812,7 +835,13 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
   buildAll(initialHeightFn);
 
   function setVisible(v) {
-    parentGroup.visible = v;
+    l5UserVisible = Boolean(v);
+    syncL5Vis();
+  }
+
+  function setHiddenByOpaqueRef(hidden) {
+    l5HiddenByOpaqueRef = Boolean(hidden);
+    syncL5Vis();
   }
 
   function setSubLayerVisibility(key, v) {
@@ -834,6 +863,7 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
       total_texture_count: Object.keys(SURFACE_DEFS).length + Object.keys(bumpMaps).length,
     },
     setVisible,
+    setHiddenByOpaqueRef,
     setSubLayerVisibility,
     refreshHeights,
   };

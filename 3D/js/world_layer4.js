@@ -249,17 +249,20 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   const grpFacades = new THREE.Group(); grpFacades.name = 'L4_FacadeDetails';
   const grpRoads = new THREE.Group(); grpRoads.name = 'L4_RoadDetails';
   const grpRoadVerges = new THREE.Group(); grpRoadVerges.name = 'L4_RoadVerges';
+  const grpRoadDecals = new THREE.Group(); grpRoadDecals.name = 'L4_RoadDecals';
   const grpGardens = new THREE.Group(); grpGardens.name = 'L4_GardensAndHedges';
   // SEPARATE toggleable group for very specific real-world details!
   const grpSpecifics = new THREE.Group(); grpSpecifics.name = 'L4_LocalSpecifics';
 
   let l4RoadsUserVisible = true;
   let vergesHiddenByL5 = false;
+  let roadSurfacesHiddenByOpaqueRef = false;
   function syncVergesVis() {
-    grpRoadVerges.visible = l4RoadsUserVisible && !vergesHiddenByL5;
+    grpRoadVerges.visible = l4RoadsUserVisible && !vergesHiddenByL5 && !roadSurfacesHiddenByOpaqueRef;
+    grpRoadDecals.visible = l4RoadsUserVisible && !roadSurfacesHiddenByOpaqueRef;
   }
 
-  parentGroup.add(grpWallsGates, grpFacades, grpRoadVerges, grpRoads, grpGardens, grpSpecifics);
+  parentGroup.add(grpWallsGates, grpFacades, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics);
   parentGroup.visible = true;
 
   // Shared Procedural Materials (100% regenerated!)
@@ -316,7 +319,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   }
 
   function buildAll(hFn) {
-    [grpWallsGates, grpFacades, grpRoadVerges, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
+    [grpWallsGates, grpFacades, grpRoadVerges, grpRoadDecals, grpRoads, grpGardens, grpSpecifics].forEach(clearGroup);
 
     const wg = data.walls_gates || {};
     const fd = data.facade_details || {};
@@ -578,7 +581,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
     // D 962 solid white edge lines
     for (const el of rd.d962_edge_lines || []) {
       const g = makeRibbon(el.pts, 0.18, hFn, 0.40, 0.1);
-      if (g) grpRoads.add(new THREE.Mesh(g, matWhiteLine));
+      if (g) grpRoadDecals.add(new THREE.Mesh(g, matWhiteLine));
     }
 
     // D 962 dark asphalt repair patches
@@ -588,7 +591,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
       m.rotation.x = -Math.PI * 0.5;
       m.rotation.z = -pt.yaw;
       m.position.set(pt.x, y, pt.z);
-      grpRoads.add(m);
+      grpRoadDecals.add(m);
     }
 
     // D 962 corrugated W-beam steel crash guardrails + posts + sloped anchor ends
@@ -649,13 +652,13 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.36, 12), matManhole);
         m.rotation.x = -Math.PI * 0.5;
         m.position.set(dr.x, y, dr.z);
-        grpRoads.add(m);
+        grpRoadDecals.add(m);
       } else {
         const m = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.38), matDrain);
         m.rotation.x = -Math.PI * 0.5;
         m.rotation.z = -dr.yaw;
         m.position.set(dr.x, y, dr.z);
-        grpRoads.add(m);
+        grpRoadDecals.add(m);
       }
     }
 
@@ -870,7 +873,12 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
   }
 
   function setVergesHiddenByL5(hidden) {
-    vergesHiddenByL5 = hidden;
+    vergesHiddenByL5 = Boolean(hidden);
+    syncVergesVis();
+  }
+
+  function setRoadSurfacesHiddenByOpaqueRef(hidden) {
+    roadSurfacesHiddenByOpaqueRef = Boolean(hidden);
     syncVergesVis();
   }
 
@@ -883,6 +891,7 @@ export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgres
     setVisible,
     setSubLayerVisibility,
     setVergesHiddenByL5,
+    setRoadSurfacesHiddenByOpaqueRef,
     refreshHeights,
   };
 }

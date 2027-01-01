@@ -460,29 +460,45 @@ function buildRibbonGeo(pts, width, heightFn, yOff, uvScale = 0.14) {
 export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
   const [data, histData, hfData] = await Promise.all([
     fetch('./data/layer3_outdoor_1km.json?v=3d13').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch('./data/layer3_historic_paths_1km.json?v=3d15').then(r => (r.ok ? r.json() : null)).catch(() => null),
-    fetch('./data/layer3_hedges_fosses_1km.json?v=3d16').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('./data/layer3_historic_paths_1km.json?v=3d19').then(r => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('./data/layer3_hedges_fosses_1km.json?v=3d19').then(r => (r.ok ? r.json() : null)).catch(() => null),
   ]);
   if (!data && !histData && !hfData) {
     return {
       meta: null,
       refreshHeights() {},
       setSubLayerVisibility() {},
+      setYardsHiddenByL5() {},
+      setGroundSurfacesHiddenByOpaqueRef() {},
       updateLOD() {},
     };
   }
 
   const utilitiesGroup = new THREE.Group(); utilitiesGroup.name = 'Layer3_Utilities_Heritage';
   const bocageGroup = new THREE.Group(); bocageGroup.name = 'Layer3_Bocage_Boundaries';
+  const yardsGroup = new THREE.Group(); yardsGroup.name = 'Layer3_Generic_Yards';
   const farmPropsGroup = new THREE.Group(); farmPropsGroup.name = 'Layer3_Yards_Props_Solar';
   const crops3dGroup = new THREE.Group(); crops3dGroup.name = 'Layer3_Crops_3D_LOD';
   const historicPathsGroup = new THREE.Group(); historicPathsGroup.name = 'Layer3_Historic_Paths';
   const lidarVegGroup = new THREE.Group(); lidarVegGroup.name = 'Layer3_LiDAR_Hedges_Trees';
   const fossesGroup = new THREE.Group(); fossesGroup.name = 'Layer3_Fosses';
+  historicPathsGroup.renderOrder = 3;
+  fossesGroup.renderOrder = 3;
+  yardsGroup.renderOrder = 1;
   crops3dGroup.visible = false; // Auto-enabled by updateLOD when zoomed < 340 m
-  layer3Group.add(utilitiesGroup, bocageGroup, farmPropsGroup, crops3dGroup, historicPathsGroup, lidarVegGroup, fossesGroup);
+  layer3Group.add(utilitiesGroup, bocageGroup, yardsGroup, farmPropsGroup, crops3dGroup, historicPathsGroup, lidarVegGroup, fossesGroup);
 
   let crops3dUserEnabled = true;
+  let propsUserVisible = true;
+  let histUserVisible = true;
+  let fossesUserVisible = true;
+  let yardsHiddenByL5 = false;
+  let groundHiddenByOpaqueRef = false;
+  function syncGroundVis() {
+    yardsGroup.visible = propsUserVisible && !yardsHiddenByL5 && !groundHiddenByOpaqueRef;
+    historicPathsGroup.visible = histUserVisible && !groundHiddenByOpaqueRef;
+    fossesGroup.visible = fossesUserVisible && !groundHiddenByOpaqueRef;
+  }
 
   // Shared procedural materials
   const mats = {
@@ -799,6 +815,7 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
   }
 
   function buildFarmProps(heightFn) {
+    clearGroup(yardsGroup);
     clearGroup(farmPropsGroup);
     const gravelGeos = [], concGeos = [], gardenGeos = [];
     const baleGeos = [], troughSteel = [], troughWater = [];
@@ -919,9 +936,9 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
       }
     }
 
-    addMerged(farmPropsGroup, gravelGeos, mats.gravelYard, false);
-    addMerged(farmPropsGroup, concGeos, mats.concreteApron, false);
-    addMerged(farmPropsGroup, gardenGeos, mats.gardenLawn, false);
+    addMerged(yardsGroup, gravelGeos, mats.gravelYard, false);
+    addMerged(yardsGroup, concGeos, mats.concreteApron, false);
+    addMerged(yardsGroup, gardenGeos, mats.gardenLawn, false);
     addMerged(farmPropsGroup, baleGeos, mats.strawBale);
     addMerged(farmPropsGroup, troughSteel, mats.galvSteel);
     addMerged(farmPropsGroup, troughWater, mats.troughWater, false);
@@ -1132,14 +1149,29 @@ export async function loadAndBuildLayer3Outdoor(layer3Group, getTerrainHeight) {
     setSubLayerVisibility(key, v) {
       if (key === 'utilities') utilitiesGroup.visible = v;
       else if (key === 'bocage') bocageGroup.visible = v;
-      else if (key === 'props') farmPropsGroup.visible = v;
-      else if (key === 'histpaths') historicPathsGroup.visible = v;
-      else if (key === 'lidarveg') lidarVegGroup.visible = v;
-      else if (key === 'fosses') fossesGroup.visible = v;
-      else if (key === 'crops3d') {
+      else if (key === 'props') {
+        propsUserVisible = v;
+        farmPropsGroup.visible = v;
+        syncGroundVis();
+      } else if (key === 'histpaths') {
+        histUserVisible = v;
+        syncGroundVis();
+      } else if (key === 'lidarveg') lidarVegGroup.visible = v;
+      else if (key === 'fosses') {
+        fossesUserVisible = v;
+        syncGroundVis();
+      } else if (key === 'crops3d') {
         crops3dUserEnabled = v;
         if (!v) crops3dGroup.visible = false;
       }
+    },
+    setYardsHiddenByL5(hidden) {
+      yardsHiddenByL5 = Boolean(hidden);
+      syncGroundVis();
+    },
+    setGroundSurfacesHiddenByOpaqueRef(hidden) {
+      groundHiddenByOpaqueRef = Boolean(hidden);
+      syncGroundVis();
     },
     updateLOD(camPos, targetPos) {
       if (!crops3dUserEnabled || !camPos || !targetPos) {

@@ -673,7 +673,7 @@ function loadOakGlb() {
 export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgress = () => {}) {
   onProgress('Chargement Layer 2 (arbres LiDAR, buissons, rochers, plantes, sentiers)…', 86);
   const [data, oakAsset] = await Promise.all([
-    fetch('./data/layer2_1km.json?v=3d7').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
+    fetch('./data/layer2_1km.json?v=3d19').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
     loadOakGlb(),
   ]);
 
@@ -938,6 +938,12 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
   layer2Group.visible = true;
   onProgress('Layer 2 prêt !', 98);
 
+  let walkwaysUserVisible = true;
+  let walkwaysHiddenByOpaqueRef = false;
+  function syncWalkwaysVis() {
+    walkwaysGroup.visible = walkwaysUserVisible && !walkwaysHiddenByOpaqueRef;
+  }
+
   return {
     meta: data.meta,
     refreshHeights,
@@ -949,7 +955,14 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
       else if (key === 'bushes') bushesGroup.visible = v;
       else if (key === 'rocks') rocksGroup.visible = v;
       else if (key === 'plants') plantsGroup.visible = v;
-      else if (key === 'walkways') walkwaysGroup.visible = v;
+      else if (key === 'walkways') {
+        walkwaysUserVisible = v;
+        syncWalkwaysVis();
+      }
+    },
+    setWalkwaysHiddenByOpaqueRef(hidden) {
+      walkwaysHiddenByOpaqueRef = Boolean(hidden);
+      syncWalkwaysVis();
     },
     setFarmSimActive(active) {
       // Optionally keep farm yard trees visible; bushes/plants don't enter Hangar B pad

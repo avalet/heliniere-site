@@ -3,11 +3,11 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d18';
-import { loadAndBuildLayer2 } from './world_layer2.js?v=3d8';
-import { loadAndBuildLayer3 } from './world_layer3.js?v=3d16';
-import { loadAndBuildLayer4 } from './world_layer4.js?v=3d18';
-import { loadAndBuildLayer5 } from './world_layer5.js?v=3d18';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d19';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d19';
+import { loadAndBuildLayer3 } from './world_layer3.js?v=3d19';
+import { loadAndBuildLayer4 } from './world_layer4.js?v=3d19';
+import { loadAndBuildLayer5 } from './world_layer5.js?v=3d19';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -154,6 +154,7 @@ loadAndBuildLayer1(env.scene, setProgress)
             if (elL5 && l5.meta) {
               elL5.textContent = `${l5.meta.surface_texture_count} surf. + ${l5.meta.bump_map_count} PBR = ${l5.meta.total_texture_count}`;
             }
+            syncSurfacePriority();
             updateStatusPill();
           })
           .catch((err5) => {
@@ -243,34 +244,40 @@ const inpOsmOpacity = document.getElementById('inp-osm-opacity');
 chkIgn.addEventListener('change', () => {
   layer1?.setReferenceVisible('ign', chkIgn.checked);
   ignOpacityRow.classList.toggle('hidden', !chkIgn.checked);
+  setTimeout(syncSurfacePriority, 40);
   updateStatusPill();
 });
 inpIgnOpacity.addEventListener('input', () => {
   const v = parseInt(inpIgnOpacity.value, 10);
   document.getElementById('val-ign-opacity').textContent = `${v}%`;
   layer1?.setReferenceOpacity('ign', v / 100);
+  syncSurfacePriority();
 });
 
 chkSat.addEventListener('change', () => {
   layer1?.setReferenceVisible('sat', chkSat.checked);
   satOpacityRow.classList.toggle('hidden', !chkSat.checked);
+  setTimeout(syncSurfacePriority, 40);
   updateStatusPill();
 });
 inpSatOpacity.addEventListener('input', () => {
   const v = parseInt(inpSatOpacity.value, 10);
   document.getElementById('val-sat-opacity').textContent = `${v}%`;
   layer1?.setReferenceOpacity('sat', v / 100);
+  syncSurfacePriority();
 });
 
 chkOsm.addEventListener('change', () => {
   layer1?.setReferenceVisible('osm', chkOsm.checked);
   osmOpacityRow.classList.toggle('hidden', !chkOsm.checked);
+  setTimeout(syncSurfacePriority, 40);
   updateStatusPill();
 });
 inpOsmOpacity.addEventListener('input', () => {
   const v = parseInt(inpOsmOpacity.value, 10);
   document.getElementById('val-osm-opacity').textContent = `${v}%`;
   layer1?.setReferenceOpacity('osm', v / 100);
+  syncSurfacePriority();
 });
 
 ['lidar', 'sursol', 'bldtypes', 'elev', 'fields'].forEach((key) => {
@@ -281,38 +288,44 @@ inpOsmOpacity.addEventListener('input', () => {
   chk?.addEventListener('change', () => {
     layer1?.setReferenceVisible(key, chk.checked);
     row?.classList.toggle('hidden', !chk.checked);
+    setTimeout(syncSurfacePriority, 40);
     updateStatusPill();
   });
   inp?.addEventListener('input', () => {
     const v = parseInt(inp.value, 10);
     if (val) val.textContent = `${v}%`;
     layer1?.setReferenceOpacity(key, v / 100);
+    syncSurfacePriority();
   });
 });
 
 document.getElementById('chk-layer-1').addEventListener('change', (e) => {
   layer1?.setSubLayerVisibility('layer1', e.target.checked);
+  syncSurfacePriority();
   updateStatusPill();
 });
 ['terrain', 'roads', 'water', 'buildings'].forEach((sub) => {
   document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
     layer1?.setSubLayerVisibility(sub, e.target.checked);
+    syncSurfacePriority();
   });
 });
 
 document.getElementById('chk-layer-2').addEventListener('change', (e) => {
   layer2?.setVisible(e.target.checked);
+  syncSurfacePriority();
   updateStatusPill();
 });
 ['trees', 'bushes', 'rocks', 'plants', 'walkways'].forEach((sub) => {
   document.getElementById(`chk-sub-${sub}`).addEventListener('change', (e) => {
     layer2?.setSubLayerVisibility(sub, e.target.checked);
+    syncSurfacePriority();
   });
 });
 
 document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
   layer3?.setVisible(e.target.checked);
-  layer1?.setLayer3Active(e.target.checked);
+  syncSurfacePriority();
   updateStatusPill();
 });
 [
@@ -330,11 +343,13 @@ document.getElementById('chk-layer-3')?.addEventListener('change', (e) => {
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer3?.setSubLayerVisibility(key, e.target.checked);
+    syncSurfacePriority();
   });
 });
 
 document.getElementById('chk-layer-4')?.addEventListener('change', (e) => {
   layer4?.setVisible(e.target.checked);
+  syncSurfacePriority();
   updateStatusPill();
 });
 [
@@ -346,20 +361,41 @@ document.getElementById('chk-layer-4')?.addEventListener('change', (e) => {
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer4?.setSubLayerVisibility(key, e.target.checked);
+    syncSurfacePriority();
   });
 });
 
-function syncLayer5Overrides() {
+function syncSurfacePriority() {
+  const opaqueRef = Boolean(layer1?.isOpaqueReferenceCoveringGround?.());
+  const l3On = Boolean(layer3 && document.getElementById('chk-layer-3')?.checked);
+  const l3BldsOn = l3On && Boolean(document.getElementById('chk-sub-l3-buildings')?.checked);
+  const l3FieldsOn = l3On && Boolean(document.getElementById('chk-sub-l3-fields')?.checked);
   const l5On = Boolean(layer5 && document.getElementById('chk-layer-5')?.checked);
-  const rOn = Boolean(document.getElementById('chk-sub-l5-roads')?.checked);
-  const rsOn = Boolean(document.getElementById('chk-sub-l5-roadsides')?.checked);
-  layer1?.setLayer5RoadsActive(l5On && rOn);
-  layer4?.setVergesHiddenByL5(l5On && rsOn);
+  const l5RoadsOn = l5On && Boolean(document.getElementById('chk-sub-l5-roads')?.checked);
+  const l5RoadsidesOn = l5On && Boolean(document.getElementById('chk-sub-l5-roadsides')?.checked);
+  const l5GardensOn = l5On && Boolean(document.getElementById('chk-sub-l5-gardens')?.checked);
+  const l5NaturalOn = l5On && Boolean(document.getElementById('chk-sub-l5-natural')?.checked);
+
+  // Priority Rule 1: 100%-opaque reference map hides ALL flat ground surfaces underneath
+  layer1?.setTerrainHiddenByOpaqueRef?.(opaqueRef);
+  layer2?.setWalkwaysHiddenByOpaqueRef?.(opaqueRef);
+  layer3?.setGroundHiddenByOpaqueRef?.(opaqueRef);
+  layer4?.setRoadSurfacesHiddenByOpaqueRef?.(opaqueRef);
+  layer5?.setHiddenByOpaqueRef?.(opaqueRef);
+
+  // Priority Rule 2: GPU base-terrain discard mask hides redundant terrain inside active fields/gardens/natural
+  layer1?.setTerrainOcclusionFlags?.(l3FieldsOn && !opaqueRef, l5GardensOn && !opaqueRef, l5NaturalOn && !opaqueRef);
+
+  // Priority Rule 3: Higher-detail opaque layer replacements hide lower duplicates
+  layer1?.setLayer3Active?.(l3BldsOn);
+  layer1?.setLayer5RoadsActive?.(l5RoadsOn);
+  layer4?.setVergesHiddenByL5?.(l5RoadsidesOn);
+  layer3?.setYardsHiddenByL5?.(l5GardensOn);
 }
 
 document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {
   layer5?.setVisible(e.target.checked);
-  syncLayer5Overrides();
+  syncSurfacePriority();
   updateStatusPill();
 });
 [
@@ -370,7 +406,7 @@ document.getElementById('chk-layer-5')?.addEventListener('change', (e) => {
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer5?.setSubLayerVisibility(key, e.target.checked);
-    syncLayer5Overrides();
+    syncSurfacePriority();
   });
 });
 

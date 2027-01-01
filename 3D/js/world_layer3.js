@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d16';
+import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d19';
 
 function mulberry32(a) {
   return function () {
@@ -1196,26 +1196,48 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
       const cg = Math.min(1.0, lumShift * (0.98 + rng() * 0.04));
       const cb = Math.min(1.0, lumShift * (0.97 + rng() * 0.04));
 
-      const yaw = f.yaw || 0;
-      const cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const triCnt = Math.floor(t.length / 3);
-      const pos = new Float32Array(triCnt * 9);
-      const uvs = new Float32Array(triCnt * 6);
-      const col = new Float32Array(triCnt * 9);
-      let pOff = 0, uOff = 0, cOff = 0;
-
+      const subdivMaxSq = 16.0 * 16.0;
+      const triList = [];
+      function pushSubdiv(ax, az, bx, bz, cx, cz, depth) {
+        if (depth > 0) {
+          const d01 = (bx - ax) * (bx - ax) + (bz - az) * (bz - az);
+          const d12 = (cx - bx) * (cx - bx) + (cz - bz) * (cz - bz);
+          const d20 = (ax - cx) * (ax - cx) + (az - cz) * (az - cz);
+          if (Math.max(d01, d12, d20) > subdivMaxSq) {
+            const m01x = (ax + bx) * 0.5, m01z = (az + bz) * 0.5;
+            const m12x = (bx + cx) * 0.5, m12z = (bz + cz) * 0.5;
+            const m20x = (cx + ax) * 0.5, m20z = (cz + az) * 0.5;
+            pushSubdiv(ax, az, m01x, m01z, m20x, m20z, depth - 1);
+            pushSubdiv(m01x, m01z, bx, bz, m12x, m12z, depth - 1);
+            pushSubdiv(m20x, m20z, m12x, m12z, cx, cz, depth - 1);
+            pushSubdiv(m01x, m01z, m12x, m12z, m20x, m20z, depth - 1);
+            return;
+          }
+        }
+        triList.push([ax, az, bx, bz, cx, cz]);
+      }
       for (let i = 0; i < t.length; i += 3) {
         const ia = t[i], ib = t[i + 1], ic = t[i + 2];
-        const ax = v[ia * 2], az = v[ia * 2 + 1], ay = heightFn(ax, az) + 0.075;
-        let bx = v[ib * 2], bz = v[ib * 2 + 1], by = heightFn(bx, bz) + 0.075;
-        let cx = v[ic * 2], cz = v[ic * 2 + 1], cy_v = heightFn(cx, cz) + 0.075;
-        // Enforce upward +Y winding
-        const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-        if (ny < 0) {
-          const tx = bx, ty = by, tz = bz;
-          bx = cx; by = cy_v; bz = cz;
-          cx = tx; cy_v = ty; cz = tz;
+        const ax = v[ia * 2], az = v[ia * 2 + 1];
+        let bx = v[ib * 2], bz = v[ib * 2 + 1];
+        let cx = v[ic * 2], cz = v[ic * 2 + 1];
+        if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) {
+          const tx = bx, tz = bz; bx = cx; bz = cz; cx = tx; cz = tz;
         }
+        pushSubdiv(ax, az, bx, bz, cx, cz, 2);
+      }
+
+      const yaw = f.yaw || 0;
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const pos = new Float32Array(triList.length * 9);
+      const uvs = new Float32Array(triList.length * 6);
+      const col = new Float32Array(triList.length * 9);
+      let pOff = 0, uOff = 0, cOff = 0;
+
+      for (const [ax, az, bx, bz, cx, cz] of triList) {
+        const ay = heightFn(ax, az) + 0.085;
+        const by = heightFn(bx, bz) + 0.085;
+        const cy_v = heightFn(cx, cz) + 0.085;
         pos[pOff++] = ax; pos[pOff++] = ay; pos[pOff++] = az;
         pos[pOff++] = bx; pos[pOff++] = by; pos[pOff++] = bz;
         pos[pOff++] = cx; pos[pOff++] = cy_v; pos[pOff++] = cz;
@@ -1282,6 +1304,12 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
   layer3Group.visible = true;
   onProgress('Layer 3 prêt !', 99);
 
+  let fieldsUserVisible = true;
+  let fieldsHiddenByOpaqueRef = false;
+  function syncFieldsVis() {
+    fieldsGroup.visible = fieldsUserVisible && !fieldsHiddenByOpaqueRef;
+  }
+
   return {
     meta: { ...data.meta, fields: fieldsData.meta || null, outdoor: outdoor.meta || null },
     refreshHeights: rebuildAll,
@@ -1297,12 +1325,22 @@ export async function loadAndBuildLayer3(layer3Group, getTerrainHeight, onProgre
         if (!overlapBuildings3dGroup.userData.hiddenBySim) {
           overlapBuildings3dGroup.visible = v;
         }
-      } else if (key === 'fields') fieldsGroup.visible = v;
-      else if (key === 'farm') farmStructuresGroup.visible = v;
+      } else if (key === 'fields') {
+        fieldsUserVisible = v;
+        syncFieldsVis();
+      } else if (key === 'farm') farmStructuresGroup.visible = v;
       else if (key === 'landmarks') landmarksGroup.visible = v;
       else if (key === 'utilities' || key === 'bocage' || key === 'props' || key === 'crops3d' || key === 'histpaths' || key === 'lidarveg' || key === 'fosses') {
         outdoor.setSubLayerVisibility(key, v);
       }
+    },
+    setYardsHiddenByL5(hidden) {
+      outdoor.setYardsHiddenByL5?.(hidden);
+    },
+    setGroundHiddenByOpaqueRef(hidden) {
+      fieldsHiddenByOpaqueRef = Boolean(hidden);
+      syncFieldsVis();
+      outdoor.setGroundSurfacesHiddenByOpaqueRef?.(hidden);
     },
     setFarmSimActive(active) {
       overlapBuildings3dGroup.userData.hiddenBySim = active;

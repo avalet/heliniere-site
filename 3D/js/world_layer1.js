@@ -282,23 +282,35 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
     }, undefined, () => resolve(null));
   });
 
-  const [pastureTex, cropTex, woodlandTex, gravelTex, roadTex, splatTex] = await Promise.all([
+  const [pastureTex, cropTex, woodlandTex, gravelTex, roadTex, splatTex, occTex] = await Promise.all([
     loadTex('./assets/textures/pasture_meadow.jpg?v=11', false, true),
     loadTex('./assets/textures/wheat_stubble.jpg?v=11', false, true),
     loadTex('./assets/textures/woodland_floor.jpg?v=3d1', false, true),
     loadTex('./assets/textures/gravel_yard.jpg?v=11', false, true),
     loadTex('./assets/textures/rural_road.jpg?v=11', false, true),
     loadTex('./data/landcover_1km.png?v=3d1', true, false),
+    loadTex('./data/surface_occluders_1km.png?v=3d19', true, false),
   ]);
+  if (occTex) {
+    occTex.minFilter = THREE.NearestFilter;
+    occTex.magFilter = THREE.NearestFilter;
+    occTex.generateMipmaps = false;
+  }
 
   // Lazy-load high-res reference maps only when user toggles them ON
+  const REF_ORDER = ['fields', 'elev', 'bldtypes', 'sursol', 'lidar', 'osm', 'sat', 'ign'];
   const refTexCache = { ign: null, sat: null, osm: null, lidar: null, sursol: null, bldtypes: null, elev: null, fields: null };
+  const refUserVisible = { ign: false, sat: false, osm: false, lidar: false, sursol: false, bldtypes: false, elev: false, fields: false };
   let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90, lidar: 0.90, sursol: 0.90, bldtypes: 0.90, elev: 0.90, fields: 0.90 };
+  let opaqueRefCoveringGround = false;
+  let terrainHiddenByOpaqueRef = false;
+  let terrainMeshRef = null;
   let reliefScale = 1.0;
   let layer3Active = false;
   let l1BuildingsUserVisible = true;
   let layer5RoadsActive = false;
   let l1RoadsUserVisible = true;
+  const occFlagsUniform = { value: new THREE.Vector3(0, 0, 0) };
 
   const { grid_min, grid_max, nx, nz, heights_y } = terrainData;
   const gridSpan = grid_max - grid_min;
@@ -411,6 +423,9 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
     roughness: 0.92,
     metalness: 0.0,
     envMapIntensity: 0.25,
+    polygonOffset: true,
+    polygonOffsetFactor: 4,
+    polygonOffsetUnits: 6,
   });
 
   if (pastureTex && cropTex && woodlandTex && gravelTex && splatTex) {
@@ -418,6 +433,9 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
     // Use bright, balanced natural Mayenne colors so Layer 1 reads crisply from every altitude.
     terrainMat.onBeforeCompile = (shader) => {
       shader.uniforms.uSplat = { value: splatTex };
+      shader.uniforms.uOccMask = { value: occTex || splatTex };
+      shader.uniforms.uOccFlags = occFlagsUniform;
+      shader.uniforms.uHasOcc = { value: occTex ? 1.0 : 0.0 };
       shader.uniforms.uTexPasture = { value: pastureTex };
       shader.uniforms.uTexCrop = { value: cropTex };
       shader.uniforms.uTexWood = { value: woodlandTex };
@@ -430,6 +448,9 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
 uniform sampler2D uSplat;
+uniform sampler2D uOccMask;
+uniform vec3 uOccFlags;
+uniform float uHasOcc;
 uniform sampler2D uTexPasture;
 uniform sampler2D uTexCrop;
 uniform sampler2D uTexWood;
@@ -437,6 +458,10 @@ uniform sampler2D uTexYard;
 varying vec2 vWorldXZ;
 varying vec2 vSplatUv;`)
         .replace('#include <map_fragment>', `#include <map_fragment>
+if (uHasOcc > 0.5) {
+  vec3 occM = texture2D(uOccMask, vSplatUv).rgb;
+  if (dot(occM, uOccFlags) > 0.45) discard;
+}
 vec4 sw = texture2D(uSplat, vSplatUv);
 float swSum = max(0.001, sw.r + sw.g + sw.b + sw.a);
 sw /= swSum;
@@ -591,53 +616,54 @@ diffuseColor.rgb *= blended;`);
 
     // 1. Terrain disk (192 segs -> crisp 10m LiDAR HD MNT relief!) + diorama rim skirt
     const terrainGeo = buildTerrainDiskGeometry(192, sampleTerrainWithPonds);
-    const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
-    terrainMesh.receiveShadow = true;
-    terrainGroup.add(terrainMesh);
+    terrainMeshRef = new THREE.Mesh(terrainGeo, terrainMat);
+    terrainMeshRef.receiveShadow = true;
+    terrainMeshRef.visible = !terrainHiddenByOpaqueRef;
+    terrainGroup.add(terrainMeshRef);
 
     const minWorldElev = (worldData.meta.elev_min_m - worldData.meta.base_elev_m) * reliefScale;
     const skirtGeo = buildDioramaSkirtGeometry(128, minWorldElev - 14, sampleTerrainWithPonds);
     terrainGroup.add(new THREE.Mesh(skirtGeo, skirtMat));
 
-    // 2. Draped Reference Map Meshes
+    // 2. Draped Reference Map Meshes (strict renderOrder 20..27!)
     const refGeoIgn = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.45);
     refIgnMesh = new THREE.Mesh(refGeoIgn, refIgnMat);
-    refIgnMesh.renderOrder = 2;
+    refIgnMesh.renderOrder = 20;
     refIgnGroup.add(refIgnMesh);
 
     const refGeoSat = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.55);
     refSatMesh = new THREE.Mesh(refGeoSat, refSatMat);
-    refSatMesh.renderOrder = 3;
+    refSatMesh.renderOrder = 21;
     refSatGroup.add(refSatMesh);
 
     const refGeoOsm = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.62);
     refOsmMesh = new THREE.Mesh(refGeoOsm, refOsmMat);
-    refOsmMesh.renderOrder = 4;
+    refOsmMesh.renderOrder = 22;
     refOsmGroup.add(refOsmMesh);
 
     const refGeoLidar = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.66);
     refLidarMesh = new THREE.Mesh(refGeoLidar, refLidarMat);
-    refLidarMesh.renderOrder = 5;
+    refLidarMesh.renderOrder = 23;
     refLidarGroup.add(refLidarMesh);
 
     const refGeoSursol = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.68);
     refSursolMesh = new THREE.Mesh(refGeoSursol, refSursolMat);
-    refSursolMesh.renderOrder = 6;
+    refSursolMesh.renderOrder = 24;
     refSursolGroup.add(refSursolMesh);
 
     const refGeoBldTypes = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.70);
     refBldTypesMesh = new THREE.Mesh(refGeoBldTypes, refBldTypesMat);
-    refBldTypesMesh.renderOrder = 6;
+    refBldTypesMesh.renderOrder = 25;
     refBldTypesGroup.add(refBldTypesMesh);
 
     const refGeoElev = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.74);
     refElevMesh = new THREE.Mesh(refGeoElev, refElevMat);
-    refElevMesh.renderOrder = 7;
+    refElevMesh.renderOrder = 26;
     refElevGroup.add(refElevMesh);
 
     const refGeoFields = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.78);
     refFieldsMesh = new THREE.Mesh(refGeoFields, refFieldsMat);
-    refFieldsMesh.renderOrder = 8;
+    refFieldsMesh.renderOrder = 27;
     refFieldsGroup.add(refFieldsMesh);
 
     // 3. Roads (merged per tier for minimal draw calls!)
@@ -853,28 +879,74 @@ diffuseColor.rgb *= blended;`);
     });
   }
 
-  function setReferenceVisible(which, visible) {
-    const grps = {
-      ign: refIgnGroup, sat: refSatGroup, osm: refOsmGroup,
-      lidar: refLidarGroup, sursol: refSursolGroup, bldtypes: refBldTypesGroup, elev: refElevGroup, fields: refFieldsGroup,
+  function getRefMaps() {
+    return {
+      grps: {
+        ign: refIgnGroup, sat: refSatGroup, osm: refOsmGroup,
+        lidar: refLidarGroup, sursol: refSursolGroup, bldtypes: refBldTypesGroup, elev: refElevGroup, fields: refFieldsGroup,
+      },
+      mats: {
+        ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
+        lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat, fields: refFieldsMat,
+      },
     };
-    const grp = grps[which];
-    if (!grp) return;
+  }
+
+  function syncReferenceStack() {
+    const { grps, mats } = getRefMaps();
+    let occluded = false;
+    opaqueRefCoveringGround = false;
+    for (const key of REF_ORDER) {
+      const grp = grps[key];
+      const mat = mats[key];
+      if (!grp || !mat) continue;
+      if (!refUserVisible[key] || !refTexCache[key] || occluded) {
+        grp.visible = false;
+        continue;
+      }
+      const isOpaque = refOpacity[key] >= 0.995;
+      if (mat.transparent === isOpaque || mat.depthWrite !== isOpaque) {
+        mat.transparent = !isOpaque;
+        mat.depthWrite = isOpaque;
+        mat.needsUpdate = true;
+      }
+      mat.opacity = refOpacity[key];
+      grp.visible = true;
+      if (isOpaque) {
+        occluded = true;
+        opaqueRefCoveringGround = true;
+      }
+    }
+  }
+
+  function setReferenceVisible(which, visible) {
+    if (!(which in refUserVisible)) return;
+    refUserVisible[which] = Boolean(visible);
     if (visible) {
-      ensureRefLoaded(which).then(() => { grp.visible = true; });
+      ensureRefLoaded(which).then(() => { syncReferenceStack(); });
     } else {
-      grp.visible = false;
+      syncReferenceStack();
     }
   }
 
   function setReferenceOpacity(which, opacity) {
     const val = Math.max(0.05, Math.min(1, opacity));
-    const mats = {
-      ign: refIgnMat, sat: refSatMat, osm: refOsmMat,
-      lidar: refLidarMat, sursol: refSursolMat, bldtypes: refBldTypesMat, elev: refElevMat, fields: refFieldsMat,
-    };
     refOpacity[which] = val;
-    if (mats[which]) mats[which].opacity = val;
+    syncReferenceStack();
+  }
+
+  function isOpaqueReferenceCoveringGround() {
+    return opaqueRefCoveringGround;
+  }
+
+  function setTerrainHiddenByOpaqueRef(hidden) {
+    terrainHiddenByOpaqueRef = Boolean(hidden);
+    if (terrainMeshRef) terrainMeshRef.visible = !terrainHiddenByOpaqueRef;
+    syncRoadsVisibility();
+  }
+
+  function setTerrainOcclusionFlags(fieldsOn, l5GardensOn, l5NaturalOn) {
+    occFlagsUniform.value.set(fieldsOn ? 1.0 : 0.0, l5GardensOn ? 1.0 : 0.0, l5NaturalOn ? 1.0 : 0.0);
   }
 
   function syncBuildingsVisibility() {
@@ -884,7 +956,7 @@ diffuseColor.rgb *= blended;`);
   }
 
   function syncRoadsVisibility() {
-    roadsGroup.visible = l1RoadsUserVisible && !layer5RoadsActive;
+    roadsGroup.visible = l1RoadsUserVisible && !layer5RoadsActive && !terrainHiddenByOpaqueRef;
   }
 
   function setSubLayerVisibility(key, visible) {
@@ -983,6 +1055,9 @@ diffuseColor.rgb *= blended;`);
     setFarmSimActive,
     setLayer3Active,
     setLayer5RoadsActive,
+    isOpaqueReferenceCoveringGround,
+    setTerrainHiddenByOpaqueRef,
+    setTerrainOcclusionFlags,
     setReliefScale,
     setFlatMode,
     getReliefScale: () => reliefScale,
