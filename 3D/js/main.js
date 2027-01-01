@@ -3,8 +3,8 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d1';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d3';
-import { loadAndBuildLayer2 } from './world_layer2.js?v=3d5';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d6';
+import { loadAndBuildLayer2 } from './world_layer2.js?v=3d6';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -116,6 +116,7 @@ function updateStatusPill() {
   if (layer2 && document.getElementById('chk-layer-2')?.checked) parts.push('Layer 2');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
+  if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
   if (farmSimActive) parts.push('Simulation Ferme');
   worldStatusText.textContent = `${parts.length ? parts.join(' + ') : 'Aucune couche'} · Rayon 1 km`;
 }
@@ -160,10 +161,13 @@ worldCamBtns.forEach((btn) => {
 // ==================== LAYER CONTROLS ====================
 const chkIgn = document.getElementById('chk-layer-ign');
 const chkSat = document.getElementById('chk-layer-sat');
+const chkOsm = document.getElementById('chk-layer-osm');
 const ignOpacityRow = document.getElementById('ign-opacity-row');
 const satOpacityRow = document.getElementById('sat-opacity-row');
+const osmOpacityRow = document.getElementById('osm-opacity-row');
 const inpIgnOpacity = document.getElementById('inp-ign-opacity');
 const inpSatOpacity = document.getElementById('inp-sat-opacity');
+const inpOsmOpacity = document.getElementById('inp-osm-opacity');
 
 chkIgn.addEventListener('change', () => {
   layer1?.setReferenceVisible('ign', chkIgn.checked);
@@ -185,6 +189,17 @@ inpSatOpacity.addEventListener('input', () => {
   const v = parseInt(inpSatOpacity.value, 10);
   document.getElementById('val-sat-opacity').textContent = `${v}%`;
   layer1?.setReferenceOpacity('sat', v / 100);
+});
+
+chkOsm.addEventListener('change', () => {
+  layer1?.setReferenceVisible('osm', chkOsm.checked);
+  osmOpacityRow.classList.toggle('hidden', !chkOsm.checked);
+  updateStatusPill();
+});
+inpOsmOpacity.addEventListener('input', () => {
+  const v = parseInt(inpOsmOpacity.value, 10);
+  document.getElementById('val-osm-opacity').textContent = `${v}%`;
+  layer1?.setReferenceOpacity('osm', v / 100);
 });
 
 document.getElementById('chk-layer-1').addEventListener('change', (e) => {

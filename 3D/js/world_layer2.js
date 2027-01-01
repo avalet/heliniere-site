@@ -640,7 +640,7 @@ function loadOakGlb() {
 export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgress = () => {}) {
   onProgress('Chargement Layer 2 (arbres LiDAR, buissons, rochers, plantes, sentiers)…', 86);
   const [data, oakAsset] = await Promise.all([
-    fetch('./data/layer2_1km.json?v=3d5').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
+    fetch('./data/layer2_1km.json?v=3d6').then(r => { if (!r.ok) throw new Error('layer2_1km.json ' + r.status); return r.json(); }),
     loadOakGlb(),
   ]);
 
@@ -692,15 +692,15 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
   });
   const dirtTrackMat = new THREE.MeshStandardMaterial({
     map: makeDirtTrackTexture(911), roughness: 0.94, metalness: 0.0, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   const gravelLaneMat = new THREE.MeshStandardMaterial({
     map: makeGravelLaneTexture(922), roughness: 0.92, metalness: 0.0, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   const woodlandTrailMat = new THREE.MeshStandardMaterial({
     map: makeWoodlandTrailTexture(933), roughness: 0.96, metalness: 0.0, side: THREE.DoubleSide,
-    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
   const walkwayItems = data.walkways || [];
 
@@ -811,7 +811,8 @@ export async function loadAndBuildLayer2(layer2Group, getTerrainHeight, onProgre
     const buckets = { dirt: [], gravel: [], woodland: [] };
     for (const w of walkwayItems) {
       if (!w.pts || w.pts.length < 2) continue;
-      const g = buildWalkwayRibbonGeo(w.pts, w.w || 2.0, (x, z) => heightFn(x, z) + 0.21, 0.14);
+      const effWidth = Math.max(w.k === 'footpath' ? 1.9 : 2.0, w.w || 2.0);
+      const g = buildWalkwayRibbonGeo(w.pts, effWidth, (x, z) => heightFn(x, z) + 0.29, 0.14);
       if (!g) continue;
       if (w.k === 'garden_path') buckets.gravel.push(g);
       else if (w.k === 'woodland_path') buckets.woodland.push(g);

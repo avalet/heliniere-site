@@ -291,9 +291,9 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
     loadTex('./data/landcover_1km.png?v=3d1', true, false),
   ]);
 
-  // Lazy-load high-res reference maps (IGN & Satellite) only when user toggles them ON (or preload quietly!)
-  const refTexCache = { ign: null, sat: null };
-  let refOpacity = { ign: 0.90, sat: 0.90 };
+  // Lazy-load high-res reference maps (IGN, Satellite & OSM) only when user toggles them ON
+  const refTexCache = { ign: null, sat: null, osm: null };
+  let refOpacity = { ign: 0.90, sat: 0.90, osm: 0.90 };
   let flatMode = false;
 
   const { grid_min, grid_max, nx, nz, heights_y } = terrainData;
@@ -363,6 +363,10 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   refSatGroup.name = 'Reference_Satellite';
   refSatGroup.visible = false;
 
+  const refOsmGroup = new THREE.Group();
+  refOsmGroup.name = 'Reference_OpenStreetMap';
+  refOsmGroup.visible = false;
+
   // Future Step Hooks (ready for Steps 2, 3, 9, 10)
   const layer2Group = new THREE.Group(); layer2Group.name = 'Layer2_VegetationAndRocks'; layer2Group.visible = false;
   const layer3Group = new THREE.Group(); layer3Group.name = 'Layer3_AdvancedBuildings'; layer3Group.visible = false;
@@ -373,7 +377,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, layer2Group, layer3Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -459,6 +463,15 @@ diffuseColor.rgb *= blended;`);
     polygonOffsetFactor: -5,
     polygonOffsetUnits: -5,
   });
+  const refOsmMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: refOpacity.osm,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -6,
+    polygonOffsetUnits: -6,
+  });
 
   // Precompute building metadata + bounding boxes for instant clicking
   const buildingMeta = (worldData.buildings || []).map((b) => {
@@ -475,6 +488,7 @@ diffuseColor.rgb *= blended;`);
 
   let refIgnMesh = null;
   let refSatMesh = null;
+  let refOsmMesh = null;
 
   function clearGroup(grp) {
     while (grp.children.length) {
@@ -492,6 +506,7 @@ diffuseColor.rgb *= blended;`);
     clearGroup(boundaryGroup);
     clearGroup(refIgnGroup);
     clearGroup(refSatGroup);
+    clearGroup(refOsmGroup);
 
     // 1. Terrain disk + diorama rim skirt
     const terrainGeo = buildTerrainDiskGeometry(160, sampleTerrainWithPonds);
@@ -513,6 +528,11 @@ diffuseColor.rgb *= blended;`);
     refSatMesh = new THREE.Mesh(refGeoSat, refSatMat);
     refSatMesh.renderOrder = 3;
     refSatGroup.add(refSatMesh);
+
+    const refGeoOsm = buildTerrainDiskGeometry(140, (x, z) => getTerrainHeight(x, z) + 0.62);
+    refOsmMesh = new THREE.Mesh(refGeoOsm, refOsmMat);
+    refOsmMesh.renderOrder = 4;
+    refOsmGroup.add(refOsmMesh);
 
     // 3. Roads (merged per tier for minimal draw calls!)
     const tierBuckets = { dept: [], local: [], track: [], path: [] };
@@ -702,23 +722,28 @@ diffuseColor.rgb *= blended;`);
 
   function ensureRefLoaded(which) {
     if (refTexCache[which]) return Promise.resolve(refTexCache[which]);
-    const url = which === 'ign' ? './assets/maps/ign_plan_1km.jpg?v=3d1' : './assets/maps/satellite_1km.jpg?v=3d1';
+    const url = which === 'ign'
+      ? './assets/maps/ign_plan_1km.jpg?v=3d1'
+      : (which === 'sat' ? './assets/maps/satellite_1km.jpg?v=3d1' : './assets/maps/osm_1km.jpg?v=3d6');
     return loadTex(url, false, false).then((tex) => {
       if (!tex) return null;
       refTexCache[which] = tex;
       if (which === 'ign') {
         refIgnMat.map = tex;
         refIgnMat.needsUpdate = true;
-      } else {
+      } else if (which === 'sat') {
         refSatMat.map = tex;
         refSatMat.needsUpdate = true;
+      } else {
+        refOsmMat.map = tex;
+        refOsmMat.needsUpdate = true;
       }
       return tex;
     });
   }
 
   function setReferenceVisible(which, visible) {
-    const grp = which === 'ign' ? refIgnGroup : refSatGroup;
+    const grp = which === 'ign' ? refIgnGroup : (which === 'sat' ? refSatGroup : refOsmGroup);
     if (visible) {
       ensureRefLoaded(which).then(() => { grp.visible = true; });
     } else {
@@ -730,7 +755,8 @@ diffuseColor.rgb *= blended;`);
     const val = Math.max(0.05, Math.min(1, opacity));
     refOpacity[which] = val;
     if (which === 'ign') refIgnMat.opacity = val;
-    else refSatMat.opacity = val;
+    else if (which === 'sat') refSatMat.opacity = val;
+    else refOsmMat.opacity = val;
   }
 
   function setSubLayerVisibility(key, visible) {
@@ -825,6 +851,7 @@ diffuseColor.rgb *= blended;`);
       boundaryGroup,
       refIgnGroup,
       refSatGroup,
+      refOsmGroup,
       layer2Group,
       layer3Group,
       layer9Group,
