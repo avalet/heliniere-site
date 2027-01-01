@@ -1,4 +1,4 @@
-import { MAP_CONFIG, getUpgradeCost } from './config.js?v=18';
+import { MAP_CONFIG, getUpgradeCost } from './config.js?v=19';
 import { createMinionMesh } from './entities.js?v=15';
 
 export function getActiveLanes(mode) {
@@ -129,14 +129,19 @@ export function updateMinions(game, dt) {
       if (Math.hypot(nx.x - m.x, nx.z - m.z) <= 32.0) target = nx;
     }
 
+    let desiredDx = 0;
+    let desiredDz = 0;
+    let wantsMove = false;
+
     if (target) {
       const dx = target.x - m.x;
       const dz = target.z - m.z;
       const dist = Math.hypot(dx, dz);
       const effRange = m.range + (target.radius || 0.9);
       if (dist > effRange) {
-        m.x += (dx / dist) * m.speed * dt;
-        m.z += (dz / dist) * m.speed * dt;
+        desiredDx = dx;
+        desiredDz = dz;
+        wantsMove = true;
       } else if (m.cooldown <= 0) {
         m.cooldown = m.fireInterval;
         if (m.minionType === 'ranged') {
@@ -171,13 +176,79 @@ export function updateMinions(game, dt) {
       const dx = wp.x - m.x;
       const dz = wp.z - m.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 10.0 && m.wpIndex < lastIdx) {
+      if (dist < 9.0 && m.wpIndex < lastIdx) {
         m.wpIndex++;
       } else if (dist > 0.2) {
-        m.x += (dx / dist) * m.speed * dt;
-        m.z += (dz / dist) * m.speed * dt;
-        m.visual.root.rotation.y = Math.atan2(-dx, -dz);
+        desiredDx = dx;
+        desiredDz = dz;
+        wantsMove = true;
       }
+    }
+
+    if (wantsMove) {
+      const dLen = Math.hypot(desiredDx, desiredDz) || 1;
+      let mx = desiredDx / dLen;
+      let mz = desiredDz / dLen;
+
+      // Smooth obstacle-avoidance slalom around castles, trees & buildings in front of the minion
+      if (m._unstuckTimer > 0) {
+        m._unstuckTimer = Math.max(0, m._unstuckTimer - dt);
+        mx = m._unstuckX;
+        mz = m._unstuckZ;
+      } else {
+        const cols = game.world.colliders || [];
+        for (let ci = 0; ci < cols.length; ci++) {
+          const c = cols[ci];
+          const cx = c.x !== undefined ? c.x : (c.minX + c.maxX) * 0.5;
+          const cz = c.z !== undefined ? c.z : (c.minZ + c.maxZ) * 0.5;
+          const cRad = c.r !== undefined
+            ? c.r
+            : c.hx !== undefined
+              ? Math.max(c.hx, c.hz)
+              : Math.max((c.maxX - c.minX) * 0.5, (c.maxZ - c.minZ) * 0.5);
+          const vx = cx - m.x;
+          const vz = cz - m.z;
+          const proj = vx * mx + vz * mz;
+          if (proj <= 0 || proj > cRad + 7.5 || proj > dLen + 1.0) continue;
+          const perp = vx * -mz + vz * mx;
+          const clearR = cRad + m.radius + 1.65;
+          if (Math.abs(perp) < clearR) {
+            if (!m._avoidSide) m._avoidSide = (perp >= 0 ? -1 : 1);
+            const side = m._avoidSide;
+            const detX = cx + (-mz * side) * (clearR + 1.2);
+            const detZ = cz + (mx * side) * (clearR + 1.2);
+            const ddx = detX - m.x;
+            const ddz = detZ - m.z;
+            const ddl = Math.hypot(ddx, ddz) || 1;
+            mx = ddx / ddl;
+            mz = ddz / ddl;
+            break;
+          }
+        }
+        // Lightweight stuck recovery if a minion gets pinned on any corner
+        m._stuckCheck = (m._stuckCheck ?? 0.6) - dt;
+        if (m._stuckCheck <= 0) {
+          if (m._stuckX !== undefined) {
+            if (Math.hypot(m.x - m._stuckX, m.z - m._stuckZ) < 0.65) {
+              m._avoidSide = -(m._avoidSide || (Math.random() < 0.5 ? 1 : -1));
+              m._unstuckX = -mz * m._avoidSide;
+              m._unstuckZ = mx * m._avoidSide;
+              m._unstuckTimer = 0.75;
+            }
+          }
+          m._stuckCheck = 0.6;
+          m._stuckX = m.x;
+          m._stuckZ = m.z;
+        }
+      }
+
+      m.x += mx * m.speed * dt;
+      m.z += mz * m.speed * dt;
+      if (!target) m.visual.root.rotation.y = Math.atan2(-mx, -mz);
+    } else {
+      m._unstuckTimer = 0;
+      m._stuckX = m.x;
+      m._stuckZ = m.z;
     }
 
     const pos = { x: m.x, z: m.z };

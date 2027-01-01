@@ -9,13 +9,13 @@ import {
   MODE_TEAM_SIZE,
   AI_DIFFICULTIES,
   getUpgradeCost,
-} from './config.js?v=18';
+} from './config.js?v=19';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=21';
+import { createWorld } from './world.js?v=22';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=15';
 import { ControlsManager } from './controls.js';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=20';
-import { BalanceStatsTracker } from './stats.js?v=18';
+import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=21';
+import { BalanceStatsTracker } from './stats.js?v=19';
 
 const AI_NAMES = {
   blue: ['Aurelia', 'Soren', 'Lyra', 'Kael'],
@@ -109,7 +109,7 @@ class VaelorGame {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.08;
 
-    const camFar = this.customMap ? 650 : MAP_CONFIG.cameraFar;
+    const camFar = this.customMap ? 1200 : MAP_CONFIG.cameraFar;
     this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.25, camFar);
 
     const handleResize = () => {
@@ -732,6 +732,9 @@ class VaelorGame {
     // Spawn Jungle Buff Golems, Epic River Guardians & Minor Stalkers
     MAP_CONFIG.golemCamps.forEach((c) => {
       const visual = createGolemMesh(c.color, Boolean(c.isMinor));
+      // Make Giant Ogres truly towering! (Epic river bosses 1.85×, buff ogres 1.5×, wolves 1.0×)
+      const ogreScale = c.isMinor ? 1.0 : c.isEpic ? 1.85 : 1.5;
+      visual.root.scale.setScalar(ogreScale);
       visual.root.position.set(c.x, this.world.getGroundY(c.x, c.z), c.z);
       this.scene.add(visual.root);
       this.golems.push({

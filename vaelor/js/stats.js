@@ -1,4 +1,4 @@
-import { ROLE_ORDER } from './config.js?v=18';
+import { ROLE_ORDER } from './config.js?v=19';
 
 const STORAGE_KEY = 'vaelor_balance_stats_v1';
 const MAX_HISTORY = 20;

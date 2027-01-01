@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { MAP_CONFIG } from './config.js?v=18';
+import { MAP_CONFIG } from './config.js?v=19';
 import { buildMedievalPropMesh, MEDIEVAL_BY_ID } from './medievalProps.js?v=1';
 import { DomaineTerrain, PLOT_SIZES, GRASS_CUTS } from '/domaine/js/terrain.js?v=25';
 import { DomaineEnvironment } from '/domaine/js/environment.js?v=25';
@@ -585,33 +585,34 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
       facing.add(flame);
     });
 
-    // Ornate Stone & Gold Royal Throne
-    const throneBack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 5.6, 0.85), stoneMat);
-    throneBack.position.set(0, 4.5, -2.0);
+    // Ornate Stone & Gold Royal Throne (proportioned to the sleeker Sovereign King)
+    const throneBack = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.3, 0.78), stoneMat);
+    throneBack.position.set(0, 3.85, -1.8);
     throneBack.castShadow = shadowOn;
     facing.add(throneBack);
 
-    const throneArch = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.65, 1.0), goldTrimMat);
-    throneArch.position.set(0, 7.45, -2.0);
+    const throneArch = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.56, 0.9), goldTrimMat);
+    throneArch.position.set(0, 6.1, -1.8);
     facing.add(throneArch);
 
-    const throneSeat = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.05, 2.1), stoneMat);
-    throneSeat.position.set(0, 2.25, -1.0);
+    const throneSeat = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 1.8), stoneMat);
+    throneSeat.position.set(0, 2.2, -0.95);
     facing.add(throneSeat);
 
-    const throneBanner = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 3.8), clothMat);
-    throneBanner.position.set(0, 5.0, -1.53);
+    const throneBanner = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 3.1), clothMat);
+    throneBanner.position.set(0, 4.25, -1.38);
     facing.add(throneBanner);
 
-    [-1.4, 1.4].forEach((ax) => {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.45, 2.2), goldTrimMat);
-      arm.position.set(ax, 2.65, -0.95);
+    [-1.2, 1.2].forEach((ax) => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.3, 1.9), goldTrimMat);
+      arm.position.set(ax, 2.55, -0.9);
       facing.add(arm);
     });
 
-    // THE SOVEREIGN KING (heroic commanding scale ~5.6m tall above the dais)
+    // THE SOVEREIGN KING (compact regal scale ~3.7m tall above the dais)
     const kingGroup = new THREE.Group();
     kingGroup.position.set(0, 1.75, -0.15);
+    kingGroup.scale.setScalar(0.66);
     facing.add(kingGroup);
 
     const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.68, roughness: 0.28 });
@@ -683,16 +684,16 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     kingGroup.add(scepter);
 
     // Floating Royal Sovereign Orb (shot origin & glowing crown beacon)
-    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.85, 0), crystalMat);
-    crystal.position.set(0, 8.6, 0);
+    const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.72, 0), crystalMat);
+    crystal.position.set(0, 6.7, 0);
     crystal.castShadow = shadowOn;
     group.add(crystal);
 
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(1.75, 0.12, 6, 24),
+      new THREE.TorusGeometry(1.45, 0.1, 6, 24),
       goldTrimMat
     );
-    ring.position.set(0, 8.6, 0);
+    ring.position.set(0, 6.7, 0);
     ring.rotation.x = Math.PI * 0.42;
     group.add(ring);
 
@@ -729,7 +730,7 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     group.add(rangeRing);
 
     const bar = makeWorldBarSprite(5.6, 0.7);
-    bar.sprite.position.y = 10.9;
+    bar.sprite.position.y = 8.9;
     bar.update(1, isBlue ? '#38bdf8' : '#f87171', isBlue ? 'DAWN KING' : 'DUSK KING');
     group.add(bar.sprite);
 
@@ -765,9 +766,9 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
       bar,
       barColor: isBlue ? '#38bdf8' : '#f87171',
       label: isBlue ? 'DAWN KING' : 'DUSK KING',
-      turretOrigin: new THREE.Vector3(def.x, groundY + 7.2, def.z),
+      turretOrigin: new THREE.Vector3(def.x, groundY + 6.7, def.z),
       radius: 4.9,
-      bodyHeight: 6.2,
+      bodyHeight: 5.0,
     };
   }
 
@@ -2707,6 +2708,10 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
         env.sun.target.position.set(sx, 0, sz);
         env.sun.position.set(sx + sunDir.x * 140, sunDir.y * 140, sz + sunDir.z * 140);
       }
+      // Keep the sky dome centered on the player so the far plane never slices a circular hole in the sky!
+      if (focusPos && env.skyDome) {
+        env.skyDome.position.set(focusPos.x, 0, focusPos.z);
+      }
     }
 
     // 10 Hz fog-radius distance culling
@@ -2753,7 +2758,7 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       const nx = nexuses[k];
       if (!nx.alive) return;
       nx.crystal.rotation.y += dt * 1.1;
-      nx.crystal.position.y = 8.6 + Math.sin(time * 2.2) * 0.3;
+      nx.crystal.position.y = 6.7 + Math.sin(time * 2.2) * 0.25;
       if (nx.ring) nx.ring.rotation.z += dt * 0.85;
       if (nx.kingGroup) nx.kingGroup.position.y = 1.75 + Math.sin(time * 1.8) * 0.06;
       if (nx.guards) {
