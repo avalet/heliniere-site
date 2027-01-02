@@ -307,17 +307,61 @@ function makeStarClusterGeo(w, h) {
   return geo;
 }
 
-// ==================== UNIFIED ADAPTIVE-STEP FEATHERED 3D CROP STREAMER ====================
+function makeRowStripGeo(rowLen, rowWid, h) {
+  // Continuous multi-plant row segment aligned along local +X (maps onto field +u row axis!)
+  // Upward (+Y) normals give seamless daylight shading matching the field surface underneath.
+  const planes = [];
+  // Primary longitudinal wall along the row (+X)
+  const pLongA = new THREE.PlaneGeometry(rowLen, h);
+  pLongA.translate(0, h * 0.48, -0.05);
+  planes.push(pLongA);
+  // Second tilted longitudinal plane for fullness from steep/top-down aerial views
+  const pLongB = new THREE.PlaneGeometry(rowLen, h);
+  pLongB.rotateX(0.32);
+  pLongB.translate(0, h * 0.47, 0.06);
+  planes.push(pLongB);
+  // 3 cross/angled plant planes spaced evenly along rowLen (zero dotted gaps!)
+  const crossSpecs = [
+    [-rowLen * 0.33, 0.96],
+    [0.0, -0.96],
+    [rowLen * 0.33, 1.05],
+  ];
+  for (const [ox, ang] of crossSpecs) {
+    const pc = new THREE.PlaneGeometry(rowWid, h);
+    pc.rotateY(ang);
+    pc.translate(ox, h * 0.48, 0);
+    planes.push(pc);
+  }
+  const geo = mergeGeos(planes);
+  const nArr = geo.attributes.normal.array;
+  for (let i = 0; i < nArr.length; i += 3) {
+    nArr[i] = 0;
+    nArr[i + 1] = 1;
+    nArr[i + 2] = 0;
+  }
+  geo.attributes.normal.needsUpdate = true;
+  return geo;
+}
+
+// ==================== CAMERA-CAPSULE CONTINUOUS 3D CROP ROW STREAMER ====================
 const CROP_SPECS = {
-  maize:        { h: 2.25, w: 1.15, baseSp: 0.90, maxInst: 9000,  texFn: makeMaizeClusterTex,     tint: 0xffffff },
-  sunflower:    { h: 1.80, w: 1.05, baseSp: 0.95, maxInst: 4500,  texFn: makeSunflowerClusterTex, tint: 0xffffff },
-  tobacco:      { h: 1.22, w: 1.25, baseSp: 0.95, maxInst: 6500,  texFn: makeTobaccoClusterTex,   tint: 0xffffff },
-  rapeseed:     { h: 1.25, w: 1.15, baseSp: 0.95, maxInst: 5500,  texFn: makeRapeseedClusterTex,  tint: 0xffffff },
-  wheat:        { h: 0.98, w: 1.14, baseSp: 0.90, maxInst: 11000, texFn: makeWheatClusterTex,     tint: 0xffffff },
-  legume_mixed: { h: 0.82, w: 1.05, baseSp: 0.95, maxInst: 5500,  texFn: makeLegumeClusterTex,    tint: 0xffffff },
-  pasture_temp: { h: 0.46, w: 1.22, baseSp: 1.25, maxInst: 5500,  texFn: makePastureGrassTex,     tint: 0xdff0c6 },
-  pasture_perm: { h: 0.38, w: 1.22, baseSp: 1.32, maxInst: 8000,  texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
+  maize:        { h: 2.25, rowLen: 2.55, rowWid: 0.92, rowSp: 0.78, colSp: 2.15, maxInst: 11000, texFn: makeMaizeClusterTex,     tint: 0xffffff },
+  sunflower:    { h: 1.80, rowLen: 2.55, rowWid: 0.92, rowSp: 0.85, colSp: 2.15, maxInst: 5500,  texFn: makeSunflowerClusterTex, tint: 0xffffff },
+  tobacco:      { h: 1.22, rowLen: 2.50, rowWid: 1.05, rowSp: 0.95, colSp: 2.10, maxInst: 7500,  texFn: makeTobaccoClusterTex,   tint: 0xffffff },
+  rapeseed:     { h: 1.25, rowLen: 2.55, rowWid: 1.02, rowSp: 0.90, colSp: 2.15, maxInst: 6500,  texFn: makeRapeseedClusterTex,  tint: 0xffffff },
+  wheat:        { h: 0.98, rowLen: 2.65, rowWid: 1.05, rowSp: 0.82, colSp: 2.20, maxInst: 13000, texFn: makeWheatClusterTex,     tint: 0xffffff },
+  legume_mixed: { h: 0.82, rowLen: 2.50, rowWid: 0.98, rowSp: 0.88, colSp: 2.10, maxInst: 6500,  texFn: makeLegumeClusterTex,    tint: 0xffffff },
+  pasture_temp: { h: 0.46, rowLen: 2.75, rowWid: 1.15, rowSp: 1.12, colSp: 2.35, maxInst: 6500,  texFn: makePastureGrassTex,     tint: 0xdff0c6 },
+  pasture_perm: { h: 0.38, rowLen: 2.85, rowWid: 1.15, rowSp: 1.18, colSp: 2.40, maxInst: 9000,  texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
 };
+
+function distToSegXZ(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-4) return Math.hypot(px - ax, pz - az);
+  const t = Math.max(0.0, Math.min(1.0, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
 
 function pointInTri(px, pz, ax, az, bx, bz, cx, cz) {
   const v0x = cx - ax, v0z = cz - az;
@@ -362,7 +406,7 @@ function buildFieldIndex(fieldsData) {
 
 export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsData, onProgress = () => {}) {
   onProgress('Chargement Layer 6 (Modélisation 3D & Cultures denses)…', 96);
-  const data = await fetch('./data/layer6_1km.json?v=3d24').then(r => {
+  const data = await fetch('./data/layer6_1km.json?v=3d25').then(r => {
     if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
     return r.json();
   });
@@ -909,11 +953,11 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     }
   }
 
-  // ==================== 5. UNIFIED ADAPTIVE-STEP FEATHERED 3D FIELD CROPS ====================
+  // ==================== 5. CAMERA-CAPSULE CONTINUOUS 3D CROP ROW STRIPS ====================
   const fieldIndex = buildFieldIndex(fieldsData);
   const cropPools = {};
   for (const [crop, spec] of Object.entries(CROP_SPECS)) {
-    const geo = makeStarClusterGeo(spec.w, spec.h);
+    const geo = makeRowStripGeo(spec.rowLen, spec.rowWid, spec.h);
     const mat = new THREE.MeshStandardMaterial({
       map: spec.texFn(),
       color: spec.tint,
@@ -933,8 +977,10 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
   }
 
   let cropsUserEnabled = true;
-  let lastStreamX = 1e9, lastStreamZ = 1e9, lastStreamDist = 1e9;
-  let lastTargetX = 0, lastTargetZ = 0;
+  let lastStreamCX = 1e9, lastStreamCZ = 1e9, lastStreamTX = 1e9, lastStreamTZ = 1e9, lastStreamDist = 1e9;
+  let lastFwdX = 0, lastFwdZ = -1;
+  let lastCamPos = new THREE.Vector3(0, 220, 220);
+  let lastTargetPos = new THREE.Vector3(0, 0, 0);
   let curHeightFn = getTerrainHeight;
   let lastCamDist = 999;
 
@@ -947,19 +993,39 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     return false;
   }
 
-  function repopulateCrops(cx, cz, dist, force = false) {
-    if (!cropsUserEnabled || !fieldIndex.length) return;
-    if (!force && Math.hypot(cx - lastStreamX, cz - lastStreamZ) < 12.0 && Math.abs(dist - lastStreamDist) < 35.0) return;
-    lastStreamX = cx;
-    lastStreamZ = cz;
+  function repopulateCrops(camPos, targetPos, dist, force = false) {
+    if (!cropsUserEnabled || !fieldIndex.length || !camPos || !targetPos) return;
+    const camX = camPos.x, camZ = camPos.z;
+    const tx = targetPos.x, tz = targetPos.z;
+    const dx = tx - camX, dz = tz - camZ;
+    const hDist = Math.hypot(dx, dz);
+    const oblique = hDist > 15.0;
+    const fwdX = oblique ? dx / hDist : 0.0;
+    const fwdZ = oblique ? dz / hDist : -1.0;
+
+    if (
+      !force &&
+      Math.hypot(tx - lastStreamTX, tz - lastStreamTZ) < 12.0 &&
+      Math.hypot(camX - lastStreamCX, camZ - lastStreamCZ) < 12.0 &&
+      Math.abs(dist - lastStreamDist) < 30.0 &&
+      (fwdX * lastFwdX + fwdZ * lastFwdZ) >= 0.94
+    ) {
+      return;
+    }
+
+    lastStreamCX = camX; lastStreamCZ = camZ;
+    lastStreamTX = tx; lastStreamTZ = tz;
     lastStreamDist = dist;
-    lastTargetX = cx;
-    lastTargetZ = cz;
+    lastFwdX = fwdX; lastFwdZ = fwdZ;
+    lastCamPos.copy(camPos);
+    lastTargetPos.copy(targetPos);
 
     for (const pool of Object.values(cropPools)) pool.count = 0;
 
-    const outerR = Math.max(90.0, Math.min(220.0, dist * 0.85));
-    const fadeStart = outerR * 0.38;
+    const midX = 0.35 * camX + 0.65 * tx;
+    const midZ = 0.35 * camZ + 0.65 * tz;
+    const outerR = Math.max(135.0, Math.min(265.0, dist * 1.05));
+    const fadeStart = outerR * 0.40;
     const fadeEnd = outerR;
     const fadeSpan = Math.max(1.0, fadeEnd - fadeStart);
     const maxDiscArea = Math.PI * outerR * outerR;
@@ -967,9 +1033,9 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
 
     const byCrop = {};
     for (const f of fieldIndex) {
-      if (f.maxX < cx - outerR || f.minX > cx + outerR || f.maxZ < cz - outerR || f.minZ > cz + outerR) continue;
-      const x0 = Math.max(f.minX, cx - outerR), x1 = Math.min(f.maxX, cx + outerR);
-      const z0 = Math.max(f.minZ, cz - outerR), z1 = Math.min(f.maxZ, cz + outerR);
+      if (f.maxX < midX - outerR || f.minX > midX + outerR || f.maxZ < midZ - outerR || f.minZ > midZ + outerR) continue;
+      const x0 = Math.max(f.minX, midX - outerR), x1 = Math.min(f.maxX, midX + outerR);
+      const z0 = Math.max(f.minZ, midZ - outerR), z1 = Math.min(f.maxZ, midZ + outerR);
       const area = Math.max(0, x1 - x0) * Math.max(0, z1 - z0);
       if (area <= 0) continue;
       (byCrop[f.crop] ||= { fields: [], estArea: 0 });
@@ -986,9 +1052,10 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       const inst = pool.inst;
       const maxInst = spec.maxInst;
       const isShort = spec.h < 0.6;
-      const estArea = Math.min(maxDiscArea, group.estArea);
-      const step = Math.max(spec.baseSp, Math.sqrt(estArea / (maxInst * 0.88)));
-      const wMul = Math.min(2.2, step / spec.baseSp);
+      const estArea = Math.min(maxDiscArea, group.estArea) * (oblique ? 0.62 : 1.0);
+      const scaleMul = Math.max(1.0, Math.sqrt(estArea / (spec.rowSp * spec.colSp * maxInst * 0.90)));
+      const rowStep = spec.rowSp * scaleMul;
+      const colStep = spec.colSp * scaleMul;
 
       for (const { f, x0, x1, z0, z1 } of group.fields) {
         if (pool.count >= maxInst) break;
@@ -1003,26 +1070,28 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
             if (v < vMin) vMin = v; if (v > vMax) vMax = v;
           }
         }
-        const startU = Math.floor(uMin / step) * step;
-        const startV = Math.floor(vMin / step) * step;
+        const startU = Math.floor(uMin / colStep) * colStep;
+        const startV = Math.floor(vMin / rowStep) * rowStep;
 
-        for (let v = startV; v <= vMax && pool.count < maxInst; v += step) {
-          for (let u = startU; u <= uMax && pool.count < maxInst; u += step) {
-            const wx = u * cosY - v * sinY + (rng() - 0.5) * step * 0.28;
-            const wz = u * sinY + v * cosY + (rng() - 0.5) * step * 0.18;
+        for (let v = startV; v <= vMax && pool.count < maxInst; v += rowStep) {
+          for (let u = startU; u <= uMax && pool.count < maxInst; u += colStep) {
+            const wx = u * cosY - v * sinY + (rng() - 0.5) * colStep * 0.14;
+            const wz = u * sinY + v * cosY + (rng() - 0.5) * rowStep * 0.10;
             if (wx < f.minX || wx > f.maxX || wz < f.minZ || wz > f.maxZ) continue;
-            const r = Math.hypot(wx - cx, wz - cz);
+            if (oblique && ((wx - camX) * fwdX + (wz - camZ) * fwdZ) < -22.0) continue;
+
+            const rCap = distToSegXZ(wx, wz, camX, camZ, tx, tz);
             const edgeNoise = (Math.sin(wx * 0.043 + wz * 0.031) * 0.55 + Math.cos(wx * 0.029 - wz * 0.051) * 0.45) * (outerR * 0.18);
-            const t = Math.max(0.0, Math.min(1.0, (fadeEnd - (r + edgeNoise)) / fadeSpan));
+            const t = Math.max(0.0, Math.min(1.0, (fadeEnd - (rCap + edgeNoise)) / fadeSpan));
             const fade = t * t * (3.0 - 2.0 * t);
             if (fade < 0.06) continue;
             if (!pointInFieldTris(wx, wz, f.tris)) continue;
 
+            // Height-only smooth fade keeps full row width so distant rows sink cleanly into Layer 3 rows!
             const hScale = (0.86 + rng() * 0.26) * fade * distFade;
-            const wScale = (0.92 + rng() * 0.22) * wMul * (0.50 + 0.50 * fade);
             dummy.position.set(wx, curHeightFn(wx, wz) + (isShort ? 0.04 : 0.06), wz);
-            dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.65, 0);
-            dummy.scale.set(wScale, hScale, wScale);
+            dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.08, 0);
+            dummy.scale.set(scaleMul, hScale, scaleMul);
             dummy.updateMatrix();
             inst.setMatrixAt(pool.count++, dummy.matrix);
           }
@@ -1042,10 +1111,10 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     buildRoads3D(heightFn);
     buildRuralProps(heightFn);
     buildMicroNature(heightFn);
-    lastStreamX = 1e9;
-    lastStreamZ = 1e9;
+    lastStreamCX = 1e9; lastStreamCZ = 1e9;
+    lastStreamTX = 1e9; lastStreamTZ = 1e9;
     lastStreamDist = 1e9;
-    if (lastCamDist < 460.0) repopulateCrops(lastTargetX, lastTargetZ, lastCamDist, true);
+    if (lastCamDist < 460.0) repopulateCrops(lastCamPos, lastTargetPos, lastCamDist, true);
   }
 
   rebuildAll(getTerrainHeight);
@@ -1059,14 +1128,14 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       const vis = Boolean(v);
       parentGroup.visible = vis;
       layer6Group.visible = vis;
-      if (vis) lastStreamX = 1e9;
+      if (vis) lastStreamTX = 1e9;
     },
     setSubLayerVisibility(key, v) {
       if (key === 'facades') facadesGroup.visible = v;
       else if (key === 'crops3d_hd') {
         cropsUserEnabled = v;
         if (!v) cropsGroup.visible = false;
-        else { lastStreamX = 1e9; }
+        else { lastStreamTX = 1e9; }
       } else if (key === 'roads3d') roads3dGroup.visible = v;
       else if (key === 'rural_props') propsGroup.visible = v;
       else if (key === 'nature3d') natureGroup.visible = v;
@@ -1081,7 +1150,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       const show = dist < 460.0;
       cropsGroup.visible = show;
       if (show) {
-        repopulateCrops(targetPos.x, targetPos.z, dist, false);
+        repopulateCrops(camPos, targetPos, dist, false);
       }
     },
     isDenseCropsActive() {

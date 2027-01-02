@@ -8,7 +8,7 @@ import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d22';
 import { loadAndBuildLayer4 } from './world_layer4.js?v=3d22';
 import { loadAndBuildLayer5 } from './world_layer5.js?v=3d22';
-import { loadAndBuildLayer6 } from './world_layer6.js?v=3d24';
+import { loadAndBuildLayer6 } from './world_layer6.js?v=3d25';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
