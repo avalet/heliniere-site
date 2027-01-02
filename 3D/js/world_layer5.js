@@ -730,18 +730,259 @@ function buildPolyGeo(item, hFn, uvScale) {
   return g;
 }
 
+function rgbStr(arr, alpha = 1.0) {
+  return alpha >= 1.0
+    ? `rgb(${arr[0] | 0},${arr[1] | 0},${arr[2] | 0})`
+    : `rgba(${arr[0] | 0},${arr[1] | 0},${arr[2] | 0},${alpha})`;
+}
+
+function makeFastNoise256(seed) {
+  const S = 256;
+  const n1 = makeTileNoise(seed + 11, 8);
+  const n2 = makeTileNoise(seed + 29, 24);
+  const out = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) {
+    const v = y / S;
+    for (let x = 0; x < S; x++) {
+      out[y * S + x] = sampleTileNoise(n1, x / S, v) * 0.60 + sampleTileNoise(n2, x / S, v) * 0.40 - 0.5;
+    }
+  }
+  return out;
+}
+
+function paintFastBase256(ctx, noise, baseRGB, varAmp, rng) {
+  const S = 256;
+  const img = ctx.createImageData(S, S);
+  const d = img.data;
+  const br = baseRGB[0], bg = baseRGB[1], bb = baseRGB[2];
+  for (let i = 0; i < S * S; i++) {
+    const f = noise[i] * varAmp + (rng() - 0.5) * 14;
+    const o = i * 4;
+    d[o] = Math.max(0, Math.min(255, br + f));
+    d[o + 1] = Math.max(0, Math.min(255, bg + f * 0.96));
+    d[o + 2] = Math.max(0, Math.min(255, bb + f * 0.90));
+    d[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function build100GardenMaterials(recipes, bumpMaps) {
+  const S = 256;
+  const noisePool = [makeFastNoise256(5811), makeFastNoise256(5822), makeFastNoise256(5833), makeFastNoise256(5844)];
+  const mats = {};
+
+  const drawPeb256 = (ctx, rng, count, minR, maxR, colFn) => {
+    for (let i = 0; i < count; i++) {
+      ctx.fillStyle = colFn(rng);
+      const r1 = minR + rng() * (maxR - minR);
+      ctx.beginPath();
+      ctx.ellipse(rng() * S, rng() * S, r1, r1 * (0.55 + rng() * 0.4), rng() * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+  const drawFlw256 = (ctx, rng, count, cols, minR, maxR) => {
+    for (let i = 0; i < count; i++) {
+      ctx.fillStyle = cols[Math.floor(rng() * cols.length)];
+      ctx.beginPath();
+      ctx.arc(rng() * S, rng() * S, minR + rng() * (maxR - minR), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
+
+  for (const [gid, rec] of Object.entries(recipes || {})) {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const ctx = c.getContext('2d');
+    const rng = mulberry32(rec.sd || 5800);
+    const arch = rec.a;
+    const b = rec.b || [180, 172, 150];
+    const ac = rec.c || [140, 134, 118];
+    const mo = rec.mo || 0.15;
+    const wr = rec.wr || 0.35;
+    const fl = rec.fl || 0;
+    const nBuf = noisePool[(rec.sd || 0) % noisePool.length];
+
+    let bumpKey = 'bump_gravel', bScale = 0.16, rough = 0.90;
+
+    if (arch === 'yard_crushed_limestone' || arch === 'yard_blue_grey_gravel') {
+      bumpKey = 'bump_gravel'; bScale = 0.17 + (fl & 4 ? 0.04 : 0); rough = 0.89;
+      paintFastBase256(ctx, nBuf, b, 30, rng);
+      const pebN = 1500 + Math.floor(wr * 700);
+      drawPeb256(ctx, rng, pebN, 0.8, (fl & 4) ? 2.6 : 2.0, (r) => {
+        const dv = (r() - 0.5) * 58;
+        return `rgba(${Math.max(30, Math.min(248, b[0] + dv)) | 0},${Math.max(30, Math.min(248, b[1] + dv)) | 0},${Math.max(24, Math.min(246, b[2] + dv)) | 0},0.62)`;
+      });
+      if (fl & 1) {
+        // Subtle twin wheel-track compaction bands
+        ctx.fillStyle = rgbStr([ac[0] * 0.85, ac[1] * 0.85, ac[2] * 0.85], 0.22);
+        ctx.fillRect(0, 56, S, 34);
+        ctx.fillRect(0, 166, S, 34);
+      }
+      if (mo > 0.16 || (fl & 2)) {
+        drawPeb256(ctx, rng, Math.floor(180 + mo * 380), 1.2, 3.6, () => 'rgba(84,112,56,0.34)');
+      }
+    } else if (arch === 'yard_weathered_concrete') {
+      bumpKey = 'bump_asphalt'; bScale = 0.09; rough = 0.84;
+      paintFastBase256(ctx, nBuf, b, 24, rng);
+      ctx.strokeStyle = 'rgba(72,72,68,0.52)'; ctx.lineWidth = 2.5;
+      for (const p of [0, 128]) {
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(58,56,50,0.40)'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 4 + Math.floor(wr * 5); i++) {
+        let x = rng() * S, y = rng() * S;
+        ctx.beginPath(); ctx.moveTo(x, y);
+        for (let s = 0; s < 5; s++) { x += (rng() - 0.5) * 26; y += (rng() - 0.5) * 22; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      if (mo > 0.14) drawPeb256(ctx, rng, Math.floor(mo * 320), 1.0, 2.8, () => 'rgba(88,98,62,0.34)');
+    } else if (arch === 'yard_farm_compacted_earth') {
+      bumpKey = 'bump_soil'; bScale = 0.20; rough = 0.95;
+      paintFastBase256(ctx, nBuf, b, 38, rng);
+      drawPeb256(ctx, rng, 1100, 0.9, 2.6, (r) => (r() < 0.28 ? rgbStr(ac, 0.44) : rgbStr([b[0] * 0.72, b[1] * 0.70, b[2] * 0.68], 0.46)));
+      if (fl & 1) {
+        // Tractor tire tread ruts
+        ctx.fillStyle = 'rgba(58,44,28,0.26)';
+        ctx.fillRect(0, 48, S, 36); ctx.fillRect(0, 172, S, 36);
+      }
+      // Scattered dry straw flecks
+      const strawN = 140 + Math.floor(wr * 220);
+      for (let i = 0; i < strawN; i++) {
+        ctx.strokeStyle = 'rgba(212,186,112,0.52)'; ctx.lineWidth = 1.2;
+        const x = rng() * S, y = rng() * S, a = rng() * Math.PI;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * 10, y + Math.sin(a) * 10); ctx.stroke();
+      }
+      if (mo > 0.20) drawPeb256(ctx, rng, Math.floor(mo * 260), 1.4, 3.8, () => 'rgba(86,104,52,0.32)');
+    } else if (arch === 'yard_cobble_flagstone_patio') {
+      bumpKey = 'bump_paver'; bScale = 0.18; rough = 0.86;
+      ctx.fillStyle = rgbStr([ac[0] * 0.76, ac[1] * 0.76, ac[2] * 0.74]); ctx.fillRect(0, 0, S, S);
+      const rows = (fl & 4) ? 5 : 6;
+      const rh = S / rows;
+      for (let r = 0; r < rows; r++) {
+        let x = (r % 2) * -18;
+        while (x < S) {
+          const w = 32 + Math.floor(rng() * 38);
+          const dv = (rng() - 0.5) * 42;
+          ctx.fillStyle = rgbStr([Math.max(40, Math.min(235, b[0] + dv)), Math.max(38, Math.min(232, b[1] + dv * 0.94)), Math.max(32, Math.min(224, b[2] + dv * 0.88))]);
+          ctx.fillRect(x + 2, r * rh + 2, w - 4, rh - 4);
+          ctx.fillStyle = 'rgba(255,250,238,0.12)'; ctx.fillRect(x + 2, r * rh + 2, w - 4, 2);
+          ctx.strokeStyle = 'rgba(72,66,54,0.42)'; ctx.lineWidth = 1.2;
+          ctx.strokeRect(x + 2, r * rh + 2, w - 4, rh - 4);
+          x += w;
+        }
+      }
+      if (mo > 0.15 || (fl & 2)) drawPeb256(ctx, rng, Math.floor(240 + mo * 380), 0.9, 2.2, () => 'rgba(80,104,50,0.40)');
+    } else if (arch === 'yard_modern_paver_patio') {
+      bumpKey = 'bump_paver'; bScale = 0.14; rough = 0.80;
+      ctx.fillStyle = rgbStr([ac[0] * 0.68, ac[1] * 0.68, ac[2] * 0.70]); ctx.fillRect(0, 0, S, S);
+      const rh = (fl & 4) ? 32 : 42;
+      const cw = (fl & 1) ? 48 : 64;
+      for (let r = 0; r < Math.ceil(S / rh); r++) {
+        const ox = (r % 2) * (cw * 0.5);
+        for (let col = -1; col <= Math.ceil(S / cw); col++) {
+          const dv = (rng() - 0.5) * 28;
+          ctx.fillStyle = rgbStr([Math.max(48, Math.min(238, b[0] + dv)), Math.max(48, Math.min(238, b[1] + dv)), Math.max(48, Math.min(238, b[2] + dv))]);
+          ctx.fillRect(col * cw + ox + 1.5, r * rh + 1.5, cw - 3, rh - 3);
+        }
+      }
+      if (mo > 0.22) drawPeb256(ctx, rng, Math.floor(mo * 220), 0.8, 1.8, () => 'rgba(84,104,58,0.30)');
+    } else if (arch === 'garden_manicured_lawn') {
+      bumpKey = 'bump_grass'; bScale = 0.10; rough = 0.90;
+      paintFastBase256(ctx, nBuf, b, 24, rng);
+      const bandW = (fl & 4) ? 32 : 42;
+      for (let y = 0; y < S; y += bandW) {
+        ctx.fillStyle = (Math.floor(y / bandW) % 2 === 0) ? 'rgba(136,196,86,0.22)' : 'rgba(54,104,38,0.20)';
+        ctx.fillRect(0, y, S, bandW);
+      }
+      drawPeb256(ctx, rng, 950, 0.7, 1.5, (r) => rgbStr([b[0] * 0.82, Math.min(235, b[1] + r() * 34), b[2] * 0.80], 0.36));
+      if (fl & 2) drawFlw256(ctx, rng, 28, ['#f4f4ea', '#f0dc66'], 1.0, 1.8);
+    } else if (arch === 'garden_country_meadow_lawn') {
+      bumpKey = 'bump_grass'; bScale = 0.14; rough = 0.93;
+      paintFastBase256(ctx, nBuf, b, 36, rng);
+      drawPeb256(ctx, rng, 1050, 0.8, 2.2, (r) => (r() < 0.34 ? rgbStr(ac, 0.42) : rgbStr([b[0] * 0.74, b[1] * 0.78, b[2] * 0.70], 0.40)));
+      if (fl & 8) {
+        // Warm summer dry-grass flecks
+        drawPeb256(ctx, rng, 260, 1.2, 3.2, () => 'rgba(176,162,92,0.34)');
+      }
+      drawFlw256(ctx, rng, 36 + Math.floor(wr * 60), ['#f6f4ea', '#f0dc64', '#e8d4dc'], 1.1, 2.2);
+    } else if (arch === 'garden_flowerbed_mulch') {
+      bumpKey = 'bump_humus'; bScale = 0.22; rough = 0.95;
+      paintFastBase256(ctx, nBuf, b, 28, rng);
+      drawPeb256(ctx, rng, 850, 1.4, 3.8, (r) => (r() < 0.5 ? rgbStr([b[0] + 24, b[1] + 16, b[2] + 8], 0.66) : rgbStr([b[0] * 0.72, b[1] * 0.70, b[2] * 0.66], 0.70)));
+      drawFlw256(ctx, rng, 85, ['#386830', '#4a7e3c', '#2e5828'], 3.2, 7.2);
+      const cMain = rgbStr(ac);
+      const cLight = rgbStr([Math.min(250, ac[0] + 30), Math.min(250, ac[1] + 28), Math.min(250, ac[2] + 28)]);
+      drawFlw256(ctx, rng, 55 + Math.floor(wr * 45), [cMain, cLight, '#f2ecde'], 2.0, 4.2);
+    } else if (arch === 'garden_potager_rows') {
+      bumpKey = 'bump_soil'; bScale = 0.22; rough = 0.94;
+      paintFastBase256(ctx, nBuf, b, 26, rng);
+      const bedPitch = (fl & 4) ? 42 : 36;
+      const greens = [rgbStr(ac), '#5c943e', '#3d6e32', '#74a24a'];
+      for (let y = 14; y < S; y += bedPitch) {
+        ctx.fillStyle = 'rgba(56,40,26,0.62)';
+        ctx.fillRect(0, y - 6, S, bedPitch * 0.64);
+        const col = greens[(Math.floor(y / bedPitch) + (fl & 3)) % greens.length];
+        for (let x = 10; x < S; x += 20) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(x + (rng() - 0.5) * 4, y + 6, 5.5 + rng() * 3.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.fillStyle = (fl & 4) ? 'rgba(202,178,108,0.44)' : 'rgba(176,158,128,0.45)';
+      ctx.fillRect(0, 118, S, 18);
+    } else if (arch === 'garden_ornamental_gravel_zen') {
+      bumpKey = 'bump_gravel'; bScale = 0.17; rough = 0.89;
+      paintFastBase256(ctx, nBuf, b, 22, rng);
+      drawPeb256(ctx, rng, 1900, 0.7, 2.0, (r) => {
+        const dv = (r() - 0.5) * 46;
+        return `rgba(${Math.max(40, Math.min(252, b[0] + dv)) | 0},${Math.max(40, Math.min(250, b[1] + dv)) | 0},${Math.max(36, Math.min(246, b[2] + dv)) | 0},0.62)`;
+      });
+      if (fl & 1) {
+        ctx.strokeStyle = rgbStr([ac[0] * 0.88, ac[1] * 0.88, ac[2] * 0.86], 0.28);
+        ctx.lineWidth = 2;
+        for (let y = 8; y < S; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+      }
+    } else {
+      // garden_orchard_grass
+      bumpKey = 'bump_grass'; bScale = 0.14; rough = 0.92;
+      paintFastBase256(ctx, nBuf, b, 30, rng);
+      for (let x = 0; x < S; x += 48) {
+        ctx.fillStyle = 'rgba(148,186,78,0.22)';
+        ctx.fillRect(x, 0, 22, S);
+      }
+      drawFlw256(ctx, rng, 65, ['#f4f2e8', '#e8cf58', '#e6b8b0'], 1.2, 2.4);
+    }
+
+    mats[gid] = new THREE.MeshStandardMaterial({
+      map: finishTex(c, false),
+      bumpMap: bumpMaps[bumpKey],
+      bumpScale: bScale,
+      roughness: rough,
+      metalness: 0.02,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }
+  return mats;
+}
+
 export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgress = () => {}) {
-  onProgress?.('Génération Layer 5 (34 textures procédurales + 6 PBR)…', 96);
-  const data = await fetch('./data/layer5_1km.json?v=3d19').then((r) => {
+  onProgress?.('Génération Layer 5 (122 textures procédurales + 6 PBR)…', 96);
+  const data = await fetch('./data/layer5_1km.json?v=3d28').then((r) => {
     if (!r.ok) throw new Error('layer5_1km.json ' + r.status);
     return r.json();
   });
 
-  // Build 6 PBR bump maps + 34 diffuse 512x512 procedural textures once!
+  // Build 6 PBR bump maps + 22 road/verge/natural 512px textures + 100 unique Jardins & Abords 256px textures!
   const bumpMaps = buildBumpMaps();
+  const has100Gardens = Boolean(data.gardens_recipes && Object.keys(data.gardens_recipes).length);
   const mats = {};
   let seedIdx = 0;
   for (const [tid, def] of Object.entries(SURFACE_DEFS)) {
+    if (has100Gardens && (tid.startsWith('yard_') || tid.startsWith('garden_'))) continue;
     const [c, ctx] = newCanvas();
     def.draw(ctx, mulberry32(5500 + (seedIdx++) * 131));
     mats[tid] = new THREE.MeshStandardMaterial({
@@ -755,6 +996,9 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
       polygonOffsetFactor: tid.startsWith('d962') || tid.startsWith('village_') || tid.startsWith('rural_') || tid.startsWith('d109') ? -4 : -2,
       polygonOffsetUnits: -2,
     });
+  }
+  if (has100Gardens) {
+    Object.assign(mats, build100GardenMaterials(data.gardens_recipes, bumpMaps));
   }
 
   const grpRoads = new THREE.Group(); grpRoads.name = 'L5_DetailedRoads';
@@ -816,9 +1060,9 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
 
     const gyBuckets = {};
     for (const gy of data.gardens_yards || []) {
-      const def = SURFACE_DEFS[gy.tex];
-      if (!def) continue;
-      const g = buildPolyGeo(gy, hFn, def.uv);
+      const uv = SURFACE_DEFS[gy.tex]?.uv ?? data.gardens_recipes?.[gy.tex]?.uv;
+      if (!uv || !mats[gy.tex]) continue;
+      const g = buildPolyGeo(gy, hFn, uv);
       if (g) (gyBuckets[gy.tex] ||= []).push(g);
     }
     addBatched(gyBuckets, grpGardens);
@@ -856,12 +1100,14 @@ export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgres
     buildAll(heightFn);
   }
 
+  const surfCount = Object.keys(mats).length;
+  const bumpCount = Object.keys(bumpMaps).length;
   return {
     meta: {
       ...(data.meta || {}),
-      surface_texture_count: Object.keys(SURFACE_DEFS).length,
-      bump_map_count: Object.keys(bumpMaps).length,
-      total_texture_count: Object.keys(SURFACE_DEFS).length + Object.keys(bumpMaps).length,
+      surface_texture_count: surfCount,
+      bump_map_count: bumpCount,
+      total_texture_count: surfCount + bumpCount,
     },
     setVisible,
     setHiddenByOpaqueRef,

@@ -7,7 +7,7 @@ import { loadAndBuildLayer1 } from './world_layer1.js?v=3d22';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d22';
 import { loadAndBuildLayer4 } from './world_layer4.js?v=3d22';
-import { loadAndBuildLayer5 } from './world_layer5.js?v=3d22';
+import { loadAndBuildLayer5 } from './world_layer5.js?v=3d28';
 import { loadAndBuildLayer6 } from './world_layer6.js?v=3d26';
 
 const params = { ...DEFAULT_PARAMS };
