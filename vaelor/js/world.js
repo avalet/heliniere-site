@@ -1952,9 +1952,10 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
     });
 
     // Overhead landmark sign above cave archway
-    const caveSign = makeLabelSprite('CYCLOPS CAVE', '#fda4af', '#3f0a17');
-    caveSign.position.set(0, 17.5, 4.5);
-    caveGroup.add(caveSign);
+    const caveSign = makeLabelSprite(9.0, 1.65);
+    caveSign.setText('CYCLOPS CAVE', '#fb7185');
+    caveSign.sprite.position.set(0, 17.5, 4.5);
+    caveGroup.add(caveSign.sprite);
 
     scene.add(caveGroup);
     cullables.push({ obj: caveGroup, x: cv.x, z: cv.z, maxDist: 175 });
@@ -2337,7 +2338,7 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
   midSign.position.y = Math.max(getGroundY(0, 0), WATER_SURFACE_Y) + 0.12;
   scene.add(midSign);
 
-  const makeLabelSprite = (w = 7.5, h = 1.4) => {
+  function makeLabelSprite(w = 7.5, h = 1.4) {
     const c = document.createElement('canvas');
     c.width = 256;
     c.height = 48;
@@ -2362,7 +2363,7 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       tex.needsUpdate = true;
     };
     return { sprite, setText };
-  };
+  }
 
   // Mid-game Arcane Magic Portals (instant warp from base courtyard to Mid lane)
   const cloudPads = MAP_CONFIG.cloudPads.map((def) => {
