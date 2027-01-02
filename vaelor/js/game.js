@@ -61,6 +61,8 @@ class VaelorGame {
     this._floatVec = new THREE.Vector3();
     this._aimStart = new THREE.Vector3();
     this._aimEnd = new THREE.Vector3();
+    this._aimRaycaster = new THREE.Raycaster();
+    this._aimNdc = new THREE.Vector2(0, 0.12); // exact NDC of fixed crosshair at left:50%, top:44%
     this._hudCache = {};
     this._mmTimer = 0;
 
@@ -1065,29 +1067,50 @@ class VaelorGame {
   }
 
   _getPlayerAimPoint3D(hero, maxRange = 40) {
-    // True 3D camera ray (supports aiming UP into hills/sky and DOWN into valleys!)
-    const camPos = this.camera.position;
-    const camDir = this._velVec;
-    this.camera.getWorldDirection(camDir).normalize();
+    // True 3D ray straight through the fixed screen crosshair (left: 50%, top: 44% -> NDC y = +0.12)
+    this._aimRaycaster.setFromCamera(this._aimNdc, this.camera);
+    const camPos = this._aimRaycaster.ray.origin;
+    const camDir = this._aimRaycaster.ray.direction;
     const isScoped = hero.classId === 'sniper' && hero.scopeTimer > 0;
-    const startT = isScoped ? 1.0 : Math.max(3.5, Math.hypot(hero.x - camPos.x, hero.z - camPos.z) + 0.5);
+    const startT = isScoped ? 1.0 : Math.max(4.5, Math.hypot(hero.x - camPos.x, hero.z - camPos.z) + 1.2);
     const maxT = startT + maxRange + 8;
 
-    // 1) For precision sniper/shooters, first check if the exact 3D camera ray intersects a visible target
+    // 1) Check if exact crosshair ray intersects any visible combat target first (pixel-exact 3D aim!)
+    let bestTargetT = Infinity;
+    let bestTargetPt = null;
+    for (const c of this._getCombatTargets(hero.team)) {
+      const cgy = this.world.getGroundY(c.x, c.z);
+      const bodyH = c.bodyHeight || (c.kind === 'hero' ? 2.6 : c.kind === 'minion' ? 1.8 : 2.8);
+      const cyCenter = cgy + bodyH * 0.52;
+      const ox = c.x - camPos.x;
+      const oy = cyCenter - camPos.y;
+      const oz = c.z - camPos.z;
+      const proj = ox * camDir.x + oy * camDir.y + oz * camDir.z;
+      if (proj < startT || proj > maxT || proj >= bestTargetT) continue;
+      const rx = camPos.x + camDir.x * proj;
+      const ry = camPos.y + camDir.y * proj;
+      const rz = camPos.z + camDir.z * proj;
+      const hPerp = Math.hypot(rx - c.x, rz - c.z);
+      if (ry >= cgy - 0.15 && ry <= cgy + bodyH + 0.3 && hPerp <= (c.radius || 0.78) + 0.18) {
+        bestTargetT = proj;
+        bestTargetPt = { x: rx, y: ry, z: rz };
+      }
+    }
+
+    // 2) Ray-march terrain so aiming downward lands accurately on ground/slopes
     let hitT = maxT;
     let px = camPos.x + camDir.x * maxT;
     let py = camPos.y + camDir.y * maxT;
     let pz = camPos.z + camDir.z * maxT;
 
-    // 2) Ray-march terrain so aiming downward lands accurately on ground/slopes
     const step = 1.2;
     for (let t = startT; t <= maxT; t += step) {
+      if (t >= bestTargetT) break;
       const rx = camPos.x + camDir.x * t;
       const ry = camPos.y + camDir.y * t;
       const rz = camPos.z + camDir.z * t;
       const gy = this.world.getGroundY(rx, rz);
       if (ry <= gy + 0.08) {
-        // Binary refine terrain hit
         let lo = Math.max(startT, t - step);
         let hi = t;
         for (let k = 0; k < 4; k++) {
@@ -1106,6 +1129,13 @@ class VaelorGame {
       }
     }
 
+    if (bestTargetPt && bestTargetT < hitT) {
+      px = bestTargetPt.x;
+      py = bestTargetPt.y;
+      pz = bestTargetPt.z;
+      hitT = bestTargetT;
+    }
+
     // Clamp to hero maxRange from hero position
     const hx = px - hero.x;
     const hy = py - (this.world.getGroundY(hero.x, hero.z) + 1.5);
@@ -1117,7 +1147,7 @@ class VaelorGame {
       py = (this.world.getGroundY(hero.x, hero.z) + 1.5) + hy * s;
       pz = hero.z + hz * s;
     }
-    return { x: px, y: py, z: pz, hitGround: hitT < maxT };
+    return { x: px, y: py, z: pz, hitGround: hitT < maxT && !bestTargetPt };
   }
 
   _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false, aimPoint3D = null) {
@@ -3096,9 +3126,9 @@ class VaelorGame {
       const baseDist = isPortrait ? 8.6 : 7.4;
       const downExtra = Math.max(0, this.camPitch - 0.25);
       const dist = baseDist * (1 - downExtra * 0.34);
-      const height = isPortrait ? 4.0 : 3.4;
-      const shoulder = isPortrait ? 1.35 : 1.55;
-      const lookFwd = Math.max(10.5, 16 - downExtra * 3.5);
+      const height = isPortrait ? 4.2 : 3.6;
+      const shoulder = isPortrait ? 1.72 : 1.92;
+      const lookFwd = Math.max(11.5, 16.5 - downExtra * 3.5);
       targetPos = new THREE.Vector3(
         this.player.x - fwd.x * dist + right.x * shoulder,
         py + height + Math.sin(this.camPitch) * 6.8,
@@ -3106,9 +3136,9 @@ class VaelorGame {
       );
       this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
       lookAt = new THREE.Vector3(
-        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 1.08),
-        py + 2.25 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
-        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 1.08)
+        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 1.48),
+        py + 2.75 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
+        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 1.48)
       );
     }
 
@@ -3352,32 +3382,10 @@ class VaelorGame {
       this._hudCache.scoped = isScoped;
       this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
     }
-    // Position 2D crosshair (Magical Eye / Medieval Crosshair) at the EXACT 3D aim point further ahead in front of the character
-    if (chClass === 'sniper' || chClass === 'auto') {
-      if (isScoped) {
-        this.dom.crosshair.style.left = '50%';
-        this.dom.crosshair.style.top = '44%';
-      } else {
-        const tgt = this.currentAimTarget && this.currentAimTarget.alive ? this.currentAimTarget : null;
-        if (tgt) {
-          const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.58 : 1.4);
-          this._aimEnd.set(tgt.x, ty, tgt.z);
-        } else {
-          const aimDist = chClass === 'sniper' ? 32 : 22;
-          const pt3d = this._getPlayerAimPoint3D(p, aimDist);
-          this._aimEnd.set(pt3d.x, pt3d.y, pt3d.z);
-        }
-        this._aimEnd.project(this.camera);
-        if (this._aimEnd.z < 1) {
-          const sx = Math.max(10, Math.min(90, (this._aimEnd.x * 0.5 + 0.5) * 100));
-          const sy = Math.max(14, Math.min(76, (-this._aimEnd.y * 0.5 + 0.5) * 100));
-          this.dom.crosshair.style.left = `${sx.toFixed(2)}%`;
-          this.dom.crosshair.style.top = `${sy.toFixed(2)}%`;
-        } else {
-          this.dom.crosshair.style.left = '50%';
-          this.dom.crosshair.style.top = '38%';
-        }
-      }
+    // Keep crosshair rock-steady at screen center (50%, 44%); over-the-shoulder framing keeps the character cleanly in the lower-left!
+    if (this.dom.crosshair.style.left) {
+      this.dom.crosshair.style.left = '';
+      this.dom.crosshair.style.top = '';
     }
     const locked = Boolean(this.currentAimTarget);
     if (this._hudCache.chLock !== locked) {
