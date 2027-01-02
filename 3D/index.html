@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0f1612" />
-  <title>La Hélinière 3D — Couches 1 à 7 : Relief, Végétation, Bâtiments, Street View, Textures, 3D &amp; PNJ Animés (1 km)</title>
-  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 à 7 : relief LiDAR HD, sentiers, végétation, bâtiments à toits LiDAR, détails Street View, textures procédurales PBR, façades sculptées, cultures 3D denses et PNJ animés (piétons, D 962 congestionnée, 52 espèces animales, machines agricoles)." />
-  <link rel="manifest" href="./manifest.webmanifest?v=3d30" />
+  <title>La Hélinière 3D — Couches 1 à 8 : Relief, Végétation, Bâtiments, Street View, Textures, 3D, PNJ &amp; 100 Détails de Rue (1 km)</title>
+  <meta name="description" content="Modèle 3D progressif par couches autour de La Hélinière (53170 Villiers-Charlemagne), rayon 1 km. Couches 1 à 8 : relief LiDAR HD, sentiers, végétation, bâtiments à toits LiDAR, détails Street View, textures procédurales PBR, façades sculptées, cultures 3D denses, PNJ animés et 100 micro-détails de rue français." />
+  <link rel="manifest" href="./manifest.webmanifest?v=3d31" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23162118'/%3E%3Cpath d='M32 10 C48 18 52 38 32 54 C12 38 16 18 32 10 Z' fill='%23d4a338' stroke='%234d7c3f' stroke-width='3'/%3E%3Cline x1='32' y1='14' x2='32' y2='52' stroke='%23162118' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./style.css?v=3d30" />
+  <link rel="stylesheet" href="./style.css?v=3d31" />
   <script type="importmap">
   {
     "imports": {
@@ -51,7 +51,7 @@
       <div class="brand-badge">🗺️</div>
       <div class="brand-text">
         <h1>La Hélinière 3D</h1>
-        <p>Rayon 1 km · Couches 1 à 7 : Relief, Végétation, Bâtiments, Street View, Textures, 3D &amp; PNJ</p>
+        <p>Rayon 1 km · Couches 1 à 8 : Relief, Végétation, Bâtiments, Street View, Textures, 3D, PNJ &amp; Rues</p>
       </div>
     </div>
 
@@ -371,6 +371,23 @@
           </div>
         </div>
 
+        <div class="layer-card active-step">
+          <label class="layer-toggle-row">
+            <div class="layer-info">
+              <strong>Layer 8 · Micro-Détails de Rue (100 éléments)</strong>
+              <span class="layer-sub">Signalisation, marquages, réseaux, mobilier, traces rurales &amp; props locaux</span>
+            </div>
+            <input type="checkbox" id="chk-layer-8" checked />
+          </label>
+          <div class="sublayer-chips">
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l8-signage" checked /><span>Signes &amp; Marquages</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l8-utilities" checked /><span>Réseaux &amp; Voirie</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l8-furniture" checked /><span>Mobilier &amp; Façades</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l8-rural" checked /><span>Traces Rurales &amp; Nature</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="chk-sub-l8-parked" checked /><span>Props &amp; Vie Locale</span></label>
+          </div>
+        </div>
+
         <div class="layer-card roadmap">
           <div class="layer-toggle-row">
             <div class="layer-info">
@@ -462,6 +479,7 @@
           <div><span>Textures Layer 5 :</span> <strong id="stat-l5-textures">—</strong></div>
           <div><span>Modèles Layer 6 :</span> <strong id="stat-l6-models">—</strong></div>
           <div><span>PNJ Layer 7 :</span> <strong id="stat-l7-npcs">—</strong></div>
+          <div><span>Rues Layer 8 :</span> <strong id="stat-l8-elements">—</strong></div>
         </div>
         <p class="hint-text" style="margin-bottom:0">
           Textures 3D générées procéduralement (aucune image satellite collée sur les surfaces 3D). Sources : IGN BD TOPO V3, RGE ALTI, Cadastre Etalab &amp; dossier Drive.
@@ -836,6 +854,6 @@
     </div>
   </div>
 
-  <script type="module" src="./js/main.js?v=3d30"></script>
+  <script type="module" src="./js/main.js?v=3d31"></script>
 </body>
 </html>

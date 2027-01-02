@@ -3,13 +3,14 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d27';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d30';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d31';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d29';
 import { loadAndBuildLayer4 } from './world_layer4.js?v=3d22';
 import { loadAndBuildLayer5 } from './world_layer5.js?v=3d28';
 import { loadAndBuildLayer6 } from './world_layer6.js?v=3d29';
 import { loadAndBuildLayer7 } from './world_layer7.js?v=3d30';
+import { loadAndBuildLayer8 } from './world_layer8.js?v=3d31';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -27,6 +28,7 @@ let layer4 = null;
 let layer5 = null;
 let layer6 = null;
 let layer7 = null;
+let layer8 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -206,6 +208,24 @@ loadAndBuildLayer1(env.scene, setProgress)
             console.error('Layer 7 load error:', err7);
           });
       })
+      .then(() => {
+        // Load Layer 8 (100 authentic French rural & Mayenne street micro-realism elements)
+        return loadAndBuildLayer8(l1.groups.layer8Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+          .then((l8) => {
+            layer8 = l8;
+            const l8On = Boolean(document.getElementById('chk-layer-8')?.checked);
+            l8.setVisible(l8On);
+            const elL8 = document.getElementById('stat-l8-elements');
+            if (elL8 && l8.meta) {
+              elL8.textContent = `${l8.meta.element_types_active}/${l8.meta.element_types_total} types · ${l8.meta.total_instances} objets`;
+            }
+            syncSurfacePriority();
+            updateStatusPill();
+          })
+          .catch((err8) => {
+            console.error('Layer 8 load error:', err8);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -228,6 +248,7 @@ function updateStatusPill() {
   if (layer5 && document.getElementById('chk-layer-5')?.checked) parts.push('Layer 5');
   if (layer6 && document.getElementById('chk-layer-6')?.checked) parts.push('Layer 6');
   if (layer7 && document.getElementById('chk-layer-7')?.checked) parts.push('Layer 7');
+  if (layer8 && document.getElementById('chk-layer-8')?.checked) parts.push('Layer 8');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
@@ -433,6 +454,7 @@ function syncSurfacePriority() {
   layer3?.setGroundHiddenByOpaqueRef?.(opaqueRef);
   layer4?.setRoadSurfacesHiddenByOpaqueRef?.(opaqueRef);
   layer5?.setHiddenByOpaqueRef?.(opaqueRef);
+  layer8?.setHiddenByOpaqueRef?.(opaqueRef);
 
   // Priority Rule 2: GPU base-terrain discard mask hides redundant terrain inside active fields/gardens/natural
   layer1?.setTerrainOcclusionFlags?.(l3FieldsOn && !opaqueRef, l5GardensOn && !opaqueRef, l5NaturalOn && !opaqueRef);
@@ -495,6 +517,23 @@ document.getElementById('chk-layer-7')?.addEventListener('change', (e) => {
 ].forEach(([elId, key]) => {
   document.getElementById(elId)?.addEventListener('change', (e) => {
     layer7?.setSubLayerVisibility(key, e.target.checked);
+  });
+});
+
+document.getElementById('chk-layer-8')?.addEventListener('change', (e) => {
+  layer8?.setVisible(e.target.checked);
+  syncSurfacePriority();
+  updateStatusPill();
+});
+[
+  ['chk-sub-l8-signage', 'signage_markings'],
+  ['chk-sub-l8-utilities', 'utilities_drainage'],
+  ['chk-sub-l8-furniture', 'furniture_fronts'],
+  ['chk-sub-l8-rural', 'rural_nature'],
+  ['chk-sub-l8-parked', 'parked_local'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer8?.setSubLayerVisibility(key, e.target.checked);
   });
 });
 
@@ -591,6 +630,7 @@ function applyReliefScale(scale) {
   if (layer1 && layer5) layer5.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer6) layer6.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer7) layer7.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (layer1 && layer8) layer8.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (inpReliefScale) inpReliefScale.value = String(s);
   if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
   if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;
@@ -1095,6 +1135,7 @@ function animate(now) {
   layer3?.updateLOD?.(env.camera.position, camCtrl.target);
   layer6?.updateStreaming?.(env.camera.position, camCtrl.target);
   layer7?.update?.(rawDt);
+  layer8?.update?.(rawDt);
   env.renderer.render(env.scene, env.camera);
   updateWorldLabels();
   updateLabels();
