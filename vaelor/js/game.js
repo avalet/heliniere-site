@@ -12,8 +12,8 @@ import {
 } from './config.js?v=21';
 import { AudioEngine } from './audio.js?v=15';
 import { createWorld } from './world.js?v=26';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=16';
-import { ControlsManager } from './controls.js?v=5';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=17';
+import { ControlsManager } from './controls.js?v=6';
 import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=24';
 import { BalanceStatsTracker } from './stats.js?v=21';
 
@@ -758,6 +758,8 @@ class VaelorGame {
       recallTimer: 0,
       attackCooldown: 0,
       attackAnim: 0,
+      handCannonAnim: 0,
+      bowTwang: 0,
       bowCharging: false,
       bowCharge: 0,
       bowFullNotified: false,
@@ -1271,6 +1273,7 @@ class VaelorGame {
 
     // 4) PYRO (splash) & RANGER (fast simple arrow with hold-to-draw charge!)
     if (isRanger) {
+      hero.bowTwang = 1.0;
       const dmgMult = 1 + ((hero.cls.chargeMaxDmgMult || 2.35) - 1) * charge;
       const dmg = hero.attackDamage * buffMult * dmgMult;
       const spd = hero.cls.projectileSpeed + ((hero.cls.chargeMaxSpeed || 145) - hero.cls.projectileSpeed) * charge;
@@ -1381,6 +1384,7 @@ class VaelorGame {
       this.vfx.spawnRingBurst(hero.x, hero.z, 3.0, 0xfbbf24, 0.38);
     } else if (cs.id === 'shotgun') {
       // Repeating Crossbowman: wide 7-shot medieval Hand Cannon blast (flash + black-powder smoke)
+      hero.handCannonAnim = 1.0;
       const aimYaw = hero.isPlayer ? this.camYaw : hero.yaw;
       hero.aimYaw = aimYaw;
       hero.yaw = aimYaw;
@@ -2489,8 +2493,8 @@ class VaelorGame {
           this._aimEnd.set(tgt.x, ty, tgt.z);
           ag.group.lookAt(this._aimEnd);
         } else {
-          // Hover smoothly ~10.5m ahead along camera aim pointing forward (no line connecting back to archer!)
-          const hoverDist = 10.5 + charge * 4.0;
+          // Hover smoothly further ahead (~14.5m) along camera aim pointing forward (no line connecting back to archer!)
+          const hoverDist = 14.5 + charge * 4.5;
           const hx = p.x + fwd.x * hoverDist;
           const hz = p.z + fwd.z * hoverDist;
           const slopeY = this.world.getGroundY(hx, hz) + 1.45;
@@ -2865,9 +2869,9 @@ class VaelorGame {
       const baseDist = isPortrait ? 8.6 : 7.4;
       const downExtra = Math.max(0, this.camPitch - 0.25);
       const dist = baseDist * (1 - downExtra * 0.34);
-      const height = isPortrait ? 3.8 : 3.2;
-      const shoulder = isPortrait ? 0.95 : 1.18;
-      const lookFwd = Math.max(7.5, 12 - downExtra * 3.5);
+      const height = isPortrait ? 4.0 : 3.4;
+      const shoulder = isPortrait ? 1.35 : 1.55;
+      const lookFwd = Math.max(10.5, 16 - downExtra * 3.5);
       targetPos = new THREE.Vector3(
         this.player.x - fwd.x * dist + right.x * shoulder,
         py + height + Math.sin(this.camPitch) * 6.8,
@@ -2875,9 +2879,9 @@ class VaelorGame {
       );
       this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
       lookAt = new THREE.Vector3(
-        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 0.68),
-        py + 1.9 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
-        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 0.68)
+        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 1.08),
+        py + 2.25 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
+        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 1.08)
       );
     }
 
@@ -3120,6 +3124,38 @@ class VaelorGame {
     if (this._hudCache.scoped !== isScoped) {
       this._hudCache.scoped = isScoped;
       this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
+    }
+    // Position 2D crosshair (Magical Eye / Medieval Crosshair) at the real 3D aim point further ahead in front of the character
+    if (chClass === 'sniper' || chClass === 'auto') {
+      if (isScoped) {
+        this.dom.crosshair.style.left = '50%';
+        this.dom.crosshair.style.top = '44%';
+      } else {
+        const fwd = this._getForwardVector(this.camYaw);
+        const py = this.world.getGroundY(p.x, p.z);
+        const tgt = this.currentAimTarget && this.currentAimTarget.alive ? this.currentAimTarget : null;
+        if (tgt) {
+          const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.58 : 1.4);
+          this._aimEnd.set(tgt.x, ty, tgt.z);
+        } else {
+          const aimDist = chClass === 'sniper' ? 28 : 20;
+          const ax = p.x + fwd.x * aimDist;
+          const az = p.z + fwd.z * aimDist;
+          const groundA = this.world.getGroundY(ax, az) + 1.5;
+          const pitchY = py + 2.1 - Math.sin(this.camPitch - 0.14) * aimDist * 0.55;
+          this._aimEnd.set(ax, Math.max(groundA, pitchY), az);
+        }
+        this._aimEnd.project(this.camera);
+        if (this._aimEnd.z < 1) {
+          const sx = Math.max(10, Math.min(90, (this._aimEnd.x * 0.5 + 0.5) * 100));
+          const sy = Math.max(14, Math.min(76, (-this._aimEnd.y * 0.5 + 0.5) * 100));
+          this.dom.crosshair.style.left = `${sx.toFixed(2)}%`;
+          this.dom.crosshair.style.top = `${sy.toFixed(2)}%`;
+        } else {
+          this.dom.crosshair.style.left = '50%';
+          this.dom.crosshair.style.top = '38%';
+        }
+      }
     }
     const locked = Boolean(this.currentAimTarget);
     if (this._hudCache.chLock !== locked) {

@@ -12,7 +12,7 @@
   <link rel="manifest" href="/vaelor/manifest.json" />
   <title>Vaelor — 3D Fantasy Lane Arena</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1b2e'/%3E%3Cpath d='M16 14 L32 50 L48 14 L40 14 L32 34 L24 14 Z' fill='%23fbbf24' stroke='%2338bdf8' stroke-width='2.5'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/vaelor/style.css?v=18" />
+  <link rel="stylesheet" href="/vaelor/style.css?v=19" />
   <script type="importmap">
   {
     "imports": {
@@ -202,13 +202,17 @@
 
     <!-- C & D: Bottom-Left Concentric Movement Joystick (D inner = Walk, C outer = Run, High Screen = Auto-Run Lock) -->
     <div id="move-pad" class="move-pad" data-mode="idle" aria-label="Movement Joystick (D Walk, C Run, High Screen Lock)">
-      <div id="autorun-guide" class="autorun-guide" aria-hidden="true"></div>
-      <div id="autorun-lock" class="autorun-lock" aria-hidden="true">🔒</div>
       <div class="move-ring-outer">
         <span class="ring-label ring-c">C · RUN</span>
       </div>
       <div class="move-ring-inner">
         <span class="ring-label ring-d">D · WALK</span>
+        <div id="autorun-hint" class="autorun-hint" aria-hidden="true">
+          <svg class="ar-arrow" viewBox="0 0 24 28" width="22" height="26">
+            <path d="M12 3 L20 12 L15 12 L15 24 L9 24 L9 12 L4 12 Z" fill="currentColor" />
+          </svg>
+          <span class="ar-lock-ico" id="autorun-lock">🔒</span>
+        </div>
       </div>
       <div id="move-knob" class="move-knob"></div>
       <div id="move-state-pill" class="move-state-pill">IDLE</div>
@@ -545,6 +549,6 @@
     </div>
   </div>
 
-  <script type="module" src="/vaelor/js/game.js?v=38"></script>
+  <script type="module" src="/vaelor/js/game.js?v=39"></script>
 </body>
 </html>

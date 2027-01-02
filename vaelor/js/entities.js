@@ -1,4 +1,312 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const CHAMPION_GLB_URLS = {
+  sword: '/vaelor/assets/models/knight.glb?v=1',
+  auto: '/vaelor/assets/models/crossbowman.glb?v=1',
+  sniper: '/vaelor/assets/models/sorcerer.glb?v=1',
+  ranger: '/vaelor/assets/models/archer.glb?v=1',
+};
+
+const _gltfLoader = new GLTFLoader();
+const _championTemplates = new Map();
+const _championPromises = new Map();
+
+function loadChampionTemplate(classId) {
+  const url = CHAMPION_GLB_URLS[classId];
+  if (!url) return Promise.resolve(null);
+  if (_championTemplates.has(classId)) return Promise.resolve(_championTemplates.get(classId));
+  if (_championPromises.has(classId)) return _championPromises.get(classId);
+  const p = new Promise((resolve) => {
+    _gltfLoader.load(
+      url,
+      (gltf) => {
+        _championTemplates.set(classId, gltf.scene);
+        resolve(gltf.scene);
+      },
+      undefined,
+      () => resolve(null)
+    );
+  });
+  _championPromises.set(classId, p);
+  return p;
+}
+
+// Kick off background preload immediately so all 4 rigged models are hot before Play is clicked
+Object.keys(CHAMPION_GLB_URLS).forEach((cid) => loadChampionTemplate(cid));
+
+// Reusable scratch math objects (zero per-frame GC allocation)
+const _qDelta = new THREE.Quaternion();
+const _eDelta = new THREE.Euler(0, 0, 0, 'XYZ');
+const _vA = new THREE.Vector3();
+const _vB = new THREE.Vector3();
+const _vC = new THREE.Vector3();
+const _vMid = new THREE.Vector3();
+const _vDir = new THREE.Vector3();
+const _vUp = new THREE.Vector3(0, 1, 0);
+const _invMat = new THREE.Matrix4();
+
+function setBoneDeltaRot(bone, rx = 0, ry = 0, rz = 0) {
+  if (!bone || !bone.userData.restQuat) return;
+  _eDelta.set(rx, ry, rz, 'XYZ');
+  _qDelta.setFromEuler(_eDelta);
+  bone.quaternion.copy(_qDelta).multiply(bone.userData.restQuat);
+}
+
+function setBoneLocalRot(bone, rx = 0, ry = 0, rz = 0) {
+  if (!bone || !bone.userData.restQuat) return;
+  _eDelta.set(rx, ry, rz, 'XYZ');
+  _qDelta.setFromEuler(_eDelta);
+  bone.quaternion.copy(bone.userData.restQuat).multiply(_qDelta);
+}
+
+function setBoneDeltaPos(bone, dx = 0, dy = 0, dz = 0) {
+  if (!bone || !bone.userData.restPos) return;
+  const rp = bone.userData.restPos;
+  bone.position.set(rp.x + dx, rp.y + dy, rp.z + dz);
+}
+
+function orientCylinderBetween(mesh, p1, p2) {
+  _vMid.addVectors(p1, p2).multiplyScalar(0.5);
+  _vDir.subVectors(p2, p1);
+  const len = _vDir.length();
+  mesh.position.copy(_vMid);
+  if (len > 0.0005) {
+    _vDir.multiplyScalar(1 / len);
+    mesh.quaternion.setFromUnitVectors(_vUp, _vDir);
+    mesh.scale.set(1, len, 1);
+  }
+}
+
+function buildRiggedChampionInstance(template, team, classId) {
+  const isBlue = team === 'blue';
+  const clone = template.clone(true);
+  // Blender exports +Z front (from -Y) and 1.0m human height; Vaelor uses -Z forward and ~1.48x hero scale
+  clone.rotation.y = Math.PI;
+  clone.scale.setScalar(1.48);
+
+  const primaryColor = isBlue ? 0x1d4ed8 : 0xb91c1c;
+  const darkColor = isBlue ? 0x0f2557 : 0x5c1018;
+
+  const bones = {};
+  const fxMats = {
+    swordBlade: null,
+    orb: null,
+    eye: null,
+    orbitRing: null,
+    arrowGlow: null,
+  };
+
+  clone.traverse((node) => {
+    if (!node.isMesh && node.name) {
+      bones[node.name] = node;
+      node.userData.restPos = node.position.clone();
+      node.userData.restQuat = node.quaternion.clone();
+    }
+    if (node.isMesh) {
+      node.castShadow = true;
+      node.receiveShadow = false;
+      if (node.material) {
+        const srcMat = node.material;
+        const mName = srcMat.name || '';
+        const needsClone =
+          mName.startsWith('TEAM_PRIMARY_') ||
+          mName.startsWith('TEAM_DARK_') ||
+          mName === 'K1_Dawnblade' ||
+          mName === 'S1_ArcaneOrb' ||
+          mName === 'S1_EyeGold' ||
+          mName === 'S1_OrbitRing' ||
+          mName === 'A1_FrostArrow';
+        if (needsClone) {
+          const mat = srcMat.clone();
+          if (mName.startsWith('TEAM_PRIMARY_')) {
+            mat.color.setHex(primaryColor);
+          } else if (mName.startsWith('TEAM_DARK_')) {
+            mat.color.setHex(darkColor);
+          } else if (mName === 'K1_Dawnblade') {
+            fxMats.swordBlade = mat;
+          } else if (mName === 'S1_ArcaneOrb') {
+            fxMats.orb = mat;
+          } else if (mName === 'S1_EyeGold') {
+            fxMats.eye = mat;
+          } else if (mName === 'S1_OrbitRing') {
+            fxMats.orbitRing = mat;
+          } else if (mName === 'A1_FrostArrow') {
+            fxMats.arrowGlow = mat;
+          }
+          node.material = mat;
+        }
+      }
+    }
+  });
+
+  // Class-specific rigged 3D FX attachments
+  const fx = {};
+
+  if (classId === 'sword') {
+    // Sweeping 3D golden blade slash ribbon attached to Chest/Hips for dramatic sword swings
+    const slashMat = new THREE.MeshBasicMaterial({
+      color: isBlue ? 0xfde047 : 0xfb7185,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const slashArc = new THREE.Mesh(
+      new THREE.RingGeometry(0.62, 1.52, 24, 1, -1.15, 2.3),
+      slashMat
+    );
+    slashArc.rotation.x = -Math.PI / 2;
+    slashArc.position.set(0.05, 1.08, 0.25);
+    slashArc.visible = false;
+    clone.add(slashArc);
+
+    const spinMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const spinRing = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.72, 32), spinMat);
+    spinRing.rotation.x = -Math.PI / 2;
+    spinRing.position.set(0, 1.05, 0);
+    spinRing.visible = false;
+    clone.add(spinRing);
+
+    fx.slashArc = slashArc;
+    fx.slashMat = slashMat;
+    fx.spinRing = spinRing;
+    fx.spinMat = spinMat;
+  } else if (classId === 'sniper') {
+    // Sorcerer floating arcane rune motes & expanding cast halo around Staff_Orb + free-hand arcane sigil
+    const orbBone = bones.Staff_Orb || bones.Weapon_Staff;
+    const moteGroup = new THREE.Group();
+    const moteGeo = new THREE.OctahedronGeometry(0.026, 0);
+    const moteMatA = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 });
+    const moteMatB = new THREE.MeshBasicMaterial({ color: 0xd8b4fe, transparent: true, opacity: 0.85 });
+    const motes = [];
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(moteGeo, i % 2 === 0 ? moteMatA : moteMatB);
+      const ang = (i / 6) * Math.PI * 2;
+      m.userData = { ang, rad: 0.19 + (i % 3) * 0.055, yOff: (i % 2 === 0 ? 1 : -1) * 0.06, speed: 1.6 + i * 0.25 };
+      moteGroup.add(m);
+      motes.push(m);
+    }
+    const castHaloMat = new THREE.MeshBasicMaterial({
+      color: 0xe879f9,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const castHalo = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.26, 24), castHaloMat);
+    castHalo.visible = false;
+    moteGroup.add(castHalo);
+    if (orbBone) orbBone.add(moteGroup);
+    else clone.add(moteGroup);
+
+    // Subtle glowing casting sigil near Sorcerer's left hand
+    const handSigilMat = new THREE.MeshBasicMaterial({
+      color: 0xc084fc,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const handSigil = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.14, 16), handSigilMat);
+    handSigil.position.set(0.52, 1.12, 0.24);
+    handSigil.visible = false;
+    clone.add(handSigil);
+
+    fx.moteGroup = moteGroup;
+    fx.motes = motes;
+    fx.castHalo = castHalo;
+    fx.castHaloMat = castHaloMat;
+    fx.handSigil = handSigil;
+    fx.handSigilMat = handSigilMat;
+  } else if (classId === 'ranger') {
+    // Live dynamic 2-segment taut bowstring + arrowhead energy charge ring
+    const strMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    const strGeo = new THREE.CylinderGeometry(0.006, 0.006, 1.0, 5);
+    const strTop = new THREE.Mesh(strGeo, strMat);
+    const strBot = new THREE.Mesh(strGeo, strMat);
+    clone.add(strTop);
+    clone.add(strBot);
+
+    const tipRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const tipRing = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.11, 18), tipRingMat);
+    tipRing.visible = false;
+    clone.add(tipRing);
+
+    fx.strTop = strTop;
+    fx.strBot = strBot;
+    fx.strMat = strMat;
+    fx.tipRing = tipRing;
+    fx.tipRingMat = tipRingMat;
+  } else if (classId === 'auto') {
+    // Crisp crossbow bolt flash + brass Hand Cannon fiery muzzle cone & black-powder smoke puff
+    const xbFlashMat = new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const xbFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), xbFlashMat);
+    xbFlash.visible = false;
+    if (bones.Weapon_XBow) {
+      xbFlash.position.set(0, 0.56, 0);
+      bones.Weapon_XBow.add(xbFlash);
+    }
+
+    const hcFlashMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const hcFlash = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.52, 8), hcFlashMat);
+    hcFlash.visible = false;
+
+    const hcSmokeMat = new THREE.MeshBasicMaterial({
+      color: 0xcbd5e1,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    const hcSmoke = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), hcSmokeMat);
+    hcSmoke.visible = false;
+
+    if (bones.Weapon_Cannon) {
+      hcFlash.position.set(0, 0.50, 0);
+      hcSmoke.position.set(0, 0.44, 0);
+      bones.Weapon_Cannon.add(hcFlash);
+      bones.Weapon_Cannon.add(hcSmoke);
+    }
+
+    fx.xbFlash = xbFlash;
+    fx.xbFlashMat = xbFlashMat;
+    fx.hcFlash = hcFlash;
+    fx.hcFlashMat = hcFlashMat;
+    fx.hcSmoke = hcSmoke;
+    fx.hcSmokeMat = hcSmokeMat;
+  }
+
+  return { root: clone, bones, fxMats, fx };
+}
 
 function createOverheadBar(width = 2.6, height = 0.48, isHero = false) {
   const c = document.createElement('canvas');
@@ -409,7 +717,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   bar.sprite.position.y = 3.95;
   root.add(bar.sprite);
 
-  return {
+  const visual = {
     root,
     body,
     upperBody,
@@ -430,7 +738,28 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     fireballAura,
     cloudMount,
     bar,
+    rig: null,
   };
+
+  // Attach rigged Blender champion GLB as soon as preloaded (instant when cached, seamless swap otherwise)
+  const attachRig = (tpl) => {
+    if (!tpl || visual.rig) return;
+    const rig = buildRiggedChampionInstance(tpl, team, classId);
+    // Hide primitive fallback body parts cleanly while preserving root/halo/guides/FX/bar
+    leftLeg.visible = false;
+    rightLeg.visible = false;
+    upperBody.visible = false;
+    body.add(rig.root);
+    visual.rig = rig;
+  };
+  const cachedTpl = _championTemplates.get(classId);
+  if (cachedTpl) {
+    attachRig(cachedTpl);
+  } else {
+    loadChampionTemplate(classId).then(attachRig);
+  }
+
+  return visual;
 }
 
 function wrapAngle(a) {
@@ -506,6 +835,414 @@ export function animateHeroMesh(hero, dt, time) {
 
   // Locomotion animation: distinct Idle vs Walk (D) vs Run (C) vs Cloud Ride
   const baseY = hero.cloudRide ? 1.85 + Math.sin(time * 4) * 0.18 : 0;
+  const backpedaling = (hero.moveRelDot ?? 1) < -0.25;
+  const isMoving = !hero.cloudRide && hero.animSpeed > 0.25;
+  const isRun = isMoving && hero.animMode === 'run' && !backpedaling;
+
+  // =========================================================================
+  // RIGGED BLENDER CHAMPION ANIMATION & SIGNATURE WEAPON / MAGIC EFFECTS
+  // =========================================================================
+  if (m.rig) {
+    const { root: rigRoot, bones, fxMats, fx } = m.rig;
+    const sFreq = isRun ? 12.5 : 7.5;
+    const sAmp = isRun ? 0.68 : 0.36;
+
+    if (isMoving) {
+      hero.stridePhase += (backpedaling ? -1 : 1) * dt * sFreq;
+    } else {
+      hero.stridePhase *= 0.82;
+    }
+    const stride = isMoving ? Math.sin(hero.stridePhase) : 0;
+    const strideCos = isMoving ? Math.cos(hero.stridePhase) : 0;
+    const breath = Math.sin(time * 2.7 + (hero.seed || 0));
+
+    // Base root bob & lean
+    if (hero.cloudRide) {
+      m.body.rotation.x = -0.12;
+      m.body.position.y = baseY;
+    } else if (isMoving) {
+      m.body.rotation.x = backpedaling ? 0.06 : isRun ? -0.14 : -0.05;
+      m.body.position.y = baseY + Math.abs(stride) * (isRun ? 0.14 : 0.06);
+    } else {
+      m.body.rotation.x *= 0.84;
+      m.body.position.y = baseY + breath * 0.03;
+    }
+
+    // Leg locomotion (in glTF bone parent space, +Z is forward, so -X swings leg forward)
+    if (bones.Leg_L && bones.Leg_R) {
+      const legSwing = hero.cloudRide ? 0.15 : stride * sAmp;
+      setBoneDeltaRot(bones.Leg_L, -legSwing, 0, 0);
+      setBoneDeltaRot(bones.Leg_R, legSwing, 0, 0);
+      if (bones.Shin_L) setBoneDeltaRot(bones.Shin_L, Math.max(0, legSwing) * 0.72, 0, 0);
+      if (bones.Shin_R) setBoneDeltaRot(bones.Shin_R, Math.max(0, -legSwing) * 0.72, 0, 0);
+    }
+    if (bones.Skirt) {
+      setBoneDeltaRot(bones.Skirt, isMoving ? 0.08 + Math.abs(stride) * 0.08 : 0.02 * breath, 0, stride * 0.06);
+    }
+    // Dynamic flowing Cape & Helmet Plume
+    if (bones.Cape) {
+      const capeLift = hero.cloudRide ? 0.55 : isRun ? 0.42 + Math.sin(time * 11) * 0.08 : isMoving ? 0.22 + Math.sin(time * 6) * 0.05 : 0.05 + Math.sin(time * 2.4) * 0.04;
+      setBoneDeltaRot(bones.Cape, capeLift, Math.sin(time * 3.8) * 0.06, 0);
+    }
+    if (bones.Plume) {
+      const plumeFlow = isRun ? 0.35 + Math.sin(time * 14) * 0.12 : 0.06 + Math.sin(time * 3.2) * 0.05;
+      setBoneDeltaRot(bones.Plume, plumeFlow, 0, Math.sin(time * 5.0) * 0.05);
+    }
+    if (bones.Head) {
+      setBoneDeltaRot(bones.Head, breath * 0.02, 0, 0);
+    }
+
+    // Decay secondary animation timers
+    if (hero.handCannonAnim > 0) hero.handCannonAnim = Math.max(0, hero.handCannonAnim - dt * 2.2);
+    if (hero.bowTwang > 0) hero.bowTwang = Math.max(0, hero.bowTwang - dt * 3.8);
+
+    // -----------------------------------------------------------------------
+    // 1) SWORD KNIGHT — Dynamic 3-Hit Sword Swings, Glowing Trail & Whirlwind
+    // -----------------------------------------------------------------------
+    if (hero.classId === 'sword') {
+      const ch = hero.swordCharging ? Math.max(0, Math.min(1, hero.swordCharge || 0)) : 0;
+      const spinActive = hero.spinAnimTimer > 0;
+      const chargingDash = Boolean(hero.chargeState);
+
+      if (m.swordChargeRing) {
+        m.swordChargeRing.visible = Boolean(hero.swordCharging);
+        if (hero.swordCharging) {
+          const ready = ch >= 1;
+          const pulse = ready ? (1 + Math.sin(time * 18) * 0.04) : (0.18 + ch * 0.82);
+          m.swordChargeRing.scale.setScalar(pulse);
+          m.swordChargeRing.material.color.setHex(ready ? 0xfde047 : 0x38bdf8);
+          m.swordChargeRing.material.opacity = ready ? 0.85 : 0.35 + ch * 0.35;
+        }
+      }
+      if (fxMats.swordBlade) {
+        if (spinActive) {
+          fxMats.swordBlade.emissive.setHex(0xfef08a);
+          fxMats.swordBlade.emissiveIntensity = 5.5;
+        } else if (hero.swordCharging) {
+          const ready = ch >= 1;
+          fxMats.swordBlade.emissive.setHex(ready ? 0xfef08a : 0x38bdf8);
+          fxMats.swordBlade.emissiveIntensity = ready ? (4.0 + Math.sin(time * 22) * 1.4) : (2.2 + ch * 2.4);
+        } else if (hero.attackAnim > 0) {
+          fxMats.swordBlade.emissive.setHex(hero.comboStep === 0 ? 0xf97316 : 0xfde047);
+          fxMats.swordBlade.emissiveIntensity = 4.6;
+        } else {
+          fxMats.swordBlade.emissive.setHex(0xffd050);
+          fxMats.swordBlade.emissiveIntensity = 2.6;
+        }
+      }
+
+      if (spinActive) {
+        const p = 1 - Math.max(0, hero.spinAnimTimer) / (hero.cls.spinDuration || 0.48);
+        m.body.rotation.y = p * Math.PI * 4;
+        setBoneDeltaRot(bones.Chest, 0.14, 0.35, 0);
+        setBoneDeltaRot(bones.Arm_L, -0.85, 0.55, -0.85);
+        setBoneDeltaRot(bones.Weapon_Sword, 0.35, 0.25, -0.4);
+        setBoneDeltaRot(bones.Arm_R, -0.35, -0.4, 0.2);
+        if (fx.spinRing) {
+          fx.spinRing.visible = true;
+          fx.spinRing.rotation.z = time * 18;
+          fx.spinMat.opacity = Math.sin(p * Math.PI) * 0.78;
+        }
+        if (fx.slashArc) fx.slashArc.visible = false;
+      } else {
+        m.body.rotation.y = 0;
+        if (fx.spinRing) fx.spinRing.visible = false;
+
+        if (hero.swordCharging) {
+          const tremor = Math.sin(time * 26) * (ch >= 1 ? 0.07 : 0.02);
+          setBoneDeltaRot(bones.Chest, 0.08, -0.52 + tremor, 0);
+          setBoneDeltaRot(bones.Arm_L, -0.75, -0.72 + tremor, -0.45);
+          setBoneDeltaRot(bones.Weapon_Sword, 0.25, -0.3, -0.2);
+          setBoneDeltaRot(bones.Arm_R, -0.48, 0.52, 0.1);
+          if (fx.slashArc) fx.slashArc.visible = false;
+        } else if (hero.attackAnim > 0) {
+          hero.attackAnim = Math.max(0, hero.attackAnim - dt * 4.4);
+          const p = 1 - hero.attackAnim; // 0 -> 1
+          // Smooth fast-whip ease curve for snappy blade cleave
+          const ease = p < 0.22 ? (p / 0.22) * -0.35 : -0.35 + Math.pow((p - 0.22) / 0.78, 0.65) * 1.35;
+          const isBackhand = hero.comboStep === 2;
+          const isFinisher = hero.comboStep === 0;
+          const dir = isBackhand ? -1 : 1;
+          const sweep = dir * (-1.05 + ease * 2.35);
+
+          setBoneDeltaRot(bones.Chest, 0.12 * Math.sin(p * Math.PI), sweep * 0.36, 0);
+          setBoneDeltaRot(
+            bones.Arm_L,
+            isFinisher ? (-1.35 + ease * 1.65) : (-0.92 + Math.sin(p * Math.PI) * 0.22),
+            sweep * 0.75,
+            isFinisher ? -0.25 : -0.65
+          );
+          setBoneDeltaRot(bones.Weapon_Sword, 0.28 * Math.sin(p * Math.PI), sweep * 0.32, -0.28);
+          setBoneDeltaRot(bones.Arm_R, -0.38, -sweep * 0.22, 0.18);
+
+          if (fx.slashArc) {
+            const arcOp = p > 0.16 && p < 0.88 ? Math.sin(((p - 0.16) / 0.72) * Math.PI) * (isFinisher ? 0.88 : 0.68) : 0;
+            fx.slashArc.visible = arcOp > 0.02;
+            fx.slashMat.opacity = arcOp;
+            fx.slashMat.color.setHex(isFinisher ? 0xf97316 : hero.team === 'blue' ? 0xfde047 : 0xfb7185);
+            fx.slashArc.rotation.z = dir * (0.9 - ease * 1.9);
+            fx.slashArc.rotation.y = isFinisher ? 0.35 : (isBackhand ? -0.18 : 0.18);
+            const sc = isFinisher ? 1.25 : 1.0;
+            fx.slashArc.scale.setScalar(sc);
+          }
+        } else {
+          // Idle / Run / Shield Charge stance
+          const sway = isMoving ? stride * 0.28 : breath * 0.04;
+          setBoneDeltaRot(bones.Chest, chargingDash ? 0.26 : 0, sway * 0.25, 0);
+          setBoneDeltaRot(bones.Arm_L, chargingDash ? 0.35 : sway * 0.55, 0, 0);
+          setBoneDeltaRot(bones.Weapon_Sword, 0, 0, 0);
+          setBoneDeltaRot(bones.Arm_R, chargingDash ? -0.78 : -sway * 0.45, chargingDash ? 0.55 : 0, 0);
+          if (fx.slashArc) fx.slashArc.visible = false;
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 2) THE SORCERER — Spinning Arcane Rings, Floating Sparks & Cast Thrust
+    // -----------------------------------------------------------------------
+    else if (hero.classId === 'sniper') {
+      const casting = hero.attackAnim > 0;
+      if (casting) {
+        hero.attackAnim = Math.max(0, hero.attackAnim - dt * 2.8);
+      }
+      const castP = casting ? 1 - hero.attackAnim : 0;
+      const castPulse = casting ? Math.sin(castP * Math.PI) : 0;
+      const ringBoost = casting ? 4.2 : (hero.scopeTimer > 0 ? 2.8 : 1.0);
+
+      // Continuous 3D orbital magic rings spinning around the All-Seeing Eye!
+      if (bones.Staff_Ring1) setBoneLocalRot(bones.Staff_Ring1, time * 2.1 * ringBoost, time * 1.3 * ringBoost, 0);
+      if (bones.Staff_Ring2) setBoneLocalRot(bones.Staff_Ring2, -time * 1.7 * ringBoost, 0, time * 2.6 * ringBoost);
+      if (bones.Staff_Ring3) setBoneLocalRot(bones.Staff_Ring3, 0, -time * 2.4 * ringBoost, time * 1.5 * ringBoost);
+
+      // Pulsing Eye orb + orbiting arcane motes
+      if (bones.Staff_Orb) {
+        const orbScale = 1.0 + Math.sin(time * 5.0) * 0.06 + castPulse * 0.34;
+        bones.Staff_Orb.scale.setScalar(orbScale);
+      }
+      if (fxMats.orb) fxMats.orb.emissiveIntensity = 3.2 + Math.sin(time * 4.5) * 0.7 + castPulse * 4.5;
+      if (fxMats.eye) fxMats.eye.emissiveIntensity = 4.5 + castPulse * 5.5;
+      if (fxMats.orbitRing) fxMats.orbitRing.emissiveIntensity = 2.0 + castPulse * 3.8;
+
+      if (fx.motes) {
+        for (let i = 0; i < fx.motes.length; i++) {
+          const mt = fx.motes[i];
+          const ud = mt.userData;
+          const a = ud.ang + time * ud.speed * (casting ? 3.2 : 1.0);
+          const r = ud.rad + castPulse * 0.12;
+          mt.position.set(Math.cos(a) * r, ud.yOff + Math.sin(time * 3.5 + i) * 0.04, Math.sin(a) * r);
+          mt.rotation.y = a * 2;
+          mt.scale.setScalar(0.85 + castPulse * 0.75);
+        }
+      }
+      if (fx.castHalo) {
+        fx.castHalo.visible = castPulse > 0.04;
+        if (castPulse > 0.04) {
+          fx.castHalo.scale.setScalar(0.85 + castP * 2.4);
+          fx.castHalo.rotation.z = time * 8;
+          fx.castHaloMat.opacity = castPulse * 0.85;
+        }
+      }
+      if (fx.handSigil) {
+        fx.handSigil.visible = castPulse > 0.04;
+        if (castPulse > 0.04) {
+          fx.handSigil.scale.setScalar(0.6 + castPulse * 1.4);
+          fx.handSigil.rotation.z = -time * 10;
+          fx.handSigilMat.opacity = castPulse * 0.78;
+        }
+      }
+
+      // Staff thrust & arcane summoning gesture on cast
+      const armWalk = isMoving ? stride * 0.22 : breath * 0.03;
+      setBoneDeltaRot(bones.Chest, -castPulse * 0.14, castPulse * 0.22, 0);
+      setBoneDeltaRot(bones.Arm_R, -castPulse * 0.55 + armWalk * 0.35, -castPulse * 0.18, 0);
+      setBoneDeltaPos(bones.Arm_R, 0, castPulse * 0.08, castPulse * 0.18);
+      setBoneDeltaRot(bones.Arm_L, -castPulse * 0.85 - armWalk * 0.65, castPulse * 0.32, castPulse * 0.22);
+    }
+
+    // -----------------------------------------------------------------------
+    // 3) SWIFT ARCHER — Live Bow Stringing, Flexing Limbs & Release Twang
+    // -----------------------------------------------------------------------
+    else if (hero.classId === 'ranger') {
+      const drawing = Boolean(hero.bowCharging);
+      const ch = drawing ? Math.max(0, Math.min(1, hero.bowCharge || 0)) : 0;
+      const fullDraw = drawing && ch >= 0.98;
+      if (!drawing && hero.attackAnim > 0) {
+        hero.attackAnim = Math.max(0, hero.attackAnim - dt * 5.0);
+      }
+      // Spring twang oscillation right after releasing an arrow
+      const twang = !drawing && hero.bowTwang > 0
+        ? Math.sin((1 - hero.bowTwang) * 44) * hero.bowTwang * 0.14
+        : 0;
+
+      // Side-angled archer stance twist when stringing the bow
+      const drawAmt = drawing ? (0.28 + ch * 0.72) : 0;
+      const limbFlex = drawAmt * 0.26 + twang * 0.9;
+
+      setBoneDeltaRot(bones.Chest, 0, -drawAmt * 0.22, 0);
+      // Bow arm steady forward, slight recoil kick on release
+      const releaseKick = !drawing && hero.attackAnim > 0 ? Math.sin(hero.attackAnim * Math.PI) * 0.14 : 0;
+      setBoneDeltaRot(bones.Arm_L, -releaseKick, 0, 0);
+      // Draw hand pulls back cleanly along the arrow shaft as you charge!
+      const pullBack = drawing ? (0.04 + ch * 0.24) : 0;
+      setBoneDeltaPos(bones.Arm_R, -pullBack * 0.28, 0, -pullBack);
+      setBoneDeltaRot(bones.Arm_R, drawing ? -0.06 * ch : (isMoving ? stride * 0.18 : 0), drawAmt * 0.15, 0);
+
+      // Flex top & bottom recurve bow limbs inward under string tension (and twang on release!)
+      if (bones.Bow_Top) setBoneDeltaRot(bones.Bow_Top, limbFlex, 0, 0);
+      if (bones.Bow_Bot) setBoneDeltaRot(bones.Bow_Bot, -limbFlex, 0, 0);
+
+      // Show glowing nocked arrow when drawing or ready; hide briefly right after release
+      const hideLaunchedArrow = !drawing && hero.attackAnim > 0.45;
+      if (bones.Bow_Arrow) {
+        bones.Bow_Arrow.visible = !hideLaunchedArrow;
+        const arrScale = fullDraw ? (1.12 + Math.sin(time * 24) * 0.06) : (1.0 + ch * 0.08);
+        bones.Bow_Arrow.scale.set(arrScale, 1.0, arrScale);
+      }
+      if (fxMats.arrowGlow) {
+        fxMats.arrowGlow.color.setHex(fullDraw ? 0xfef08a : 0x73ebff);
+        fxMats.arrowGlow.emissive.setHex(fullDraw ? 0xfde047 : 0x38bdf8);
+        fxMats.arrowGlow.emissiveIntensity = fullDraw ? (6.5 + Math.sin(time * 24) * 1.5) : (2.6 + ch * 3.0);
+      }
+
+      // Compute exact live 2-segment taut bowstring between top nock -> draw hand -> bottom nock!
+      if (fx.strTop && fx.strBot && bones.Bow_Top && bones.Bow_Bot) {
+        rigRoot.updateMatrixWorld(true);
+        _invMat.copy(rigRoot.matrixWorld).invert();
+
+        // Top & bottom nock tips in rigRoot local space (along each bow limb bone's +Y axis, length 0.627m)
+        _vA.set(0, 0.62, 0).applyMatrix4(bones.Bow_Top.matrixWorld).applyMatrix4(_invMat);
+        _vC.set(0, 0.62, 0).applyMatrix4(bones.Bow_Bot.matrixWorld).applyMatrix4(_invMat);
+
+        if (drawing) {
+          // Pull center of string back cleanly to the drawing hand / arrow nock!
+          _vB.set(0, 0.24, 0).applyMatrix4(bones.Arm_R.matrixWorld).applyMatrix4(_invMat);
+          // Blend toward exact arrow nock position so string never detaches from hand
+          _vB.lerp(_vMid.addVectors(_vA, _vC).multiplyScalar(0.5), 0.14);
+        } else {
+          // Resting straight string between top & bottom nocks + high-frequency twang vibration on release!
+          _vB.addVectors(_vA, _vC).multiplyScalar(0.5);
+          _vB.z += twang * 0.65;
+        }
+        orientCylinderBetween(fx.strTop, _vA, _vB);
+        orientCylinderBetween(fx.strBot, _vB, _vC);
+        fx.strMat.color.setHex(fullDraw ? 0xfef08a : drawing ? 0xbae6fd : 0xe2e8f0);
+
+        if (fx.tipRing) {
+          fx.tipRing.visible = drawing && ch > 0.15;
+          if (fx.tipRing.visible && bones.Weapon_Bow) {
+            _vMid.set(0, 0.16, 0).applyMatrix4(bones.Weapon_Bow.matrixWorld).applyMatrix4(_invMat);
+            fx.tipRing.position.copy(_vMid);
+            fx.tipRing.scale.setScalar(0.65 + ch * 1.15 + (fullDraw ? Math.sin(time * 24) * 0.14 : 0));
+            fx.tipRing.rotation.z = time * (fullDraw ? 14 : 6);
+            fx.tipRingMat.color.setHex(fullDraw ? 0xfde047 : 0x38bdf8);
+            fx.tipRingMat.opacity = 0.25 + ch * 0.65;
+          }
+        }
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // 4) REPEATING CROSSBOWMAN — Arbalette & Hand Cannon Spring Rebounce!
+    // -----------------------------------------------------------------------
+    else if (hero.classId === 'auto') {
+      const cannonActive = hero.handCannonAnim > 0;
+      const xbowActive = !cannonActive && hero.attackAnim > 0;
+      if (hero.attackAnim > 0) {
+        hero.attackAnim = Math.max(0, hero.attackAnim - dt * 7.2);
+      }
+
+      if (cannonActive) {
+        // Heavy Brass Hand Cannon swing-up, blast & two-bounce kickback!
+        const p = 1 - hero.handCannonAnim; // 0 -> 1
+        // Raise rapidly in first 15%, hold & kick back hard on blast, ease down cleanly
+        const raise = p < 0.14 ? p / 0.14 : p < 0.72 ? 1.0 : Math.max(0, (1 - p) / 0.28);
+        const blastT = Math.max(0, p - 0.10);
+        const bounce = Math.sin(blastT * Math.PI * 3.0) * Math.exp(-blastT * 4.2);
+        const kick = Math.max(0, Math.sin(Math.min(1, blastT * 3.5) * Math.PI)) * 0.35 + bounce * 0.16;
+
+        // Torso absorbs heavy Hand Cannon kickback
+        setBoneDeltaRot(bones.Chest, -kick * 0.85, -raise * 0.22, 0);
+        // Swing brass Hand Cannon up from hip toward front firing line & rebounce!
+        setBoneDeltaPos(bones.Weapon_Cannon, 0.06 * raise, 0.34 * raise, 0.28 * raise - kick * 0.45);
+        setBoneDeltaRot(bones.Weapon_Cannon, -0.55 * raise - kick * 1.15, 0.32 * raise, 0);
+        // Slightly lower crossbow arm while blasting Hand Cannon
+        setBoneDeltaRot(bones.Weapon_XBow, 0.22 * raise, 0, 0);
+        setBoneDeltaPos(bones.Weapon_XBow, 0, -0.05 * raise, 0);
+
+        if (fx.hcFlash) {
+          const fl = p > 0.06 && p < 0.36 ? Math.sin(((p - 0.06) / 0.30) * Math.PI) : 0;
+          fx.hcFlash.visible = fl > 0.03;
+          fx.hcFlashMat.opacity = fl * 0.95;
+          fx.hcFlash.scale.set(0.8 + fl * 1.1, 0.7 + fl * 1.4, 0.8 + fl * 1.1);
+        }
+        if (fx.hcSmoke) {
+          const sm = p > 0.12 && p < 0.85 ? Math.sin(((p - 0.12) / 0.73) * Math.PI) : 0;
+          fx.hcSmoke.visible = sm > 0.03;
+          fx.hcSmokeMat.opacity = sm * 0.55;
+          const ss = 0.7 + p * 2.1;
+          fx.hcSmoke.scale.setScalar(ss);
+        }
+        if (fx.xbFlash) fx.xbFlash.visible = false;
+      } else if (xbowActive) {
+        // Crisp Arbalette (Repeating Crossbow) damped spring rebounce + bow-prod snap + crank cycle!
+        const p = 1 - hero.attackAnim; // 0 -> 1
+        const spring = Math.sin(p * Math.PI * 2.6) * Math.exp(-p * 3.4);
+        const kickBack = Math.sin(Math.min(1, p * 2.2) * Math.PI) * 0.16 + spring * 0.07;
+        const muzzleUp = -Math.sin(Math.min(1, p * 2.4) * Math.PI) * 0.24 - spring * 0.11;
+
+        setBoneDeltaRot(bones.Chest, muzzleUp * 0.35, 0, 0);
+        setBoneDeltaPos(bones.Weapon_XBow, 0, Math.abs(muzzleUp) * 0.05, -kickBack);
+        setBoneDeltaRot(bones.Weapon_XBow, muzzleUp, 0, 0);
+        setBoneDeltaPos(bones.Arm_R, 0, 0, -kickBack * 0.75);
+        setBoneDeltaPos(bones.Arm_L, 0, 0, -kickBack * 0.75);
+
+        // Snap horizontal steel bow prods forward & oscillate back!
+        const prodSnap = Math.sin(p * Math.PI * 3.2) * Math.exp(-p * 3.2) * 0.36;
+        if (bones.XBow_Prod_L) setBoneDeltaRot(bones.XBow_Prod_L, 0, prodSnap, 0);
+        if (bones.XBow_Prod_R) setBoneDeltaRot(bones.XBow_Prod_R, 0, -prodSnap, 0);
+        // Cycle repeating crank lever
+        if (bones.XBow_Crank) setBoneDeltaRot(bones.XBow_Crank, p * Math.PI * 2, 0, 0);
+
+        if (fx.xbFlash) {
+          const fl = p < 0.35 ? Math.sin((p / 0.35) * Math.PI) : 0;
+          fx.xbFlash.visible = fl > 0.04;
+          fx.xbFlashMat.opacity = fl * 0.92;
+          fx.xbFlash.scale.setScalar(0.6 + fl * 1.1);
+        }
+        // Keep Hand Cannon holstered cleanly at hip
+        setBoneDeltaPos(bones.Weapon_Cannon, 0, 0, 0);
+        setBoneDeltaRot(bones.Weapon_Cannon, 0, 0, 0);
+        if (fx.hcFlash) fx.hcFlash.visible = false;
+        if (fx.hcSmoke) fx.hcSmoke.visible = false;
+      } else {
+        // Steady ready aim pose with subtle breathing / walk bob
+        const bob = isMoving ? strideCos * 0.03 : breath * 0.015;
+        setBoneDeltaRot(bones.Chest, bob, 0, 0);
+        setBoneDeltaPos(bones.Weapon_XBow, 0, bob, 0);
+        setBoneDeltaRot(bones.Weapon_XBow, 0, 0, 0);
+        setBoneDeltaPos(bones.Arm_R, 0, 0, 0);
+        setBoneDeltaPos(bones.Arm_L, 0, 0, 0);
+        if (bones.XBow_Prod_L) setBoneDeltaRot(bones.XBow_Prod_L, 0, 0, 0);
+        if (bones.XBow_Prod_R) setBoneDeltaRot(bones.XBow_Prod_R, 0, 0, 0);
+        if (bones.XBow_Crank) setBoneDeltaRot(bones.XBow_Crank, 0, 0, 0);
+        setBoneDeltaPos(bones.Weapon_Cannon, 0, 0, 0);
+        setBoneDeltaRot(bones.Weapon_Cannon, isMoving ? stride * 0.14 : 0, 0, 0);
+        if (fx.xbFlash) fx.xbFlash.visible = false;
+        if (fx.hcFlash) fx.hcFlash.visible = false;
+        if (fx.hcSmoke) fx.hcSmoke.visible = false;
+      }
+    }
+
+    // Subtle stealth fade when inside brush
+    const targetScale = hero.inBrush ? 0.94 : 1.0;
+    m.halo.material.opacity = hero.isPlayer
+      ? hero.inBrush ? 0.35 : 0.82
+      : hero.inBrush ? 0.18 : 0.48;
+    m.body.scale.setScalar(targetScale);
+    return;
+  }
+
+  // Fallback animation (while GLB is still loading on initial frame)
   if (hero.cloudRide) {
     m.leftLeg.rotation.x *= 0.8;
     m.rightLeg.rotation.x *= 0.8;
@@ -513,8 +1250,6 @@ export function animateHeroMesh(hero, dt, time) {
     m.cape.rotation.x = 0.72;
     m.body.position.y = baseY;
   } else if (hero.animSpeed > 0.25) {
-    const backpedaling = (hero.moveRelDot ?? 1) < -0.25;
-    const isRun = hero.animMode === 'run' && !backpedaling;
     const freq = isRun ? 13.0 : 7.5;
     const amp = isRun ? 0.85 : 0.42;
     hero.stridePhase += (backpedaling ? -1 : 1) * dt * freq;

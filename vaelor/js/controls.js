@@ -24,7 +24,7 @@ export class ControlsManager {
     this.moveKnob = document.getElementById('move-knob');
     this.moveStatePill = document.getElementById('move-state-pill');
     this.autoRunLockEl = document.getElementById('autorun-lock');
-    this.autoRunGuideEl = document.getElementById('autorun-guide');
+    this.autoRunHintEl = document.getElementById('autorun-hint');
     this.sprintVignette = document.getElementById('sprint-vignette');
     this.btnHLeft = document.getElementById('btn-h-left');
     this.btnHRight = document.getElementById('btn-h-right');
@@ -491,12 +491,10 @@ export class ControlsManager {
     // Only arm Auto-Run Lock when dragged REALLY high on the screen (top ~24% of viewport,
     // and always well above the joystick rim so normal running never triggers it)
     const lockScreenY = Math.max(54, Math.min(rect.top - 110, window.innerHeight * 0.24));
-    const offsetAbovePad = Math.max(40, rect.top - lockScreenY);
     const horizTolerance = Math.max(radius * 2.2, 160);
-    const pushingUpPastRim = isRun && rawDy < -maxDist * 1.15 && Math.abs(rawDx) < horizTolerance;
+    const pushingUp = isRun && rawDy < -maxDist * 0.85 && Math.abs(rawDx) < horizTolerance;
 
-    this.autoRunTargetOffset = offsetAbovePad;
-    this.autoRunGuideVisible = pushingUpPastRim;
+    this.autoRunGuideVisible = pushingUp;
     this.autoRunArmed = isRun && rawDy < 0 && clientY <= lockScreenY && Math.abs(rawDx) < horizTolerance;
     this._renderMovePad(dx, dy, this.moveMode);
   }
@@ -504,34 +502,25 @@ export class ControlsManager {
   _renderMovePad(dx, dy, mode) {
     this.movePad.dataset.mode = mode;
     this.moveKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    if (this.autoRunGuideEl) {
-      const showGuide = this.autoRunGuideVisible && mode !== 'autolock';
-      this.autoRunGuideEl.classList.toggle('visible', showGuide);
-      this.autoRunGuideEl.classList.toggle('armed', this.autoRunArmed && showGuide);
-      this.autoRunGuideEl.style.height = showGuide ? `${Math.max(0, this.autoRunTargetOffset - 12).toFixed(0)}px` : '0px';
+    if (this.autoRunHintEl) {
+      const isLocked = mode === 'autolock';
+      const showHint = this.autoRunGuideVisible || isLocked;
+      this.autoRunHintEl.classList.toggle('visible', showHint && !this.autoRunArmed && !isLocked);
+      this.autoRunHintEl.classList.toggle('armed', this.autoRunArmed && !isLocked);
+      this.autoRunHintEl.classList.toggle('locked', isLocked);
     }
     if (this.autoRunLockEl) {
-      const isLocked = mode === 'autolock';
-      const showTarget = this.autoRunGuideVisible && !isLocked;
-      this.autoRunLockEl.classList.toggle('visible', showTarget);
-      this.autoRunLockEl.classList.toggle('armed', this.autoRunArmed && !isLocked);
-      this.autoRunLockEl.classList.toggle('locked', isLocked);
-      if (isLocked) {
-        this.autoRunLockEl.style.top = '';
-        this.autoRunLockEl.textContent = '🔒 LOCKED';
-      } else if (showTarget) {
-        this.autoRunLockEl.style.top = `${(-this.autoRunTargetOffset).toFixed(0)}px`;
-        this.autoRunLockEl.textContent = this.autoRunArmed ? '🔒 RELEASE TO LOCK' : '🔒 SLIDE HERE';
-      } else {
-        this.autoRunLockEl.style.top = '';
-        this.autoRunLockEl.textContent = '🔒';
-      }
+      this.autoRunLockEl.textContent = mode === 'autolock'
+        ? '🔒'
+        : this.autoRunArmed
+          ? '🔒 OK'
+          : '🔒';
     }
     if (mode === 'autolock') {
       this.moveStatePill.textContent = '🔒 AUTO RUN';
       this.sprintVignette.classList.add('active');
     } else if (mode === 'run') {
-      this.moveStatePill.textContent = this.autoRunArmed ? '🔒 RELEASE LOCK' : 'C · RUN';
+      this.moveStatePill.textContent = this.autoRunArmed ? '🔒 RELEASE' : 'C · RUN';
       this.sprintVignette.classList.add('active');
     } else if (mode === 'walk') {
       this.moveStatePill.textContent = 'D · WALK';
