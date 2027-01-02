@@ -239,9 +239,9 @@ class VaelorGame {
       canvas: this.canvas,
       onFirstGesture: () => this.audio.unlock(),
       onCameraDelta: (dyaw, dpitch) => {
-        // Right drag looks right (decreases yaw), down drag looks down (increases pitch)
+        // Right drag looks right (decreases yaw), down drag looks down (increases pitch up to steep downhill aim)
         this.camYaw -= dyaw;
-        this.camPitch = Math.max(-0.18, Math.min(0.62, this.camPitch + dpitch));
+        this.camPitch = Math.max(-0.35, Math.min(1.15, this.camPitch + dpitch));
       },
       onFirePulse: () => {
         if (this.player && this.player.alive && this.state === 'playing') {
@@ -2622,24 +2622,27 @@ class VaelorGame {
       );
       lookAt = new THREE.Vector3(
         this.player.x + fwd.x * 30,
-        py + 2.2 - Math.sin(this.camPitch - 0.20) * 30 + Math.sin(this.recoilPitch) * 14,
+        py + 2.2 - Math.sin(this.camPitch - 0.16) * 34 + Math.sin(this.recoilPitch) * 14,
         this.player.z + fwd.z * 30
       );
     } else {
       const isPortrait = window.innerHeight > window.innerWidth;
-      const dist = isPortrait ? 8.6 : 7.4;
+      const baseDist = isPortrait ? 8.6 : 7.4;
+      const downExtra = Math.max(0, this.camPitch - 0.25);
+      const dist = baseDist * (1 - downExtra * 0.34);
       const height = isPortrait ? 3.8 : 3.2;
       const shoulder = isPortrait ? 0.62 : 0.88;
+      const lookFwd = Math.max(7.5, 12 - downExtra * 3.5);
       targetPos = new THREE.Vector3(
         this.player.x - fwd.x * dist + right.x * shoulder,
-        py + height + Math.sin(this.camPitch) * 4.5,
+        py + height + Math.sin(this.camPitch) * 6.8,
         this.player.z - fwd.z * dist + right.z * shoulder
       );
       this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
       lookAt = new THREE.Vector3(
-        this.player.x + fwd.x * 12 + right.x * (shoulder * 0.35),
-        py + 1.9 - Math.sin(this.camPitch) * 5.0 + Math.sin(this.recoilPitch) * 6.0,
-        this.player.z + fwd.z * 12 + right.z * (shoulder * 0.35)
+        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 0.35),
+        py + 1.9 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
+        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 0.35)
       );
     }
 
@@ -2869,7 +2872,15 @@ class VaelorGame {
       this.dom.btnBDot?.classList.toggle('hidden', !canAfford);
     }
 
-    // Crosshair, Sniper Scope overlay & hit/damage feedback
+    // Crosshair (class-specific; hidden for Sword Knight), Sniper Scope overlay & hit/damage feedback
+    const chClass = p.classId;
+    if (this._hudCache.chClass !== chClass) {
+      this._hudCache.chClass = chClass;
+      this.dom.crosshair.classList.toggle('ch-hidden', chClass === 'sword');
+      this.dom.crosshair.classList.toggle('ch-sniper', chClass === 'sniper');
+      this.dom.crosshair.classList.toggle('ch-auto', chClass === 'auto');
+      this.dom.crosshair.classList.toggle('ch-ranger', chClass === 'ranger');
+    }
     const isScoped = p.classId === 'sniper' && p.scopeTimer > 0;
     if (this._hudCache.scoped !== isScoped) {
       this._hudCache.scoped = isScoped;

@@ -432,72 +432,82 @@ body.show-labels .ring-label {
   position: fixed;
   left: 50%;
   top: 44%;
-  width: 30px;
-  height: 30px;
+  width: 48px;
+  height: 48px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.75));
+  transition: transform 0.08s ease, filter 0.1s ease;
 }
 
-.ch-ring {
-  position: absolute;
-  inset: 4px;
-  border: 1.5px solid rgba(255, 255, 255, 0.65);
-  border-radius: 50%;
-  transition: transform 0.08s ease, border-color 0.08s ease;
+.crosshair.ch-hidden {
+  display: none;
 }
 
-.ch-dot {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  border-radius: 50%;
-  background: #fde047;
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+.ch-svg {
+  display: none;
+  overflow: visible;
+  transition: transform 0.08s ease;
 }
 
-.ch-tick {
-  position: absolute;
-  background: rgba(255, 255, 255, 0.85);
-}
-.ch-n { left: 50%; top: 0; width: 2px; height: 5px; margin-left: -1px; }
-.ch-s { left: 50%; bottom: 0; width: 2px; height: 5px; margin-left: -1px; }
-.ch-e { top: 50%; right: 0; height: 2px; width: 5px; margin-top: -1px; }
-.ch-w { top: 50%; left: 0; height: 2px; width: 5px; margin-top: -1px; }
-
-.crosshair.locked .ch-ring {
-  border-color: #fb923c;
-  transform: scale(1.18);
-  box-shadow: 0 0 10px rgba(251, 146, 60, 0.7);
+.crosshair.ch-sniper .ch-svg-sniper,
+.crosshair.ch-auto .ch-svg-auto,
+.crosshair.ch-ranger .ch-svg-ranger {
+  display: block;
 }
 
-.crosshair.hit .ch-ring {
-  border-color: #ef4444;
-  transform: scale(0.8);
+.crosshair.locked {
+  filter: drop-shadow(0 0 8px rgba(251, 146, 60, 0.9));
 }
 
-.crosshair.firing .ch-ring {
-  transform: scale(1.26);
-  border-color: #ffe082;
+.crosshair.locked .ch-svg {
+  transform: scale(1.14);
 }
 
-.crosshair.firing .ch-n { transform: translateY(-4px); }
-.crosshair.firing .ch-s { transform: translateY(4px); }
-.crosshair.firing .ch-e { transform: translateX(4px); }
-.crosshair.firing .ch-w { transform: translateX(-4px); }
+.crosshair.locked .ch-stroke {
+  stroke: #fb923c;
+}
 
-.crosshair.charging .ch-ring {
-  border-color: #38bdf8;
+.crosshair.locked .ch-core {
+  fill: #fb923c;
+}
+
+.crosshair.hit .ch-svg {
   transform: scale(0.84);
 }
 
-.crosshair.charge-full .ch-ring {
-  border-color: #fde047;
-  box-shadow: 0 0 12px rgba(253, 224, 71, 0.85);
-  transform: scale(0.76);
+.crosshair.hit .ch-stroke,
+.crosshair.hit .ch-accent {
+  stroke: #ef4444;
+}
+
+.crosshair.firing .ch-svg {
+  transform: scale(1.24);
+}
+
+.crosshair.charging .ch-svg-ranger {
+  transform: translateY(4px) scale(0.92);
+}
+
+.crosshair.charging .ch-svg-ranger .ch-core {
+  fill: #38bdf8;
+}
+
+.crosshair.charge-full {
+  filter: drop-shadow(0 0 11px rgba(253, 224, 71, 0.95));
+}
+
+.crosshair.charge-full .ch-svg-ranger {
+  transform: translateY(6px) scale(0.86);
+}
+
+.crosshair.charge-full .ch-svg-ranger .ch-accent,
+.crosshair.charge-full .ch-svg-ranger .ch-core {
+  fill: #fde047;
 }
 
 .bow-charge-wrap {
