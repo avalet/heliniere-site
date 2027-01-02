@@ -9,12 +9,12 @@ import {
   MODE_TEAM_SIZE,
   AI_DIFFICULTIES,
   getUpgradeCost,
-} from './config.js?v=21';
+} from './config.js?v=22';
 import { AudioEngine } from './audio.js?v=15';
 import { createWorld } from './world.js?v=26';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=18';
 import { ControlsManager } from './controls.js?v=7';
-import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=24';
+import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=25';
 import { BalanceStatsTracker } from './stats.js?v=21';
 
 const AI_NAMES = {
@@ -1214,17 +1214,27 @@ class VaelorGame {
       const first = hits[0];
       beamLen = first.dist;
       const isClose = hero.cls.closeRangeDist && first.dist < hero.cls.closeRangeDist;
-      const isLongshot = hero.cls.longshotDist && first.dist >= hero.cls.longshotDist;
+      const farStart = hero.cls.farFalloffStart || 0;
+      const farEnd = hero.cls.farFalloffEnd || 120;
+      const minFar = hero.cls.minFarMult ?? 0.30;
+      const isFarFalloff = farStart > 0 && first.dist > farStart;
       let finalDmg = damage;
-      if (isClose) finalDmg *= hero.cls.closeRangeMult;
-      else if (isLongshot) finalDmg *= hero.cls.longshotMult;
-      if (first.t.turretOrigin && first.dist > hero.attackRange + 0.5) {
-        finalDmg *= 0.65;
+      let farMult = 1.0;
+      if (isClose) {
+        finalDmg *= hero.cls.closeRangeMult;
+      } else if (isFarFalloff) {
+        const t = Math.min(1, (first.dist - farStart) / Math.max(1, farEnd - farStart));
+        farMult = 1.0 - t * (1.0 - minFar);
+        finalDmg *= farMult;
+      }
+      // Keep out-of-range structure sniping bounded so towers/King cannot be cheesed from across the map
+      if (first.t.turretOrigin && first.dist > 34) {
+        finalDmg *= 0.45;
       }
       this.vfx.spawnBulletImpact(first.t.x, first.hitY, first.t.z, false);
-      this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
-      if (hero.isPlayer && isLongshot) {
-        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
+      this.applyDamage(first.t, finalDmg, hero, isSkill && !isFarFalloff);
+      if (hero.isPlayer && isFarFalloff && first.dist >= farStart + 6) {
+        this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, `${Math.round(first.dist)}m · ${Math.round(farMult * 100)}%`, 'info');
       } else if (hero.isPlayer && isClose) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, `CLOSE -${Math.round((1 - hero.cls.closeRangeMult) * 100)}%`, 'info');
       }

@@ -305,7 +305,8 @@ export function updateAiHero(game, hero, dt) {
     // 2) Seek nearby combat target (paced by AI reaction interval & awareness range)
     const reactIv = diff ? (diff.reactInterval || 0) : 0;
     const awareMult = diff ? (diff.visionAwareness || 1.0) : 1.0;
-    const scanDist = (hero.attackRange + 11.0) * awareMult;
+    const aiRange = Math.min(hero.attackRange, 40);
+    const scanDist = (aiRange + 11.0) * awareMult;
 
     hero._aiReactTimer = (hero._aiReactTimer ?? 0) - dt;
     const cached = hero._aiTarget;
@@ -539,7 +540,7 @@ export function updateAiHero(game, hero, dt) {
       game.castCenterSkill(hero);
     }
 
-    if (dist <= hero.attackRange + (attackTarget.radius || 0.8)) {
+    if (dist <= Math.min(hero.attackRange, 42) + (attackTarget.radius || 0.8)) {
       if (hero.attackCooldown <= 0) {
         if (diff && diff.aimMissChance > 0 && Math.random() < diff.aimMissChance) {
           // Beginner hesitation / missed opening (same damage & cooldown stats as player)
