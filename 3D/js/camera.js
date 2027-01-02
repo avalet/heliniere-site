@@ -26,9 +26,15 @@ export class CameraController {
     this.pointers = new Map();
     this.prevCenter = null;
     this.prevPinchDist = 0;
+    this.prevPinchAngle = 0;
     this.mouseButton = 0;
     this.shiftPan = false;
     this.lastTapTime = 0;
+    this._raycaster = new THREE.Raycaster();
+    this._ndc = new THREE.Vector2();
+    this._plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    this._hitA = new THREE.Vector3();
+    this._hitB = new THREE.Vector3();
 
     this.followGetter = null;
     this.keys = new Set();
@@ -138,8 +144,60 @@ export class CameraController {
     const pts = Array.from(this.pointers.values());
     const cx = (pts[0].x + pts[1].x) * 0.5;
     const cy = (pts[0].y + pts[1].y) * 0.5;
-    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-    return { cx, cy, dist };
+    const dx = pts[1].x - pts[0].x;
+    const dy = pts[1].y - pts[0].y;
+    const dist = Math.hypot(dx, dy);
+    const angle = Math.atan2(dy, dx);
+    return { cx, cy, dist, angle };
+  }
+
+  _screenToGround(clientX, clientY, outVec) {
+    const rect = this.dom.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    this._ndc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.camera.updateMatrixWorld();
+    this._raycaster.setFromCamera(this._ndc, this.camera);
+
+    const baseY = this.heightProvider ? this.heightProvider(this.target.x, this.target.z) : this.target.y;
+    this._plane.constant = -baseY;
+    if (!this._raycaster.ray.intersectPlane(this._plane, outVec)) return false;
+
+    // Refine once on sloped terrain for accurate hillside anchoring
+    if (this.heightProvider) {
+      const gy = this.heightProvider(outVec.x, outVec.z);
+      this._plane.constant = -gy;
+      this._raycaster.ray.intersectPlane(this._plane, outVec);
+    }
+
+    // Clamp extreme horizon ray hits so near-sky touches stay stable
+    const maxOffset = Math.max(120, this.spherical.radius * 3.0);
+    const ox = outVec.x - this.target.x;
+    const oz = outVec.z - this.target.z;
+    const oDist = Math.hypot(ox, oz);
+    if (oDist > maxOffset) {
+      const s = maxOffset / oDist;
+      outVec.x = this.target.x + ox * s;
+      outVec.z = this.target.z + oz * s;
+    }
+    return true;
+  }
+
+  _zoomAtScreenPoint(clientX, clientY, factor) {
+    const oldRadius = this.desiredSpherical.radius;
+    const newRadius = Math.max(this.minRadius, Math.min(this.maxRadius, oldRadius * factor));
+    const appliedRatio = newRadius / Math.max(1e-4, oldRadius);
+    this.desiredSpherical.radius = newRadius;
+
+    if (Math.abs(appliedRatio - 1) > 1e-4 && this._screenToGround(clientX, clientY, this._hitA)) {
+      this.followGetter = null;
+      const t = 1 - appliedRatio;
+      this.desiredTarget.x += (this._hitA.x - this.desiredTarget.x) * t;
+      this.desiredTarget.z += (this._hitA.z - this.desiredTarget.z) * t;
+      this._clampTarget(this.desiredTarget);
+    }
   }
 
   _bindEvents() {
@@ -158,7 +216,7 @@ export class CameraController {
         if (e.pointerType === 'touch') {
           const now = performance.now();
           if (now - this.lastTapTime < 280) {
-            this.desiredSpherical.radius = Math.max(this.minRadius, this.desiredSpherical.radius * 0.68);
+            this._zoomAtScreenPoint(e.clientX, e.clientY, 0.68);
             this.lastTapTime = 0;
           } else {
             this.lastTapTime = now;
@@ -168,6 +226,7 @@ export class CameraController {
         const m = this._getTwoPointerMetrics();
         this.prevCenter = { x: m.cx, y: m.cy };
         this.prevPinchDist = m.dist;
+        this.prevPinchAngle = m.angle;
       }
     });
 
@@ -176,16 +235,37 @@ export class CameraController {
       this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
 
       if (this.pointers.size === 1 && this.prevCenter) {
-        const dx = e.clientX - this.prevCenter.x;
-        const dy = e.clientY - this.prevCenter.y;
+        const prevX = this.prevCenter.x;
+        const prevY = this.prevCenter.y;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
         this.prevCenter = { x: e.clientX, y: e.clientY };
 
-        const isPan = e.pointerType === 'mouse' && (this.mouseButton !== 0 || this.shiftPan);
+        // Touch: 1-finger swipe = pan; Mouse: right/middle/Shift drag = pan, left drag = spin
+        const isPan = e.pointerType === 'touch' || (e.pointerType === 'mouse' && (this.mouseButton !== 0 || this.shiftPan));
         if (isPan) {
           this.followGetter = null;
-          this._pan(dx, dy);
+          if (
+            e.pointerType === 'touch' &&
+            this._screenToGround(prevX, prevY, this._hitA) &&
+            this._screenToGround(e.clientX, e.clientY, this._hitB)
+          ) {
+            const gx = this._hitA.x - this._hitB.x;
+            const gz = this._hitA.z - this._hitB.z;
+            const stepMax = Math.max(25, this.spherical.radius * 0.45);
+            const gDist = Math.hypot(gx, gz);
+            if (gDist > 0 && gDist < stepMax) {
+              this.desiredTarget.x += gx;
+              this.desiredTarget.z += gz;
+              this._clampTarget(this.desiredTarget);
+            } else {
+              this._pan(dx, dy);
+            }
+          } else {
+            this._pan(dx, dy);
+          }
         } else {
-          const sens = e.pointerType === 'touch' ? 0.0072 : 0.0062;
+          const sens = 0.0062;
           this.desiredSpherical.theta -= dx * sens;
           this.desiredSpherical.phi = Math.max(
             this.minPhi,
@@ -194,23 +274,37 @@ export class CameraController {
         }
       } else if (this.pointers.size === 2) {
         const m = this._getTwoPointerMetrics();
+
+        // Pinch-to-zoom anchored directly at the midpoint between both fingers
         if (this.prevPinchDist > 8 && m.dist > 8) {
           const factor = this.prevPinchDist / m.dist;
-          this.desiredSpherical.radius = Math.max(
-            this.minRadius,
-            Math.min(this.maxRadius, this.desiredSpherical.radius * factor)
-          );
+          this._zoomAtScreenPoint(m.cx, m.cy, factor);
         }
+
+        // Two-finger twist + two-finger drag = spin (yaw) & tilt (pitch)
+        let dAngle = m.angle - this.prevPinchAngle;
+        while (dAngle > Math.PI) dAngle -= Math.PI * 2;
+        while (dAngle < -Math.PI) dAngle += Math.PI * 2;
+        if (Math.abs(dAngle) > 0.002 && Math.abs(dAngle) < 0.8) {
+          this.desiredSpherical.theta += dAngle * 1.1;
+        }
+
         if (this.prevCenter) {
           const dx = m.cx - this.prevCenter.x;
           const dy = m.cy - this.prevCenter.y;
+          const sens = 0.0065;
           if (Math.hypot(dx, dy) > 0.5) {
-            this.followGetter = null;
-            this._pan(dx * 1.15, dy * 1.15);
+            this.desiredSpherical.theta -= dx * sens;
+            this.desiredSpherical.phi = Math.max(
+              this.minPhi,
+              Math.min(this.maxPhi, this.desiredSpherical.phi - dy * sens * 0.88)
+            );
           }
         }
+
         this.prevCenter = { x: m.cx, y: m.cy };
         this.prevPinchDist = m.dist;
+        this.prevPinchAngle = m.angle;
       }
     });
 
@@ -221,13 +315,16 @@ export class CameraController {
         const remaining = Array.from(this.pointers.values())[0];
         this.prevCenter = { x: remaining.x, y: remaining.y };
         this.prevPinchDist = 0;
+        this.prevPinchAngle = 0;
       } else if (this.pointers.size === 2) {
         const m = this._getTwoPointerMetrics();
         this.prevCenter = { x: m.cx, y: m.cy };
         this.prevPinchDist = m.dist;
+        this.prevPinchAngle = m.angle;
       } else {
         this.prevCenter = null;
         this.prevPinchDist = 0;
+        this.prevPinchAngle = 0;
       }
     };
 
@@ -237,10 +334,7 @@ export class CameraController {
     this.dom.addEventListener('wheel', e => {
       e.preventDefault();
       const factor = Math.pow(1.0012, e.deltaY);
-      this.desiredSpherical.radius = Math.max(
-        this.minRadius,
-        Math.min(this.maxRadius, this.desiredSpherical.radius * factor)
-      );
+      this._zoomAtScreenPoint(e.clientX, e.clientY, factor);
     }, { passive: false });
 
     window.addEventListener('keydown', e => {

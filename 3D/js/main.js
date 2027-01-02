@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1';
 import { createEnvironment } from './scene.js?v=3d1';
-import { CameraController } from './camera.js?v=3d1';
+import { CameraController } from './camera.js?v=3d27';
 import { FarmSimulation } from './simulation.js?v=3d1';
 import { loadAndBuildLayer1 } from './world_layer1.js?v=3d22';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
