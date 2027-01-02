@@ -3,12 +3,13 @@ import { DEFAULT_PARAMS, PRESETS, OTHER_SETUPS, LAYOUT } from './config.js?v=3d1
 import { createEnvironment } from './scene.js?v=3d1';
 import { CameraController } from './camera.js?v=3d27';
 import { FarmSimulation } from './simulation.js?v=3d1';
-import { loadAndBuildLayer1 } from './world_layer1.js?v=3d22';
+import { loadAndBuildLayer1 } from './world_layer1.js?v=3d30';
 import { loadAndBuildLayer2 } from './world_layer2.js?v=3d22';
 import { loadAndBuildLayer3 } from './world_layer3.js?v=3d29';
 import { loadAndBuildLayer4 } from './world_layer4.js?v=3d22';
 import { loadAndBuildLayer5 } from './world_layer5.js?v=3d28';
 import { loadAndBuildLayer6 } from './world_layer6.js?v=3d29';
+import { loadAndBuildLayer7 } from './world_layer7.js?v=3d30';
 
 const params = { ...DEFAULT_PARAMS };
 const canvas = document.getElementById('sim-canvas');
@@ -25,6 +26,7 @@ let layer3 = null;
 let layer4 = null;
 let layer5 = null;
 let layer6 = null;
+let layer7 = null;
 let playing = true;
 let speed = 1;
 let followIdx = -1;
@@ -185,6 +187,25 @@ loadAndBuildLayer1(env.scene, setProgress)
             console.error('Layer 6 load error:', err6);
           });
       })
+      .then(() => {
+        // Load Layer 7 (Animated NPCs: 120 people, 114 cars / 22 models w/ congested D 962, 425 animals / 52 species, 16 ag machines)
+        return loadAndBuildLayer7(l1.groups.layer7Group, (x, z) => l1.getTerrainHeight(x, z), setProgress)
+          .then((l7) => {
+            layer7 = l7;
+            const l7On = Boolean(document.getElementById('chk-layer-7')?.checked);
+            l7.setVisible(l7On);
+            l7.setFarmSimActive(farmSimActive);
+            const elL7 = document.getElementById('stat-l7-npcs');
+            if (elL7 && l7.meta?.counts) {
+              const c7 = l7.meta.counts;
+              elL7.textContent = `${c7.people} gens · ${c7.vehicles} véh. (${c7.car_models} mod.) · ${c7.animals} anim. (${c7.animal_species} esp.) · ${c7.ag_machines} engins`;
+            }
+            updateStatusPill();
+          })
+          .catch((err7) => {
+            console.error('Layer 7 load error:', err7);
+          });
+      })
       .finally(() => {
         setTimeout(() => {
           loadingOverlay?.classList.add('fade-out');
@@ -206,6 +227,7 @@ function updateStatusPill() {
   if (layer4 && document.getElementById('chk-layer-4')?.checked) parts.push('Layer 4');
   if (layer5 && document.getElementById('chk-layer-5')?.checked) parts.push('Layer 5');
   if (layer6 && document.getElementById('chk-layer-6')?.checked) parts.push('Layer 6');
+  if (layer7 && document.getElementById('chk-layer-7')?.checked) parts.push('Layer 7');
   if (document.getElementById('chk-layer-ign')?.checked) parts.push('IGN');
   if (document.getElementById('chk-layer-sat')?.checked) parts.push('Satellite');
   if (document.getElementById('chk-layer-osm')?.checked) parts.push('OSM');
@@ -461,6 +483,21 @@ document.getElementById('chk-layer-6')?.addEventListener('change', (e) => {
   });
 });
 
+document.getElementById('chk-layer-7')?.addEventListener('change', (e) => {
+  layer7?.setVisible(e.target.checked);
+  updateStatusPill();
+});
+[
+  ['chk-sub-l7-people', 'people'],
+  ['chk-sub-l7-cars', 'cars'],
+  ['chk-sub-l7-animals', 'animals'],
+  ['chk-sub-l7-machines', 'machines'],
+].forEach(([elId, key]) => {
+  document.getElementById(elId)?.addEventListener('change', (e) => {
+    layer7?.setSubLayerVisibility(key, e.target.checked);
+  });
+});
+
 const chkSubLabels = document.getElementById('chk-sub-labels');
 const chkAdvLabels = document.getElementById('chk-adv-labels');
 function setWorldLabelsVisible(v) {
@@ -484,6 +521,7 @@ function setFarmSimEnabled(enabled) {
   layer1?.setFarmSimActive(enabled);
   layer2?.setFarmSimActive(enabled);
   layer3?.setFarmSimActive(enabled);
+  layer7?.setFarmSimActive(enabled);
 
   farmToolbar.classList.toggle('farm-hidden', !enabled);
   guideFab.classList.toggle('farm-hidden', !enabled);
@@ -552,6 +590,7 @@ function applyReliefScale(scale) {
   if (layer1 && layer4) layer4.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer5) layer5.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (layer1 && layer6) layer6.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
+  if (layer1 && layer7) layer7.refreshHeights((x, z) => layer1.getTerrainHeight(x, z));
   if (inpReliefScale) inpReliefScale.value = String(s);
   if (valReliefScale) valReliefScale.textContent = s <= 0.001 ? 'Plat (0×)' : (Math.abs(s - 1) < 0.01 ? '1.0× (Réel)' : `${s.toFixed(2).replace(/\.00$/, '.0')}×`);
   if (chkAdvRelief) chkAdvRelief.checked = s > 0.001;
@@ -1055,6 +1094,7 @@ function animate(now) {
   camCtrl.update(rawDt);
   layer3?.updateLOD?.(env.camera.position, camCtrl.target);
   layer6?.updateStreaming?.(env.camera.position, camCtrl.target);
+  layer7?.update?.(rawDt);
   env.renderer.render(env.scene, env.camera);
   updateWorldLabels();
   updateLabels();

@@ -409,6 +409,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const layer4Group = new THREE.Group(); layer4Group.name = 'Layer4_StreetViewDetails'; layer4Group.visible = false;
   const layer5Group = new THREE.Group(); layer5Group.name = 'Layer5_DetailedSurfaces'; layer5Group.visible = false;
   const layer6Group = new THREE.Group(); layer6Group.name = 'Layer6_Basic3DModels'; layer6Group.visible = false;
+  const layer7Group = new THREE.Group(); layer7Group.name = 'Layer7_NPCs'; layer7Group.visible = false;
   const layer9Group = new THREE.Group(); layer9Group.name = 'Layer9_NPCsAndAnimals'; layer9Group.visible = false;
   const layer10Group = new THREE.Group(); layer10Group.name = 'Layer10_Photorealistic'; layer10Group.visible = false;
 
@@ -416,7 +417,7 @@ export async function loadAndBuildLayer1(scene, onProgress = () => {}) {
   const highlightGroup = new THREE.Group();
   highlightGroup.name = 'Building_Highlight';
 
-  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer5Group, layer6Group, layer9Group, layer10Group, highlightGroup);
+  worldRoot.add(layer1Group, refIgnGroup, refSatGroup, refOsmGroup, refLidarGroup, refSursolGroup, refBldTypesGroup, refElevGroup, refFieldsGroup, layer2Group, layer3Group, layer4Group, layer5Group, layer6Group, layer7Group, layer9Group, layer10Group, highlightGroup);
 
   // ==================== TERRAIN MATERIAL (100% REGENERATED PROCEDURAL BLEND!) ====================
   const terrainMat = new THREE.MeshStandardMaterial({
@@ -1111,6 +1112,7 @@ diffuseColor.rgb *= blended;`);
       layer4Group,
       layer5Group,
       layer6Group,
+      layer7Group,
       layer9Group,
       layer10Group,
     },
