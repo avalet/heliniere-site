@@ -11,10 +11,10 @@ import {
   getUpgradeCost,
 } from './config.js?v=21';
 import { AudioEngine } from './audio.js?v=15';
-import { createWorld } from './world.js?v=25';
+import { createWorld } from './world.js?v=26';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=16';
 import { ControlsManager } from './controls.js?v=3';
-import { spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=23';
+import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=24';
 import { BalanceStatsTracker } from './stats.js?v=21';
 
 const AI_NAMES = {
@@ -208,32 +208,33 @@ class VaelorGame {
       depthWrite: false,
     });
 
-    // Unit cylinder along +Z [0..1] so scale.z smoothly stretches the shaft to the exact distance
-    const shaftGeo = new THREE.CylinderGeometry(0.085, 0.11, 1.0, 6);
+    const shaftGeo = new THREE.CylinderGeometry(0.065, 0.08, 1.15, 6);
     shaftGeo.rotateX(Math.PI / 2);
-    shaftGeo.translate(0, 0, 0.5);
+    shaftGeo.translate(0, 0, -1.08);
     const shaft = new THREE.Mesh(shaftGeo, shaftMat);
     group.add(shaft);
 
-    // Sleek 3D arrowhead pointing along +Z
-    const headGeo = new THREE.ConeGeometry(0.36, 1.05, 5);
+    // Compact sleek 3D arrowhead pointing forward along +Z (tip at z = 0, no tether line to Archer!)
+    const headGeo = new THREE.ConeGeometry(0.32, 0.88, 5);
     headGeo.rotateX(Math.PI / 2);
+    headGeo.translate(0, 0, -0.44);
     const head = new THREE.Mesh(headGeo, headMat);
     group.add(head);
 
-    // Crossed semi-transparent fletching feathers near the bow tail
-    const fletchGeo = new THREE.PlaneGeometry(0.55, 0.95);
+    // Crossed semi-transparent fletching feathers at arrow tail
+    const fletchGeo = new THREE.PlaneGeometry(0.46, 0.62);
     fletchGeo.rotateX(Math.PI / 2);
     const fletch1 = new THREE.Mesh(fletchGeo, fletchMat);
-    fletch1.position.z = 0.48;
+    fletch1.position.z = -1.52;
     group.add(fletch1);
     const fletch2 = new THREE.Mesh(fletchGeo, fletchMat);
     fletch2.rotation.z = Math.PI / 2;
-    fletch2.position.z = 0.48;
+    fletch2.position.z = -1.52;
     group.add(fletch2);
 
-    // Target lock impact ring at arrow tip when locked onto an auto-targeted enemy
-    const tipRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.68, 20), ringMat);
+    // Target lock impact ring right at the arrow tip when auto-targeted
+    const tipRing = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.64, 20), ringMat);
+    tipRing.position.z = 0.08;
     tipRing.visible = false;
     group.add(tipRing);
 
@@ -1879,9 +1880,53 @@ class VaelorGame {
     }
   }
 
+  isKingVulnerable(kingTeam) {
+    const activeLanes = getActiveLanes(this.mode);
+    for (const lane of activeLanes) {
+      const laneCastles = this.world.towers.filter((t) => t.lane === lane && t.initialTeam === kingTeam);
+      if (laneCastles.length === 0) continue;
+      // Lane is breached when zero of that team's castles in this lane remain standing under their control
+      const standing = laneCastles.some((t) => t.alive && t.team === kingTeam);
+      if (!standing) return true;
+    }
+    return false;
+  }
+
   applyDamage(target, rawDmg, attacker, isSkill = false) {
     if (!target || !target.alive) return;
     let dmg = Math.max(1, Math.round(rawDmg));
+
+    // Anti-backdoor & lane-progression rules (Mobile Legends / LoL style)
+    if (target.isNexus) {
+      if (!this.isKingVulnerable(target.team)) {
+        if (attacker && attacker.isPlayer && (this.time - (target._wardMsgT || 0) > 0.95)) {
+          target._wardMsgT = this.time;
+          this._spawnFloat(target.x, 7.6, target.z, 'SHIELDED — BREAK A LANE!', 'info');
+        }
+        return;
+      }
+      if (attacker && Math.hypot(attacker.x - target.x, attacker.z - target.z) > target.range + 1.0) {
+        if (attacker.isPlayer && (this.time - (target._rangeMsgT || 0) > 0.95)) {
+          target._rangeMsgT = this.time;
+          this._spawnFloat(target.x, 7.6, target.z, 'TOO FAR — ENTER COURTYARD!', 'info');
+        }
+        return;
+      }
+    }
+
+    // Backdoor armor: -75% hero damage to Kings & Castles when no friendly minions are nearby
+    if ((target.isNexus || target.turretOrigin) && attacker && attacker.kind === 'hero') {
+      const hasMinions = this.minions.some(
+        (m) => m.alive && m.team === attacker.team && Math.hypot(m.x - target.x, m.z - target.z) <= target.range + 4.0
+      );
+      if (!hasMinions) {
+        dmg = Math.max(1, Math.round(dmg * 0.25));
+        if (attacker.isPlayer && (this.time - (target._bdMsgT || 0) > 1.15)) {
+          target._bdMsgT = this.time;
+          this._spawnFloat(target.x, target.isNexus ? 7.6 : 10.5, target.z, 'ARMORED -75% (NEED MINIONS)', 'info');
+        }
+      }
+    }
 
     if (target.kind === 'golem' && attacker && (attacker.kind === 'hero' || attacker.kind === 'minion')) {
       target.target = attacker;
@@ -2020,6 +2065,7 @@ class VaelorGame {
     if (target.isNexus) {
       target.crystal.visible = false;
       if (target.ring) target.ring.visible = false;
+      if (target.wardDome) target.wardDome.visible = false;
       if (target.kingGroup) target.kingGroup.visible = false;
       if (target.guardsGroup) target.guardsGroup.visible = false;
       target.bar.sprite.visible = false;
@@ -2154,6 +2200,36 @@ class VaelorGame {
       tw.cooldown = Math.max(0, tw.cooldown - dt);
       const opp = tw.team === 'blue' ? 'red' : 'blue';
 
+      // Sync each King's Royal Ward dome & backdoor HP regeneration
+      if (tw.isNexus) {
+        const vulnerable = this.isKingVulnerable(tw.team);
+        const wardOn = !vulnerable;
+        if (tw.wardDome) tw.wardDome.visible = wardOn;
+        if (tw.wardActive !== wardOn) {
+          tw.wardActive = wardOn;
+          if (!wardOn) {
+            this.vfx.spawnRingBurst(tw.x, tw.z, 10.5, 0xfbbf24, 0.95);
+            this.showAnnouncer(tw.team === 'red' ? 'ENEMY KING WARD BROKEN!' : 'YOUR KING WARD BROKEN!');
+          } else {
+            this.showAnnouncer(tw.team === 'red' ? 'ENEMY KING WARD RESTORED!' : 'YOUR KING WARD RESTORED!');
+          }
+        }
+        // Unshielded King regenerates slowly if no enemy minions are pressing the courtyard
+        if (vulnerable && tw.hp < tw.maxHp) {
+          const oppMinionsNear = this.minions.some(
+            (m) => m.alive && m.team === opp && Math.hypot(m.x - tw.x, m.z - tw.z) <= tw.range + 4.0
+          );
+          if (!oppMinionsNear) {
+            tw.hp = Math.min(tw.maxHp, tw.hp + 18 * dt);
+          }
+        }
+        tw.bar.update(
+          tw.hp / tw.maxHp,
+          wardOn ? '#fbbf24' : tw.barColor,
+          wardOn ? `${tw.label} · WARDED` : tw.label
+        );
+      }
+
       // Clear target if dead or out of range
       if (tw.target && (!tw.target.alive || Math.hypot(tw.target.x - tw.x, tw.target.z - tw.z) > tw.range)) {
         tw.target = null;
@@ -2184,6 +2260,12 @@ class VaelorGame {
         tw.target = best;
       }
 
+      // Reset escalating heat stacks whenever target switches or drops
+      if (!tw.target || tw.target !== tw.heatTarget || tw.target.kind !== 'hero') {
+        tw.heatTarget = tw.target && tw.target.kind === 'hero' ? tw.target : null;
+        tw.heatStacks = 0;
+      }
+
       if (tw.target === this.player) {
         playerTargeted = true;
         tw.rangeRingMat.color.setHex(0xef4444);
@@ -2201,8 +2283,20 @@ class VaelorGame {
           shotOrigin = tw.archerOrigins[tw.archerShotIdx % tw.archerOrigins.length];
           tw.archerShotIdx = (tw.archerShotIdx + 1) % tw.archerOrigins.length;
         }
-        this.vfx.spawnBeam(shotOrigin, tgtPos, tw.team === 'blue' ? 0x38bdf8 : 0xf87171, 0.16, tw.isNexus ? 0.22 : 0.14);
-        this.applyDamage(tw.target, tw.damage, tw, false);
+        // Escalating defense damage against champions (+40% per consecutive hit, up to 2.6×)
+        let shotDmg = tw.damage;
+        let beamRad = tw.isNexus ? 0.22 : 0.14;
+        if (tw.target.kind === 'hero') {
+          const mult = 1 + Math.min(4, tw.heatStacks || 0) * 0.4;
+          shotDmg = Math.round(tw.damage * mult);
+          beamRad += Math.min(4, tw.heatStacks || 0) * 0.035;
+          tw.heatStacks = Math.min(4, (tw.heatStacks || 0) + 1);
+        }
+        const beamCol = (tw.target.kind === 'hero' && (tw.heatStacks || 0) >= 2)
+          ? 0xf97316
+          : (tw.team === 'blue' ? 0x38bdf8 : 0xf87171);
+        this.vfx.spawnBeam(shotOrigin, tgtPos, beamCol, 0.16, beamRad);
+        this.applyDamage(tw.target, shotDmg, tw, false);
         if (Math.hypot(this.player.x - tw.x, this.player.z - tw.z) < 22) {
           this.audio.playTowerShot();
         }
@@ -2357,7 +2451,7 @@ class VaelorGame {
       }
     }
 
-    // Semi-transparent 3D aiming arrow for Swift Archer (tracks auto-targeted enemy or points forward along camera aim)
+    // Floating semi-transparent 3D aiming arrow for Swift Archer (no tether line — floats at target or ahead!)
     if (this.archerAimGuide) {
       const ag = this.archerAimGuide;
       const showArrow = this.state === 'playing' && p.alive && p.classId === 'ranger' && !p.cloudRide;
@@ -2368,39 +2462,41 @@ class VaelorGame {
         const charge = p.bowCharging ? (p.bowCharge || 0) : 0;
         const fullCharge = p.bowCharging && charge >= 0.98;
 
-        let dirX = fwd.x;
-        let dirZ = fwd.z;
+        this._aimStart.set(p.x, py + 1.65, p.z);
         if (tgt) {
-          const tdx = tgt.x - p.x;
-          const tdz = tgt.z - p.z;
-          const tlen = Math.hypot(tdx, tdz) || 1;
-          dirX = tdx / tlen;
-          dirZ = tdz / tlen;
-        }
-        this._aimStart.set(p.x + dirX * 1.45, py + 1.55, p.z + dirZ * 1.45);
-
-        let totalLen;
-        if (tgt) {
-          const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.55 : 1.35);
+          const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.58 : 1.35);
+          const dx = tgt.x - p.x;
+          const dy = ty - this._aimStart.y;
+          const dz = tgt.z - p.z;
+          const dist = Math.hypot(dx, dy, dz) || 1;
+          // Tip hovers right in front of the auto-targeted enemy pointing straight into them
+          const pad = Math.min(dist * 0.45, (tgt.radius || 0.9) + 0.55);
+          const tipDist = Math.max(2.2, dist - pad);
+          ag.group.position.set(
+            this._aimStart.x + (dx / dist) * tipDist,
+            this._aimStart.y + (dy / dist) * tipDist,
+            this._aimStart.z + (dz / dist) * tipDist
+          );
           this._aimEnd.set(tgt.x, ty, tgt.z);
-          const rawDist = this._aimStart.distanceTo(this._aimEnd);
-          totalLen = Math.max(1.4, rawDist - (tgt.radius || 0.9) * 0.55);
+          ag.group.lookAt(this._aimEnd);
         } else {
-          const previewDist = 13.5 + charge * 7.5;
-          const ex = this._aimStart.x + fwd.x * previewDist;
-          const ez = this._aimStart.z + fwd.z * previewDist;
-          const slopeY = this.world.getGroundY(ex, ez) + 1.35;
-          const pitchY = this._aimStart.y - Math.sin(this.camPitch - 0.16) * previewDist * 0.65;
-          this._aimEnd.set(ex, Math.max(slopeY, pitchY), ez);
-          totalLen = Math.max(2.0, this._aimStart.distanceTo(this._aimEnd));
+          // Hover smoothly ~10.5m ahead along camera aim pointing forward (no line connecting back to archer!)
+          const hoverDist = 10.5 + charge * 4.0;
+          const hx = p.x + fwd.x * hoverDist;
+          const hz = p.z + fwd.z * hoverDist;
+          const slopeY = this.world.getGroundY(hx, hz) + 1.45;
+          const pitchY = this._aimStart.y - Math.sin(this.camPitch - 0.16) * hoverDist * 0.65;
+          const hy = Math.max(slopeY, pitchY);
+          ag.group.position.set(hx, hy, hz);
+          const nx = p.x + fwd.x * (hoverDist + 4.0);
+          const nz = p.z + fwd.z * (hoverDist + 4.0);
+          const ny = Math.max(this.world.getGroundY(nx, nz) + 1.45, this._aimStart.y - Math.sin(this.camPitch - 0.16) * (hoverDist + 4.0) * 0.65);
+          this._aimEnd.set(nx, ny, nz);
+          ag.group.lookAt(this._aimEnd);
         }
 
-        const shaftLen = Math.max(0.5, totalLen - 0.95);
-        ag.group.position.copy(this._aimStart);
-        ag.group.lookAt(this._aimEnd);
-        ag.shaft.scale.z = shaftLen;
-        ag.head.position.z = shaftLen + 0.5;
-        ag.tipRing.position.z = shaftLen + 1.05;
+        const scalePulse = fullCharge ? 1.18 : tgt ? 1.05 + Math.sin(this.time * 8) * 0.06 : 0.95;
+        ag.group.scale.setScalar(scalePulse);
         ag.tipRing.visible = Boolean(tgt);
 
         // Color & opacity shift: cyan free-aim -> warm orange auto-locked -> bright gold at full bow draw
@@ -2410,12 +2506,8 @@ class VaelorGame {
         ag.fletchMat.color.setHex(col);
         ag.headMat.color.setHex(headCol);
         ag.ringMat.color.setHex(fullCharge ? 0xfde047 : 0xfb923c);
-        ag.shaftMat.opacity = fullCharge ? 0.62 : tgt ? 0.52 : 0.36;
-        ag.headMat.opacity = fullCharge ? 0.85 : tgt ? 0.76 : 0.58;
-        if (tgt) {
-          const rScale = 0.9 + Math.sin(this.time * 9) * 0.12;
-          ag.tipRing.scale.setScalar(rScale);
-        }
+        ag.shaftMat.opacity = fullCharge ? 0.68 : tgt ? 0.58 : 0.42;
+        ag.headMat.opacity = fullCharge ? 0.88 : tgt ? 0.8 : 0.62;
       }
     }
 

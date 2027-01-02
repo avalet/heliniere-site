@@ -717,6 +717,19 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
     });
     facing.add(guardsGroup);
 
+    // Golden Royal Ward invulnerability dome (active until enemy breaks all castles in at least one lane)
+    const wardMat = new THREE.MeshBasicMaterial({
+      color: 0xfbbf24,
+      transparent: true,
+      opacity: 0.19,
+      wireframe: false,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const wardDome = new THREE.Mesh(new THREE.SphereGeometry(6.9, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), wardMat);
+    wardDome.position.y = 0.25;
+    group.add(wardDome);
+
     const rangeRingMat = new THREE.MeshBasicMaterial({
       color: teamColor,
       transparent: true,
@@ -752,6 +765,9 @@ function buildTowerEntity(def, isNexus, shadowOn, groundY = 0) {
       scaffoldGroup: null,
       crystal,
       ring,
+      wardDome,
+      wardMat,
+      wardActive: true,
       kingGroup,
       guardsGroup,
       archersGroup: null,
@@ -2884,6 +2900,10 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       nx.crystal.rotation.y += dt * 1.1;
       nx.crystal.position.y = 6.7 + Math.sin(time * 2.2) * 0.25;
       if (nx.ring) nx.ring.rotation.z += dt * 0.85;
+      if (nx.wardDome && nx.wardDome.visible && nx.wardMat) {
+        nx.wardDome.rotation.y += dt * 0.35;
+        nx.wardMat.opacity = 0.15 + Math.sin(time * 3.0) * 0.05;
+      }
       if (nx.kingGroup) nx.kingGroup.position.y = 1.75 + Math.sin(time * 1.8) * 0.06;
       if (nx.guards) {
         for (let i = 0; i < nx.guards.length; i++) {
@@ -2965,6 +2985,12 @@ export function createWorld(scene, renderer, quality = 'medium', customMap = nul
       s.alive = true;
       s.cooldown = 0;
       s.target = null;
+      s.heatTarget = null;
+      s.heatStacks = 0;
+      if (s.wardDome) {
+        s.wardDome.visible = true;
+        s.wardActive = true;
+      }
       if (s.castleRoot) {
         s.castleRoot.visible = true;
         s.castleRoot.position.set(0, 0, 0);

@@ -318,7 +318,8 @@ export function updateAiHero(game, hero, dt) {
       hero._aiReactTimer = reactIv;
       const enemies = getAllEnemiesFor(game, hero.team).filter((e) => {
         if (e.kind === 'hero' && e.inBrush) return false;
-        // Don't dive enemy castle/King alone unless friendly minions are close enough to tank
+        // Don't bonk a Royal-Warded King or dive enemy castle/King alone unless friendly minions are close enough to tank
+        if (e.isNexus && game.isKingVulnerable && !game.isKingVulnerable(e.team)) return false;
         if (e.isNexus || e.turretOrigin) {
           const tankRadius = e.isNexus ? e.range + 4.0 : e.range - 1.5;
           const allyMinionsNear = game.minions.some(
