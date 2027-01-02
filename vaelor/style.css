@@ -698,37 +698,84 @@ body.show-labels .ring-label {
   box-shadow: 0 0 24px rgba(52, 211, 153, 0.6);
 }
 
+.autorun-guide {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 2px;
+  height: 0px;
+  transform: translateX(-50%);
+  background: repeating-linear-gradient(
+    to top,
+    rgba(253, 224, 71, 0.55) 0px,
+    rgba(253, 224, 71, 0.55) 5px,
+    transparent 5px,
+    transparent 10px
+  );
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  transition: opacity 0.12s ease;
+}
+
+.autorun-guide.visible {
+  opacity: 0.72;
+}
+
+.autorun-guide.armed {
+  opacity: 1;
+  background: repeating-linear-gradient(
+    to top,
+    rgba(253, 224, 71, 0.95) 0px,
+    rgba(253, 224, 71, 0.95) 6px,
+    transparent 6px,
+    transparent 10px
+  );
+}
+
 .autorun-lock {
   position: absolute;
-  top: -19px;
+  top: -22px;
   left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 7px;
+  transform: translate(-50%, -50%) scale(0.92);
+  padding: 4px 10px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 900;
   letter-spacing: 0.06em;
-  background: rgba(9, 17, 30, 0.72);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  color: rgba(226, 232, 240, 0.65);
+  background: rgba(9, 17, 30, 0.84);
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  color: rgba(254, 240, 138, 0.92);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   pointer-events: none;
   white-space: nowrap;
-  z-index: 4;
-  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+  z-index: 5;
+  opacity: 0;
+  transition: opacity 0.12s ease, transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.autorun-lock.visible {
+  opacity: 0.88;
+  transform: translate(-50%, -50%) scale(1);
 }
 
 .autorun-lock.armed {
-  background: rgba(245, 158, 11, 0.92);
+  opacity: 1;
+  background: rgba(245, 158, 11, 0.96);
   border-color: #fef08a;
   color: #090d16;
-  transform: translateX(-50%) scale(1.12);
+  box-shadow: 0 0 22px rgba(251, 191, 36, 0.85);
+  transform: translate(-50%, -50%) scale(1.16);
 }
 
 .autorun-lock.locked {
-  background: rgba(16, 185, 129, 0.92);
+  opacity: 1;
+  top: -19px;
+  background: rgba(16, 185, 129, 0.94);
   border-color: #a7f3d0;
   color: #052e16;
-  transform: translateX(-50%) scale(1.08);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.65);
+  transform: translate(-50%, 0%) scale(1.06);
 }
 
 .move-knob {

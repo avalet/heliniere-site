@@ -24,6 +24,7 @@ export class ControlsManager {
     this.moveKnob = document.getElementById('move-knob');
     this.moveStatePill = document.getElementById('move-state-pill');
     this.autoRunLockEl = document.getElementById('autorun-lock');
+    this.autoRunGuideEl = document.getElementById('autorun-guide');
     this.sprintVignette = document.getElementById('sprint-vignette');
     this.btnHLeft = document.getElementById('btn-h-left');
     this.btnHRight = document.getElementById('btn-h-right');
@@ -49,6 +50,8 @@ export class ControlsManager {
     this.moveMagnitude = 0;
     this.autoRunLocked = false;
     this.autoRunArmed = false;
+    this.autoRunGuideVisible = false;
+    this.autoRunTargetOffset = 0;
     this._unlockTap = false;
     this.fireHeld = false;
     this.autoFireTimer = 0;
@@ -148,6 +151,8 @@ export class ControlsManager {
     this.moveMagnitude = 0;
     this.autoRunLocked = false;
     this.autoRunArmed = false;
+    this.autoRunGuideVisible = false;
+    this.autoRunTargetOffset = 0;
     this._unlockTap = false;
     this._renderMovePad(0, 0, 'idle');
 
@@ -229,6 +234,7 @@ export class ControlsManager {
       const wasLocked = this.autoRunLocked;
       this.autoRunLocked = false;
       this.autoRunArmed = false;
+      this.autoRunGuideVisible = false;
       this._unlockTap = wasLocked;
       this.movePointerId = e.pointerId;
       this._tryCapture(this.movePad, e.pointerId);
@@ -253,9 +259,10 @@ export class ControlsManager {
       e.preventDefault();
       this.movePointerId = null;
       if (this.autoRunArmed && !this._unlockTap) {
-        // Lock forward sprint when released at the very top of the joystick
+        // Lock forward sprint when released high up in the screen
         this.autoRunLocked = true;
         this.autoRunArmed = false;
+        this.autoRunGuideVisible = false;
         this.moveX = 0;
         this.moveY = -1;
         this.moveMode = 'run';
@@ -265,6 +272,7 @@ export class ControlsManager {
         return;
       }
       this.autoRunArmed = false;
+      this.autoRunGuideVisible = false;
       this._unlockTap = false;
       this.moveX = 0;
       this.moveY = 0;
@@ -448,14 +456,16 @@ export class ControlsManager {
     const cy = rect.top + rect.height / 2;
     const radius = rect.width / 2;
 
-    let dx = clientX - cx;
-    let dy = clientY - cy;
-    const dist = Math.hypot(dx, dy);
+    const rawDx = clientX - cx;
+    const rawDy = clientY - cy;
+    let dx = rawDx;
+    let dy = rawDy;
+    const dist = Math.hypot(rawDx, rawDy);
     const maxDist = radius * 0.96;
 
     if (dist > maxDist) {
-      dx = (dx / dist) * maxDist;
-      dy = (dy / dist) * maxDist;
+      dx = (rawDx / dist) * maxDist;
+      dy = (rawDy / dist) * maxDist;
     }
 
     const norm = Math.min(1, dist / maxDist);
@@ -464,39 +474,64 @@ export class ControlsManager {
       this.moveY = 0;
       this.moveMode = 'idle';
       this.moveMagnitude = 0;
+      this.autoRunArmed = false;
+      this.autoRunGuideVisible = false;
       this._renderMovePad(dx, dy, 'idle');
       return;
     }
 
-    this.moveX = dx / Math.max(dist, 0.001);
-    this.moveY = dy / Math.max(dist, 0.001);
+    this.moveX = rawDx / Math.max(dist, 0.001);
+    this.moveY = rawDy / Math.max(dist, 0.001);
 
     // D (inner circle <= 56% radius) = Walk, C (outer ring > 56%) = Run
     const isRun = norm > 0.56;
     this.moveMode = isRun ? 'run' : 'walk';
     this.moveMagnitude = norm;
-    // Arm Auto-Run Lock when pulled all the way to the top rim
-    this.autoRunArmed = isRun && dy < -maxDist * 0.86 && Math.abs(dx) < maxDist * 0.58;
+
+    // Only arm Auto-Run Lock when dragged REALLY high on the screen (top ~24% of viewport,
+    // and always well above the joystick rim so normal running never triggers it)
+    const lockScreenY = Math.max(54, Math.min(rect.top - 110, window.innerHeight * 0.24));
+    const offsetAbovePad = Math.max(40, rect.top - lockScreenY);
+    const horizTolerance = Math.max(radius * 2.2, 160);
+    const pushingUpPastRim = isRun && rawDy < -maxDist * 1.15 && Math.abs(rawDx) < horizTolerance;
+
+    this.autoRunTargetOffset = offsetAbovePad;
+    this.autoRunGuideVisible = pushingUpPastRim;
+    this.autoRunArmed = isRun && rawDy < 0 && clientY <= lockScreenY && Math.abs(rawDx) < horizTolerance;
     this._renderMovePad(dx, dy, this.moveMode);
   }
 
   _renderMovePad(dx, dy, mode) {
     this.movePad.dataset.mode = mode;
     this.moveKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    if (this.autoRunGuideEl) {
+      const showGuide = this.autoRunGuideVisible && mode !== 'autolock';
+      this.autoRunGuideEl.classList.toggle('visible', showGuide);
+      this.autoRunGuideEl.classList.toggle('armed', this.autoRunArmed && showGuide);
+      this.autoRunGuideEl.style.height = showGuide ? `${Math.max(0, this.autoRunTargetOffset - 12).toFixed(0)}px` : '0px';
+    }
     if (this.autoRunLockEl) {
-      this.autoRunLockEl.classList.toggle('armed', this.autoRunArmed);
-      this.autoRunLockEl.classList.toggle('locked', mode === 'autolock');
-      this.autoRunLockEl.textContent = mode === 'autolock'
-        ? '🔒 LOCKED'
-        : this.autoRunArmed
-          ? '🔒 RELEASE'
-          : '🔒';
+      const isLocked = mode === 'autolock';
+      const showTarget = this.autoRunGuideVisible && !isLocked;
+      this.autoRunLockEl.classList.toggle('visible', showTarget);
+      this.autoRunLockEl.classList.toggle('armed', this.autoRunArmed && !isLocked);
+      this.autoRunLockEl.classList.toggle('locked', isLocked);
+      if (isLocked) {
+        this.autoRunLockEl.style.top = '';
+        this.autoRunLockEl.textContent = '🔒 LOCKED';
+      } else if (showTarget) {
+        this.autoRunLockEl.style.top = `${(-this.autoRunTargetOffset).toFixed(0)}px`;
+        this.autoRunLockEl.textContent = this.autoRunArmed ? '🔒 RELEASE TO LOCK' : '🔒 SLIDE HERE';
+      } else {
+        this.autoRunLockEl.style.top = '';
+        this.autoRunLockEl.textContent = '🔒';
+      }
     }
     if (mode === 'autolock') {
       this.moveStatePill.textContent = '🔒 AUTO RUN';
       this.sprintVignette.classList.add('active');
     } else if (mode === 'run') {
-      this.moveStatePill.textContent = this.autoRunArmed ? '🔒 LOCK RUN' : 'C · RUN';
+      this.moveStatePill.textContent = this.autoRunArmed ? '🔒 RELEASE LOCK' : 'C · RUN';
       this.sprintVignette.classList.add('active');
     } else if (mode === 'walk') {
       this.moveStatePill.textContent = 'D · WALK';
