@@ -285,7 +285,7 @@ export class ControlsManager {
     this.movePad.addEventListener('pointerup', onMoveEnd);
     this.movePad.addEventListener('pointercancel', onMoveEnd);
 
-    // --- H Dual Attack / Fire Buttons ---
+    // --- H Dual Attack / Fire Buttons (supports slide-to-aim camera rotation while firing) ---
     const bindFireBtn = (btn, label) => {
       const start = (e) => {
         if (!this.enabled) return;
@@ -296,7 +296,28 @@ export class ControlsManager {
         this.fireHeld = true;
         btn.classList.add('is-active');
         this._tryCapture(btn, e.pointerId);
+        // Allow sliding on the attack button to rotate camera view seamlessly
+        if (this.camPointerId === null) {
+          const now = performance.now();
+          this.camPointerId = e.pointerId;
+          this.camStart = { x: e.clientX, y: e.clientY, t: now, lastX: e.clientX, lastY: e.clientY, lastT: now, moved: 0, emaSpeed: 0 };
+        }
         this.onFirePulse?.();
+      };
+      const move = (e) => {
+        if (e.pointerId !== this.camPointerId || !this.enabled) return;
+        e.preventDefault();
+        const now = performance.now();
+        const dx = e.clientX - this.camStart.lastX;
+        const dy = e.clientY - this.camStart.lastY;
+        this.camStart.lastX = e.clientX;
+        this.camStart.lastY = e.clientY;
+        this.camStart.moved += Math.hypot(dx, dy);
+        if (dx !== 0 || dy !== 0) {
+          const base = this.sensitivity * this.scopeSensMult;
+          const gain = this._computePanGain(e.clientX, e.clientY, dx, dy, now);
+          this.onCameraDelta?.(dx * 0.0055 * base * gain.yaw, dy * 0.0042 * base * gain.pitch);
+        }
       };
       const end = (e) => {
         this.firePointers.delete(`${label}:${e.pointerId}`);
@@ -305,8 +326,12 @@ export class ControlsManager {
         }
         const anyLeft = [...this.firePointers].some((k) => k.startsWith(`${label}:`));
         if (!anyLeft) btn.classList.remove('is-active');
+        if (e.pointerId === this.camPointerId) {
+          this.camPointerId = null;
+        }
       };
       btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointermove', move);
       btn.addEventListener('pointerup', end);
       btn.addEventListener('pointercancel', end);
     };
