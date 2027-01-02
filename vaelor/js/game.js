@@ -59,6 +59,8 @@ class VaelorGame {
     this._velVec = new THREE.Vector3();
     this._upVec = new THREE.Vector3(0, 1, 0);
     this._floatVec = new THREE.Vector3();
+    this._aimStart = new THREE.Vector3();
+    this._aimEnd = new THREE.Vector3();
     this._hudCache = {};
     this._mmTimer = 0;
 
@@ -168,6 +170,74 @@ class VaelorGame {
       this.sunLight = this.world.sunLight;
     }
     this.vfx = new VfxManager(this.scene, (x, z) => this.world.getGroundY(x, z));
+
+    // Semi-transparent 3D aiming arrow for Swift Archer (points forward or locks onto auto-targeted enemy)
+    this.archerAimGuide = this._createArcherAimGuide();
+    this.scene.add(this.archerAimGuide.group);
+  }
+
+  _createArcherAimGuide() {
+    const group = new THREE.Group();
+    group.visible = false;
+    group.renderOrder = 10;
+
+    const shaftMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
+    const headMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false,
+    });
+    const fletchMat = new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xfb923c,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+
+    // Unit cylinder along +Z [0..1] so scale.z smoothly stretches the shaft to the exact distance
+    const shaftGeo = new THREE.CylinderGeometry(0.085, 0.11, 1.0, 6);
+    shaftGeo.rotateX(Math.PI / 2);
+    shaftGeo.translate(0, 0, 0.5);
+    const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+    group.add(shaft);
+
+    // Sleek 3D arrowhead pointing along +Z
+    const headGeo = new THREE.ConeGeometry(0.36, 1.05, 5);
+    headGeo.rotateX(Math.PI / 2);
+    const head = new THREE.Mesh(headGeo, headMat);
+    group.add(head);
+
+    // Crossed semi-transparent fletching feathers near the bow tail
+    const fletchGeo = new THREE.PlaneGeometry(0.55, 0.95);
+    fletchGeo.rotateX(Math.PI / 2);
+    const fletch1 = new THREE.Mesh(fletchGeo, fletchMat);
+    fletch1.position.z = 0.48;
+    group.add(fletch1);
+    const fletch2 = new THREE.Mesh(fletchGeo, fletchMat);
+    fletch2.rotation.z = Math.PI / 2;
+    fletch2.position.z = 0.48;
+    group.add(fletch2);
+
+    // Target lock impact ring at arrow tip when locked onto an auto-targeted enemy
+    const tipRing = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.68, 20), ringMat);
+    tipRing.visible = false;
+    group.add(tipRing);
+
+    return { group, shaft, head, tipRing, shaftMat, headMat, fletchMat, ringMat };
   }
 
   _initDomRefs() {
@@ -612,6 +682,7 @@ class VaelorGame {
     this.projectiles = [];
     this.floatingTexts = [];
     this.vfx.clear();
+    if (this.archerAimGuide) this.archerAimGuide.group.visible = false;
   }
 
   _createHero(opts) {
@@ -2236,6 +2307,7 @@ class VaelorGame {
     const p = this.player;
     if (!p || !p.alive) {
       this.currentAimTarget = null;
+      if (this.archerAimGuide) this.archerAimGuide.group.visible = false;
       return;
     }
 
@@ -2282,6 +2354,68 @@ class VaelorGame {
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         mg.group.rotation.y = diff;
+      }
+    }
+
+    // Semi-transparent 3D aiming arrow for Swift Archer (tracks auto-targeted enemy or points forward along camera aim)
+    if (this.archerAimGuide) {
+      const ag = this.archerAimGuide;
+      const showArrow = this.state === 'playing' && p.alive && p.classId === 'ranger' && !p.cloudRide;
+      ag.group.visible = showArrow;
+      if (showArrow) {
+        const py = this.world.getGroundY(p.x, p.z);
+        const tgt = this.currentAimTarget && this.currentAimTarget.alive ? this.currentAimTarget : null;
+        const charge = p.bowCharging ? (p.bowCharge || 0) : 0;
+        const fullCharge = p.bowCharging && charge >= 0.98;
+
+        let dirX = fwd.x;
+        let dirZ = fwd.z;
+        if (tgt) {
+          const tdx = tgt.x - p.x;
+          const tdz = tgt.z - p.z;
+          const tlen = Math.hypot(tdx, tdz) || 1;
+          dirX = tdx / tlen;
+          dirZ = tdz / tlen;
+        }
+        this._aimStart.set(p.x + dirX * 1.45, py + 1.55, p.z + dirZ * 1.45);
+
+        let totalLen;
+        if (tgt) {
+          const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.55 : 1.35);
+          this._aimEnd.set(tgt.x, ty, tgt.z);
+          const rawDist = this._aimStart.distanceTo(this._aimEnd);
+          totalLen = Math.max(1.4, rawDist - (tgt.radius || 0.9) * 0.55);
+        } else {
+          const previewDist = 13.5 + charge * 7.5;
+          const ex = this._aimStart.x + fwd.x * previewDist;
+          const ez = this._aimStart.z + fwd.z * previewDist;
+          const slopeY = this.world.getGroundY(ex, ez) + 1.35;
+          const pitchY = this._aimStart.y - Math.sin(this.camPitch - 0.16) * previewDist * 0.65;
+          this._aimEnd.set(ex, Math.max(slopeY, pitchY), ez);
+          totalLen = Math.max(2.0, this._aimStart.distanceTo(this._aimEnd));
+        }
+
+        const shaftLen = Math.max(0.5, totalLen - 0.95);
+        ag.group.position.copy(this._aimStart);
+        ag.group.lookAt(this._aimEnd);
+        ag.shaft.scale.z = shaftLen;
+        ag.head.position.z = shaftLen + 0.5;
+        ag.tipRing.position.z = shaftLen + 1.05;
+        ag.tipRing.visible = Boolean(tgt);
+
+        // Color & opacity shift: cyan free-aim -> warm orange auto-locked -> bright gold at full bow draw
+        const col = fullCharge ? 0xfde047 : tgt ? 0xfb923c : p.bowCharging ? 0x38bdf8 : 0x7dd3fc;
+        const headCol = fullCharge ? 0xfef08a : tgt ? 0xfdba74 : 0xe0f2fe;
+        ag.shaftMat.color.setHex(col);
+        ag.fletchMat.color.setHex(col);
+        ag.headMat.color.setHex(headCol);
+        ag.ringMat.color.setHex(fullCharge ? 0xfde047 : 0xfb923c);
+        ag.shaftMat.opacity = fullCharge ? 0.62 : tgt ? 0.52 : 0.36;
+        ag.headMat.opacity = fullCharge ? 0.85 : tgt ? 0.76 : 0.58;
+        if (tgt) {
+          const rScale = 0.9 + Math.sin(this.time * 9) * 0.12;
+          ag.tipRing.scale.setScalar(rScale);
+        }
       }
     }
 
@@ -2872,14 +3006,14 @@ class VaelorGame {
       this.dom.btnBDot?.classList.toggle('hidden', !canAfford);
     }
 
-    // Crosshair (class-specific; hidden for Sword Knight), Sniper Scope overlay & hit/damage feedback
+    // Crosshair (class-specific; hidden for Sword Knight & Swift Archer who use 3D world aim guides)
     const chClass = p.classId;
     if (this._hudCache.chClass !== chClass) {
       this._hudCache.chClass = chClass;
-      this.dom.crosshair.classList.toggle('ch-hidden', chClass === 'sword');
+      this.dom.crosshair.classList.toggle('ch-hidden', chClass === 'sword' || chClass === 'ranger');
       this.dom.crosshair.classList.toggle('ch-sniper', chClass === 'sniper');
       this.dom.crosshair.classList.toggle('ch-auto', chClass === 'auto');
-      this.dom.crosshair.classList.toggle('ch-ranger', chClass === 'ranger');
+      this.dom.crosshair.classList.toggle('ch-ranger', false);
     }
     const isScoped = p.classId === 'sniper' && p.scopeTimer > 0;
     if (this._hudCache.scoped !== isScoped) {
