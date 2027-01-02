@@ -80,12 +80,12 @@ function makeWheatClusterTex(seed = 6501) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  // Dense golden multi-stalk wheat bundle with nodding bearded ears
+  // Dense sunlit golden straw wheat bundle matching Layer 3 wheat field palette (#c8aa66-#dec47e)
   for (let i = 0; i < 28; i++) {
     const bx = 10 + rng() * 108;
     const lean = (rng() - 0.5) * 26;
     const topY = 6 + rng() * 32;
-    ctx.strokeStyle = i % 3 === 0 ? '#a88f38' : (i % 3 === 1 ? '#c8aa46' : '#8d7a32');
+    ctx.strokeStyle = i % 3 === 0 ? '#d2b55e' : (i % 3 === 1 ? '#e6ca72' : '#bda14e');
     ctx.lineWidth = 3.2 + rng() * 1.8;
     ctx.beginPath();
     ctx.moveTo(bx, S);
@@ -93,12 +93,12 @@ function makeWheatClusterTex(seed = 6501) {
     ctx.stroke();
     // Wheat ear head (épi)
     const ex = bx + lean, ey = topY + 6;
-    ctx.fillStyle = i % 2 === 0 ? '#ebc95a' : '#d8b244';
+    ctx.fillStyle = i % 2 === 0 ? '#f2dc8c' : '#e6ca72';
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(lean * 0.015);
     ctx.beginPath(); ctx.ellipse(0, 0, 4.8, 12 + rng() * 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     // Subtle awns/whiskers
-    ctx.strokeStyle = 'rgba(248,230,148,0.82)'; ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(248,236,172,0.86)'; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + lean * 0.14, ey - 18); ctx.stroke();
   }
   return finishTex(c, false);
@@ -288,7 +288,7 @@ function makeReedTex(seed = 6509) {
 }
 
 function makeStarClusterGeo(w, h) {
-  // 3-plane 60° star cluster gives lush volume from EVERY angle including steep aerial views!
+  // 3-plane 60° star cluster with upward (+Y) foliage normals for seamless daylight matching
   const planes = [];
   for (let i = 0; i < 3; i++) {
     const p = new THREE.PlaneGeometry(w, h);
@@ -296,19 +296,27 @@ function makeStarClusterGeo(w, h) {
     p.translate(0, h * 0.48, 0);
     planes.push(p);
   }
-  return mergeGeos(planes);
+  const geo = mergeGeos(planes);
+  const nArr = geo.attributes.normal.array;
+  for (let i = 0; i < nArr.length; i += 3) {
+    nArr[i] = 0;
+    nArr[i + 1] = 1;
+    nArr[i + 2] = 0;
+  }
+  geo.attributes.normal.needsUpdate = true;
+  return geo;
 }
 
-// ==================== CAMERA-CENTERED 2-RING CONCENTRIC DENSE 3D CROP STREAMER ====================
+// ==================== UNIFIED ADAPTIVE-STEP FEATHERED 3D CROP STREAMER ====================
 const CROP_SPECS = {
-  maize:        { h: 2.25, w: 1.15, rowSp: 0.85, colSp: 0.85, outerSp: 2.4, maxInst: 7500, texFn: makeMaizeClusterTex,     tint: 0xffffff },
-  sunflower:    { h: 1.80, w: 1.05, rowSp: 0.90, colSp: 0.90, outerSp: 2.4, maxInst: 4000, texFn: makeSunflowerClusterTex, tint: 0xffffff },
-  tobacco:      { h: 1.22, w: 1.25, rowSp: 1.00, colSp: 0.85, outerSp: 2.3, maxInst: 5500, texFn: makeTobaccoClusterTex,   tint: 0xffffff },
-  rapeseed:     { h: 1.25, w: 1.15, rowSp: 0.95, colSp: 0.95, outerSp: 2.4, maxInst: 4500, texFn: makeRapeseedClusterTex,  tint: 0xffffff },
-  wheat:        { h: 0.98, w: 1.14, rowSp: 0.88, colSp: 0.88, outerSp: 2.3, maxInst: 8500, texFn: makeWheatClusterTex,     tint: 0xffffff },
-  legume_mixed: { h: 0.82, w: 1.05, rowSp: 0.92, colSp: 0.92, outerSp: 2.4, maxInst: 4500, texFn: makeLegumeClusterTex,    tint: 0xffffff },
-  pasture_temp: { h: 0.46, w: 1.22, rowSp: 1.18, colSp: 1.18, outerSp: 2.7, maxInst: 4500, texFn: makePastureGrassTex,     tint: 0xdff0c6 },
-  pasture_perm: { h: 0.38, w: 1.22, rowSp: 1.25, colSp: 1.25, outerSp: 2.8, maxInst: 6500, texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
+  maize:        { h: 2.25, w: 1.15, baseSp: 0.90, maxInst: 9000,  texFn: makeMaizeClusterTex,     tint: 0xffffff },
+  sunflower:    { h: 1.80, w: 1.05, baseSp: 0.95, maxInst: 4500,  texFn: makeSunflowerClusterTex, tint: 0xffffff },
+  tobacco:      { h: 1.22, w: 1.25, baseSp: 0.95, maxInst: 6500,  texFn: makeTobaccoClusterTex,   tint: 0xffffff },
+  rapeseed:     { h: 1.25, w: 1.15, baseSp: 0.95, maxInst: 5500,  texFn: makeRapeseedClusterTex,  tint: 0xffffff },
+  wheat:        { h: 0.98, w: 1.14, baseSp: 0.90, maxInst: 11000, texFn: makeWheatClusterTex,     tint: 0xffffff },
+  legume_mixed: { h: 0.82, w: 1.05, baseSp: 0.95, maxInst: 5500,  texFn: makeLegumeClusterTex,    tint: 0xffffff },
+  pasture_temp: { h: 0.46, w: 1.22, baseSp: 1.25, maxInst: 5500,  texFn: makePastureGrassTex,     tint: 0xdff0c6 },
+  pasture_perm: { h: 0.38, w: 1.22, baseSp: 1.32, maxInst: 8000,  texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
 };
 
 function pointInTri(px, pz, ax, az, bx, bz, cx, cz) {
@@ -354,7 +362,7 @@ function buildFieldIndex(fieldsData) {
 
 export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsData, onProgress = () => {}) {
   onProgress('Chargement Layer 6 (Modélisation 3D & Cultures denses)…', 96);
-  const data = await fetch('./data/layer6_1km.json?v=3d23').then(r => {
+  const data = await fetch('./data/layer6_1km.json?v=3d24').then(r => {
     if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
     return r.json();
   });
@@ -901,7 +909,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     }
   }
 
-  // ==================== 5. CAMERA-CENTERED 2-RING CONCENTRIC DENSE 3D FIELD CROPS ====================
+  // ==================== 5. UNIFIED ADAPTIVE-STEP FEATHERED 3D FIELD CROPS ====================
   const fieldIndex = buildFieldIndex(fieldsData);
   const cropPools = {};
   for (const [crop, spec] of Object.entries(CROP_SPECS)) {
@@ -925,7 +933,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
   }
 
   let cropsUserEnabled = true;
-  let lastStreamX = 1e9, lastStreamZ = 1e9, lastStreamRelief = -1;
+  let lastStreamX = 1e9, lastStreamZ = 1e9, lastStreamDist = 1e9;
   let lastTargetX = 0, lastTargetZ = 0;
   let curHeightFn = getTerrainHeight;
   let lastCamDist = 999;
@@ -939,90 +947,88 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     return false;
   }
 
-  function repopulateCrops(cx, cz, force = false) {
+  function repopulateCrops(cx, cz, dist, force = false) {
     if (!cropsUserEnabled || !fieldIndex.length) return;
-    if (!force && Math.hypot(cx - lastStreamX, cz - lastStreamZ) < 10.0) return;
+    if (!force && Math.hypot(cx - lastStreamX, cz - lastStreamZ) < 12.0 && Math.abs(dist - lastStreamDist) < 35.0) return;
     lastStreamX = cx;
     lastStreamZ = cz;
+    lastStreamDist = dist;
     lastTargetX = cx;
     lastTargetZ = cz;
 
     for (const pool of Object.values(cropPools)) pool.count = 0;
 
-    const INNER_R = 52.0;
-    const OUTER_R = 165.0;
-    const INNER_SQ = INNER_R * INNER_R;
+    const outerR = Math.max(90.0, Math.min(220.0, dist * 0.85));
+    const fadeStart = outerR * 0.38;
+    const fadeEnd = outerR;
+    const fadeSpan = Math.max(1.0, fadeEnd - fadeStart);
+    const maxDiscArea = Math.PI * outerR * outerR;
+    const distFade = dist > 360.0 ? Math.max(0.0, (460.0 - dist) / 100.0) : 1.0;
 
-    const overlapping = [];
+    const byCrop = {};
     for (const f of fieldIndex) {
-      if (f.maxX < cx - OUTER_R || f.minX > cx + OUTER_R || f.maxZ < cz - OUTER_R || f.minZ > cz + OUTER_R) continue;
-      const fx = Math.max(f.minX, Math.min(cx, f.maxX));
-      const fz = Math.max(f.minZ, Math.min(cz, f.maxZ));
-      const dSq = (fx - cx) * (fx - cx) + (fz - cz) * (fz - cz);
-      overlapping.push({ f, dSq });
+      if (f.maxX < cx - outerR || f.minX > cx + outerR || f.maxZ < cz - outerR || f.minZ > cz + outerR) continue;
+      const x0 = Math.max(f.minX, cx - outerR), x1 = Math.min(f.maxX, cx + outerR);
+      const z0 = Math.max(f.minZ, cz - outerR), z1 = Math.min(f.maxZ, cz + outerR);
+      const area = Math.max(0, x1 - x0) * Math.max(0, z1 - z0);
+      if (area <= 0) continue;
+      (byCrop[f.crop] ||= { fields: [], estArea: 0 });
+      byCrop[f.crop].fields.push({ f, x0, x1, z0, z1 });
+      byCrop[f.crop].estArea += area;
     }
-    overlapping.sort((a, b) => a.dSq - b.dSq);
 
     const rng = mulberry32(6801);
 
-    const fillRing = (rMax, useOuter) => {
-      const rMaxSq = rMax * rMax;
-      for (const { f, dSq } of overlapping) {
-        if (!useOuter && dSq > INNER_SQ) continue;
-        const pool = cropPools[f.crop];
-        if (!pool || pool.count >= pool.spec.maxInst) continue;
-        const spec = pool.spec;
-        const inst = pool.inst;
-        const maxInst = spec.maxInst;
-        const isShort = spec.h < 0.6;
-        const rowSp = useOuter ? spec.outerSp : spec.rowSp;
-        const colSp = useOuter ? spec.outerSp : spec.colSp;
+    for (const [crop, group] of Object.entries(byCrop)) {
+      const pool = cropPools[crop];
+      if (!pool) continue;
+      const spec = pool.spec;
+      const inst = pool.inst;
+      const maxInst = spec.maxInst;
+      const isShort = spec.h < 0.6;
+      const estArea = Math.min(maxDiscArea, group.estArea);
+      const step = Math.max(spec.baseSp, Math.sqrt(estArea / (maxInst * 0.88)));
+      const wMul = Math.min(2.2, step / spec.baseSp);
+
+      for (const { f, x0, x1, z0, z1 } of group.fields) {
+        if (pool.count >= maxInst) break;
         const cosY = Math.cos(f.yaw), sinY = Math.sin(f.yaw);
 
-        const uC = cx * cosY + cz * sinY;
-        const vC = -cx * sinY + cz * cosY;
-        const maxStepsV = Math.ceil(rMax / rowSp) + 1;
-        const maxStepsU = Math.ceil(rMax / colSp) + 1;
-        const baseV = Math.round(vC / rowSp) * rowSp;
-        const baseU = Math.round(uC / colSp) * colSp;
-        const wMul = useOuter ? 1.65 : 1.0;
+        let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+        for (const px of [x0, x1]) {
+          for (const pz of [z0, z1]) {
+            const u = px * cosY + pz * sinY;
+            const v = -px * sinY + pz * cosY;
+            if (u < uMin) uMin = u; if (u > uMax) uMax = u;
+            if (v < vMin) vMin = v; if (v > vMax) vMax = v;
+          }
+        }
+        const startU = Math.floor(uMin / step) * step;
+        const startV = Math.floor(vMin / step) * step;
 
-        for (let dv = 0; dv <= maxStepsV && pool.count < maxInst; dv++) {
-          const vSigns = dv === 0 ? [0] : [dv, -dv];
-          for (const sv of vSigns) {
-            const v = baseV + sv * rowSp;
-            if (Math.abs(v - vC) > rMax) continue;
-            for (let du = 0; du <= maxStepsU && pool.count < maxInst; du++) {
-              const uSigns = du === 0 ? [0] : [du, -du];
-              for (const su of uSigns) {
-                const u = baseU + su * colSp;
-                const wx = u * cosY - v * sinY + (rng() - 0.5) * colSp * 0.26;
-                const wz = u * sinY + v * cosY + (rng() - 0.5) * rowSp * 0.16;
-                const distSq = (wx - cx) * (wx - cx) + (wz - cz) * (wz - cz);
-                if (distSq > rMaxSq) continue;
-                if (useOuter && distSq <= INNER_SQ) continue;
-                if (wx < f.minX || wx > f.maxX || wz < f.minZ || wz > f.maxZ) continue;
-                if (!pointInFieldTris(wx, wz, f.tris)) continue;
+        for (let v = startV; v <= vMax && pool.count < maxInst; v += step) {
+          for (let u = startU; u <= uMax && pool.count < maxInst; u += step) {
+            const wx = u * cosY - v * sinY + (rng() - 0.5) * step * 0.28;
+            const wz = u * sinY + v * cosY + (rng() - 0.5) * step * 0.18;
+            if (wx < f.minX || wx > f.maxX || wz < f.minZ || wz > f.maxZ) continue;
+            const r = Math.hypot(wx - cx, wz - cz);
+            const edgeNoise = (Math.sin(wx * 0.043 + wz * 0.031) * 0.55 + Math.cos(wx * 0.029 - wz * 0.051) * 0.45) * (outerR * 0.18);
+            const t = Math.max(0.0, Math.min(1.0, (fadeEnd - (r + edgeNoise)) / fadeSpan));
+            const fade = t * t * (3.0 - 2.0 * t);
+            if (fade < 0.06) continue;
+            if (!pointInFieldTris(wx, wz, f.tris)) continue;
 
-                const hScale = (0.86 + rng() * 0.26);
-                const wScale = (0.92 + rng() * 0.22) * wMul;
-                dummy.position.set(wx, curHeightFn(wx, wz) + (isShort ? 0.04 : 0.06), wz);
-                dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.65, 0);
-                dummy.scale.set(wScale, hScale, wScale);
-                dummy.updateMatrix();
-                inst.setMatrixAt(pool.count++, dummy.matrix);
-                if (pool.count >= maxInst) break;
-              }
-              if (pool.count >= maxInst) break;
-            }
-            if (pool.count >= maxInst) break;
+            const hScale = (0.86 + rng() * 0.26) * fade * distFade;
+            const wScale = (0.92 + rng() * 0.22) * wMul * (0.50 + 0.50 * fade);
+            dummy.position.set(wx, curHeightFn(wx, wz) + (isShort ? 0.04 : 0.06), wz);
+            dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.65, 0);
+            dummy.scale.set(wScale, hScale, wScale);
+            dummy.updateMatrix();
+            inst.setMatrixAt(pool.count++, dummy.matrix);
           }
         }
       }
-    };
-
-    fillRing(INNER_R, false);
-    fillRing(OUTER_R, true);
+    }
 
     for (const pool of Object.values(cropPools)) {
       pool.inst.count = pool.count;
@@ -1038,13 +1044,13 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     buildMicroNature(heightFn);
     lastStreamX = 1e9;
     lastStreamZ = 1e9;
-    lastStreamRelief = -1;
-    if (lastCamDist < 780.0) repopulateCrops(lastTargetX, lastTargetZ, true);
+    lastStreamDist = 1e9;
+    if (lastCamDist < 460.0) repopulateCrops(lastTargetX, lastTargetZ, lastCamDist, true);
   }
 
   rebuildAll(getTerrainHeight);
   layer6Group.visible = true;
-  cropsGroup.visible = false; // toggled automatically by updateStreaming when zoomed in < 780m
+  cropsGroup.visible = false; // toggled automatically by updateStreaming when zoomed in < 460m
 
   return {
     meta: data.meta,
@@ -1072,11 +1078,10 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       }
       const dist = camPos.distanceTo(targetPos);
       lastCamDist = dist;
-      const show = dist < 780.0;
+      const show = dist < 460.0;
       cropsGroup.visible = show;
       if (show) {
-        repopulateCrops(targetPos.x, targetPos.z, lastStreamRelief === -1);
-        lastStreamRelief = 0;
+        repopulateCrops(targetPos.x, targetPos.z, dist, false);
       }
     },
     isDenseCropsActive() {
