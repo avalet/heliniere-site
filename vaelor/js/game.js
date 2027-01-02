@@ -13,7 +13,7 @@ import {
 import { AudioEngine } from './audio.js?v=15';
 import { createWorld } from './world.js?v=26';
 import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=16';
-import { ControlsManager } from './controls.js?v=3';
+import { ControlsManager } from './controls.js?v=4';
 import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=24';
 import { BalanceStatsTracker } from './stats.js?v=21';
 
@@ -184,27 +184,31 @@ class VaelorGame {
     const shaftMat = new THREE.MeshBasicMaterial({
       color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.48,
+      depthTest: false,
       depthWrite: false,
     });
     const headMat = new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.68,
+      opacity: 0.72,
+      depthTest: false,
       depthWrite: false,
     });
     const fletchMat = new THREE.MeshBasicMaterial({
       color: 0xbae6fd,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.5,
       side: THREE.DoubleSide,
+      depthTest: false,
       depthWrite: false,
     });
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xfb923c,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       side: THREE.DoubleSide,
+      depthTest: false,
       depthWrite: false,
     });
 
@@ -237,6 +241,11 @@ class VaelorGame {
     tipRing.position.z = 0.08;
     tipRing.visible = false;
     group.add(tipRing);
+
+    // Render floating 3D arrow cleanly in front of characters & enemies
+    group.traverse((c) => {
+      if (c.isMesh) c.renderOrder = 25;
+    });
 
     return { group, shaft, head, tipRing, shaftMat, headMat, fletchMat, ringMat };
   }
@@ -2857,7 +2866,7 @@ class VaelorGame {
       const downExtra = Math.max(0, this.camPitch - 0.25);
       const dist = baseDist * (1 - downExtra * 0.34);
       const height = isPortrait ? 3.8 : 3.2;
-      const shoulder = isPortrait ? 0.62 : 0.88;
+      const shoulder = isPortrait ? 0.95 : 1.18;
       const lookFwd = Math.max(7.5, 12 - downExtra * 3.5);
       targetPos = new THREE.Vector3(
         this.player.x - fwd.x * dist + right.x * shoulder,
@@ -2866,9 +2875,9 @@ class VaelorGame {
       );
       this.world.clampCameraPosition({ x: this.player.x, z: this.player.z }, targetPos);
       lookAt = new THREE.Vector3(
-        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 0.35),
+        this.player.x + fwd.x * lookFwd + right.x * (shoulder * 0.68),
         py + 1.9 - Math.sin(this.camPitch) * 12.2 + Math.sin(this.recoilPitch) * 6.0,
-        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 0.35)
+        this.player.z + fwd.z * lookFwd + right.z * (shoulder * 0.68)
       );
     }
 

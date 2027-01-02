@@ -23,6 +23,7 @@ export class ControlsManager {
     this.movePad = document.getElementById('move-pad');
     this.moveKnob = document.getElementById('move-knob');
     this.moveStatePill = document.getElementById('move-state-pill');
+    this.autoRunLockEl = document.getElementById('autorun-lock');
     this.sprintVignette = document.getElementById('sprint-vignette');
     this.btnHLeft = document.getElementById('btn-h-left');
     this.btnHRight = document.getElementById('btn-h-right');
@@ -46,6 +47,9 @@ export class ControlsManager {
     this.moveY = 0; // -1..1 (screen forward/up = -1)
     this.moveMode = 'idle'; // 'idle' | 'walk' | 'run'
     this.moveMagnitude = 0;
+    this.autoRunLocked = false;
+    this.autoRunArmed = false;
+    this._unlockTap = false;
     this.fireHeld = false;
     this.autoFireTimer = 0;
     this.enabled = false;
@@ -142,6 +146,9 @@ export class ControlsManager {
     this.moveY = 0;
     this.moveMode = 'idle';
     this.moveMagnitude = 0;
+    this.autoRunLocked = false;
+    this.autoRunArmed = false;
+    this._unlockTap = false;
     this._renderMovePad(0, 0, 'idle');
 
     this.firePointers.clear();
@@ -174,6 +181,8 @@ export class ControlsManager {
       if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) ky += 1;
       const len = Math.hypot(kx, ky);
       if (len > 0) {
+        this.autoRunLocked = false;
+        this.autoRunArmed = false;
         const running = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
         this.moveX = kx / len;
         this.moveY = ky / len;
@@ -181,6 +190,12 @@ export class ControlsManager {
         this.moveMagnitude = running ? 1.0 : 0.54;
         const rMax = (this.movePad.clientWidth || 144) * 0.44;
         this._renderMovePad(this.moveX * rMax * (running ? 0.92 : 0.46), this.moveY * rMax * (running ? 0.92 : 0.46), this.moveMode);
+      } else if (this.autoRunLocked) {
+        // Keep auto-run locked straight forward until joystick is touched again
+        this.moveX = 0;
+        this.moveY = -1;
+        this.moveMode = 'run';
+        this.moveMagnitude = 1.0;
       } else if (this.moveMode !== 'idle') {
         this.moveX = 0;
         this.moveY = 0;
@@ -210,19 +225,47 @@ export class ControlsManager {
       this.onFirstGesture?.();
       e.preventDefault();
       e.stopPropagation();
+      // Simply touching the joystick again unlocks Auto-Run cleanly
+      const wasLocked = this.autoRunLocked;
+      this.autoRunLocked = false;
+      this.autoRunArmed = false;
+      this._unlockTap = wasLocked;
       this.movePointerId = e.pointerId;
       this._tryCapture(this.movePad, e.pointerId);
-      this._updateMoveFromClient(e.clientX, e.clientY);
+      if (wasLocked) {
+        this.moveX = 0;
+        this.moveY = 0;
+        this.moveMode = 'idle';
+        this.moveMagnitude = 0;
+        this._renderMovePad(0, 0, 'idle');
+      } else {
+        this._updateMoveFromClient(e.clientX, e.clientY);
+      }
     };
     const onMoveTrack = (e) => {
       if (e.pointerId !== this.movePointerId) return;
       e.preventDefault();
+      this._unlockTap = false;
       this._updateMoveFromClient(e.clientX, e.clientY);
     };
     const onMoveEnd = (e) => {
       if (e.pointerId !== this.movePointerId) return;
       e.preventDefault();
       this.movePointerId = null;
+      if (this.autoRunArmed && !this._unlockTap) {
+        // Lock forward sprint when released at the very top of the joystick
+        this.autoRunLocked = true;
+        this.autoRunArmed = false;
+        this.moveX = 0;
+        this.moveY = -1;
+        this.moveMode = 'run';
+        this.moveMagnitude = 1.0;
+        const maxDist = ((this.movePad.clientWidth || 144) / 2) * 0.96;
+        this._renderMovePad(0, -maxDist, 'autolock');
+        return;
+      }
+      this.autoRunArmed = false;
+      this._unlockTap = false;
       this.moveX = 0;
       this.moveY = 0;
       this.moveMode = 'idle';
@@ -432,14 +475,28 @@ export class ControlsManager {
     const isRun = norm > 0.56;
     this.moveMode = isRun ? 'run' : 'walk';
     this.moveMagnitude = norm;
+    // Arm Auto-Run Lock when pulled all the way to the top rim
+    this.autoRunArmed = isRun && dy < -maxDist * 0.86 && Math.abs(dx) < maxDist * 0.58;
     this._renderMovePad(dx, dy, this.moveMode);
   }
 
   _renderMovePad(dx, dy, mode) {
     this.movePad.dataset.mode = mode;
     this.moveKnob.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    if (mode === 'run') {
-      this.moveStatePill.textContent = 'C · RUN';
+    if (this.autoRunLockEl) {
+      this.autoRunLockEl.classList.toggle('armed', this.autoRunArmed);
+      this.autoRunLockEl.classList.toggle('locked', mode === 'autolock');
+      this.autoRunLockEl.textContent = mode === 'autolock'
+        ? '🔒 LOCKED'
+        : this.autoRunArmed
+          ? '🔒 RELEASE'
+          : '🔒';
+    }
+    if (mode === 'autolock') {
+      this.moveStatePill.textContent = '🔒 AUTO RUN';
+      this.sprintVignette.classList.add('active');
+    } else if (mode === 'run') {
+      this.moveStatePill.textContent = this.autoRunArmed ? '🔒 LOCK RUN' : 'C · RUN';
       this.sprintVignette.classList.add('active');
     } else if (mode === 'walk') {
       this.moveStatePill.textContent = 'D · WALK';

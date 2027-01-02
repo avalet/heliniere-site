@@ -436,7 +436,7 @@ body.show-labels .ring-label {
   height: 48px;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  z-index: 14;
+  z-index: 22;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -686,10 +686,49 @@ body.show-labels .ring-label {
   box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
 }
 
-.move-pad[data-mode="run"] .move-ring-outer {
+.move-pad[data-mode="run"] .move-ring-outer,
+.move-pad[data-mode="autolock"] .move-ring-outer {
   border-color: var(--gold);
   background: radial-gradient(circle, rgba(251, 191, 36, 0.08) 52%, rgba(251, 191, 36, 0.28) 100%);
   box-shadow: 0 0 22px rgba(251, 191, 36, 0.55);
+}
+
+.move-pad[data-mode="autolock"] .move-ring-outer {
+  border-color: #34d399;
+  box-shadow: 0 0 24px rgba(52, 211, 153, 0.6);
+}
+
+.autorun-lock {
+  position: absolute;
+  top: -19px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  background: rgba(9, 17, 30, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: rgba(226, 232, 240, 0.65);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
+  transition: transform 0.12s ease, background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.autorun-lock.armed {
+  background: rgba(245, 158, 11, 0.92);
+  border-color: #fef08a;
+  color: #090d16;
+  transform: translateX(-50%) scale(1.12);
+}
+
+.autorun-lock.locked {
+  background: rgba(16, 185, 129, 0.92);
+  border-color: #a7f3d0;
+  color: #052e16;
+  transform: translateX(-50%) scale(1.08);
 }
 
 .move-knob {
@@ -713,6 +752,11 @@ body.show-labels .ring-label {
 .move-pad[data-mode="run"] .move-knob {
   border-color: #fef08a;
   background: radial-gradient(circle at 35% 30%, #f59e0b, #78350f);
+}
+
+.move-pad[data-mode="autolock"] .move-knob {
+  border-color: #a7f3d0;
+  background: radial-gradient(circle at 35% 30%, #10b981, #064e3b);
 }
 
 .ring-label {
@@ -757,6 +801,11 @@ body.show-labels .ring-label {
 .move-pad[data-mode="run"] .move-state-pill {
   color: #fde047;
   border-color: #fbbf24;
+}
+
+.move-pad[data-mode="autolock"] .move-state-pill {
+  color: #6ee7b7;
+  border-color: #34d399;
 }
 
 /* ==================== F: UNIFIED WHEEL JOYSTICK TRIGGER (fixed finger px) ==================== */
