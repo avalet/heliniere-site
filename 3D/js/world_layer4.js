@@ -976,7 +976,7 @@ function build36RoofMaterials(roofRecipes, bumps) {
 
 export async function loadAndBuildLayer4(parentGroup, initialHeightFn, onProgress = () => {}) {
   onProgress?.('Chargement Layer 4 (100 façades + 36 toits PBR)…', 92);
-  const data = await fetch('./data/layer4_1km.json?v=3d21').then((r) => {
+  const data = await fetch('./data/layer4_1km.json?v=3d32').then((r) => {
     if (!r.ok) throw new Error('layer4_1km.json ' + r.status);
     return r.json();
   });

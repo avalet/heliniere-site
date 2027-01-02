@@ -67,7 +67,7 @@ function updateRibbonHeights(mesh, getH) {
 
 export async function loadAndBuildLayer8(parentGroup, getTerrainHeightFn, onProgress = () => {}) {
   onProgress('Chargement Layer 8 : 100 micro-détails de rue (signalisation, voirie, mobilier, nature)…', 96);
-  const res = await fetch('./data/layer8_1km.json?v=3d31');
+  const res = await fetch('./data/layer8_1km.json?v=3d32');
   if (!res.ok) throw new Error(`layer8_1km.json HTTP ${res.status}`);
   const data = await res.json();
   const E = data.elements || {};

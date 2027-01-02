@@ -971,7 +971,7 @@ function build100GardenMaterials(recipes, bumpMaps) {
 
 export async function loadAndBuildLayer5(parentGroup, initialHeightFn, onProgress = () => {}) {
   onProgress?.('Génération Layer 5 (122 textures procédurales + 6 PBR)…', 96);
-  const data = await fetch('./data/layer5_1km.json?v=3d28').then((r) => {
+  const data = await fetch('./data/layer5_1km.json?v=3d32').then((r) => {
     if (!r.ok) throw new Error('layer5_1km.json ' + r.status);
     return r.json();
   });
