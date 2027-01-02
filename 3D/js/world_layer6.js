@@ -80,12 +80,12 @@ function makeWheatClusterTex(seed = 6501) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  // Dense sunlit golden straw wheat bundle matching Layer 3 wheat field palette (#c8aa66-#dec47e)
-  for (let i = 0; i < 28; i++) {
-    const bx = 10 + rng() * 108;
-    const lean = (rng() - 0.5) * 26;
-    const topY = 6 + rng() * 32;
-    ctx.strokeStyle = i % 3 === 0 ? '#d2b55e' : (i % 3 === 1 ? '#e6ca72' : '#bda14e');
+  // Warm golden wheat bundle pixel-matched to Layer 3 wheat ground (#b89a56-#dec47e)
+  for (let i = 0; i < 30; i++) {
+    const bx = 8 + rng() * 112;
+    const lean = (rng() - 0.5) * 24;
+    const topY = 8 + rng() * 34;
+    ctx.strokeStyle = i % 3 === 0 ? '#c4a65e' : (i % 3 === 1 ? '#d2b66c' : '#b2944f');
     ctx.lineWidth = 3.2 + rng() * 1.8;
     ctx.beginPath();
     ctx.moveTo(bx, S);
@@ -93,13 +93,13 @@ function makeWheatClusterTex(seed = 6501) {
     ctx.stroke();
     // Wheat ear head (épi)
     const ex = bx + lean, ey = topY + 6;
-    ctx.fillStyle = i % 2 === 0 ? '#f2dc8c' : '#e6ca72';
+    ctx.fillStyle = i % 2 === 0 ? '#dec378' : '#cfb266';
     ctx.save(); ctx.translate(ex, ey); ctx.rotate(lean * 0.015);
-    ctx.beginPath(); ctx.ellipse(0, 0, 4.8, 12 + rng() * 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, 0, 4.4, 11 + rng() * 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
     // Subtle awns/whiskers
-    ctx.strokeStyle = 'rgba(248,236,172,0.86)'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + lean * 0.14, ey - 18); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232,212,146,0.72)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(ex, ey - 8); ctx.lineTo(ex + lean * 0.14, ey - 16); ctx.stroke();
   }
   return finishTex(c, false);
 }
@@ -108,28 +108,28 @@ function makeMaizeClusterTex(seed = 6502) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  // 2 tall maize stalks per card for lush continuous cornfield walls
-  for (const sx of [42, 86]) {
-    const lean = (rng() - 0.5) * 8;
-    ctx.strokeStyle = '#3f6922'; ctx.lineWidth = 7.0;
+  // Deep mid-summer cool maize foliage pixel-matched to Layer 3 maize ground (#2c4e24-#4a7236)
+  for (const sx of [38, 66, 92]) {
+    const lean = (rng() - 0.5) * 7;
+    ctx.strokeStyle = '#2d4e26'; ctx.lineWidth = 6.2;
     ctx.beginPath(); ctx.moveTo(sx, S); ctx.lineTo(sx + lean, 16); ctx.stroke();
-    // Long arching blade leaves
+    // Long arching deep-green maize blade leaves (no bright chartreuse/yellow wash!)
     for (let li = 0; li < 7; li++) {
-      const ly = 28 + li * 13;
+      const ly = 26 + li * 13;
       const side = (li + (sx > 64 ? 1 : 0)) % 2 === 0 ? -1 : 1;
-      ctx.strokeStyle = li < 3 ? '#62922e' : '#407024';
-      ctx.lineWidth = 6.8; ctx.lineCap = 'round';
+      ctx.strokeStyle = li < 2 ? '#4a7036' : (li < 5 ? '#3a5e2c' : '#2c4b22');
+      ctx.lineWidth = 6.4; ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(sx + lean * 0.6, ly);
-      ctx.quadraticCurveTo(sx + side * 24, ly - 10, sx + side * (32 + rng() * 14), ly + 16);
+      ctx.moveTo(sx + lean * 0.55, ly);
+      ctx.quadraticCurveTo(sx + side * 22, ly - 9, sx + side * (28 + rng() * 14), ly + 15);
       ctx.stroke();
     }
-    // Golden ear husk peek + top pale tassel
-    ctx.fillStyle = '#d2b64e';
-    ctx.beginPath(); ctx.ellipse(sx + 6, 70, 5, 12, 0.25, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#cbb05a'; ctx.lineWidth = 2.4;
+    // Subtle leafy-green wrapped ear & delicate muted dusty-olive tassel (zero bright yellow dots!)
+    ctx.fillStyle = '#4e6c38';
+    ctx.beginPath(); ctx.ellipse(sx + 4, 72, 3.2, 8, 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7c8556'; ctx.lineWidth = 1.4;
     for (let t = -2; t <= 2; t++) {
-      ctx.beginPath(); ctx.moveTo(sx + lean, 20); ctx.lineTo(sx + lean + t * 4.5, 4 + Math.abs(t) * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(sx + lean, 19); ctx.lineTo(sx + lean + t * 3.5, 6 + Math.abs(t) * 2); ctx.stroke();
     }
   }
   return finishTex(c, false);
@@ -139,28 +139,26 @@ function makeTobaccoClusterTex(seed = 6503) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  // Central robust stem
+  // Central robust stem & broad emerald leaves matched to Layer 3 tobacco (#3a8634-#54aa42)
   ctx.fillStyle = '#2d5c28'; ctx.fillRect(60, 26, 8, 102);
-  // Broad Virginia tobacco leaf rosettes (tiered bottom-wide to top-young)
   const leaves = [
-    [32, 92, 26, 36, -0.58, '#4a8e32'], [96, 92, 26, 36, 0.58, '#42842d'],
-    [38, 68, 24, 32, -0.42, '#3d8f34'], [90, 68, 24, 32, 0.42, '#499838'],
-    [48, 46, 20, 26, -0.25, '#59a63c'], [80, 46, 20, 26, 0.25, '#54a03a'],
-    [64, 36, 18, 24, 0.0, '#6bb648'],
+    [30, 92, 26, 36, -0.58, '#3d8634'], [98, 92, 26, 36, 0.58, '#387e30'],
+    [38, 68, 24, 32, -0.42, '#429238'], [90, 68, 24, 32, 0.42, '#489a3c'],
+    [48, 46, 20, 26, -0.25, '#4fa13e'], [80, 46, 20, 26, 0.25, '#49983a'],
+    [64, 36, 18, 24, 0.0, '#58a844'],
   ];
   for (const [lx, ly, rx, ry, rot, col] of leaves) {
     ctx.save(); ctx.translate(lx, ly); ctx.rotate(rot);
     ctx.fillStyle = col;
     ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-    // Central pale leaf midrib
-    ctx.strokeStyle = 'rgba(202,232,146,0.58)'; ctx.lineWidth = 2.0;
+    ctx.strokeStyle = 'rgba(170,214,122,0.44)'; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.moveTo(0, ry * 0.85); ctx.lineTo(0, -ry * 0.82); ctx.stroke();
     ctx.restore();
   }
-  // Delicate pale-pink blossom tips crowning mature plants
-  for (let i = 0; i < 6; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#f6cedd' : '#fae4ee';
-    ctx.beginPath(); ctx.arc(54 + rng() * 20, 12 + rng() * 14, 4.2, 0, Math.PI * 2); ctx.fill();
+  // Subtle delicate pale-pink blossom tips (realistic proportion, no pink wash from afar)
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#e8c4d2' : '#f0d8e2';
+    ctx.beginPath(); ctx.arc(56 + rng() * 16, 14 + rng() * 12, 2.5, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -169,20 +167,19 @@ function makeSunflowerClusterTex(seed = 6504) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (const [sx, ty] of [[42, 34], [86, 24]]) {
-    ctx.fillStyle = '#365f24'; ctx.fillRect(sx - 4, ty + 8, 8, S - ty);
-    // Broad heart-shaped leaves
-    ctx.fillStyle = '#4a7f2e';
+  // Deep foliage matched to Layer 3 sunflower (#3f6e2d / #475c2f) with realistically scaled heads
+  for (const [sx, ty] of [[42, 34], [86, 26]]) {
+    ctx.fillStyle = '#365828'; ctx.fillRect(sx - 4, ty + 8, 8, S - ty);
+    ctx.fillStyle = '#42682f';
     ctx.beginPath(); ctx.ellipse(sx - 14, ty + 48, 18, 11, -0.45, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(sx + 14, ty + 38, 18, 11, 0.45, 0, Math.PI * 2); ctx.fill();
-    // Bright golden sunflower head
-    ctx.fillStyle = '#f8cc24';
+    ctx.fillStyle = '#e5b82e';
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + rng() * 0.1;
-      ctx.beginPath(); ctx.ellipse(sx + Math.cos(a) * 15, ty + Math.sin(a) * 15, 7.5, 4.5, a, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(sx + Math.cos(a) * 11, ty + Math.sin(a) * 11, 5.2, 3.2, a, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = '#462d14';
-    ctx.beginPath(); ctx.arc(sx, ty, 10.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4a3218';
+    ctx.beginPath(); ctx.arc(sx, ty, 7.5, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -191,18 +188,18 @@ function makeRapeseedClusterTex(seed = 6505) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 18; i++) {
-    const bx = 14 + rng() * 100;
+  // Olive-bronze ripening colza canopy pixel-matched to Layer 3 rapeseed (#8b8338 / #848030)
+  for (let i = 0; i < 22; i++) {
+    const bx = 12 + rng() * 104;
     const tx = bx + (rng() - 0.5) * 28;
-    ctx.strokeStyle = '#3f6c28'; ctx.lineWidth = 4.5;
-    ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 22 + rng() * 28); ctx.stroke();
+    ctx.strokeStyle = i % 2 === 0 ? '#5c662c' : '#6c7232'; ctx.lineWidth = 4.6;
+    ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 20 + rng() * 28); ctx.stroke();
   }
-  // Dense vivid canary-yellow rapeseed blossom canopy (colza)
-  for (let i = 0; i < 110; i++) {
+  for (let i = 0; i < 105; i++) {
     const x = 12 + rng() * 104;
-    const y = 10 + rng() * 58;
-    ctx.fillStyle = rng() < 0.65 ? '#e8c920' : (rng() < 0.85 ? '#f5de42' : '#96a828');
-    ctx.beginPath(); ctx.arc(x, y, 4.0 + rng() * 4.8, 0, Math.PI * 2); ctx.fill();
+    const y = 12 + rng() * 62;
+    ctx.fillStyle = rng() < 0.45 ? '#8d8838' : (rng() < 0.80 ? '#a69c3c' : '#c6b440');
+    ctx.beginPath(); ctx.arc(x, y, 3.6 + rng() * 4.4, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -211,20 +208,20 @@ function makeLegumeClusterTex(seed = 6506) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 20; i++) {
-    const bx = 14 + rng() * 100;
+  // Sage-olive legume canopy pixel-matched to Layer 3 legume_mixed (#5c6b4d / #5a7450-#6e8a5e)
+  for (let i = 0; i < 22; i++) {
+    const bx = 12 + rng() * 104;
     const tx = bx + (rng() - 0.5) * 24;
-    ctx.strokeStyle = '#2d5c32'; ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#4a6044'; ctx.lineWidth = 4.5;
     ctx.beginPath(); ctx.moveTo(bx, S); ctx.lineTo(tx, 24 + rng() * 34); ctx.stroke();
     for (let li = 0; li < 4; li++) {
-      ctx.fillStyle = li % 2 === 0 ? '#3f7c3c' : '#4e8f48';
+      ctx.fillStyle = li % 2 === 0 ? '#59734f' : '#6b865d';
       ctx.beginPath(); ctx.ellipse(bx + (rng() - 0.5) * 18, 42 + li * 20, 8.5, 5.2, rng() * Math.PI, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // Small pale white-purple bean/pea blossoms
-  for (let i = 0; i < 12; i++) {
-    ctx.fillStyle = rng() < 0.6 ? '#eef2e4' : '#d2c2e8';
-    ctx.beginPath(); ctx.arc(22 + rng() * 84, 24 + rng() * 42, 3.0, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = rng() < 0.6 ? '#dce2d4' : '#c6bcd4';
+    ctx.beginPath(); ctx.arc(22 + rng() * 84, 24 + rng() * 42, 2.4, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -233,17 +230,17 @@ function makePastureGrassTex(seed = 6507) {
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const ctx = c.getContext('2d'); const rng = mulberry32(seed);
   ctx.clearRect(0, 0, S, S);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 42; i++) {
     const bx = 8 + rng() * 112;
     const lean = (rng() - 0.5) * 28;
     const ty = 14 + rng() * 58;
-    ctx.strokeStyle = i % 3 === 0 ? '#4d7c30' : (i % 3 === 1 ? '#64923c' : '#3d6626');
+    ctx.strokeStyle = i % 3 === 0 ? '#5c7c44' : (i % 3 === 1 ? '#6e8e4c' : '#4d6b3b');
     ctx.lineWidth = 3.8 + rng() * 1.8;
     ctx.beginPath(); ctx.moveTo(bx, S); ctx.quadraticCurveTo(bx + lean * 0.4, (S + ty) * 0.55, bx + lean, ty); ctx.stroke();
   }
-  for (let i = 0; i < 8; i++) {
-    ctx.fillStyle = i % 2 === 0 ? '#f4f0dc' : '#f2cf46';
-    ctx.beginPath(); ctx.arc(18 + rng() * 92, 46 + rng() * 46, 2.5, 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#e6e8d4' : '#d8c45c';
+    ctx.beginPath(); ctx.arc(18 + rng() * 92, 46 + rng() * 46, 2.0, 0, Math.PI * 2); ctx.fill();
   }
   return finishTex(c, false);
 }
@@ -351,8 +348,8 @@ const CROP_SPECS = {
   rapeseed:     { h: 1.25, rowLen: 2.55, rowWid: 1.02, rowSp: 0.90, colSp: 2.15, maxInst: 6500,  texFn: makeRapeseedClusterTex,  tint: 0xffffff },
   wheat:        { h: 0.98, rowLen: 2.65, rowWid: 1.05, rowSp: 0.82, colSp: 2.20, maxInst: 13000, texFn: makeWheatClusterTex,     tint: 0xffffff },
   legume_mixed: { h: 0.82, rowLen: 2.50, rowWid: 0.98, rowSp: 0.88, colSp: 2.10, maxInst: 6500,  texFn: makeLegumeClusterTex,    tint: 0xffffff },
-  pasture_temp: { h: 0.46, rowLen: 2.75, rowWid: 1.15, rowSp: 1.12, colSp: 2.35, maxInst: 6500,  texFn: makePastureGrassTex,     tint: 0xdff0c6 },
-  pasture_perm: { h: 0.38, rowLen: 2.85, rowWid: 1.15, rowSp: 1.18, colSp: 2.40, maxInst: 9000,  texFn: makePastureGrassTex,     tint: 0xcbe0b0 },
+  pasture_temp: { h: 0.46, rowLen: 2.75, rowWid: 1.15, rowSp: 1.12, colSp: 2.35, maxInst: 6500,  texFn: makePastureGrassTex,     tint: 0xd0e6a4 },
+  pasture_perm: { h: 0.38, rowLen: 2.85, rowWid: 1.15, rowSp: 1.18, colSp: 2.40, maxInst: 9000,  texFn: makePastureGrassTex,     tint: 0xaec69c },
 };
 
 function distToSegXZ(px, pz, ax, az, bx, bz) {
@@ -378,12 +375,27 @@ function pointInTri(px, pz, ax, az, bx, bz, cx, cz) {
   return u >= 0 && v >= 0 && (u + v) <= 1.0005;
 }
 
+function hashFieldSeed(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 function buildFieldIndex(fieldsData) {
   const list = [];
   for (const f of (fieldsData?.fields || [])) {
     const v = f.v, t = f.t;
     if (!v || !t || t.length < 3) continue;
     const crop = CROP_SPECS[f.crop] ? f.crop : 'pasture_perm';
+    // Exact same deterministic per-parcelle color shift as world_layer3.js!
+    const rng = mulberry32(hashFieldSeed(f.id || f.name || 'fld'));
+    const lumShift = 0.94 + rng() * 0.12;
+    const cr = Math.min(1.0, lumShift * (0.98 + rng() * 0.04));
+    const cg = Math.min(1.0, lumShift * (0.98 + rng() * 0.04));
+    const cb = Math.min(1.0, lumShift * (0.97 + rng() * 0.04));
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     const tris = [];
     for (let i = 0; i < t.length; i += 3) {
@@ -399,14 +411,14 @@ function buildFieldIndex(fieldsData) {
       if (tMaxZ > maxZ) maxZ = tMaxZ;
       tris.push([ax, az, bx, bz, cx, cz, tMinX, tMaxX, tMinZ, tMaxZ]);
     }
-    list.push({ id: f.id, crop, yaw: f.yaw || 0, minX, maxX, minZ, maxZ, tris });
+    list.push({ id: f.id, crop, yaw: f.yaw || 0, cr, cg, cb, minX, maxX, minZ, maxZ, tris });
   }
   return list;
 }
 
 export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsData, onProgress = () => {}) {
   onProgress('Chargement Layer 6 (Modélisation 3D & Cultures denses)…', 96);
-  const data = await fetch('./data/layer6_1km.json?v=3d25').then(r => {
+  const data = await fetch('./data/layer6_1km.json?v=3d26').then(r => {
     if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
     return r.json();
   });
@@ -1024,9 +1036,9 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
 
     const midX = 0.35 * camX + 0.65 * tx;
     const midZ = 0.35 * camZ + 0.65 * tz;
-    const outerR = Math.max(135.0, Math.min(265.0, dist * 1.05));
-    const fadeStart = outerR * 0.40;
-    const fadeEnd = outerR;
+    const outerR = Math.max(165.0, Math.min(310.0, dist * 1.25));
+    const fadeStart = outerR * 0.28;
+    const fadeEnd = outerR * 1.04;
     const fadeSpan = Math.max(1.0, fadeEnd - fadeStart);
     const maxDiscArea = Math.PI * outerR * outerR;
     const distFade = dist > 360.0 ? Math.max(0.0, (460.0 - dist) / 100.0) : 1.0;
@@ -1093,7 +1105,11 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
             dummy.rotation.set(0, -f.yaw + (rng() - 0.5) * 0.08, 0);
             dummy.scale.set(scaleMul, hScale, scaleMul);
             dummy.updateMatrix();
-            inst.setMatrixAt(pool.count++, dummy.matrix);
+            const idx = pool.count++;
+            inst.setMatrixAt(idx, dummy.matrix);
+            const micro = 0.94 + rng() * 0.12;
+            tmpCol.setRGB(f.cr * micro, f.cg * micro, f.cb * micro);
+            inst.setColorAt(idx, tmpCol);
           }
         }
       }
@@ -1102,6 +1118,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
     for (const pool of Object.values(cropPools)) {
       pool.inst.count = pool.count;
       pool.inst.instanceMatrix.needsUpdate = true;
+      if (pool.inst.instanceColor) pool.inst.instanceColor.needsUpdate = true;
     }
   }
 
