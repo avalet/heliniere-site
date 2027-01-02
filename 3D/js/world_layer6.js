@@ -386,7 +386,9 @@ function hashFieldSeed(s) {
 
 function buildFieldIndex(fieldsData) {
   const list = [];
+  let fieldIdx = 0;
   for (const f of (fieldsData?.fields || [])) {
+    fieldIdx++;
     const v = f.v, t = f.t;
     if (!v || !t || t.length < 3) continue;
     const crop = CROP_SPECS[f.crop] ? f.crop : 'pasture_perm';
@@ -411,17 +413,45 @@ function buildFieldIndex(fieldsData) {
       if (tMaxZ > maxZ) maxZ = tMaxZ;
       tris.push([ax, az, bx, bz, cx, cz, tMinX, tMaxX, tMinZ, tMaxZ]);
     }
-    list.push({ id: f.id, crop, yaw: f.yaw || 0, cr, cg, cb, minX, maxX, minZ, maxZ, tris });
+    list.push({ id: f.id, maskId: fieldIdx, crop, yaw: f.yaw || 0, cr, cg, cb, minX, maxX, minZ, maxZ, tris });
   }
   return list;
 }
 
+function loadCropMask(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const w = img.naturalWidth || 2048;
+        const h = img.naturalHeight || 2048;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        const rgba = ctx.getImageData(0, 0, w, h).data;
+        const mask = new Uint8Array(w * h);
+        for (let i = 0, j = 0; i < mask.length; i++, j += 4) mask[i] = rgba[j];
+        resolve({ w, h, mask });
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
 export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsData, onProgress = () => {}) {
   onProgress('Chargement Layer 6 (Modélisation 3D & Cultures denses)…', 96);
-  const data = await fetch('./data/layer6_1km.json?v=3d26').then(r => {
-    if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
-    return r.json();
-  });
+  const [data, cropMaskObj] = await Promise.all([
+    fetch('./data/layer6_1km.json?v=3d29').then(r => {
+      if (!r.ok) throw new Error('layer6_1km.json ' + r.status);
+      return r.json();
+    }),
+    loadCropMask('./data/crop_mask_1km.png?v=3d29'),
+  ]);
 
   const layer6Group = new THREE.Group();
   layer6Group.name = 'Layer6_Basic3DModels';
@@ -996,6 +1026,12 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
   let curHeightFn = getTerrainHeight;
   let lastCamDist = 999;
 
+  const maskW = cropMaskObj?.w || 0;
+  const maskH = cropMaskObj?.h || 0;
+  const maskArr = cropMaskObj?.mask || null;
+  const radiusM = data.meta?.radius_m || 1000.0;
+  const invSpan = 1.0 / (2.0 * radiusM);
+
   function pointInFieldTris(wx, wz, tris) {
     for (let ti = 0; ti < tris.length; ti++) {
       const tr = tris[ti];
@@ -1003,6 +1039,28 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       if (pointInTri(wx, wz, tr[0], tr[1], tr[2], tr[3], tr[4], tr[5])) return true;
     }
     return false;
+  }
+
+  function pointInCleanField(wx, wz, f) {
+    if (maskArr) {
+      const px = Math.floor((wx + radiusM) * invSpan * maskW);
+      const pz = Math.floor((wz + radiusM) * invSpan * maskH);
+      if (px < 0 || px >= maskW || pz < 0 || pz >= maskH) return false;
+      return maskArr[pz * maskW + px] === f.maskId;
+    }
+    return pointInFieldTris(wx, wz, f.tris);
+  }
+
+  function stripFitsInsideField(wx, wz, cosY, sinY, halfLen, halfWid, f) {
+    // Check center + both row ends + both sides so ZERO stalks ever spill onto roads, verges, fosses, or yards!
+    if (!pointInCleanField(wx, wz, f)) return false;
+    const ux = cosY * halfLen, uz = sinY * halfLen;
+    if (!pointInCleanField(wx + ux, wz + uz, f)) return false;
+    if (!pointInCleanField(wx - ux, wz - uz, f)) return false;
+    const vx = -sinY * halfWid, vz = cosY * halfWid;
+    if (!pointInCleanField(wx + vx, wz + vz, f)) return false;
+    if (!pointInCleanField(wx - vx, wz - vz, f)) return false;
+    return true;
   }
 
   function repopulateCrops(camPos, targetPos, dist, force = false) {
@@ -1068,6 +1126,8 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
       const scaleMul = Math.max(1.0, Math.sqrt(estArea / (spec.rowSp * spec.colSp * maxInst * 0.90)));
       const rowStep = spec.rowSp * scaleMul;
       const colStep = spec.colSp * scaleMul;
+      const halfLen = spec.rowLen * 0.52 * scaleMul;
+      const halfWid = spec.rowWid * 0.52 * scaleMul;
 
       for (const { f, x0, x1, z0, z1 } of group.fields) {
         if (pool.count >= maxInst) break;
@@ -1097,7 +1157,7 @@ export async function loadAndBuildLayer6(parentGroup, getTerrainHeight, fieldsDa
             const t = Math.max(0.0, Math.min(1.0, (fadeEnd - (rCap + edgeNoise)) / fadeSpan));
             const fade = t * t * (3.0 - 2.0 * t);
             if (fade < 0.06) continue;
-            if (!pointInFieldTris(wx, wz, f.tris)) continue;
+            if (!stripFitsInsideField(wx, wz, cosY, sinY, halfLen, halfWid, f)) continue;
 
             // Height-only smooth fade keeps full row width so distant rows sink cleanly into Layer 3 rows!
             const hScale = (0.86 + rng() * 0.26) * fade * distFade;

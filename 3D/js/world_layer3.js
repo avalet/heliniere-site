@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d22';
+import { loadAndBuildLayer3Outdoor } from './world_layer3_outdoor.js?v=3d29';
 
 function mulberry32(a) {
   return function () {

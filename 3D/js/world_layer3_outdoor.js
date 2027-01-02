@@ -366,14 +366,13 @@ function buildFosseProfileGeo(pts, width, heightFn, uvScale = 0.22) {
   dense.push(pts[pts.length - 1]);
   if (dense.length < 2) return null;
 
-  // 5-vertex cross-section (relative to terrain heightFn):
-  // outer grassy lip -> raised bank lip -> recessed muddy center -> inner bank lip -> outer grassy lip
+  // 5-vertex cross-section (relative to terrain heightFn) tucked cleanly below Layer 5 road verges (+0.215m):
   const prof = [
-    [-0.78, 0.03, 0.00],
-    [-0.46, 0.17, 0.22],
-    [ 0.00, 0.02, 0.50],
-    [ 0.46, 0.17, 0.78],
-    [ 0.78, 0.03, 1.00],
+    [-0.78, 0.02, 0.00],
+    [-0.46, 0.135, 0.22],
+    [ 0.00, 0.015, 0.50],
+    [ 0.46, 0.135, 0.78],
+    [ 0.78, 0.02, 1.00],
   ];
   const np = prof.length;
   const pos = [];
