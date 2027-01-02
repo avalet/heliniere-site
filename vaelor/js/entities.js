@@ -562,6 +562,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
   let bowTipMat = null;
   let swordBladeMat = null;
   let swordChargeRing = null;
+  let magicChargeRing = null;
   if (classId === 'sword') {
     const guard = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.14, 0.18), trimMat);
     guard.position.set(0, -0.5, -0.45);
@@ -629,6 +630,16 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     );
     iris.position.set(0, -0.35, -3.14);
     rightArm.add(iris);
+    if (isPlayer) {
+      magicChargeRing = new THREE.Mesh(
+        new THREE.RingGeometry(10.6, 11.5, 44),
+        new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
+      );
+      magicChargeRing.rotation.x = -Math.PI / 2;
+      magicChargeRing.position.y = 0.22;
+      magicChargeRing.visible = false;
+      root.add(magicChargeRing);
+    }
   } else {
     const bow = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.07, 6, 14, Math.PI * 1.1), trimMat);
     bow.rotation.y = Math.PI / 2;
@@ -733,6 +744,7 @@ export function createHeroMesh(team, classId, isPlayer = false) {
     bowTipMat,
     swordBladeMat,
     swordChargeRing,
+    magicChargeRing,
     shieldDome,
     buffRing,
     fireballAura,
@@ -998,16 +1010,37 @@ export function animateHeroMesh(hero, dt, time) {
     }
 
     // -----------------------------------------------------------------------
-    // 2) THE SORCERER — Spinning Arcane Rings, Floating Sparks & Cast Thrust
+    // 2) THE SORCERER — Spinning Arcane Rings, Floating Sparks, Charge & Waves
     // -----------------------------------------------------------------------
     else if (hero.classId === 'sniper') {
+      const mCh = hero.magicCharging ? Math.max(0, Math.min(1, hero.magicCharge || 0)) : 0;
+      const waveActive = (hero.magicWaveTimer || 0) > 0;
+      if (waveActive) hero.magicWaveTimer = Math.max(0, hero.magicWaveTimer - dt);
+
+      if (m.magicChargeRing) {
+        m.magicChargeRing.visible = Boolean(hero.magicCharging);
+        if (hero.magicCharging) {
+          const ready = mCh >= 1;
+          const pulse = ready ? (1 + Math.sin(time * 20) * 0.045) : (0.16 + mCh * 0.84);
+          m.magicChargeRing.scale.setScalar(pulse);
+          m.magicChargeRing.material.color.setHex(ready ? 0xfde047 : 0xc084fc);
+          m.magicChargeRing.material.opacity = ready ? 0.88 : 0.32 + mCh * 0.42;
+        }
+      }
+
       const casting = hero.attackAnim > 0;
       if (casting) {
         hero.attackAnim = Math.max(0, hero.attackAnim - dt * 2.8);
       }
       const castP = casting ? 1 - hero.attackAnim : 0;
-      const castPulse = casting ? Math.sin(castP * Math.PI) : 0;
-      const ringBoost = casting ? 4.2 : (hero.scopeTimer > 0 ? 2.8 : 1.0);
+      const castPulse = waveActive
+        ? Math.sin(Math.min(1, hero.magicWaveTimer / 0.65) * Math.PI) * 1.4
+        : hero.magicCharging
+          ? 0.35 + mCh * 0.9
+          : casting
+            ? Math.sin(castP * Math.PI)
+            : 0;
+      const ringBoost = waveActive ? 6.5 : hero.magicCharging ? (2.2 + mCh * 4.5) : casting ? 4.2 : (hero.scopeTimer > 0 ? 2.8 : 1.0);
 
       // Continuous 3D orbital magic rings spinning around the All-Seeing Eye!
       if (bones.Staff_Ring1) setBoneLocalRot(bones.Staff_Ring1, time * 2.1 * ringBoost, time * 1.3 * ringBoost, 0);
@@ -1027,8 +1060,8 @@ export function animateHeroMesh(hero, dt, time) {
         for (let i = 0; i < fx.motes.length; i++) {
           const mt = fx.motes[i];
           const ud = mt.userData;
-          const a = ud.ang + time * ud.speed * (casting ? 3.2 : 1.0);
-          const r = ud.rad + castPulse * 0.12;
+          const a = ud.ang + time * ud.speed * (waveActive || hero.magicCharging ? 4.2 : casting ? 3.2 : 1.0);
+          const r = ud.rad + castPulse * 0.14;
           mt.position.set(Math.cos(a) * r, ud.yOff + Math.sin(time * 3.5 + i) * 0.04, Math.sin(a) * r);
           mt.rotation.y = a * 2;
           mt.scale.setScalar(0.85 + castPulse * 0.75);
@@ -1037,26 +1070,41 @@ export function animateHeroMesh(hero, dt, time) {
       if (fx.castHalo) {
         fx.castHalo.visible = castPulse > 0.04;
         if (castPulse > 0.04) {
-          fx.castHalo.scale.setScalar(0.85 + castP * 2.4);
-          fx.castHalo.rotation.z = time * 8;
-          fx.castHaloMat.opacity = castPulse * 0.85;
+          fx.castHalo.scale.setScalar(waveActive ? (1.6 + castPulse * 2.2) : (0.85 + (hero.magicCharging ? mCh * 1.6 : castP * 2.4)));
+          fx.castHalo.rotation.z = time * 10;
+          fx.castHaloMat.opacity = Math.min(0.95, castPulse * 0.85);
         }
       }
       if (fx.handSigil) {
         fx.handSigil.visible = castPulse > 0.04;
         if (castPulse > 0.04) {
-          fx.handSigil.scale.setScalar(0.6 + castPulse * 1.4);
-          fx.handSigil.rotation.z = -time * 10;
-          fx.handSigilMat.opacity = castPulse * 0.78;
+          fx.handSigil.scale.setScalar(0.6 + castPulse * 1.5);
+          fx.handSigil.rotation.z = -time * 12;
+          fx.handSigilMat.opacity = Math.min(0.92, castPulse * 0.78);
         }
       }
 
-      // Staff thrust & arcane summoning gesture on cast
+      // Staff raise during charge, dramatic slam on magic waves, or thrust on precise beam
       const armWalk = isMoving ? stride * 0.22 : breath * 0.03;
-      setBoneDeltaRot(bones.Chest, -castPulse * 0.14, castPulse * 0.22, 0);
-      setBoneDeltaRot(bones.Arm_R, -castPulse * 0.55 + armWalk * 0.35, -castPulse * 0.18, 0);
-      setBoneDeltaPos(bones.Arm_R, 0, castPulse * 0.08, castPulse * 0.18);
-      setBoneDeltaRot(bones.Arm_L, -castPulse * 0.85 - armWalk * 0.65, castPulse * 0.32, castPulse * 0.22);
+      if (hero.magicCharging) {
+        const lift = 0.25 + mCh * 0.65;
+        const tremor = Math.sin(time * 24) * (mCh >= 1 ? 0.06 : 0.02);
+        setBoneDeltaRot(bones.Chest, -0.14 * lift, tremor, 0);
+        setBoneDeltaRot(bones.Arm_R, -0.65 * lift, tremor, 0);
+        setBoneDeltaPos(bones.Arm_R, 0, 0.16 * lift, 0.08 * lift);
+        setBoneDeltaRot(bones.Arm_L, -1.05 * lift, 0.35 * lift, 0.25 * lift);
+      } else if (waveActive) {
+        const wp = Math.sin(Math.min(1, hero.magicWaveTimer / 0.65) * Math.PI);
+        setBoneDeltaRot(bones.Chest, 0.22 * wp, 0, 0);
+        setBoneDeltaRot(bones.Arm_R, 0.45 * wp, -0.35 * wp, 0);
+        setBoneDeltaPos(bones.Arm_R, 0, -0.12 * wp, 0.24 * wp);
+        setBoneDeltaRot(bones.Arm_L, -0.45 * wp, -0.55 * wp, -0.35 * wp);
+      } else {
+        setBoneDeltaRot(bones.Chest, -castPulse * 0.14, castPulse * 0.22, 0);
+        setBoneDeltaRot(bones.Arm_R, -castPulse * 0.55 + armWalk * 0.35, -castPulse * 0.18, 0);
+        setBoneDeltaPos(bones.Arm_R, 0, castPulse * 0.08, castPulse * 0.18);
+        setBoneDeltaRot(bones.Arm_L, -castPulse * 0.85 - armWalk * 0.65, castPulse * 0.32, castPulse * 0.22);
+      }
     }
 
     // -----------------------------------------------------------------------

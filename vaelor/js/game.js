@@ -12,7 +12,7 @@ import {
 } from './config.js?v=21';
 import { AudioEngine } from './audio.js?v=15';
 import { createWorld } from './world.js?v=26';
-import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=17';
+import { createHeroMesh, animateHeroMesh, createGolemMesh, VfxManager } from './entities.js?v=18';
 import { ControlsManager } from './controls.js?v=7';
 import { getActiveLanes, spawnMinionWave, updateMinions, updateAiHero, updateJungleGolems } from './ai.js?v=24';
 import { BalanceStatsTracker } from './stats.js?v=21';
@@ -767,6 +767,10 @@ class VaelorGame {
       swordCharge: 0,
       swordFullNotified: false,
       spinAnimTimer: 0,
+      magicCharging: false,
+      magicCharge: 0,
+      magicFullNotified: false,
+      magicWaveTimer: 0,
       skillCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       spellCooldowns: { up: 0, right: 0, down: 0, left: 0 },
       upgrades: { blade: 0, boots: 0, armor: 0 },
@@ -1060,33 +1064,119 @@ class VaelorGame {
     };
   }
 
-  _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false) {
+  _getPlayerAimPoint3D(hero, maxRange = 40) {
+    // True 3D camera ray (supports aiming UP into hills/sky and DOWN into valleys!)
+    const camPos = this.camera.position;
+    const camDir = this._velVec;
+    this.camera.getWorldDirection(camDir).normalize();
+    const isScoped = hero.classId === 'sniper' && hero.scopeTimer > 0;
+    const startT = isScoped ? 1.0 : Math.max(3.5, Math.hypot(hero.x - camPos.x, hero.z - camPos.z) + 0.5);
+    const maxT = startT + maxRange + 8;
+
+    // 1) For precision sniper/shooters, first check if the exact 3D camera ray intersects a visible target
+    let hitT = maxT;
+    let px = camPos.x + camDir.x * maxT;
+    let py = camPos.y + camDir.y * maxT;
+    let pz = camPos.z + camDir.z * maxT;
+
+    // 2) Ray-march terrain so aiming downward lands accurately on ground/slopes
+    const step = 1.2;
+    for (let t = startT; t <= maxT; t += step) {
+      const rx = camPos.x + camDir.x * t;
+      const ry = camPos.y + camDir.y * t;
+      const rz = camPos.z + camDir.z * t;
+      const gy = this.world.getGroundY(rx, rz);
+      if (ry <= gy + 0.08) {
+        // Binary refine terrain hit
+        let lo = Math.max(startT, t - step);
+        let hi = t;
+        for (let k = 0; k < 4; k++) {
+          const mid = (lo + hi) * 0.5;
+          const mx = camPos.x + camDir.x * mid;
+          const my = camPos.y + camDir.y * mid;
+          const mz = camPos.z + camDir.z * mid;
+          if (my <= this.world.getGroundY(mx, mz) + 0.08) hi = mid;
+          else lo = mid;
+        }
+        hitT = hi;
+        px = camPos.x + camDir.x * hitT;
+        py = this.world.getGroundY(px, camPos.z + camDir.z * hitT) + 0.1;
+        pz = camPos.z + camDir.z * hitT;
+        break;
+      }
+    }
+
+    // Clamp to hero maxRange from hero position
+    const hx = px - hero.x;
+    const hy = py - (this.world.getGroundY(hero.x, hero.z) + 1.5);
+    const hz = pz - hero.z;
+    const hDist = Math.hypot(hx, hy, hz);
+    if (hDist > maxRange) {
+      const s = maxRange / Math.max(0.001, hDist);
+      px = hero.x + hx * s;
+      py = (this.world.getGroundY(hero.x, hero.z) + 1.5) + hy * s;
+      pz = hero.z + hz * s;
+    }
+    return { x: px, y: py, z: pz, hitGround: hitT < maxT };
+  }
+
+  _fireLineBeam(hero, dirX, dirZ, maxRange, hitRadius, damage, colorHex, pierce = true, isSkill = false, aimPoint3D = null) {
     const mz = this._getGunMuzzlePos(hero, dirX, dirZ);
     const start = new THREE.Vector3(mz.x, mz.y, mz.z);
+
+    // True 3D ray direction (supports shooting up and down!)
+    let dx3 = dirX;
+    let dy3 = 0;
+    let dz3 = dirZ;
+    let rayMaxLen = maxRange;
+    if (aimPoint3D) {
+      const rx = aimPoint3D.x - start.x;
+      const ry = aimPoint3D.y - start.y;
+      const rz = aimPoint3D.z - start.z;
+      const len3 = Math.max(0.001, Math.hypot(rx, ry, rz));
+      dx3 = rx / len3;
+      dy3 = ry / len3;
+      dz3 = rz / len3;
+      if (aimPoint3D.hitGround) rayMaxLen = Math.min(maxRange, len3);
+    }
+    const horizLen = Math.max(0.001, Math.hypot(dx3, dz3));
+    const hDirX = dx3 / horizLen;
+    const hDirZ = dz3 / horizLen;
+
     const cover = this.world.raycastCover
-      ? this.world.raycastCover(hero.x, hero.z, hero.x + dirX * maxRange, hero.z + dirZ * maxRange)
+      ? this.world.raycastCover(hero.x, hero.z, hero.x + hDirX * (rayMaxLen * horizLen), hero.z + hDirZ * (rayMaxLen * horizLen))
       : { hit: false, t: 1.0, kind: null };
-    const coverDist = cover.hit ? cover.t * maxRange : maxRange;
+    const coverDist3D = cover.hit ? cover.t * rayMaxLen : rayMaxLen;
 
     const hits = [];
     for (const c of this._getCombatTargets(hero.team)) {
-      const rx = c.x - hero.x;
-      const rz = c.z - hero.z;
-      const proj = rx * dirX + rz * dirZ;
-      if (proj < 0 || proj > maxRange || proj > coverDist) continue;
-      const perp = Math.abs(rx * -dirZ + rz * dirX);
-      if (perp <= hitRadius + (c.radius || 0.85)) {
-        hits.push({ t: c, dist: proj });
+      const cgy = this.world.getGroundY(c.x, c.z);
+      const bodyH = c.bodyHeight || (c.kind === 'hero' ? 2.6 : c.kind === 'minion' ? 1.8 : 2.8);
+      const cyCenter = cgy + bodyH * 0.52;
+      const ox = c.x - start.x;
+      const oy = cyCenter - start.y;
+      const oz = c.z - start.z;
+      const proj = ox * dx3 + oy * dy3 + oz * dz3;
+      if (proj < 0 || proj > rayMaxLen || proj > coverDist3D) continue;
+
+      // Point on 3D ray closest to target center
+      const rx = start.x + dx3 * proj;
+      const ry = start.y + dy3 * proj;
+      const rz = start.z + dz3 * proj;
+      const hPerp = Math.hypot(rx - c.x, rz - c.z);
+      const inVerticalBounds = ry >= cgy - 0.18 && ry <= cgy + bodyH + 0.32;
+      if (inVerticalBounds && hPerp <= hitRadius + (c.radius || 0.78)) {
+        hits.push({ t: c, dist: proj, hitY: ry });
       }
     }
     hits.sort((a, b) => a.dist - b.dist);
 
-    let beamLen = coverDist;
+    let beamLen = coverDist3D;
     let didHit = false;
     if (pierce) {
       for (const h of hits) {
         didHit = true;
-        this.vfx.spawnBulletImpact(h.t.x, this.world.getGroundY(h.t.x, h.t.z) + 1.5, h.t.z, false);
+        this.vfx.spawnBulletImpact(h.t.x, h.hitY, h.t.z, false);
         this.applyDamage(h.t, damage, hero, isSkill);
       }
     } else if (hits.length > 0) {
@@ -1098,11 +1188,10 @@ class VaelorGame {
       let finalDmg = damage;
       if (isClose) finalDmg *= hero.cls.closeRangeMult;
       else if (isLongshot) finalDmg *= hero.cls.longshotMult;
-      // Reduce out-of-range scoped sniping damage against towers/nexuses
       if (first.t.turretOrigin && first.dist > hero.attackRange + 0.5) {
         finalDmg *= 0.65;
       }
-      this.vfx.spawnBulletImpact(first.t.x, this.world.getGroundY(first.t.x, first.t.z) + 1.5, first.t.z, false);
+      this.vfx.spawnBulletImpact(first.t.x, first.hitY, first.t.z, false);
       this.applyDamage(first.t, finalDmg, hero, isLongshot || isSkill);
       if (hero.isPlayer && isLongshot) {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, 'LONGSHOT!', 'info');
@@ -1110,18 +1199,20 @@ class VaelorGame {
         this._spawnFloat(first.t.x, (first.t.bodyHeight || 2.0) + 1.6, first.t.z, `CLOSE -${Math.round((1 - hero.cls.closeRangeMult) * 100)}%`, 'info');
       }
     } else if (cover.hit) {
-      const cx = hero.x + dirX * coverDist;
-      const cz = hero.z + dirZ * coverDist;
-      this.vfx.spawnBulletImpact(cx, this.world.getGroundY(cx, cz) + 1.45, cz, true);
+      const cx = start.x + dx3 * coverDist3D;
+      const cy = start.y + dy3 * coverDist3D;
+      const cz = start.z + dz3 * coverDist3D;
+      this.vfx.spawnBulletImpact(cx, cy, cz, true);
       if (hero.isPlayer && cover.kind) {
-        this._spawnFloat(cx, 2.2, cz, 'BLOCKED', 'info');
+        this._spawnFloat(cx, cy + 0.7, cz, 'BLOCKED', 'info');
       }
     }
 
-    const ex = hero.x + dirX * beamLen;
-    const ez = hero.z + dirZ * beamLen;
-    const ey = this.world.getGroundY(ex, ez);
-    const end = new THREE.Vector3(ex, ey + 1.45, ez);
+    const end = new THREE.Vector3(
+      start.x + dx3 * beamLen,
+      start.y + dy3 * beamLen,
+      start.z + dz3 * beamLen
+    );
     // Battlefield rifle tracer: crisp hot-white core + thin fading vapor trail
     this.vfx.spawnBeam(start, end, 0xfffbeb, isSkill ? 0.16 : 0.11, isSkill ? 0.07 : 0.055);
     this.vfx.spawnBeam(start, end, colorHex, isSkill ? 0.42 : 0.28, isSkill ? 0.16 : 0.095);
@@ -1129,7 +1220,7 @@ class VaelorGame {
     if (hero.classId === 'sniper') {
       this.vfx.spawnRingBurst(mz.x, mz.z, isSelfScoped ? 0.8 : 1.5, colorHex, 0.22);
     } else {
-      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, dirX, dirZ, isSelfScoped ? 0.55 : 1.4, this.quality !== 'low' && !isSelfScoped);
+      this.vfx.spawnGunMuzzleFlash(mz.x, mz.y, mz.z, hDirX, hDirZ, isSelfScoped ? 0.55 : 1.4, this.quality !== 'low' && !isSelfScoped);
     }
     if (hero.isPlayer) {
       this.recoilPitch = Math.min(0.045, this.recoilPitch + 0.032);
@@ -1154,7 +1245,7 @@ class VaelorGame {
     let tx;
     let tz;
     let ty = 1.25;
-    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= effRange + (target.radius || 0.9) + 1.8) {
+    if (target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= effRange + (target.radius || 0.9) + 2.6) {
       tx = target.x;
       tz = target.z;
       ty = target.bodyHeight ? target.bodyHeight * 0.55 : 1.2;
@@ -1220,28 +1311,40 @@ class VaelorGame {
       return true;
     }
 
-    // 2) SNIPER: instant precision rail beam with cover blocking, close falloff & +20% Longshot bonus
+    // 2) SORCERER (Sniper): zero auto-target, pure 3D crosshair-precision Sight Magic beam!
     if (style === 'sniper') {
       if (hero.isPlayer) this.audio.playAttack('sniper');
-      const hit = this._fireLineBeam(hero, dirX, dirZ, effRange, scoped ? 0.88 : 0.72, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped);
+      const aimPt3D = hero.isPlayer ? this._getPlayerAimPoint3D(hero, effRange) : null;
+      const tightRad = hero.isPlayer ? (scoped ? 0.12 : 0.16) : (scoped ? 0.55 : 0.45);
+      const hit = this._fireLineBeam(hero, dirX, dirZ, effRange, tightRad, hero.attackDamage * buffMult, scoped ? 0xf5d0fe : 0xd8b4fe, false, scoped, aimPt3D);
       if (hit && hero.stats) hero.stats.basicHit += 1;
       return true;
     }
 
-    // 3) REPEATING CROSSBOWMAN: rapid steel-blue bolts with crisp accuracy
+    // 3) REPEATING CROSSBOWMAN (Arbalétrier): rapid bolts with wider spread, 3D up/down aim & close-range-only auto-target
     if (style === 'auto') {
       if (hero.isPlayer) this.audio.playAttack('auto');
-      const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * (hero.cls.spreadRad ?? 0.01) * 2;
+      const closeTarget = target && target.alive && Math.hypot(target.x - hero.x, target.z - hero.z) <= 11.5 ? target : null;
+      const aimPt3D = (!closeTarget && hero.isPlayer) ? this._getPlayerAimPoint3D(hero, hero.attackRange) : null;
+      const baseSpreadH = hero.animMode === 'run' && hero.isMoving ? 0.078 : 0.052;
+      const baseSpreadV = hero.animMode === 'run' && hero.isMoving ? 0.044 : 0.028;
+      const ang = Math.atan2(dirZ, dirX) + (Math.random() - 0.5) * baseSpreadH * 2;
       const sx = Math.cos(ang);
       const sz = Math.sin(ang);
       const mz = this._getGunMuzzlePos(hero, sx, sz);
       const ex = hero.x + sx * hero.attackRange;
       const ez = hero.z + sz * hero.attackRange;
+      const baseTy = closeTarget
+        ? this.world.getGroundY(closeTarget.x, closeTarget.z) + (closeTarget.bodyHeight ? closeTarget.bodyHeight * 0.55 : 1.25)
+        : aimPt3D
+          ? aimPt3D.y
+          : this.world.getGroundY(tx, tz) + ty;
+      const spreadY = (Math.random() - 0.5) * baseSpreadV * 2 * hero.attackRange;
       const cover = this.world.raycastCover
         ? this.world.raycastCover(hero.x, hero.z, ex, ez)
         : { hit: false, t: 1.0, kind: null };
       const coverDist = cover.hit ? cover.t * hero.attackRange : hero.attackRange + 2.0;
-      const targetDist = target && target.alive ? Math.hypot(target.x - hero.x, target.z - hero.z) - (target.radius || 0.8) : Infinity;
+      const targetDist = closeTarget ? Math.hypot(closeTarget.x - hero.x, closeTarget.z - hero.z) - (closeTarget.radius || 0.8) : Infinity;
       const blockedBeforeTarget = cover.hit && coverDist < targetDist;
 
       if (hero.isPlayer) {
@@ -1255,9 +1358,9 @@ class VaelorGame {
         x: mz.x,
         y: mz.y,
         z: mz.z,
-        tx: ex,
-        ty: this.world.getGroundY(tx, tz) + ty,
-        tz: ez,
+        tx: closeTarget ? closeTarget.x + (Math.random() - 0.5) * 0.9 : ex,
+        ty: baseTy + spreadY,
+        tz: closeTarget ? closeTarget.z + (Math.random() - 0.5) * 0.9 : ez,
         speed: 175,
         damage: hero.attackDamage * buffMult,
         color: 0xbae6fd,
@@ -1266,20 +1369,26 @@ class VaelorGame {
         tracerLen: 2.3,
         maxDist: cover.hit ? coverDist + 0.4 : hero.attackRange + 2.0,
         hitCover: cover.hit,
-        homing: (!blockedBeforeTarget && target && target.alive) ? target : null,
+        homing: (!blockedBeforeTarget && closeTarget) ? closeTarget : null,
       });
       return true;
     }
 
-    // 4) PYRO (splash) & RANGER (fast simple arrow with hold-to-draw charge!)
+    // 4) RANGER (Swift Archer): fast arrow with hold-to-draw charge + true 3D up/down aiming!
     if (isRanger) {
       hero.bowTwang = 1.0;
       const dmgMult = 1 + ((hero.cls.chargeMaxDmgMult || 2.35) - 1) * charge;
       const dmg = hero.attackDamage * buffMult * dmgMult;
       const spd = hero.cls.projectileSpeed + ((hero.cls.chargeMaxSpeed || 145) - hero.cls.projectileSpeed) * charge;
       const hy = this.world.getGroundY(hero.x, hero.z);
-      const ex = hero.x + dirX * effRange;
-      const ez = hero.z + dirZ * effRange;
+      const aimPt3D = (!target && hero.isPlayer) ? this._getPlayerAimPoint3D(hero, effRange) : null;
+      const ex = aimPt3D ? aimPt3D.x : hero.x + dirX * effRange;
+      const ez = aimPt3D ? aimPt3D.z : hero.z + dirZ * effRange;
+      const ey = target && target.alive
+        ? this.world.getGroundY(tx, tz) + ty
+        : aimPt3D
+          ? aimPt3D.y
+          : this.world.getGroundY(ex, ez) + ty;
       if (hero.isPlayer) {
         this.audio.playAttack('ranger', charge);
         if (charge > 0.25) {
@@ -1294,7 +1403,7 @@ class VaelorGame {
         y: hy + 1.5,
         z: hero.z + dirZ * 1.15,
         tx: target && target.alive ? tx : ex,
-        ty: this.world.getGroundY(target && target.alive ? tx : ex, target && target.alive ? tz : ez) + ty,
+        ty: ey,
         tz: target && target.alive ? tz : ez,
         speed: spd,
         damage: dmg,
@@ -1860,12 +1969,17 @@ class VaelorGame {
       for (const c of candidates) {
         const rad = (c.radius || 1.0) + p.radius + 0.35;
         if (Math.hypot(c.x - p.x, c.z - p.z) <= rad) {
-          hit = c;
-          break;
+          const cy = this.world.getGroundY(c.x, c.z);
+          const bodyH = c.bodyHeight || (c.kind === 'hero' ? 2.6 : c.kind === 'minion' ? 1.8 : 2.8);
+          if (p.homing === c || (p.y >= cy - 0.55 && p.y <= cy + bodyH + 0.65)) {
+            hit = c;
+            break;
+          }
         }
       }
 
-      const stoppedByMax = Boolean(p.maxDist && p.traveled >= p.maxDist);
+      const hitGround = !hit && !p.homing && p.vy < -0.05 && p.y <= this.world.getGroundY(p.x, p.z) + 0.08;
+      const stoppedByMax = Boolean((p.maxDist && p.traveled >= p.maxDist) || hitGround);
       if (hit || stoppedByMax || p.life <= 0) {
         if (hit) {
           if (p.owner && p.owner.stats && p.owner.kind === 'hero' && p.isBasic !== false && Math.abs(p.damage - p.owner.attackDamage) <= p.owner.attackDamage * 0.45) {
@@ -2402,9 +2516,59 @@ class VaelorGame {
     return true;
   }
 
+  performSorcererMagicWaves(hero) {
+    if (!hero || !hero.alive) return false;
+    const rad = hero.cls.waveRadius || 11.5;
+    const dmgMult = hero.cls.waveDmgMult || 1.85;
+    const buffMult = hero.buffTimer > 0 ? 1.22 : 1.0;
+    const dmg = hero.attackDamage * dmgMult * buffMult;
+    hero.attackCooldown = Math.max(0.75, hero.attackInterval * 0.9);
+    hero.magicWaveTimer = 0.65;
+    hero.attackAnim = 1.0;
+    hero.recallTimer = 0;
+    hero.homeguardTimer = 0;
+    hero.cloudRide = null;
+    if (hero.stats) hero.stats.basicFired += 1;
+    if (hero.isPlayer) {
+      this.audio.playSpinAttack();
+      this.fireKickTimer = 0.16;
+      this.recoilPitch = Math.min(0.036, this.recoilPitch + 0.02);
+      this._spawnFloat(hero.x, 3.8, hero.z, 'ARCANE WAVES!', 'crit');
+    }
+    // 3 concentric expanding violet-gold Arcane Magic Waves around the Sorcerer
+    this.vfx.spawnRingBurst(hero.x, hero.z, rad * 1.08, 0xc084fc, 0.58);
+    this.vfx.spawnRingBurst(hero.x, hero.z, rad * 0.76, 0xfde047, 0.44);
+    this.vfx.spawnRingBurst(hero.x, hero.z, rad * 0.45, 0xf5d0fe, 0.30);
+    this.vfx.spawnPillar(hero.x, hero.z, 2.2, 0xc084fc, 0.42);
+
+    let hitAny = false;
+    for (const c of this._getCombatTargets(hero.team)) {
+      const dx = c.x - hero.x;
+      const dz = c.z - hero.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= rad + (c.radius || 0.85)) {
+        hitAny = true;
+        this.vfx.spawnHitSparks(c.x, this.world.getGroundY(c.x, c.z) + 1.5, c.z, 0xe879f9, 7);
+        this.applyDamage(c, dmg, hero, true);
+        if (c.kind === 'hero' || c.kind === 'minion') {
+          c.slowTimer = Math.max(c.slowTimer || 0, 1.4);
+          // Gentle arcane wave knockback outward
+          if (dist > 0.05) {
+            const push = { x: c.x + (dx / dist) * 2.6, z: c.z + (dz / dist) * 2.6 };
+            this.world.resolveCollision(push, c.radius || 0.8);
+            c.x = push.x;
+            c.z = push.z;
+          }
+        }
+      }
+    }
+    if (hitAny && hero.stats) hero.stats.basicHit += 1;
+    return true;
+  }
+
   _getSwordAimYaw(hero) {
     const t = this.currentAimTarget;
-    if (t && t.alive && Math.hypot(t.x - hero.x, t.z - hero.z) <= hero.attackRange + (t.radius || 0.9) + 1.8) {
+    if (t && t.alive && Math.hypot(t.x - hero.x, t.z - hero.z) <= hero.attackRange + (t.radius || 0.9) + 2.6) {
       return { yaw: Math.atan2(-(t.x - hero.x), -(t.z - hero.z)), hasTarget: true };
     }
     return { yaw: this.camYaw, hasTarget: false };
@@ -2413,6 +2577,13 @@ class VaelorGame {
   _updateAimTarget() {
     const p = this.player;
     if (!p || !p.alive) {
+      this.currentAimTarget = null;
+      if (this.archerAimGuide) this.archerAimGuide.group.visible = false;
+      return;
+    }
+
+    // Sorcerer (sniper): auto-target completely disabled — pure precision crosshair weapon!
+    if (p.classId === 'sniper') {
       this.currentAimTarget = null;
       if (this.archerAimGuide) this.archerAimGuide.group.visible = false;
       return;
@@ -2434,13 +2605,42 @@ class VaelorGame {
       const dx = c.x - p.x;
       const dz = c.z - p.z;
       const dist = Math.hypot(dx, dz);
+
+      if (p.classId === 'auto') {
+        // Arbalétrier: disable auto-target unless in VERY close combat (<= 11.5m)
+        if (dist > 11.5) continue;
+        const dot = (dx * fwd.x + dz * fwd.z) / Math.max(dist, 0.001);
+        if (dot < 0.55) continue;
+        const priorityBias = c.kind === 'hero' ? -4 : 0;
+        const score = dist * (1.4 - dot) + priorityBias;
+        if (score < bestScore) {
+          bestScore = score;
+          best = c;
+        }
+        continue;
+      }
+
+      if (p.classId === 'sword') {
+        // Knight: 360° close-combat auto-target (turns to face enemies even behind you when attacking!)
+        const meleeSnapRange = p.attackRange + (c.radius || 0.9) + 2.6;
+        if (dist > meleeSnapRange) continue;
+        const dot = (dx * fwd.x + dz * fwd.z) / Math.max(dist, 0.001);
+        const frontBonus = dot > 0.25 ? -2.2 : 0;
+        const priorityBias = (this.focusLock && c.kind === 'hero') ? -10 : (c.kind === 'hero' ? -3 : 0);
+        const score = dist + frontBonus + priorityBias;
+        if (score < bestScore) {
+          bestScore = score;
+          best = c;
+        }
+        continue;
+      }
+
       const maxRange = this.focusLock ? p.attackRange + 8 : p.attackRange + 4;
       if (dist > maxRange) continue;
 
       const dot = (dx * fwd.x + dz * fwd.z) / Math.max(dist, 0.001);
       if (!this.focusLock && dot < (this.aimAssist ? 0.58 : 0.88)) continue;
 
-      // Prioritize heroes when Focus Lock is enabled
       const priorityBias = this.focusLock && c.kind === 'hero' ? -18 : c.kind === 'hero' ? -4 : 0;
       const score = dist * (1.5 - dot) + priorityBias;
       if (score < bestScore) {
@@ -2493,18 +2693,12 @@ class VaelorGame {
           this._aimEnd.set(tgt.x, ty, tgt.z);
           ag.group.lookAt(this._aimEnd);
         } else {
-          // Hover smoothly further ahead (~14.5m) along camera aim pointing forward (no line connecting back to archer!)
+          // Hover smoothly further ahead (~14.5m) along true 3D camera aim (supports up/down pitch!)
           const hoverDist = 14.5 + charge * 4.5;
-          const hx = p.x + fwd.x * hoverDist;
-          const hz = p.z + fwd.z * hoverDist;
-          const slopeY = this.world.getGroundY(hx, hz) + 1.45;
-          const pitchY = this._aimStart.y - Math.sin(this.camPitch - 0.16) * hoverDist * 0.65;
-          const hy = Math.max(slopeY, pitchY);
-          ag.group.position.set(hx, hy, hz);
-          const nx = p.x + fwd.x * (hoverDist + 4.0);
-          const nz = p.z + fwd.z * (hoverDist + 4.0);
-          const ny = Math.max(this.world.getGroundY(nx, nz) + 1.45, this._aimStart.y - Math.sin(this.camPitch - 0.16) * (hoverDist + 4.0) * 0.65);
-          this._aimEnd.set(nx, ny, nz);
+          const pt3d = this._getPlayerAimPoint3D(p, hoverDist);
+          const next3d = this._getPlayerAimPoint3D(p, hoverDist + 4.5);
+          ag.group.position.set(pt3d.x, Math.max(this.world.getGroundY(pt3d.x, pt3d.z) + 0.85, pt3d.y), pt3d.z);
+          this._aimEnd.set(next3d.x, Math.max(this.world.getGroundY(next3d.x, next3d.z) + 0.85, next3d.y), next3d.z);
           ag.group.lookAt(this._aimEnd);
         }
 
@@ -2660,6 +2854,34 @@ class VaelorGame {
         this.controls.autoFireTimer = 0;
         this.tryBasicAttack(p, this.currentAimTarget);
       }
+    } else if (p.classId === 'sniper') {
+      const holdActive = this.controls.fireHeld || this.controls.keys.has('Space');
+      const chargeDur = p.cls.waveChargeTime || 2.0;
+      if (holdActive && p.attackCooldown <= 0 && !p.cloudRide && p.scopeTimer <= 0 && (p.magicWaveTimer || 0) <= 0) {
+        p.magicCharging = true;
+        const prev = p.magicCharge;
+        p.magicCharge = Math.min(1, p.magicCharge + dt / chargeDur);
+        if (prev < 1 && p.magicCharge >= 1 && !p.magicFullNotified) {
+          p.magicFullNotified = true;
+          this.audio.playSpinReady();
+          this._spawnFloat(p.x, 3.6, p.z, 'ARCANE WAVE READY!', 'info');
+        }
+      } else if (p.magicCharging) {
+        const releasedCharge = p.magicCharge;
+        p.magicCharging = false;
+        p.magicCharge = 0;
+        p.magicFullNotified = false;
+        this.controls.autoFireTimer = 0;
+        if (releasedCharge >= 1) {
+          this.performSorcererMagicWaves(p);
+        } else if (releasedCharge < 0.45 / chargeDur) {
+          // Quick tap fires the precise Sight Magic beam through the crosshair
+          this.tryBasicAttack(p, null);
+        }
+      } else if (this.controls.isFiring()) {
+        // Scoped shots or double-tap fire immediately
+        this.tryBasicAttack(p, null);
+      }
     } else if (this.controls.isFiring()) {
       this.tryBasicAttack(p, this.currentAimTarget);
     }
@@ -2686,6 +2908,11 @@ class VaelorGame {
       hero.swordCharging = false;
       hero.swordCharge = 0;
       hero.swordFullNotified = false;
+    }
+    if (hero.magicCharging && (!hero.alive || hero.cloudRide || hero.scopeTimer > 0)) {
+      hero.magicCharging = false;
+      hero.magicCharge = 0;
+      hero.magicFullNotified = false;
     }
     if (hero.spinAnimTimer > 0) {
       hero.spinAnimTimer = Math.max(0, hero.spinAnimTimer - dt);
@@ -3125,25 +3352,20 @@ class VaelorGame {
       this._hudCache.scoped = isScoped;
       this.dom.scopeOverlay.classList.toggle('hidden', !isScoped);
     }
-    // Position 2D crosshair (Magical Eye / Medieval Crosshair) at the real 3D aim point further ahead in front of the character
+    // Position 2D crosshair (Magical Eye / Medieval Crosshair) at the EXACT 3D aim point further ahead in front of the character
     if (chClass === 'sniper' || chClass === 'auto') {
       if (isScoped) {
         this.dom.crosshair.style.left = '50%';
         this.dom.crosshair.style.top = '44%';
       } else {
-        const fwd = this._getForwardVector(this.camYaw);
-        const py = this.world.getGroundY(p.x, p.z);
         const tgt = this.currentAimTarget && this.currentAimTarget.alive ? this.currentAimTarget : null;
         if (tgt) {
           const ty = this.world.getGroundY(tgt.x, tgt.z) + (tgt.bodyHeight ? tgt.bodyHeight * 0.58 : 1.4);
           this._aimEnd.set(tgt.x, ty, tgt.z);
         } else {
-          const aimDist = chClass === 'sniper' ? 28 : 20;
-          const ax = p.x + fwd.x * aimDist;
-          const az = p.z + fwd.z * aimDist;
-          const groundA = this.world.getGroundY(ax, az) + 1.5;
-          const pitchY = py + 2.1 - Math.sin(this.camPitch - 0.14) * aimDist * 0.55;
-          this._aimEnd.set(ax, Math.max(groundA, pitchY), az);
+          const aimDist = chClass === 'sniper' ? 32 : 22;
+          const pt3d = this._getPlayerAimPoint3D(p, aimDist);
+          this._aimEnd.set(pt3d.x, pt3d.y, pt3d.z);
         }
         this._aimEnd.project(this.camera);
         if (this._aimEnd.z < 1) {
@@ -3174,9 +3396,10 @@ class VaelorGame {
     }
     const bowCharging = Boolean(p.classId === 'ranger' && p.bowCharging);
     const swordCharging = Boolean(p.classId === 'sword' && p.swordCharging);
-    const anyCharging = bowCharging || swordCharging;
-    const chargeVal = bowCharging ? p.bowCharge : swordCharging ? p.swordCharge : 0;
-    const chargeFull = anyCharging && chargeVal >= (swordCharging ? 1.0 : 0.98);
+    const magicCharging = Boolean(p.classId === 'sniper' && p.magicCharging);
+    const anyCharging = bowCharging || swordCharging || magicCharging;
+    const chargeVal = bowCharging ? p.bowCharge : swordCharging ? p.swordCharge : magicCharging ? p.magicCharge : 0;
+    const chargeFull = anyCharging && chargeVal >= (swordCharging || magicCharging ? 1.0 : 0.98);
     if (this._hudCache.bowCh !== anyCharging) {
       this._hudCache.bowCh = anyCharging;
       this.dom.crosshair.classList.toggle('charging', anyCharging);
